@@ -13,7 +13,7 @@ import {
   type Principal,
   type Reservation,
 } from '@sportspark/contracts';
-import { tstzrange, type Db } from '@sportspark/db';
+import { spanOverlaps, tstzrange, type Db } from '@sportspark/db';
 import { sql } from 'kysely';
 import {
   assertExpectedRevision,
@@ -385,8 +385,16 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
       .selectAll()
       .where('organization_id', '=', organizationId)
       .where('facility_id', '=', query.facilityId)
-      .where('scheduled_start', '<', new Date(query.end))
-      .where('scheduled_end', '>', new Date(query.start))
+      // SPK-SCHED-010, §5.9: the GiST span (0306) answers the window; a start-only btree would
+      // read every earlier event at the facility.
+      .where(
+        spanOverlaps(
+          'scheduled_start',
+          'scheduled_end',
+          new Date(query.start),
+          new Date(query.end),
+        ),
+      )
       .orderBy('scheduled_start')
       .orderBy('id')
       .limit(query.limit + 1);

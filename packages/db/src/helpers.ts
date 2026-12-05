@@ -12,6 +12,22 @@ export function tstzrange(start: Date | string, end: Date | string): RawBuilder<
   return sql`tstzrange(${s}::timestamptz, ${e}::timestamptz, '[)')`;
 }
 
+/**
+ * A row's `[startColumn, endColumn)` overlaps `[from, to)`.
+ *
+ * The expression matches a GiST index on `tstzrange(start, end, '[)')` (§5.9, §5.10). The pair
+ * `start < to AND end > from` is the same overlap, but a btree on `start` answers it by walking
+ * every earlier row. Use this wherever a window must not read the table's history.
+ */
+export function spanOverlaps(
+  startColumn: string,
+  endColumn: string,
+  from: Date,
+  to: Date,
+): RawBuilder<boolean> {
+  return sql<boolean>`tstzrange(${sql.ref(startColumn)}, ${sql.ref(endColumn)}, '[)') && ${tstzrange(from, to)}`;
+}
+
 export function isUniqueViolation(error: unknown): boolean {
   return pgErrorCode(error) === '23505';
 }

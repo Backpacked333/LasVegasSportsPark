@@ -29,6 +29,7 @@ import {
   isUniqueViolation,
   json,
   pgConstraintName,
+  spanOverlaps,
   type Db,
   type EnrollmentsTable,
 } from '@sportspark/db';
@@ -178,9 +179,10 @@ export class EnrollmentsService implements EnrollmentPort {
       .orderBy('scheduled_start')
       .orderBy('id');
     if (window) {
-      bookings = bookings
-        .where('scheduled_start', '<', window.to)
-        .where('scheduled_end', '>', window.from);
+      // SPK-ENTRY-003, §5.9: the live-booking span index (0532) answers the window.
+      bookings = bookings.where(
+        spanOverlaps('scheduled_start', 'scheduled_end', window.from, window.to),
+      );
     }
     const bookingRows = await bookings.execute();
     return ids.map((participantPersonId) => ({

@@ -26,28 +26,62 @@ export class CatalogSessions {
     );
   }
 
+  /**
+   * Scheduled sessions of the offering that overlap the window (SPK-YOUTH-007, §5.9). The catalog
+   * reads them through the span index instead of every session the offering has ever had.
+   */
+  async overlapping(
+    organizationId: string,
+    offeringId: string,
+    window: { from: Date; to: Date },
+  ): Promise<OfferingSession[]> {
+    if (currentTransaction()) {
+      throw errors.internal('catalog sessions must be read outside the command transaction');
+    }
+    const { overlapping } = await this.sessions.scheduledActivity(
+      enrollmentSystem(organizationId, 'enrollment.catalog_read'),
+      offeringId,
+      window,
+    );
+    return overlapping;
+  }
+
   /** The named session of the offering; NOT_FOUND when it does not belong to that offering. */
   async get(
     organizationId: string,
     offeringId: string,
     sessionId: string,
   ): Promise<OfferingSession> {
-    const session = (await this.list(organizationId, offeringId)).find((s) => s.id === sessionId);
-    if (!session) throw errors.notFound('offering_session', sessionId);
-    return session;
+    if (currentTransaction()) {
+      throw errors.internal('catalog sessions must be read outside the command transaction');
+    }
+    const found = await this.sessions.sessionForActivity(
+      enrollmentSystem(organizationId, 'enrollment.catalog_read'),
+      offeringId,
+      sessionId,
+    );
+    if (!found) throw errors.notFound('offering_session', sessionId);
+    return found.session;
   }
 
-  /** Sessions keyed by id for a set of (offering, session) pairs. */
+  /** The named sessions, keyed by id. A pair whose session is not that offering's is omitted. */
   async many(
     organizationId: string,
     pairs: ReadonlyArray<{ offeringId: string; sessionId: string | null }>,
   ): Promise<Map<string, OfferingSession>> {
-    const out = new Map<string, OfferingSession>();
-    const offerings = [...new Set(pairs.filter((p) => p.sessionId).map((p) => p.offeringId))];
-    for (const offeringId of offerings) {
-      for (const session of await this.list(organizationId, offeringId))
-        out.set(session.id, session);
+    if (currentTransaction()) {
+      throw errors.internal('catalog sessions must be read outside the command transaction');
     }
+    const wanted = pairs.filter(
+      (pair): pair is { offeringId: string; sessionId: string } => pair.sessionId !== null,
+    );
+    const out = new Map<string, OfferingSession>();
+    if (wanted.length === 0) return out;
+    const found = await this.sessions.listByIds(
+      enrollmentSystem(organizationId, 'enrollment.catalog_read'),
+      wanted,
+    );
+    for (const session of found) out.set(session.id, session);
     return out;
   }
 }

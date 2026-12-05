@@ -56,15 +56,6 @@ export interface FacilityFacts {
   settings: Record<string, unknown>;
 }
 
-/** When each scheduled session of an offering starts (`ResolvedActivity.offeringSessionStarts`). */
-function sessionStarts(
-  sessions: ReadonlyArray<{ id: string; status: string; scheduledStart: string }>,
-): Array<{ sessionId: string; start: Date }> {
-  return sessions
-    .filter((s) => s.status === 'scheduled')
-    .map((s) => ({ sessionId: s.id, start: new Date(s.scheduledStart) }));
-}
-
 export function activityKey(ref: ActivityRef): string {
   return ref.type === 'session'
     ? `session:${ref.offeringId}:${ref.sessionId}`
@@ -164,39 +155,41 @@ export class ActivityResolver {
     }
     if (offering.facilityId !== facilityId) return [];
     const facility = await this.facility(organizationId, facilityId);
-    const sessions = await this.sessions.list(system, offeringId);
+    // SPK-ENTRY-003, §5.9: the window is read from the span index. Starts of the other scheduled
+    // sessions stay a narrow column read so a day selection can still be named (SPK-PAY-014).
+    const activity = await this.sessions.scheduledActivity(system, offeringId, {
+      from: window.start,
+      to: window.end,
+    });
     const requiredWaiverKeys = await this.waivers.requiredKeys(organizationId, offeringId);
-    return sessions
-      .filter(
-        (s) =>
-          s.status === 'scheduled' &&
-          new Date(s.scheduledStart).getTime() < window.end.getTime() &&
-          new Date(s.scheduledEnd).getTime() > window.start.getTime(),
-      )
-      .map((session) => ({
-        detail: {
-          type: 'session' as const,
-          id: session.id,
-          offeringId,
-          sessionId: session.id,
-          eventId: session.schedulingEventId,
-        },
-        facilityId: facility.id,
-        timezone: facility.timezone,
-        facilitySettings: facility.settings,
-        title: (session.title ?? `${offering.name} (session ${session.sequence})`).slice(0, 300),
-        start: new Date(session.scheduledStart),
-        end: new Date(session.scheduledEnd),
-        canceled: false,
-        canceledAt: null,
+    const starts = activity.scheduledStarts.map((s) => ({
+      sessionId: s.id,
+      start: new Date(s.scheduledStart),
+    }));
+    return activity.overlapping.map((session) => ({
+      detail: {
+        type: 'session' as const,
+        id: session.id,
         offeringId,
-        schedulingEventId: session.schedulingEventId,
-        requiredFormPolicyVersionIds: [...offering.requiredFormPolicyVersionIds],
-        requiredWaiverKeys,
-        fixtureId: null,
-        personCommitments: [],
-        offeringSessionStarts: sessionStarts(sessions),
-      }));
+        sessionId: session.id,
+        eventId: session.schedulingEventId,
+      },
+      facilityId: facility.id,
+      timezone: facility.timezone,
+      facilitySettings: facility.settings,
+      title: (session.title ?? `${offering.name} (session ${session.sequence})`).slice(0, 300),
+      start: new Date(session.scheduledStart),
+      end: new Date(session.scheduledEnd),
+      canceled: false,
+      canceledAt: null,
+      offeringId,
+      schedulingEventId: session.schedulingEventId,
+      requiredFormPolicyVersionIds: [...offering.requiredFormPolicyVersionIds],
+      requiredWaiverKeys,
+      fixtureId: null,
+      personCommitments: [],
+      offeringSessionStarts: starts,
+    }));
   }
 
   private async resolveSession(
@@ -211,9 +204,9 @@ export class ActivityResolver {
       }
       throw error;
     });
-    const sessions = await this.sessions.list(system, offeringId);
-    const session = sessions.find((s) => s.id === sessionId);
-    if (!session) throw errors.notFound('session', sessionId);
+    const found = await this.sessions.sessionForActivity(system, offeringId, sessionId);
+    if (!found) throw errors.notFound('session', sessionId);
+    const session = found.session;
     const facility = await this.facility(organizationId, offering.facilityId);
     return {
       detail: {
@@ -237,7 +230,10 @@ export class ActivityResolver {
       requiredWaiverKeys: await this.waivers.requiredKeys(organizationId, offeringId),
       fixtureId: null,
       personCommitments: [],
-      offeringSessionStarts: sessionStarts(sessions),
+      offeringSessionStarts: found.scheduledStarts.map((s) => ({
+        sessionId: s.id,
+        start: new Date(s.scheduledStart),
+      })),
     };
   }
 
