@@ -20,7 +20,7 @@ import {
   type Page,
   type Principal,
 } from '@sportspark/contracts';
-import { isUniqueViolation, json, type Db } from '@sportspark/db';
+import { isUniqueViolation, json, spanOverlaps, type Db } from '@sportspark/db';
 import { sql } from 'kysely';
 import {
   assertExpectedRevision,
@@ -152,8 +152,16 @@ export class SessionsService {
       ])
       .where('s.organization_id', '=', organizationId)
       .where('o.facility_id', '=', query.facilityId)
-      .where('s.scheduled_start', '<', new Date(query.to))
-      .where('s.scheduled_end', '>', new Date(query.from))
+      // SPK-CAT-002, §5.9: the span index (0222) returns the window. A start-only comparison
+      // would read every earlier session at the organization.
+      .where(
+        spanOverlaps(
+          's.scheduled_start',
+          's.scheduled_end',
+          new Date(query.from),
+          new Date(query.to),
+        ),
+      )
       .orderBy('s.scheduled_start')
       .orderBy('s.id')
       .limit(query.limit + 1);
@@ -888,6 +896,114 @@ export class SessionsService {
       .orderBy('sequence')
       .execute();
     return rows.map(staff ? toOfferingSession : toPublicOfferingSession);
+  }
+
+  /**
+   * Scheduled sessions of an offering that overlap `[from, to)`, plus the start of every session
+   * that is still scheduled (SPK-ENTRY-003, SPK-PAY-014, §5.9). The window is the span index
+   * (0222). The starts are a narrow read of the offering index, so a pass scan can name the days
+   * a registration covers without loading canceled history or sessions outside the window as full
+   * rows. Same visibility as `list`.
+   */
+  async scheduledActivity(
+    principal: Principal,
+    offeringId: string,
+    window: { from: Date; to: Date },
+  ): Promise<{
+    overlapping: OfferingSession[];
+    scheduledStarts: Array<{ id: string; scheduledStart: string }>;
+  }> {
+    const { row, staff } = await this.offerings.loadVisible(principal, offeringId);
+    const map = staff ? toOfferingSession : toPublicOfferingSession;
+    const overlapping = await this.db
+      .selectFrom('offering_sessions')
+      .selectAll()
+      .where('organization_id', '=', row.organization_id)
+      .where('offering_id', '=', row.id)
+      .where('status', '=', 'scheduled')
+      .where(spanOverlaps('scheduled_start', 'scheduled_end', window.from, window.to))
+      .orderBy('sequence')
+      .orderBy('id')
+      .execute();
+    return {
+      overlapping: overlapping.map(map),
+      scheduledStarts: await this.scheduledStartsOf(row.organization_id, row.id),
+    };
+  }
+
+  /**
+   * One session of an offering, any status, with the same scheduled starts as `scheduledActivity`
+   * (SPK-ENTRY-003). Null when the session is not this offering's. Same visibility as `list`.
+   */
+  async sessionForActivity(
+    principal: Principal,
+    offeringId: string,
+    sessionId: string,
+  ): Promise<{
+    session: OfferingSession;
+    scheduledStarts: Array<{ id: string; scheduledStart: string }>;
+  } | null> {
+    const { row, staff } = await this.offerings.loadVisible(principal, offeringId);
+    const found = await this.db
+      .selectFrom('offering_sessions')
+      .selectAll()
+      .where('organization_id', '=', row.organization_id)
+      .where('offering_id', '=', row.id)
+      .where('id', '=', sessionId)
+      .executeTakeFirst();
+    if (!found) return null;
+    const map = staff ? toOfferingSession : toPublicOfferingSession;
+    return {
+      session: map(found),
+      scheduledStarts: await this.scheduledStartsOf(row.organization_id, row.id),
+    };
+  }
+
+  /** The named sessions of each offering (a point read per id). Same visibility as `list`. */
+  async listByIds(
+    principal: Principal,
+    pairs: ReadonlyArray<{ offeringId: string; sessionId: string }>,
+  ): Promise<OfferingSession[]> {
+    const idsByOffering = new Map<string, string[]>();
+    for (const pair of pairs) {
+      const ids = idsByOffering.get(pair.offeringId) ?? [];
+      ids.push(pair.sessionId);
+      idsByOffering.set(pair.offeringId, ids);
+    }
+    const out: OfferingSession[] = [];
+    for (const [offeringId, ids] of idsByOffering) {
+      const { row, staff } = await this.offerings.loadVisible(principal, offeringId);
+      const map = staff ? toOfferingSession : toPublicOfferingSession;
+      const found = await this.db
+        .selectFrom('offering_sessions')
+        .selectAll()
+        .where('organization_id', '=', row.organization_id)
+        .where('offering_id', '=', row.id)
+        .where('id', 'in', [...new Set(ids)])
+        .execute();
+      out.push(...found.map(map));
+    }
+    return out;
+  }
+
+  /** id and start of every session that is still scheduled, for naming a day selection. */
+  private async scheduledStartsOf(
+    organizationId: string,
+    offeringId: string,
+  ): Promise<Array<{ id: string; scheduledStart: string }>> {
+    const rows = await this.db
+      .selectFrom('offering_sessions')
+      .select(['id', 'scheduled_start'])
+      .where('organization_id', '=', organizationId)
+      .where('offering_id', '=', offeringId)
+      .where('status', '=', 'scheduled')
+      .orderBy('scheduled_start')
+      .orderBy('id')
+      .execute();
+    return rows.map((row) => ({
+      id: row.id,
+      scheduledStart: new Date(row.scheduled_start).toISOString(),
+    }));
   }
 }
 

@@ -10,7 +10,13 @@ import {
   type PublicScheduleEntry,
   type PublicScheduleKind,
 } from '@sportspark/contracts';
-import { json, type Db, type EventKind, type FacilityPublicViewsTable } from '@sportspark/db';
+import {
+  json,
+  spanOverlaps,
+  type Db,
+  type EventKind,
+  type FacilityPublicViewsTable,
+} from '@sportspark/db';
 import type { Selectable } from 'kysely';
 import {
   AuditWriter,
@@ -147,8 +153,8 @@ export class PublicScheduleService {
       .where('organization_id', '=', organization.id)
       .where('facility_id', '=', facility.id)
       .where('status', '=', 'published')
-      .where('scheduled_start', '<', to)
-      .where('scheduled_end', '>', from)
+      // SPK-SCHED-010, §5.9: one public day is the span index (0306), not the facility's history.
+      .where(spanOverlaps('scheduled_start', 'scheduled_end', from, to))
       .orderBy('scheduled_start')
       .orderBy('id')
       .execute();

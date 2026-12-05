@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  DomainError,
   errors,
   type FamilyCalendar,
   type FamilyCalendarItem,
   type FamilyCalendarQuery,
+  type OfferingSession,
   type Principal,
 } from '@sportspark/contracts';
-import type { Db } from '@sportspark/db';
+import { spanOverlaps, type Db } from '@sportspark/db';
 import {
   AuthorizationService,
   CLOCK,
@@ -97,12 +99,13 @@ export class FamilyCalendarService {
       organizationId,
       personIds,
     );
-    const sessionsByOffering = new Map<string, Awaited<ReturnType<CatalogSessions['list']>>>();
+    const sessionsByOffering = new Map<string, OfferingSession[]>();
     for (const enrollment of enrollments) {
       if (!sessionsByOffering.has(enrollment.offering_id)) {
+        // SPK-YOUTH-007, §5.9: sessions that overlap this calendar, not the offering's history.
         sessionsByOffering.set(
           enrollment.offering_id,
-          await this.sessions.list(organizationId, enrollment.offering_id),
+          await this.sessions.overlapping(organizationId, enrollment.offering_id, { from, to }),
         );
       }
       // SPK-PAY-014 (PA-03): only the sessions the participant attends. A child registered for
@@ -141,22 +144,24 @@ export class FamilyCalendarService {
         .where('organization_id', '=', organizationId)
         .where('participant_person_id', 'in', personIds)
         .where('status', 'in', ['pending', 'confirmed'])
-        .where('scheduled_start', '<', to)
-        .where('scheduled_end', '>', from)
+        // SPK-YOUTH-007, §5.9: the live-booking span index (0532), not every earlier booking.
+        .where(spanOverlaps('scheduled_start', 'scheduled_end', from, to))
         .orderBy('scheduled_start')
         .execute();
       for (const booking of bookings) {
         // R2-JOURNEYS-01 (SPK-AT-009 consistent publication): a booking of a session the facility
         // canceled is not a commitment, even before its cancellation follow-up has run.
-        if (!sessionsByOffering.has(booking.offering_id)) {
-          sessionsByOffering.set(
-            booking.offering_id,
-            await this.sessions.list(organizationId, booking.offering_id),
-          );
-        }
-        const session = sessionsByOffering
+        const known = sessionsByOffering
           .get(booking.offering_id)
           ?.find((s) => s.id === booking.session_id);
+        const session =
+          known ??
+          (await this.sessions
+            .get(organizationId, booking.offering_id, booking.session_id)
+            .catch((error: unknown) => {
+              if (DomainError.is(error) && error.code === 'NOT_FOUND') return undefined;
+              throw error;
+            }));
         if (session && session.status !== 'scheduled') continue;
         items.push({
           id: `booking:${booking.id}`,
