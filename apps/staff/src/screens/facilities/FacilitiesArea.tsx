@@ -2,10 +2,11 @@
  * Facilities and maintenance area (SPK-UX-005): SCR-S-41 assets and maintenance tasks, SCR-S-42
  * operating restrictions and release to service.
  */
-import { Link, Navigate, Route, Routes } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 import { DaySummaryLine } from '../../features/schedule-facilities/DaySummary';
+import { SectionRedirect } from '../../features/schedule-facilities/SectionRedirect';
 import { SubNav } from '../../features/schedule-facilities/SubNav';
 import '../../features/schedule-facilities/schedule-facilities.css';
 import { NotFoundScreen } from '../not-found/NotFoundScreen';
@@ -14,9 +15,12 @@ import { MaintenanceTaskScreen } from './MaintenanceTaskScreen';
 import { RestrictionDetailScreen } from './RestrictionDetailScreen';
 import { RestrictionsScreen } from './RestrictionsScreen';
 
+// Absolute paths: a relative link inside the `/facilities/*` splat route resolves against the
+// current page (from /facilities/maintenance, "restrictions" would open
+// /facilities/maintenance/restrictions).
 const SECTIONS = [
-  { to: 'maintenance', label: 'Assets and maintenance tasks' },
-  { to: 'restrictions', label: 'Operating restrictions' },
+  { to: '/facilities/maintenance', label: 'Assets and maintenance tasks' },
+  { to: '/facilities/restrictions', label: 'Operating restrictions' },
 ] as const;
 
 export function FacilitiesArea() {
@@ -40,7 +44,7 @@ export function FacilitiesArea() {
       />
       <SubNav label="Facilities sections" items={SECTIONS} />
       <Routes>
-        <Route index element={<Navigate to="maintenance" replace />} />
+        <Route index element={<SectionRedirect to="/facilities/maintenance" />} />
         <Route path="maintenance" element={<MaintenanceScreen />} />
         <Route path="maintenance/tasks/:taskId" element={<MaintenanceTaskScreen />} />
         <Route path="restrictions" element={<RestrictionsScreen />} />
