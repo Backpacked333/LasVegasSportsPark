@@ -4,6 +4,7 @@ import type { CatalogExtrasTables } from './catalog-extras';
 import type { CatalogWaiversTables } from './catalog-waivers';
 import type { CatalogTables } from './catalog';
 import type { CommunicationsSequencesTables } from './communications-sequences';
+import type { CommunicationsThreadsTables } from './communications-threads';
 import type { CommunicationsTables } from './communications';
 import type { CompetitionFieldTables } from './competition-field';
 import type { CompetitionLineupsTables } from './competition-lineups';
@@ -32,6 +33,7 @@ export * from './catalog-extras';
 export * from './catalog-waivers';
 export * from './catalog';
 export * from './communications-sequences';
+export * from './communications-threads';
 export * from './communications';
 export * from './competition-field';
 export * from './competition-lineups';
@@ -66,6 +68,7 @@ export interface Database
     CatalogWaiversTables,
     CatalogTables,
     CommunicationsSequencesTables,
+    CommunicationsThreadsTables,
     CommunicationsTables,
     CompetitionFieldTables,
     CompetitionLineupsTables,

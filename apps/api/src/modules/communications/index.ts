@@ -65,3 +65,12 @@ export {
   MESSAGE_SEQUENCE_POLICY,
   type MessageSequencePolicy,
 } from './sequences/message-sequences.policy';
+export { MessageThreadsService } from './threads/message-threads.service';
+export { MessageThreadReviewsService } from './threads/message-thread-reviews.service';
+export {
+  DEFAULT_MESSAGING_POLICY,
+  MESSAGING_POLICY,
+  type MessagingPolicy,
+  type MessagingRateRule,
+} from './threads/messaging.policy';
+export { COACH_TEAM_ROLES } from './threads/thread-parties';

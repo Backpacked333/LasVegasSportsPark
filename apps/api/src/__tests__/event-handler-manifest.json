@@ -19,6 +19,7 @@
     ],
     "communications.delivery_requested": ["communications.dispatch_notification"],
     "communications.notification_dispatched": ["support.index_message"],
+    "communications.thread_message_posted": ["communications.notify_thread_message"],
     "competition.availability_requested": ["communications.notify_availability_request"],
     "competition.fixture_changed": [
       "communications.follow_season_first_game",

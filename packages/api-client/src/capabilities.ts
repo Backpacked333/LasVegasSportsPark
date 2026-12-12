@@ -137,6 +137,12 @@ export const CAPABILITY_PRESENTATION: Readonly<Record<CapabilityId, CapabilityPr
     decisions: ['DEC-016', 'DEC-104'],
     owner: PRODUCT_OWNER,
   },
+  coach_messaging: {
+    label: 'Messages with coaches',
+    customerLabel: 'Messages with the coach',
+    decisions: ['DEC-016', 'DEC-108'],
+    owner: PRODUCT_OWNER,
+  },
 };
 
 export const CAPABILITY_IDS = Object.keys(CAPABILITY_PRESENTATION) as readonly CapabilityId[];

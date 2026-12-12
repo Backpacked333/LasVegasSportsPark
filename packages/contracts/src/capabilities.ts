@@ -4,7 +4,7 @@ import { z } from './zod';
 /**
  * Conditional capabilities (§1.6, §6.5 Package G; K-12, IF-30). Whether the complex uses each one
  * is pending: DEC-016 decides applicability for all of them, and most have their own Register E
- * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10). A capability is a per-organization switch that defaults to off; only
+ * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10; DEC-108 for PA-12). A capability is a per-organization switch that defaults to off; only
  * a system administrator changes it, naming one of its applicability references, and every change
  * is audited and kept in an append-only history (migration 0011).
  *
@@ -41,6 +41,7 @@ export const CAPABILITY_IDS = [
   'open_amount_lines',
   'rental_rosters',
   'team_waitlist',
+  'coach_messaging',
 ] as const;
 
 export const CapabilityIdSchema = z.enum(CAPABILITY_IDS).openapi('CapabilityId');
@@ -253,6 +254,15 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     owningModules: ['competition'],
     description:
       'A waiting list for team entries when a division or season is full (SPK-COMP-006, proposed amendment PA-10)',
+  },
+  // Park redesign, second pass (ADR-009): one switch per proposed amendment, each lane its own.
+  coach_messaging: {
+    applicabilityReferences: ['DEC-016', 'DEC-108'],
+    relatedDecisions: ['DEC-109', 'DEC-110', 'DEC-012', 'DEC-020', 'DEC-062'],
+    enforcement: 'commands',
+    owningModules: ['communications'],
+    description:
+      'Messages between a family and the coach of their team through the park, and the team thread (SPK-COMMS-010, proposed amendment PA-12)',
   },
 };
 
