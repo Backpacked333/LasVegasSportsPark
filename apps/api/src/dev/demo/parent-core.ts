@@ -20,6 +20,7 @@ import {
 import { calendarOf, requirePrincipal, service, settle, type DemoContext } from './context';
 import { seedAdults, type DemoAdult, type DemoStaff } from './people';
 import type { DemoSpaces } from './spaces';
+import { activateCompetition } from './league';
 
 /**
  * The seeded parent's Home as the parent-app redesign draws it (handoff M 1b, Phase 1; ADR-007
@@ -263,6 +264,7 @@ export async function seedParentCore(
         null,
       )
     ).id;
+  await activateCompetition(competitions, league, competitionId);
   let season = (await seasons.listSeasons(league, { competitionId })).find(
     (s) => s.name === YOUTH_SEASON,
   );

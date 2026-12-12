@@ -490,6 +490,21 @@ describe('demo dataset (ADR-007)', () => {
     expect(coached.unreadTotal).toBe(1);
   });
 
+  it('tour issue 16: a competition with a season open or in play is active; the cup still being planned stays a draft', async () => {
+    const leagueReads = await as('dev-league');
+    type Competition = { id: string; name: string; status: string };
+    type Season = { status: string };
+    const competitions = await leagueReads<Competition[]>('/v1/competitions');
+    expect(competitions.length).toBeGreaterThan(1);
+    for (const competition of competitions) {
+      const seasons = await leagueReads<Season[]>(`/v1/seasons?competitionId=${competition.id}`);
+      const inPlay = seasons.some((s) => s.status === 'open' || s.status === 'active');
+      expect(`${competition.name}: ${competition.status}`).toBe(
+        `${competition.name}: ${inPlay ? 'active' : 'draft'}`,
+      );
+    }
+  });
+
   it('tour issue 14 (§4.10, SPK-RESULT-001): the family can open every game its teams played this season and read its result, since the players joined when the season started', async () => {
     const parentReads = await as('dev-parent');
     const now = t.clock.now().getTime();
