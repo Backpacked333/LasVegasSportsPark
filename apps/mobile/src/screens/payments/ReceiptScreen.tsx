@@ -246,7 +246,9 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
   const who = what.personId ? names.get(what.personId) : undefined;
   const discount = lines.reduce((sum, l) => sum + l.discountMinor, 0);
   const total = order.data?.totalMinor ?? payment.amountMinor;
-  const reference = payment.providerReference ?? payment.id.slice(-12).toUpperCase();
+  // The receipt number staff look the payment up by (the end of its id, as the desk reads it out),
+  // never the payment provider's internal reference such as "fp_01a26a06-…" (tour issue 3-4).
+  const reference = receiptNumber(payment.id);
 
   return (
     <View testID="receipt">
@@ -287,7 +289,7 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
         </View>
         <View style={styles.reference}>
           <Text variant="footnote" tone="muted" style={styles.flex}>
-            {`ref ${reference}`}
+            {`Receipt no. ${reference}`}
           </Text>
         </View>
         {payment.refunds.map((r) => (
@@ -466,3 +468,8 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   weekSelected: { backgroundColor: colors.tonal },
 }));
+
+/** "8F3C2A1B9D0E": the last twelve characters of the payment id, upper case. */
+export function receiptNumber(paymentId: string): string {
+  return paymentId.replace(/-/g, '').slice(-12).toUpperCase();
+}

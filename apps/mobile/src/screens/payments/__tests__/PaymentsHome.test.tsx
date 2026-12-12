@@ -268,7 +268,12 @@ describe('handoff M 4b Receipt with a refund request', () => {
     const lines = await screen.findByTestId('receipt-lines');
     expect(within(lines).getByText('Winter Break Camp · week 1')).toBeOnTheScreen();
     expect(within(lines).getByText('−$23.20')).toBeOnTheScreen();
-    expect(within(lines).getByText('ref fake_ref_1')).toBeOnTheScreen();
+    // Tour issue 3-4 (SPK-UX-010): a receipt number from the payment, never the provider's
+    // internal reference.
+    expect(
+      within(lines).getByText(`Receipt no. ${paid.id.replace(/-/g, '').slice(-12).toUpperCase()}`),
+    ).toBeOnTheScreen();
+    expect(within(lines).queryByText(/fake_ref_1/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
     expect(await screen.findByText('Full refund until Dec 8.')).toBeOnTheScreen();
   });
