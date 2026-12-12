@@ -33,7 +33,7 @@ import { SkeletonGroup, SkeletonLines } from '../../ui/Skeleton';
 import { STATUS_GLYPHS, StatusBadge } from '../../ui/StatusBadge';
 import { useToast } from '../../ui/Toast';
 import { RefereeFix, type RefereeTarget } from '../today/RefereeFix';
-import { isFailed, kindLine, useStartChecks, type StartCheck } from '../today/start-checks';
+import { isFailed, kindHeading, useStartChecks, type StartCheck } from '../today/start-checks';
 import { DirectChange, EventFacts, MessageAttendees } from './EventDetailExtras';
 import { KIND_PATH, OUTSTANDING } from '../package-g/bookings/labels';
 import { KIND_GROUPS, shortClock, type TimelineBlock } from './schedule-model';
@@ -237,7 +237,7 @@ function EventDetail({
       <div className="tl-detail-head" data-kind={block.token}>
         <span className="tl-detail-kind">
           <span className="kind-swatch" aria-hidden="true" />
-          {group?.label ?? EVENT_KIND_LABEL[event.kind]} · {kindLine(event)}
+          {kindHeading(group?.label ?? EVENT_KIND_LABEL[event.kind], event)}
           {event.sport && event.kind !== 'party' ? ` · ${sportLabel(event.sport)}` : ''}
         </span>
         <h4 className="tl-detail-title">{event.title}</h4>

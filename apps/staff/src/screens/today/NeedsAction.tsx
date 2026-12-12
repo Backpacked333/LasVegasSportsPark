@@ -472,9 +472,11 @@ function FieldNotReadyCard({ issue, timeZone }: { issue: FieldIssue; timeZone: s
         {issue.pitch.name} not ready for {issue.use.title}
       </span>
       <span className="issue-text">
-        {issue.progress.done} of {issue.progress.total} checks done; first use{' '}
-        {shortTime(issue.use.scheduledStart, timeZone, true)}. The field crew marks it ready on
-        their phone.
+        {issue.progress.done >= issue.progress.total
+          ? 'All checks done, not marked ready yet'
+          : `${issue.progress.done} of ${issue.progress.total} checks done`}
+        ; first use {shortTime(issue.use.scheduledStart, timeZone, true)}. The field crew marks it
+        ready on their phone.
       </span>
       <span className="issue-actions">
         <Link className="button button-secondary button-sm" to="/workspace/fields">

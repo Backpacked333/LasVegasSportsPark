@@ -210,7 +210,10 @@ export function fieldStateOf(
   };
 }
 
-function fieldCheck(field: ResourceFieldState, readiness?: FixtureReadiness['status']): StartCheck {
+export function fieldCheck(
+  field: ResourceFieldState,
+  readiness?: FixtureReadiness['status'],
+): StartCheck {
   const closed = field.restrictions.find((r) => r.kind === 'closed');
   const limited = field.restrictions.find((r) => r.kind === 'limited');
   if (closed || readiness === 'blocked') {
@@ -240,7 +243,12 @@ function fieldCheck(field: ResourceFieldState, readiness?: FixtureReadiness['sta
       tone: prep.urgent ? 'danger' : 'warning',
       label: 'Field not ready',
       heading: 'Field',
-      value: `Not ready · ${prep.progress.done} of ${prep.progress.total} checks`,
+      // Every check ticked but not yet marked ready reads as such, never "4 of 4" as not ready
+      // without a reason (tour issue 2-8).
+      value:
+        prep.progress.done >= prep.progress.total
+          ? 'Not ready · all checks done, not marked ready yet'
+          : `Not ready · ${prep.progress.done} of ${prep.progress.total} checks done`,
       fix: 'field',
     };
   }
@@ -427,6 +435,17 @@ export function kindLine(event: ScheduledEvent, booking?: Schema<'Booking'>): st
     default:
       return event.kind;
   }
+}
+
+/**
+ * The kind line under a group label, without saying the kind twice (tour issue 2-8): "Rental ·
+ * 90 min", never "Rental · Rental · 90 min"; "League · Practice" where the line names another kind.
+ */
+export function kindHeading(groupLabel: string, event: ScheduledEvent): string {
+  const line = kindLine(event);
+  return line === groupLabel || line.startsWith(`${groupLabel} · `)
+    ? line
+    : `${groupLabel} · ${line}`;
 }
 
 /** All checks of one start, reading what its kind needs. */
