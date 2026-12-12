@@ -7,12 +7,14 @@
 // Signs in through the demo parent sign-in with role and name locators, so a run is also an
 // end-to-end smoke test of the web build against the demo API, then visits the routes below in
 // both themes (classic and Legends) at two phone sizes with reduced motion. Each set starts with the
-// signed-out views, drives one registration through its steps (a fresh cart, a price, saved spots,
-// then releases them again), and ends with one offline view; the first size of each theme also
-// gets an offline pass over the main screens. The first target is the design system gallery
+// signed-out views (welcome and the code step), captures every parent-app screen of the redesign
+// handoff the demo data reaches (named by its board id: "1b-home", "2e-waitlist-offer"), drives
+// one registration through Who, Options and Review & pay (a spot saved on the server, then
+// released again), and ends with Home offline; the first size of each theme also gets an offline
+// pass over the main screens. The first signed-in target is the design system gallery
 // (`/dev-gallery`, development builds only), captured page by page down its whole length. Writes
 //
-//   screenshots/<label>/<theme>/<width>x<height>/NN-name.png
+//   screenshots/<label>/<theme>/<width>x<height>/NN-name.png      (NN-<board id>-name.png for a handoff screen)
 //   screenshots/<label>/<theme>/<width>x<height>/NN-name-PP.png   (pages 02, 03, ... of long screens)
 //   screenshots/<label>/index.html          (contact sheet)
 //   screenshots/<label>/before-after.html   (with --before: before beside after, both themes)
@@ -31,9 +33,10 @@
 //
 // Options: --label <name> (default "current"), --base <url> (default http://localhost:8081),
 // --api <url> (default http://localhost:3000/v1, read for the ids of the demo records),
-// --themes classic,legends, --viewports 390x844,375x667, --only <name,...> (route names),
-// --before <dir> (a previous run's output: adds the before/after sheet), --dev-payments,
-// --offline-routes <name,...> (the offline pass; "none" skips it).
+// --themes classic,legends, --viewports 390x844,375x667, --only <name,...> (route names or board
+// ids: "home", "1b" and "1b-home" are the same route; "offline" is Home offline),
+// --before <dir> (a previous run's output: adds the before/after sheet), --dev-payments (also
+// captures 3b, the declined card), --offline-routes <name,...> (the offline pass; "none" skips it).
 import { chromium } from '@playwright/test';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -77,37 +80,73 @@ const offlineRoutes = option(
   .filter((s) => s && s !== 'none');
 
 /**
- * The routes to capture, in order. A route with `needs` uses an id read from the API after sign-in
- * (`readIds`) or set by an earlier route's `act`; without it the route is skipped and the contact
- * sheet says so. `act(page, ids)` runs after the screen settles (taps by role and name), and the
- * screen is captured after it. A route with `pages` is captured screen by screen down its scrolling
- * content (`capturePages`; a number caps the pages). `signedOut` routes are captured before sign-in.
- * Names match the earlier runs' names where the screen is the same, so the before/after sheet pairs
- * them.
+ * The routes to capture, in order. A route with `board` is a screen of the redesign handoff
+ * (`docs/design/redesign-handoff/SCREENS.md`, parent app): its captures are named
+ * `<board>-<name>` ("1b-home"), and `--only` takes the name, the board id or both. A route with
+ * `needs` uses an id read from the API after sign-in (`readIds`) or set by an earlier route's
+ * `act`; without it the route is skipped and the contact sheet says so (`missing` gives the
+ * reason in words). `act(page, ids)` runs after the screen settles (taps by role and name, or by
+ * test id where a control has no name of its own), and the screen is captured after it;
+ * `ids.afterCapture` set by an `act` runs once the capture is taken (to put back what the step
+ * changed). A route with `pages` is captured screen by screen down its scrolling content
+ * (`capturePages`; a number caps the pages). `signedOut` routes are captured before sign-in;
+ * `devPaymentsOnly` routes need `--dev-payments`. Names match the earlier runs' names where the
+ * screen is the same, so the before/after sheet pairs them.
+ *
+ * Handoff screens and where they are: 5a `sign-in`, 5b `sign-in-code`, 1b `home` (5d is the
+ * Legends set's `1b-home`), 3a `home-answered`, 2b `pay-sheet`, 2c `sign-sheet`, 3c `join-sheet`,
+ * 3g `home-cancelled`, 3f `home-offline`, 1d `discover`, 3d `offering`, 1e `register-who`,
+ * 2a `register-options`, 1f `register-review`, 4e `last-place`, 1g `register-done`,
+ * 2e `waitlist-offer`, 1h `schedule`, 1i `game-day`, 4d `message-coach`, 2f `account`,
+ * 3e `child-profile`, 5c `care-notes`, 3h `add-child`, 4c `notification-settings`,
+ * 4a `payments`, 3b `pay-declined`, 4b `receipt`, 1j `pass-switch`, 2d `inbox`. 1a is today's
+ * main branch (not built) and 1c a variant the handoff did not recommend (not built).
  */
 const ROUTES = [
-  // Signed out (J7): sign-in, onboarding, and the two tabs that work without an account.
-  { name: 'sign-in', path: '/sign-in', signedOut: true },
+  // Signed out (J7; handoff 5a, 5b): welcome, the code step, onboarding, and the two tabs that
+  // work without an account.
+  { name: 'sign-in', board: '5a', path: '/sign-in', signedOut: true },
+  { name: 'sign-in-code', board: '5b', path: '/sign-in', signedOut: true, act: askForCode },
   { name: 'onboarding-signed-out', path: '/onboarding', signedOut: true },
   { name: 'home-signed-out', path: '/', signedOut: true },
   { name: 'discover-signed-out', path: '/discover', signedOut: true },
   // The design system gallery (src/dev-gallery, ADR-008): every component, in the set's theme.
   { name: 'gallery', path: '/dev-gallery', pages: true },
-  { name: 'home', path: '/', pages: 4 },
+  // Home (handoff 1b) and what its controls open in place: an answer with its toast (3a), the
+  // Pay sheet (2b), the Sign sheet (2c), the Join sheet (3c), a game cancelled today (3g).
+  { name: 'home', board: '1b', path: '/', pages: 4 },
+  { name: 'home-answered', board: '3a', path: '/', act: answerGoing },
+  { name: 'pay-sheet', board: '2b', path: '/', act: (page) => tapNamed(page, /^Pay \$/) },
+  { name: 'sign-sheet', board: '2c', path: '/', act: (page) => tapNamed(page, /^Sign, /) },
+  {
+    name: 'join-sheet',
+    board: '3c',
+    needs: 'invitation',
+    missing: 'no team invitation waiting in the demo data',
+    path: '/',
+    act: (page) => tapNamed(page, /^Answer, /),
+  },
+  {
+    name: 'home-cancelled',
+    board: '3g',
+    needs: 'cancelledToday',
+    missing: 'no game cancelled today in the demo data',
+    path: '/',
+  },
   { name: 'onboarding', path: '/onboarding' },
-  // Explore (J2): the list, a filter, the two filter sheets and a search with no results.
-  { name: 'discover', path: '/discover' },
+  // Explore (J2; handoff 1d): the list, a filter, the two filter sheets and a search with no results.
+  { name: 'discover', board: '1d', path: '/discover', pages: 2 },
   {
     name: 'discover-filtered',
     path: '/discover',
     act: (page) => tapIn(page, 'Activity type', 'Camps'),
   },
-  { name: 'discover-format-sheet', path: '/discover', act: (page) => tap(page, 'Format') },
-  { name: 'discover-dates-sheet', path: '/discover', act: (page) => tap(page, 'Pick dates') },
+  { name: 'discover-filters-sheet', path: '/discover', act: (page) => tap(page, 'Filters') },
   { name: 'discover-no-results', path: '/discover', act: searchNothing },
-  // Activity details (J2): a term program, a camp and a rental.
+  // Activity details (J2; handoff 3d): a term program, a camp and a rental.
   {
     name: 'offering',
+    board: '3d',
     needs: 'offering',
     path: (ids) => `/registration/offering/${ids.offering}`,
     pages: 3,
@@ -123,86 +162,152 @@ const ROUTES = [
     needs: 'rental',
     path: (ids) => `/registration/offering/${ids.rental}`,
   },
-  // Registration (J3): Who, Options (the camp asks for options), Cart, Forms, Review, Pay.
-  { name: 'reg-1-who', needs: 'camp', path: (ids) => `/registration/start/${ids.camp}` },
+  // Register (J3; handoff 1e Who, 2a Options, 1f Review & pay, 1g Done): one camp taken through
+  // its steps for the first child who can join. Review saves the spot (a cart held on the
+  // server); the cart is captured with its saved spot and then releases it, so the next set
+  // starts from nothing.
+  { name: 'register-who', board: '1e', needs: 'camp', path: (ids) => registerPath(ids) },
   {
-    name: 'reg-1-who-type-sheet',
-    needs: 'offering',
-    path: (ids) => `/registration/start/${ids.offering}`,
-    act: (page) => tap(page, 'Registration type'),
-  },
-  {
-    name: 'reg-2-options',
+    name: 'register-options',
+    board: '2a',
     needs: 'camp',
-    path: (ids) => `/registration/start/${ids.camp}`,
-    act: checkEligible,
-    pages: 4,
+    path: (ids) => registerPath(ids),
+    act: (page) => registerTo(page, 'options'),
   },
   {
-    name: 'basket',
-    needs: 'cartOffering',
-    path: (ids) => `/registration/start/${ids.cartOffering}`,
-    act: fillCart,
+    name: 'register-review',
+    board: '1f',
+    needs: 'camp',
+    path: (ids) => registerPath(ids),
+    act: reviewAndRemember,
+    pages: 2,
   },
+  // The same Review & pay, opened again from its cart (the route a notice or the cart leads to).
   {
-    name: 'reg-3-forms',
+    name: 'register-review-sign',
     needs: 'basket',
-    path: (ids) => `/registration/forms?basketId=${ids.basket}`,
+    missing: 'Review saved no spot',
+    path: (ids) => `/registration/review/${ids.basket}`,
+    act: async (page) => {
+      await page.getByTestId('register-review').waitFor({ timeout: 30_000 });
+      await settle(page);
+      await tapNamed(page, /^Sign /);
+    },
   },
   {
-    name: 'reg-4-review',
+    name: 'register-review-support',
     needs: 'basket',
-    path: (ids) => `/registration/basket/${ids.basket}`,
-    act: getPrice,
-    pages: 3,
-  },
-  { name: 'reg-5-pay', needs: 'quote', path: (ids) => `/registration/checkout/${ids.quote}` },
-  {
-    name: 'reg-5-pay-spots-saved',
-    needs: 'quote',
-    path: (ids) => `/registration/checkout/${ids.quote}`,
-    act: saveSpots,
+    missing: 'Review saved no spot',
+    path: (ids) => `/registration/review/${ids.basket}`,
+    act: async (page) => {
+      await page.getByTestId('register-review').waitFor({ timeout: 30_000 });
+      await settle(page);
+      await tapIfThere(page, 'Details for support');
+    },
   },
   {
-    name: 'reg-5-pay-support-open',
-    needs: 'quote',
-    path: (ids) => `/registration/checkout/${ids.quote}`,
-    act: (page) => tap(page, 'Details for support'),
-  },
-  {
-    name: 'basket-spots-saved',
+    name: 'cart-spots-saved',
     needs: 'basket',
+    missing: 'Review saved no spot',
     path: (ids) => `/registration/basket/${ids.basket}`,
     act: releaseAfter,
   },
   {
-    name: 'reg-6-complete',
+    name: 'last-place',
+    board: '4e',
+    needs: 'lastPlaceTaken',
+    missing:
+      'needs another family to take the last place during payment: not reachable in one browser',
+    path: (ids) => registerPath(ids),
+  },
+  {
+    name: 'register-done',
+    board: '1g',
     needs: 'checkout',
     path: (ids) => `/registration/outcome/${ids.checkout}`,
+    pages: 2,
   },
-  // Calendar (J4): the week, one person, and the old family calendar route (now a redirect).
-  { name: 'schedule', path: '/schedule' },
+  // A waitlist place offered to the family (handoff 2e), and the list it comes from.
+  {
+    name: 'waitlist-offer',
+    board: '2e',
+    needs: 'waitlistOffer',
+    missing: 'no waitlist place on offer in the demo data',
+    path: (ids) => `/registration/waitlist/${ids.waitlistOffer}`,
+  },
+  { name: 'waitlists', path: '/registration/waitlists' },
+  // Calendar (J4; handoff 1h): the week, one person, and the old family calendar route (now a redirect).
+  { name: 'schedule', board: '1h', path: '/schedule', pages: 3 },
   {
     name: 'schedule-one-person',
     path: '/schedule',
-    act: (page) => tapIn(page, 'Show activities for', 2),
+    act: async (page, ids) => {
+      await tapRadioIn(page, 'Show activities for', 1);
+      ids.afterCapture = () => tapRadioIn(page, 'Show activities for', 0);
+    },
   },
   { name: 'family-calendar', path: '/family-calendar' },
-  // Teams (J5).
+  // Teams (J5; handoff 1i Game day, 4d Message the coach, the team thread).
   { name: 'teams', path: '/teams' },
   { name: 'team', needs: 'team', path: (ids) => `/team/${ids.team}`, pages: 2 },
-  // You and money (J6).
-  { name: 'account', path: '/account', pages: 3 },
-  { name: 'payments', path: '/payments' },
+  {
+    name: 'game-day',
+    board: '1i',
+    needs: 'fixture',
+    missing: 'no game ahead in the demo data',
+    path: (ids) => `/fixtures/${ids.fixture}`,
+    pages: 3,
+  },
+  {
+    name: 'message-coach',
+    board: '4d',
+    needs: 'fixture',
+    missing: 'no game ahead in the demo data',
+    path: (ids) => `/messages/coach?fixtureId=${ids.fixture}`,
+  },
+  {
+    name: 'team-thread',
+    needs: 'team',
+    path: (ids) => `/messages/team?teamEntryId=${ids.fixtureTeam ?? ids.team}`,
+  },
+  {
+    name: 'message-thread',
+    needs: 'thread',
+    missing: 'no notice about a conversation in the demo data',
+    path: (ids) => `/messages/thread/${ids.thread}`,
+  },
+  // You and the family (J6; handoff 2f, 3e, 5c, 3h, 4c).
+  { name: 'account', board: '2f', path: '/account', pages: 3 },
+  {
+    name: 'child-profile',
+    board: '3e',
+    needs: 'child',
+    path: (ids) => `/people/${ids.child}`,
+    pages: 3,
+  },
+  {
+    name: 'care-notes',
+    board: '5c',
+    needs: 'child',
+    path: (ids) => `/people/${ids.child}/care-notes`,
+    pages: 2,
+  },
+  { name: 'add-child', board: '3h', path: '/people/new' },
+  { name: 'notification-settings', board: '4c', path: '/notifications', pages: 2 },
+  // Money (handoff 4a, 2b from Payments, 3b, 4b; PA-16, PA-17). The Pay sheet shows the saved
+  // card in a development build and the pay-at-desk notice in a release build.
+  { name: 'payments', board: '4a', path: '/payments', pages: 2 },
   {
     name: 'payment-due',
     needs: 'obligation',
     path: (ids) => `/payments/${ids.obligation}`,
     pages: 2,
   },
-  // Money at the point of paying (handoff M 2b, M 3b, M 4a, M 4b; PA-16, PA-17). The Pay sheet
-  // shows the saved card in a development build and the pay-at-desk notice in a release build.
-  { name: 'pay-sheet', path: '/payments', act: (page) => tapIfThere(page, 'Pay now') },
+  {
+    name: 'pay-sheet-payments',
+    path: '/payments',
+    act: (page) => tapIfThere(page, 'Pay now'),
+  },
   {
     name: 'pay-sheet-plan',
     path: '/payments',
@@ -220,11 +325,19 @@ const ROUTES = [
       await settle(page);
     },
   },
+  {
+    name: 'pay-declined',
+    board: '3b',
+    devPaymentsOnly: true,
+    path: '/',
+    act: payDeclined,
+  },
   { name: 'manage-plan', path: '/payments', act: (page) => tapIfThere(page, 'Manage plan') },
   { name: 'tax-summary', path: '/payments', act: (page) => tapIfThere(page, 'Tax summary') },
   { name: 'saved-cards', path: '/payments/methods' },
   {
     name: 'receipt',
+    board: '4b',
     needs: 'payment',
     path: (ids) => `/payments/receipt/${ids.payment}`,
     pages: 2,
@@ -240,12 +353,23 @@ const ROUTES = [
   },
   { name: 'preferences', path: '/preferences' },
   { name: 'support', path: '/support' },
-  // Pass and inbox (J7).
+  // Pass and inbox (J7; handoff 1j, 2d).
   { name: 'pass', path: '/pass' },
-  { name: 'pass-issued', path: '/pass', act: (page) => tap(page, 'Get my pass') },
-  { name: 'inbox', path: '/inbox' },
+  { name: 'pass-issued', path: '/pass', act: (page) => tapIfThere(page, 'Get my pass') },
+  {
+    name: 'pass-switch',
+    board: '1j',
+    needs: 'child',
+    path: (ids) => `/pass?person=${ids.child}`,
+    act: (page) => tapIfThere(page, 'Get my pass'),
+  },
+  { name: 'inbox', board: '2d', path: '/inbox', pages: 2 },
+  {
+    name: 'inbox-changes',
+    path: '/inbox',
+    act: (page) => tapTabNamed(page, /^Changes/),
+  },
   // Empty states the demo data reaches.
-  { name: 'empty-waitlists', path: '/registration/waitlists' },
   { name: 'empty-invitations', path: '/invitations' },
   { name: 'empty-bookings', path: '/bookings' },
   { name: 'empty-memberships', path: '/memberships' },
@@ -254,9 +378,28 @@ const ROUTES = [
   { name: 'empty-feedback', path: '/youth-feedback' },
 ];
 
+/** The name a route's captures carry: "1b-home" for a handoff screen, else the route's name. */
+const shotName = (route) => (route.board ? `${route.board}-${route.name}` : route.name);
+
+/** Whether `token` (from `--only` or `--offline-routes`) names the route: name, board id or both. */
+const routeIs = (route, token) =>
+  token === route.name || token === route.board || token === shotName(route);
+
 /** Taps the button named `name` (the first one). */
 async function tap(page, name) {
   await page.getByRole('button', { name, exact: true }).first().click({ timeout: 15_000 });
+  await settle(page);
+}
+
+/** Taps the first button whose name matches `pattern`. */
+async function tapNamed(page, pattern) {
+  await page.getByRole('button', { name: pattern }).first().click({ timeout: 15_000 });
+  await settle(page);
+}
+
+/** Chooses the first tab whose name matches `pattern` (a segmented control of views). */
+async function tapTabNamed(page, pattern) {
+  await page.getByRole('tab', { name: pattern }).first().click({ timeout: 15_000 });
   await settle(page);
 }
 
@@ -297,69 +440,107 @@ async function searchNothing(page) {
   await settle(page);
 }
 
-/** Who: ticks the first person the API reports as eligible (the camp then asks for options). */
-async function checkEligible(page) {
-  await page
-    .getByRole('checkbox', { name: /^[^.]+\. Eligible\./ })
-    .first()
-    .click({ timeout: 15_000 });
-  await settle(page);
+/**
+ * 5b: a made-up phone number in "Phone or email", then "Send me a code" (the development
+ * stand-in sends nothing; no code is entered, so nobody is signed in by this step).
+ */
+async function askForCode(page) {
+  await page.getByRole('textbox', { name: 'Phone or email' }).fill('702 555 0142');
+  await tap(page, 'Send me a code');
 }
 
 /**
- * The cart: with a cart in progress, opens it; otherwise registers the first eligible child for a
- * term offering they are not registered for (Registration type "Register a child", tick, "Add to
- * cart"), which opens the cart. A cart whose spots are still saved from an interrupted run is
- * released first.
+ * 3a: answers "Going" for the first game Home's hero offers an answer for (the family's next
+ * activity may be a class, so each person's Home is tried), and captures the toast with Undo.
+ * Afterwards the answer is taken back with Undo and Home shows everyone again.
  */
-async function fillCart(page, ids) {
-  if (ids.basket && ids.basketStatus === 'held') {
-    await page.goto(`${base}/registration/basket/${ids.basket}`, { waitUntil: 'load' });
+async function answerGoing(page, ids) {
+  const people = page.getByRole('radiogroup', { name: 'Show activities for' }).getByRole('radio');
+  const going = page.getByRole('radio', { name: 'Going', exact: true }).first();
+  const count = await people.count();
+  let found = (await going.count()) > 0;
+  for (let index = 1; index < count && !found; index += 1) {
+    await people.nth(index).click({ timeout: 15_000 });
     await settle(page);
-    await tap(page, 'Release my saved spots');
-    ids.basket = null;
-    await page.goto(`${base}/registration/start/${ids.cartOffering}`, { waitUntil: 'load' });
-    await settle(page);
+    found = (await going.count()) > 0;
   }
-  if (ids.basket) {
-    await page.goto(`${base}/registration/basket/${ids.basket}`, { waitUntil: 'load' });
-    await settle(page);
-    return;
+  if (found) {
+    await going.click({ timeout: 15_000 });
+    // The toast is captured while it shows: no wait for the network to go quiet here.
+    await page.waitForTimeout(700);
+    await hideDemoOverlay(page);
   }
-  const type = page.getByRole('button', { name: 'Registration type', exact: true });
-  if ((await type.count()) > 0) {
-    await type.first().click();
+  ids.afterCapture = async () => {
+    try {
+      await page.getByRole('button', { name: 'Undo', exact: true }).click({ timeout: 3_000 });
+    } catch {
+      // The toast has gone: the answer stays, as a tap by a person would.
+    }
+    await settle(page);
+    if (count > 0) await tapRadioIn(page, 'Show activities for', 0);
+  };
+}
+
+/**
+ * 3b: the Pay sheet after the development payment method that is declined (`--dev-payments`
+ * only; a release build has no payment method to decline).
+ */
+async function payDeclined(page, ids) {
+  await tapNamed(page, /^Pay \$/);
+  ids.expectRefusal = true;
+  try {
     await page
-      .getByRole('radio', { name: /^Register a child\./ })
+      .getByRole('radio', { name: /declined/i })
       .first()
-      .click({ timeout: 15_000 });
-    await settle(page);
+      .click({ timeout: 8_000 });
+    await page
+      .getByRole('button', { name: /^Pay \$/ })
+      .last()
+      .click({ timeout: 8_000 });
+    await page.waitForTimeout(2_500);
+  } catch {
+    // Captured as it is: this build offers no declined method.
   }
-  await checkEligible(page);
-  await page
-    .getByRole('button', { name: /^Add (to cart|\d+ people to cart)$/ })
-    .first()
-    .click();
-  await page.waitForURL(/\/registration\/basket\//, { timeout: 30_000 });
-  ids.basket = page.url().split('/registration/basket/')[1].split(/[?#]/)[0];
-  ids.basketStatus = 'open';
   await settle(page);
 }
 
-/** Review: "Get your price" on the cart opens the price (its id is the Pay step's). */
-async function getPrice(page, ids) {
-  await page
-    .getByRole('button', { name: 'Get your price', exact: true })
-    .click({ timeout: 15_000 });
-  await page.waitForURL(/\/registration\/quote\//, { timeout: 30_000 });
-  ids.quote = page.url().split('/registration/quote/')[1].split(/[?#]/)[0];
+/** Register starts at Who for the camp with the most weeks to choose from. */
+const registerPath = (ids) => `/registration/start/${ids.camp}`;
+
+/**
+ * Register: ticks the first person who can join on Who, then "Continue" (Options, when the
+ * activity has something to choose), and for `review` the price bar's "Review" (Review & pay:
+ * the spot is saved and priced on the server).
+ */
+async function registerTo(page, step) {
+  await page.getByRole('checkbox', { disabled: false }).first().click({ timeout: 15_000 });
+  await page.getByTestId('who-continue').click({ timeout: 15_000 });
+  await settle(page);
+  if (step === 'options') return;
+  const review = page.getByRole('button', { name: 'Review', exact: true });
+  if ((await review.count()) > 0) await review.first().click({ timeout: 15_000 });
+  await page.getByTestId('register-review').waitFor({ timeout: 30_000 });
   await settle(page);
 }
 
-/** Pay: "Save my spots" holds the cart; the pay-at-desk message then shows (release build). */
-async function saveSpots(page, ids) {
-  await tap(page, 'Save my spots');
-  ids.basketStatus = 'held';
+/** 1f: Review & pay, and the id of the cart it saved the spot in (for the cart step). */
+async function reviewAndRemember(page, ids) {
+  await registerTo(page, 'review');
+  const held = await readHeldBasket(page);
+  ids.basket = held?.id ?? null;
+  ids.basketStatus = held?.status ?? null;
+}
+
+/** The customer's cart in progress, as the API lists it now. */
+async function readHeldBasket(page) {
+  const baskets = await page.evaluate(async (apiBase) => {
+    const session = JSON.parse(globalThis.sessionStorage.getItem('sportspark.session') ?? 'null');
+    const response = await globalThis.fetch(`${apiBase}/me/baskets?limit=20`, {
+      headers: { Authorization: `Bearer ${session?.token ?? ''}` },
+    });
+    return response.ok ? response.json() : null;
+  }, api);
+  return itemsOf(baskets).find(inProgress) ?? null;
 }
 
 /** After the held cart is captured, its spots are released so the next set starts a fresh cart. */
@@ -368,10 +549,9 @@ function releaseAfter(page, ids) {
     try {
       await tap(page, 'Release my saved spots');
     } catch {
-      // Captured as it is; the next set's cart step releases what is still held.
+      // Captured as it is; the end of the set releases what is still held.
     }
     ids.basket = null;
-    ids.quote = null;
     ids.basketStatus = null;
   };
 }
@@ -394,9 +574,11 @@ const inProgress = (b) =>
 
 /**
  * Reads, as the signed-in parent, the ids the dynamic routes need: published offerings by kind (a
- * term program, a camp, a rental), the first team entry, a cart in progress, an open amount due and
- * a completed registration. The page asks the API itself, with the session the app stored
- * (src/session/secure-session-store.web.ts).
+ * term program, the camp with the most weeks, a rental), the first team entry, the next game and
+ * its team, a game cancelled today, a child of the household, a waitlist place on offer, a team
+ * invitation waiting, a notice about a conversation, a cart in progress, an open amount due, a
+ * completed registration and a payment. The page asks the API itself, with the session the app
+ * stored (src/session/secure-session-store.web.ts).
  */
 async function readIds(page) {
   const answers = await page.evaluate(async (apiBase) => {
@@ -409,36 +591,61 @@ async function readIds(page) {
     };
     const me = await read('/me');
     const personId = me?.person?.id ?? '';
+    const from = new Date(Date.now() - 24 * 3_600_000).toISOString();
+    const to = new Date(Date.now() + 60 * 24 * 3_600_000).toISOString();
     return {
+      me,
+      now: Date.now(),
       offerings: await read('/offerings?limit=50'),
       teamEntries: await read('/me/team-entries'),
+      fixtures: await read(`/me/fixtures?from=${from}&to=${to}`),
       baskets: await read('/me/baskets?limit=20'),
       obligations: await read(`/obligations?debtorPersonId=${personId}`),
       checkouts: await read('/me/registration-checkouts?limit=20'),
       payments: await read('/me/payments?status=succeeded&limit=5'),
+      waitlist: await read('/me/waitlist-entries'),
+      invitations: await read('/me/team-invitations?status=pending&limit=50'),
+      inbox: await read('/me/inbox?limit=50'),
     };
   }, api);
   const open = (o) => o.publicationState === 'registration_open';
   const ofKind = (kind) => firstId(answers.offerings, undefined, (o) => open(o) && o.kind === kind);
+  // Register is driven for the camp with the most weeks (camps of one program are its weeks).
+  const camps = itemsOf(answers.offerings).filter((o) => open(o) && o.kind === 'camp');
+  const weeksOf = (camp) => camps.filter((o) => o.programId === camp.programId).length;
+  const camp = [...camps].sort((a, b) => weeksOf(b) - weeksOf(a))[0] ?? null;
   const basket = itemsOf(answers.baskets).find(inProgress) ?? null;
-  // The cart registers the child for a term program they are not registered for already (an
-  // equivalent registration is refused, DUPLICATE_ENTITLEMENT) and that needs no coach approval.
-  const registered = new Set(
-    itemsOf(answers.baskets)
-      .filter((b) => b.status === 'fulfilled')
-      .flatMap((b) => (b.lines ?? []).map((l) => l.offeringId)),
+  const fixtures = itemsOf(answers.fixtures)
+    .filter((f) => typeof f.scheduledStart === 'string')
+    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
+  const ahead = fixtures.find(
+    (f) => f.status === 'scheduled' && new Date(f.scheduledStart).getTime() > answers.now,
   );
-  const cartOffering = firstId(
-    answers.offerings,
-    undefined,
-    (o) => open(o) && o.kind === 'term' && !registered.has(o.id) && !/approval/i.test(o.name),
+  // The team entry of the household in that game (the team thread's), when the read says which.
+  const entries = itemsOf(answers.teamEntries).map((e) => e?.teamEntry?.id);
+  const fixtureTeam = ahead
+    ? ([ahead.home?.teamEntryId, ahead.away?.teamEntryId].find((id) => entries.includes(id)) ??
+      null)
+    : null;
+  const day = (instant) => new Date(instant).toDateString();
+  const cancelled = fixtures.find(
+    (f) => f.status === 'canceled' && day(f.scheduledStart) === day(answers.now),
+  );
+  const thread = itemsOf(answers.inbox).find(
+    (n) => n.kind === 'thread_message' && n.subject?.type === 'message_thread',
   );
   return {
     offering: ofKind('term'),
-    cartOffering,
-    camp: ofKind('camp'),
+    camp: camp?.id ?? null,
     rental: ofKind('rental'),
     team: firstId(answers.teamEntries, (e) => e?.teamEntry?.id),
+    fixture: ahead?.id ?? null,
+    fixtureTeam,
+    cancelledToday: cancelled?.id ?? null,
+    child: answers.me?.authorities?.[0]?.subjectPersonId ?? null,
+    waitlistOffer: itemsOf(answers.waitlist).find((e) => e.status === 'offered')?.id ?? null,
+    invitation: firstId(answers.invitations),
+    thread: thread?.subject?.id ?? null,
     basket: basket?.id ?? null,
     basketStatus: basket?.status ?? null,
     obligation: firstId(answers.obligations, undefined, (o) => o.totals?.remainingMinor > 0),
@@ -553,7 +760,8 @@ let bundleCache = null;
 const paymentPatch = { patched: null };
 async function servePatchedBundle(route) {
   if (!bundleCache) {
-    const response = await route.fetch();
+    // The first request of a cold development server builds the bundle: allow it the time.
+    const response = await route.fetch({ timeout: 300_000 });
     const text = await response.text();
     const count = text.split(DEV_PICKER).length - 1;
     let body = text.replaceAll(DEV_PICKER, 'const DevPaymentMethodPicker = false ?');
@@ -594,18 +802,29 @@ async function captureSet(browser, theme, viewport, withOfflinePass) {
     if (!response.url().startsWith(api) || method === 'GET' || method === 'OPTIONS') return;
     if (response.status() < 400) return;
     const body = await response.json().catch(() => null);
+    // A step that shows a refusal on purpose (a declined card) says so before it acts.
+    if (ids.expectRefusal) return;
     errors.push(
       `${method} ${response.url().replace(api, '')} answered ${response.status()} ${body?.code ?? ''} ${body?.message ?? ''}`.trim(),
     );
   });
   let ids = {};
   const shots = [];
-  const wanted = (name) => only.length === 0 || only.includes(name);
+  const wanted = (route) => only.length === 0 || only.some((token) => routeIs(route, token));
+  const wantedOffline = only.length === 0 || only.includes('offline') || only.includes('3f');
 
-  /** Visits one route, runs its `act`, captures it. Returns false when it could not. */
+  /** Visits one route, runs its `act`, captures it; a route that cannot be reached is skipped. */
   const capture = async (route, file) => {
+    const name = shotName(route);
+    if (route.devPaymentsOnly && !devPayments) {
+      shots.push({
+        name,
+        skipped: 'shown with --dev-payments only (a release build has no card to decline)',
+      });
+      return;
+    }
     if (route.needs && !ids[route.needs]) {
-      shots.push({ name: route.name, skipped: `no ${route.needs} in the demo data` });
+      shots.push({ name, skipped: route.missing ?? `no ${route.needs} in the demo data` });
       return;
     }
     const target = typeof route.path === 'function' ? route.path(ids) : route.path;
@@ -614,7 +833,7 @@ async function captureSet(browser, theme, viewport, withOfflinePass) {
       await settle(page);
       if (route.act) await route.act(page, ids);
     } catch (error) {
-      errors.push(`${route.name}: ${error.message.split('\n')[0]}`);
+      errors.push(`${name}: ${error.message.split('\n')[0]}`);
     }
     const shown = page.url().replace(base, '');
     if (route.pages) {
@@ -623,7 +842,7 @@ async function captureSet(browser, theme, viewport, withOfflinePass) {
       const files = await capturePages(page, dir, stem, max);
       files.forEach((pageFile, index) =>
         shots.push({
-          name: index === 0 ? route.name : `${route.name} ${index + 1}`,
+          name: index === 0 ? name : `${name} ${index + 1}`,
           route: route.name,
           file: pageFile,
           path: shown,
@@ -631,19 +850,25 @@ async function captureSet(browser, theme, viewport, withOfflinePass) {
       );
     } else {
       await page.screenshot({ path: path.join(dir, file) });
-      shots.push({ name: route.name, route: route.name, file, path: shown });
+      shots.push({ name, route: route.name, file, path: shown });
     }
     if (ids.afterCapture) {
       const after = ids.afterCapture;
       ids.afterCapture = null;
-      await after();
+      try {
+        await after();
+      } catch (error) {
+        errors.push(`${name} (putting back): ${error.message.split('\n')[0]}`);
+      }
     }
+    ids.expectRefusal = false;
   };
+  const fileOf = (route, index) => `${String(index).padStart(2, '0')}-${shotName(route)}.png`;
 
   let n = 0;
   for (const route of ROUTES.filter((r) => r.signedOut)) {
     n += 1;
-    if (wanted(route.name)) await capture(route, `${String(n).padStart(2, '0')}-${route.name}.png`);
+    if (wanted(route)) await capture(route, fileOf(route, n));
   }
   let signedIn = true;
   try {
@@ -657,39 +882,44 @@ async function captureSet(browser, theme, viewport, withOfflinePass) {
   }
   for (const route of signedIn ? ROUTES.filter((r) => !r.signedOut) : []) {
     n += 1;
-    if (wanted(route.name)) await capture(route, `${String(n).padStart(2, '0')}-${route.name}.png`);
+    if (wanted(route)) await capture(route, fileOf(route, n));
   }
-  // A cart left with saved spots (a failed step) is released for the next set.
-  if (signedIn && ids.basket && ids.basketStatus === 'held') {
+  // A cart left with saved spots (Review without the cart step, or a failed step) is released, so
+  // the next set and the next run start from nothing.
+  if (signedIn) {
     try {
-      await page.goto(`${base}/registration/basket/${ids.basket}`, { waitUntil: 'load' });
-      await settle(page);
-      await tap(page, 'Release my saved spots');
-    } catch {
-      // The next set's cart step tries again.
+      const held = await readHeldBasket(page);
+      if (held?.status === 'held') {
+        await page.goto(`${base}/registration/basket/${held.id}`, { waitUntil: 'load' });
+        await settle(page);
+        await tap(page, 'Release my saved spots');
+      }
+    } catch (error) {
+      errors.push(`releasing the saved spots: ${error.message.split('\n')[0]}`);
     }
   }
-  if (signedIn && wanted('offline')) {
-    // Offline: Home with the connection dropped after it loaded (SCR-C-40).
+  if (signedIn && wantedOffline) {
+    // Offline (handoff 3f; SCR-C-40): Home with the connection dropped after it loaded.
     await page.goto(`${base}/`, { waitUntil: 'load', timeout: 120_000 });
     await settle(page);
     await context.setOffline(true);
     await page.waitForTimeout(1_500);
-    await page.screenshot({ path: path.join(dir, '99-offline-home.png') });
+    await page.screenshot({ path: path.join(dir, '99-3f-home-offline.png') });
     shots.push({
-      name: 'offline-home',
+      name: '3f-home-offline',
       route: 'offline-home',
-      file: '99-offline-home.png',
+      file: '99-3f-home-offline.png',
       path: '/ (offline)',
     });
     await context.setOffline(false);
   }
-  if (signedIn && withOfflinePass && wanted('offline')) {
+  if (signedIn && withOfflinePass && wantedOffline) {
     // The offline pass: each screen loaded, then the connection dropped.
     let k = 0;
-    for (const name of offlineRoutes) {
-      const route = ROUTES.find((r) => r.name === name && !r.act && !r.signedOut);
+    for (const token of offlineRoutes) {
+      const route = ROUTES.find((r) => routeIs(r, token) && !r.act && !r.signedOut);
       if (!route || (route.needs && !ids[route.needs])) continue;
+      const name = route.name;
       k += 1;
       const target = typeof route.path === 'function' ? route.path(ids) : route.path;
       const file = `O${String(k).padStart(2, '0')}-offline-${name}.png`;
@@ -777,7 +1007,13 @@ const THUMB = 180;
  * Legends. Returns the HTML.
  */
 function beforeAfterSheet(sets) {
-  const stemName = (file) => file.replace(/^(\d\d|O\d\d)-/, '').replace(/\.png$/, '');
+  // "06-1b-home.png" and an earlier run's "06-home.png" are the same route.
+  const boards = new Map(ROUTES.filter((r) => r.board).map((r) => [shotName(r), r.name]));
+  boards.set('3f-home-offline', 'offline-home');
+  const stemName = (file) => {
+    const stem = file.replace(/^(\d\d|O\d\d)-/, '').replace(/\.png$/, '');
+    return boards.get(stem) ?? stem;
+  };
   const beforeFiles = (theme, size) => {
     const dir = path.join(outDir, 'before', theme, size);
     if (!existsSync(dir)) return new Map();
