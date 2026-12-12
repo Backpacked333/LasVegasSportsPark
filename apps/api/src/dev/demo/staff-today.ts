@@ -171,7 +171,8 @@ export async function seedStaffToday(
     });
   });
 
-  // The class session at T0 + 15 on the court: an extra session of the term class.
+  // The class session at T0 + 15 on the court: an extra session of the term class, for an hour or
+  // until the next activity booked on the court starts (tour issue 4-7).
   await optional(ctx, 'the class session on the court', async () => {
     const title = catalog.smallClass.name;
     const start = at(15);
@@ -182,7 +183,7 @@ export async function seedStaffToday(
       title,
       sport: 'soccer',
       scheduledStart: start,
-      scheduledEnd: at(75),
+      scheduledEnd: classSessionEnd(listed.items, spaces.court, start, at(75)),
       resourceIds: [spaces.court],
       commitments: [{ partyType: 'person', partyId: staff.coach.personId, role: 'coach' }],
       sourceType: 'offering',
@@ -310,6 +311,38 @@ export async function seedStaffToday(
   }
   await settle(ctx);
   return { t0: new Date(t0).toISOString(), fixtureIds };
+}
+
+/** The shortest the extra class session runs (minutes) when the court is booked after it. */
+const SHORTEST_CLASS_MINUTES = 30;
+
+/**
+ * When the extra class session on the court ends (tour issue 4-7): at `end`, or earlier where the
+ * next activity booked on the court starts, so it never overlaps it. The desk family's Junior
+ * Skills (front-desk.ts) is placed from the clock when that stage runs; with the demo clock moving
+ * while the seed runs (`--at`), the hour after T0 reached into it and the session was refused
+ * (RESOURCE_CONFLICT). Never shorter than half an hour: then the original end stands and the
+ * scheduling module decides.
+ */
+export function classSessionEnd(
+  events: ReadonlyArray<{
+    scheduledStart: string;
+    scheduledEnd: string;
+    status: string;
+    resourceIds: readonly string[];
+  }>,
+  courtId: string,
+  start: string,
+  end: string,
+): string {
+  const from = Date.parse(start);
+  const next = events
+    .filter((e) => e.status !== 'canceled' && e.resourceIds.includes(courtId))
+    .map((e) => Date.parse(e.scheduledStart))
+    .filter((t) => t > from && t < Date.parse(end))
+    .sort((a, b) => a - b)[0];
+  if (next === undefined || next - from < SHORTEST_CLASS_MINUTES * MINUTE) return end;
+  return new Date(next).toISOString();
 }
 
 const EXTRA_PLAYERS: ReadonlyArray<[string, string]> = [
