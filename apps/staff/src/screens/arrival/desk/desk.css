@@ -919,6 +919,25 @@
   color: var(--tone-neutral);
   font-weight: 700;
 }
+/*
+ * Tour issue 4-5: in the 330 px side column the state and "Coming after all" left the name a few
+ * pixels, one word per line. The name and activity take the row beside the avatar; the state and
+ * the button go on the line under them, each kept on one line.
+ */
+.desk-away .desk-expected-row {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.desk-away .desk-expected-text {
+  flex: 1 1 calc(100% - 40px);
+}
+.desk-away .desk-expected-state {
+  margin-left: 40px;
+  white-space: nowrap;
+}
+.desk-away .desk-link-button {
+  white-space: nowrap;
+}
 .desk-link-button {
   min-height: 32px;
   border: 0;
