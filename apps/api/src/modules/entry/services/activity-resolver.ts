@@ -29,6 +29,8 @@ export interface ResolvedActivity {
   canceledAt: Date | null;
   /** Catalog offering of a session activity. */
   offeringId: string | null;
+  /** The offering's name for a session activity (what a family registered for); absent for an event. */
+  offeringName?: string;
   /** The scheduling event behind the activity (the event itself, or the session's event). */
   schedulingEventId: string | null;
   /** Forms the participant must have acknowledged (catalog required form policy versions). */
@@ -185,6 +187,7 @@ export class ActivityResolver {
         timezone: facility.timezone,
         facilitySettings: facility.settings,
         title: (session.title ?? `${offering.name} (session ${session.sequence})`).slice(0, 300),
+        offeringName: offering.name,
         start: new Date(session.scheduledStart),
         end: new Date(session.scheduledEnd),
         canceled: false,
@@ -227,6 +230,7 @@ export class ActivityResolver {
       timezone: facility.timezone,
       facilitySettings: facility.settings,
       title: (session.title ?? `${offering.name} (session ${session.sequence})`).slice(0, 300),
+      offeringName: offering.name,
       start: new Date(session.scheduledStart),
       end: new Date(session.scheduledEnd),
       canceled: session.status === 'canceled',

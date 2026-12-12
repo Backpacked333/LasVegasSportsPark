@@ -346,6 +346,68 @@ describe('arrival checks with required waivers (SPK-REG-011, proposed)', () => {
     expect(waiverIssues(fine)).toEqual([]);
   });
 
+  it("SPK-REG-011, SPK-REG-009 (tour issue 4-1): a waiver the guardian accepted while registering for one activity clears every activity that requires it; a form one activity requires is that activity's own, named with it, and signing it admits the child", async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'block' });
+    // The camp the guardian registered for, and the class the child arrives for: both require
+    // the same waiver family.
+    const camp = await programRequiring(policyKey);
+    const skills = await programRequiring(policyKey);
+    const child = await participant(skills);
+    // Accepted for the child while registering for the camp (the registration's waiver step).
+    const accepted = await t.http
+      .post('/v1/waiver-acceptances')
+      .set(fam.guardian.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId: child, policyKey });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    await enroll(t, camp, child, fam.guardian.personId);
+
+    // The class's arrival check reads the acceptance: the waiver is not missing there.
+    const cleared = await checkIn(skills, child);
+    expect(cleared.status).toBe('admitted');
+    expect(waiverIssues(cleared)).toEqual([]);
+
+    // A third class asks for a form of its own (a policy version on that offering): the waiver
+    // accepted for the family does not stand in for it, and the issue names the form and the
+    // activity it belongs to.
+    const club = await program(t, manager, { from: '12:00', to: '13:00' });
+    await enroll(t, club, child, fam.guardian.personId, { acknowledge: false });
+    const offering = await t.db
+      .selectFrom('offerings')
+      .select('name')
+      .where('id', '=', club.offering.offeringId)
+      .executeTakeFirstOrThrow();
+    const form = await t.db
+      .selectFrom('policy_versions')
+      .select('title')
+      .where('id', '=', club.offering.formPolicyVersionId)
+      .executeTakeFirstOrThrow();
+    const held = await checkIn(club, child);
+    expect(held.status).toBe('held');
+    expect(held.issues.filter((i) => i.severity === 'blocking')).toEqual([
+      {
+        code: 'missing_acknowledgment',
+        severity: 'blocking',
+        message: `"${form.title}", a form ${offering.name} requires, has not been signed for this participant.`,
+        nextAction: 'complete_acknowledgment',
+        reference: { type: 'policy_version', id: club.offering.formPolicyVersionId },
+      },
+    ]);
+    // The guardian signs that form (as the parent app asks for it): the recheck admits the child.
+    const signed = await t.http
+      .post('/v1/acknowledgments')
+      .set(fam.guardian.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId: child, policyVersionId: club.offering.formPolicyVersionId });
+    expect(signed.status, JSON.stringify(signed.body)).toBe(201);
+    const rechecked = await post(t, `/v1/session-checkins/${held.id}/recheck`, desk, {
+      expectedRevision: held.revision,
+    });
+    expect(rechecked.status, JSON.stringify(rechecked.body)).toBe(200);
+    expect(rechecked.body.status).toBe('admitted');
+  });
+
   it('SPK-REG-011 with liability waivers turned off: check-in evaluates and shows nothing new', async () => {
     const policyKey = waiverKey();
     await waiver(policyKey, { enforcement: 'block' });
