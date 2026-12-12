@@ -22,7 +22,13 @@ import {
   oneFacilityRoutes,
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
-import { FACILITY_A, FACILITY_B, createTestApp, staffMe } from '../../../testing/test-app';
+import {
+  FACILITY_A,
+  FACILITY_B,
+  createTestApp,
+  mePermissions,
+  staffMe,
+} from '../../../testing/test-app';
 
 const GAME = event({
   id: 'e-game',
@@ -87,7 +93,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/schedule/calendar'));
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '18:00 to 19:30 PDT',
+      '6:00 PM to 7:30 PM PDT',
     );
     const request = app.fake.requests.find((r) => r.route === '/events');
     expect(request?.query).toMatchObject({
@@ -107,7 +113,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(within(pitch).getByText('U12 Red v Blue')).toBeInTheDocument();
     expect(
       within(pitch).getByText(
-        /Space occupied .*17:45 to 19:40 PDT \(setup 15 min, cleanup 10 min\)/,
+        /Space occupied .*5:45 PM to 7:40 PM PDT \(setup 15 min, cleanup 10 min\)/,
       ),
     ).toBeInTheDocument();
     // The pitch is blocked by the south half's own booking too.
@@ -150,19 +156,20 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
         '2026-10-25T07:00:00.000Z',
       ),
     );
-    await user.selectOptions(screen.getByRole('combobox', { name: 'View' }), 'Week');
+    // Week (S 2b) keeps the date: the Monday-to-Sunday week holding Sunday 2026-10-25.
+    await user.click(screen.getByRole('radio', { name: 'Week' }));
     await waitFor(() =>
-      expect(app.fake.requests.filter((r) => r.route === '/events').at(-1)?.query.end).toBe(
-        // Seven local days from 2026-10-25: local midnight of 2026-11-01 is still PDT.
-        '2026-11-01T07:00:00.000Z',
-      ),
+      expect(app.fake.requests.filter((r) => r.route === '/events').at(-1)?.query).toMatchObject({
+        start: '2026-10-19T07:00:00.000Z',
+        end: '2026-10-26T07:00:00.000Z',
+      }),
     );
     await user.click(screen.getByRole('button', { name: 'Next week' }));
     await waitFor(() =>
       expect(app.fake.requests.filter((r) => r.route === '/events').at(-1)?.query).toMatchObject({
-        start: '2026-11-01T07:00:00.000Z',
+        start: '2026-10-26T07:00:00.000Z',
         // The week holds the 25-hour day of 2026-11-01 and ends at midnight PST.
-        end: '2026-11-08T08:00:00.000Z',
+        end: '2026-11-02T08:00:00.000Z',
       }),
     );
   });
@@ -210,9 +217,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
       routes: routes({ 'GET /events': page([]), 'GET /closures': { status: 200, body: [] } }),
     });
     render(app.at('/schedule/calendar'));
-    expect(
-      await screen.findByRole('heading', { name: 'No events in this range' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing is booked on this day yet/)).toBeInTheDocument();
     expect(screen.getByTestId(`calendar-resource-${PITCH}`)).toHaveTextContent(
       'Free for the whole range.',
     );
@@ -350,7 +355,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     render(app.at('/schedule/calendar'));
     // 18:00 to 19:30 in Los Angeles is 21:00 to 22:30 in New York.
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '21:00 to 22:30 EDT',
+      '9:00 PM to 10:30 PM EDT',
     );
     expect(app.fake.requests.find((r) => r.route === '/events')?.query).toMatchObject({
       start: '2026-10-24T04:00:00.000Z',
@@ -372,13 +377,13 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     );
     expect(notice).toHaveTextContent('so times are shown in UTC');
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '01:00 to 02:30 UTC',
+      '1:00 AM to 2:30 AM UTC',
     );
     app.fake.set('GET /facilities', facilityDirectory());
     await user.click(within(notice).getByRole('button', { name: 'Load facilities again' }));
     await waitFor(() => expect(screen.queryByTestId('zone-unknown')).toBeNull());
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '18:00 to 19:30 PDT',
+      '6:00 PM to 7:30 PM PDT',
     );
   });
 
@@ -507,12 +512,39 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(screen.queryByTestId('events-truncated')).toBeNull();
   });
 
+  it('SPK-SCHED-005 (tour issue 2-9): drafts are read only with the drafts permission, so the front desk schedule makes no refused read', async () => {
+    const desk = createTestApp({
+      routes: routes({ 'GET /me/permissions': mePermissions({ staffRoles: ['front_desk'] }) }),
+    });
+    render(desk.at('/schedule/calendar'));
+    expect(await screen.findByTestId('calendar-event-e-game')).toBeInTheDocument();
+    expect(desk.fake.requests.some((r) => r.route === '/schedule-drafts')).toBe(false);
+  });
+
+  it('SPK-SCHED-005: a role with drafts reads the facility drafts for the grid', async () => {
+    const scheduler = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['scheduler'],
+          actions: ['scheduling.manage_drafts'],
+        }),
+        'GET /schedule-drafts': { status: 200, body: [] },
+      }),
+    });
+    render(scheduler.at('/schedule/calendar'));
+    await waitFor(() =>
+      expect(scheduler.fake.requests.find((r) => r.route === '/schedule-drafts')?.query).toEqual({
+        facilityId: FACILITY_A,
+      }),
+    );
+  });
+
   it('CAT-01: lists the program sessions at the facility in the same window, in the facility zone', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/schedule/calendar'));
     const row = await screen.findByTestId(`facility-session-${SESSION_ID}`);
     expect(row).toHaveTextContent('U8 Saturday skills: session 3');
-    expect(row).toHaveTextContent('16:00 to 17:00 PDT');
+    expect(row).toHaveTextContent('4:00 PM to 5:00 PM PDT');
     expect(within(row).getByText('scheduled')).toBeInTheDocument();
     expect(
       within(row).getByRole('link', { name: 'Offering setup for U8 Saturday skills' }),
@@ -608,12 +640,12 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     render(app.at('/schedule/calendar'));
     const pitchRow = await screen.findByRole('group', { name: 'Timeline, Pitch 1' });
     const block = within(pitchRow).getByRole('button', {
-      name: /^U12 Red v Blue, Game, .*18:00 to 19:30 PDT, published/,
+      name: /^U12 Red v Blue, Game, .*6:00 PM to 7:30 PM PDT, Published/,
     });
     const south = screen.getByTestId(`timeline-row-${HALF_B}`);
     expect(
       within(south).getByRole('button', {
-        name: /U9 practice \(planned\), Practice, .*draft: not published/,
+        name: /U9 practice \(planned\), Practice, .*Not published/,
       }),
     ).toHaveAttribute('data-status', 'draft');
     // The rail summarizes the day until a block is chosen.
@@ -623,14 +655,12 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(block).toHaveAttribute('aria-pressed', 'true');
     expect(within(rail).getByRole('heading', { name: 'U12 Red v Blue' })).toBeInTheDocument();
     expect(
-      within(rail).getByText(/17:45 to 19:40 PDT \(setup 15 min, cleanup 10 min\)/),
+      within(rail).getByText(/5:45 PM to 7:40 PM PDT \(setup 15 min, cleanup 10 min\)/),
     ).toBeVisible();
-    expect(within(rail).getByRole('link', { name: 'Change in a draft' })).toHaveAttribute(
-      'href',
-      '/schedule/drafts',
-    );
+    // The rail's actions: the fix of a failed check (or check-in), Move, Message.
+    expect(within(rail).getByRole('button', { name: 'Move' })).toBeInTheDocument();
     // The maintenance restriction on the north half is a block too, leading to its impact.
-    const north = screen.getByTestId(`timeline-row-${HALF_A}`);
+    const north = await screen.findByTestId(`timeline-row-${HALF_A}`);
     await user.click(
       within(north).getByRole('button', { name: /^Maintenance restriction: Goal mouth repair/ }),
     );
@@ -642,18 +672,32 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(within(rail).getByRole('heading', { name: 'At a glance' })).toBeInTheDocument();
   });
 
-  it('kind chips dim the other kinds on the timeline without hiding any text', async () => {
+  it('S 1b: kind chips count and filter the grid to that kind, without hiding any text', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: routes() });
+    const RENTAL = event({
+      id: 'e-rental',
+      title: 'Ortiz rental',
+      kind: 'rental',
+      resourceIds: [ROOM],
+      scheduledStart: '2026-10-24T20:00:00.000Z',
+      scheduledEnd: '2026-10-24T21:00:00.000Z',
+    });
+    const app = createTestApp({ routes: routes({ 'GET /events': page([GAME, SMALL, RENTAL]) }) });
     render(app.at('/schedule/calendar'));
-    const chip = await screen.findByRole('button', { name: 'Game' });
-    expect(chip).toHaveAttribute('aria-pressed', 'true');
-    await user.click(chip);
-    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    const all = await screen.findByRole('button', { name: 'All 3' });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    const rental = screen.getByRole('button', { name: 'Rental 1' });
+    await user.click(rental);
+    expect(rental).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /^U12 Red v Blue, Game/ })).toHaveAttribute(
       'data-dim',
       'true',
     );
+    expect(screen.getByRole('button', { name: /^Ortiz rental, Rental/ })).not.toHaveAttribute(
+      'data-dim',
+    );
     expect(bySpace().getByText('U12 Red v Blue')).toBeInTheDocument();
+    await user.click(rental);
+    expect(all).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -6,18 +6,21 @@
  * - loading, empty, error (code, safe message, correlation reference, recovery action),
  * - offline-stale (age of what is shown, actions unavailable offline),
  * - unavailable (protected NOT_FOUND or ACCESS_DENIED: "not available", never "exists but denied"),
- * - pending-decision (names the DEC-### and owner; nothing invented),
- * - turned-off (a conditional capability the organization has switched off, K-12: names the
- *   decisions that may turn it on, DEC-016 and its own record). An `error` that is the API's
+ * - pending-decision (says in words that a decision is pending and who owns it; nothing invented),
+ * - turned-off (a conditional capability the organization has switched off, K-12: says who
+ *   decides whether it is used). An `error` that is the API's
  *   ACCESS_DENIED `CAPABILITY_DISABLED` answer renders this state too, so every screen shows a
  *   turned-off capability the same way, never as "not available to you" or a failure.
+ *
+ * Staff screens follow the customer app's copy rule (PA-11, SPK-UX-011 **Proposed**; tour issue
+ * 4-4): a pending decision is named in words, never by its code. The decision and requirement
+ * codes stay on the element (`data-decisions`) for support and tests, and in the documentation.
  */
 import {
   formatAge,
   recoveryActionFor,
   turnedOffFromError,
   turnedOffLabel,
-  turnedOffMessage,
   type ApiError,
 } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
@@ -25,6 +28,26 @@ import { Button } from './Button';
 import { CommandButton } from './CommandButton';
 import { Icon } from './Icon';
 import { StatusBadge } from './StatusBadge';
+
+/**
+ * "Fee rules is not available yet: it waits on a decision that has not been made (owner:
+ * Finance)." The decision is said in words; its code stays on the element (tour issue 4-4).
+ */
+export function pendingDecisionWords(subject: string, count: number, owner?: string): string {
+  const which = count > 1 ? 'decisions that have' : 'a decision that has';
+  return `${subject} is not available yet: it waits on ${which} not been made${
+    owner ? ` (owner: ${owner})` : ''
+  }.`;
+}
+
+/** The turned-off state in words: who decides, and how it is turned on (K-12, tour issue 4-4). */
+export function turnedOffWords(owner = 'Product owner'): string {
+  return (
+    `This is turned off for this organization. Whether it is used is decided by the ` +
+    `${owner.toLowerCase()}; a system administrator turns it on in Capability switches ` +
+    `once it is decided. Everything else works without it.`
+  );
+}
 
 interface ActionProps {
   actionLabel?: string;
@@ -71,12 +94,17 @@ export function StateView(props: StateViewProps) {
           error: props.error,
         }
       : props;
+  const decisions =
+    shown.variant === 'pending-decision' || shown.variant === 'turned-off'
+      ? shown.decisions.join(' ')
+      : undefined;
   return (
     <section
       className="state"
       aria-live="polite"
       data-variant={shown.variant}
       data-testid={`state-${shown.variant}`}
+      data-decisions={decisions}
     >
       {body(shown)}
     </section>
@@ -172,18 +200,14 @@ function body(props: StateViewProps): ReactNode {
       return (
         <>
           <StatusBadge tone="pending" label="Waiting on a decision" />
-          <p>
-            {props.subject} is not available yet: it depends on {props.decisions.join(', ')}, which
-            {props.decisions.length === 1 ? ' has' : ' have'} not been decided
-            {props.owner ? ` (owner: ${props.owner})` : ''}.
-          </p>
+          <p>{pendingDecisionWords(props.subject, props.decisions.length, props.owner)}</p>
         </>
       );
     case 'turned-off':
       return (
         <>
           <StatusBadge tone="neutral" label={turnedOffLabel(props.subject)} />
-          <p>{turnedOffMessage(props.decisions, props.owner)}</p>
+          <p>{turnedOffWords(props.owner)}</p>
           {props.stillAvailable ? <p>{props.stillAvailable}</p> : null}
           {props.error ? (
             <p className="caption">

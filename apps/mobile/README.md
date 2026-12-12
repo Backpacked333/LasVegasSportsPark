@@ -59,12 +59,22 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 database, starts the demo API with `CORS_ALLOWED_ORIGINS=http://localhost:8081` and serves the app
 in demo mode in a browser on <http://localhost:8081> (Expo web, `web.output: 'single'` in
 `app.config.ts`). Then `pnpm --filter @sportspark/mobile screenshots --label <name>` signs in through
-the demo parent sign-in by role and name (so it is also an end-to-end smoke test), visits the five
-tabs, an activity, a basket, the family calendar, a team, the Account screens, the pass and the
-inbox, in classic and Legends at 390×844 and 375×667 (scale 2, reduced motion), plus one offline
-view, and writes `screenshots/<name>/` with an `index.html` contact sheet (git-ignored). The demo
-banner and tour card are hidden in the screenshots. The script exits 1 if sign-in fails or the page
-reports an error.
+the demo parent sign-in by role and name (so it is also an end-to-end smoke test), captures the
+signed-out welcome and code steps, then every parent-app screen of the redesign handoff the demo
+data reaches, named by its board id (`07-1b-home.png`, `29-2e-waitlist-offer.png`, `37-4d-message-coach.png`),
+drives one registration through Who, Options and Review & pay (a spot saved on the server, then
+released again) and the other screens (the five tabs, activities, a team, the Account and money
+screens, the pass, the inbox, the empty states), in classic and Legends at 390×844 and 375×667
+(scale 2, reduced motion), plus Home offline (3f) and an offline pass over the main screens, and
+writes `screenshots/<name>/` with an `index.html` contact sheet (git-ignored). `--only 1b,5a`
+captures named routes or board ids. Screens the demo data cannot reach are listed as skipped, not
+failed: 3c (no team invitation waiting), 3g (no game cancelled today), 4e (another family taking
+the last place during payment) and 3b (the declined card, `--dev-payments` only). The demo banner
+(in the layout below the app, so it never covers the tab bar or a sticky footer; "Fold" folds it to
+one line) and tour card are hidden in the screenshots. The script exits 1 if sign-in fails or the page
+reports an error. **Verified** on 2026-12-12 (lane F, `docs/design/park-redesign-2.md`): exit 0
+against `DEMO_PORT_OFFSET=600 pnpm demo --fresh --web`, classic at 390×844 and Legends for 1b, 5a
+and 1g.
 
 - The browser has no secure store: `*.web.ts` stand-ins (theme, session, pass, registration
   progress) keep those values in `localStorage` or `sessionStorage`. Each carries the marker
@@ -72,6 +82,14 @@ reports an error.
   contains it (or `Design system gallery`).
 - Glass is solid on the web, motion follows the browser's reduced-motion setting and haptics are
   silent. A browser render is not native acceptance (§6.2).
+- Money at the point of paying (PA-16, PA-17) has its own targets: `pay-sheet`, `pay-sheet-plan`,
+  `manage-plan`, `tax-summary`, `saved-cards` and `receipt`. By default the harness serves the
+  bundle with every development payment export of `src/features/money/dev` switched off, so these
+  show what a release build shows (the pay-at-desk notice; saved cards listed without "Add a
+  card"); `--dev-payments` shows the saved card, "Pay in full / 3 × $40" and the development card
+  entry. **Verified** on 2026-12-12 by running both against `DEMO_PORT_OFFSET=300 pnpm demo
+--fresh --web` at 390×844 in classic (not a recorded check). The Expo web server does not pick
+  up source edits made after it started here; restart the demo to see a change.
 
 ## What is here and how it is verified
 
@@ -137,8 +155,9 @@ names (`src/ui/theme.ts`):
 
 - **Classic**: a calm warm white (`#F5F5F2`), white cards, pitch green `#0A7040` as the accent,
   night pitch `#0C2219` and floodlight `#C6F36B` for the hero surfaces.
-- **Legends mode**: neutral black (page `#0A0A0B`, cards `#131314`) with one gold accent
-  (`#E8B84A`, labels on gold `#17120A`); the same palette as the staff dashboard's Legends mode.
+- **Legends mode** (handoff M 5d): night green surfaces (page `#0C2219`, cards `#122C21`, lines
+  `#24473A`/`#2F5444`) with floodlight accents (`#C6F36B`, labels on it `#0C2219`). It follows the
+  phone's dark mode until the switch in You is used.
 
 Both keep tinted status pills with glyph and text, the bundled fonts loaded by `app/_layout.tsx`
 (Archivo at one width, in sentence case: titles are the bold face, nothing is set in capitals;
@@ -315,9 +334,11 @@ choices). What a screen builder can rely on, and what each part promises:
   corners, the Android ripple, the platform switch's own colours, and the stored choice across a
   reinstall or a restore from backup. Contrast was checked by calculation, not measured on a
   device.
-- The design's scannable pass symbol (**Pending decision** DEC-023), choosing whose pass to show
-  and "Add to Wallet" are not built; "Maybe" RSVP stays **Pending decision** DEC-064, and arrival
-  notes and directions on the next-up card **Pending decision** POL-046.
+- The design's scannable pass symbol is **Proposed** behind the switch `pass_symbol` (PA-22,
+  DEC-127; `src/screens/pass/qr-code.ts`, **Verified** by `qr-code.test.ts`); "Add to Wallet" is
+  not built (**Pending decision** DEC-023); choosing whose pass to show, "Maybe" (**Proposed**, behind the switch of DEC-064) and
+  Directions are part of the redesign (section "Parent-app redesign" below); arrival notes stay **Pending
+  decision** POL-046.
 
 ### Park UI wiring of the new API reads (verified in jest)
 
@@ -361,7 +382,7 @@ parties, memberships, session packages, point-of-sale receipts) have no SCR-C id
 | SCR-C-02 Account recovery                      | Partial                | Self-service recovery **Pending decision** DEC-018: recovery stays staff-only (`POST /v1/accounts/{id}/relink`). After signing in again the access the API reports is listed, named through `GET /v1/person-names`.                                |
 | SCR-C-03 Home                                  | Implemented and tested | Fixtures, pending reasons, notice participants and a checkout in `recovery_required` (pinned first) come from the API; arrival guidance is SCR-C-04 (POL-046).                                                                                     |
 | SCR-C-04 Next-activity card                    | Partial                | Arrival guidance **Pending decision** POL-046; "Tentative" DEC-064; RSVP for a child DEC-090 (shown, not offered); times on the facility clock the API gives.                                                                                      |
-| SCR-C-05 Facility pass                         | Partial                | Scannable symbol **Pending decision** DEC-023 (reference shown as text); revoked and off-device passes from `GET /v1/me/passes`; household passes are staff-issued.                                                                                |
+| SCR-C-05 Facility pass                         | Partial                | Scannable symbol **Proposed** behind `pass_symbol` (PA-22, DEC-127; off: reference shown as text; scanners DEC-023); revoked and off-device passes from `GET /v1/me/passes`; household passes are staff-issued.                                    |
 | SCR-C-06 Notification inbox                    | Implemented and tested | Read and acknowledge send the notice revision as `expectedRevision`; a stale read re-reads the list.                                                                                                                                               |
 | SCR-C-07 Discover                              | Partial                | Age-band filter **Pending decision** DEC-003 (no API filter; each item shows its age band). Format, date, kind and text filters, promotion badges, "Picked for" suggestions, Package G kinds behind their switches and "In progress" from the API. |
 | SCR-C-08 Offering detail                       | Implemented and tested | Per-participant eligibility from registration options, names from `GET /v1/person-names`, facility time zone; the responsible manager is not shown (staff-only in the API).                                                                        |
@@ -411,23 +432,23 @@ calendar windows, the next-activity card, the RSVP control, section states); scr
 `/fixtures/[id]`, `/sessions/[sessionId]?enrollmentId=…|bookingId=…`, and `/inbox?open=<attemptId>`.
 Route parameters are opaque ids only (§4.14).
 
-| Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Status                                                                                                       | Evidence                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| SCR-C-03 Home in the SPK-UX-003 order: a registration in checkout `recovery_required` pinned first ("Payment received. We are completing your registration." and "Do not pay again"), then urgent changes, next activity, actions required, invitations and offers, results, renewals; promotional messages never on Home; each section has its own loading, error (code and retry), not-available and offline state; empty state points to Discover.                                                                               | **Verified** in jest                                                                                         | `src/screens/home/__tests__/HomeScreen.test.tsx`                            |
-| SCR-C-04 next-activity card: participant (given name or "You"), activity, opponent for fixtures, place as the API states it, time with its time zone, status from journeys.md section 3 ("Payment processing", "Confirmed in <offering>. Awaiting placement.", "Confirmed" differ in words and glyph), the latest change as "Was" and "Now".                                                                                                                                                                                        | **Verified** in jest                                                                                         | `HomeScreen.test.tsx`, `src/features/today/__tests__/today-helpers.test.ts` |
-| SCR-C-05 pass: `POST /v1/passes` for the signed-in person; the reference (returned once by the API) is stored in expo-secure-store under the account (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and shown offline with its age and "may refuse it if it was revoked"; no name, household or child detail; "Replace pass" issues the new pass first, then revokes the old one with reason and expected revision; household passes are staff-issued (API rule). Device lifecycle (reinstall loses the stored reference) needs devices (§6.2). | **Verified** in jest                                                                                         | `src/screens/pass/__tests__/PassScreen.test.tsx`                            |
-| SCR-C-18 Schedule: activities by local day with zone, participant and status; changes and cancellations with old and new details; later 28-day windows load without hiding what is shown; family calendar link only when the API includes family members.                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                         | `src/screens/schedule/__tests__/ScheduleScreen.test.tsx`                    |
-| SCR-C-19 Family calendar: one week at a time, only the people `GET /v1/me/family-calendar` includes (a child without `view` is absent, even if `/me` lists another grant), a per-person filter (radio buttons), overlaps marked with "▲ Overlaps with …" and a count.                                                                                                                                                                                                                                                               | **Verified** in jest                                                                                         | `src/screens/family-calendar/__tests__/FamilyCalendarScreen.test.tsx`       |
-| SCR-C-20 fixture detail: card with RSVP, team availability counts, match readiness as the API returns it to this person (assessment, severity, responsible role, action; counts only), current official or provisional result ("Official. Corrected on <date>"), rule set summary from the readable team entry; NOT_FOUND as not available.                                                                                                                                                                                         | **Verified** in jest                                                                                         | `src/screens/activity/__tests__/FixtureDetailScreen.test.tsx`               |
-| SCR-C-20 activity detail (program session or booked session): read through the enrollment or booking the person may see; canceled sessions with the reason; payment and placement status.                                                                                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                         | `src/screens/activity/__tests__/SessionDetailScreen.test.tsx`               |
-| RSVP (SPK-CAP-003): "Available" and "Unavailable" for the signed-in person; a different answer is a new intent, a retry reuses the key; VALIDATION_FAILED (not on a roster), PARTICIPANT_AUTHORITY_REQUIRED and INVALID_TRANSITION (with "Reload") shown as the API answers; disabled offline with nothing queued.                                                                                                                                                                                                                  | **Verified** in jest                                                                                         | `FixtureDetailScreen.test.tsx`                                              |
-| Facility time zone (SPK-SCHED-008): times on the clock of the facility the API names (notice, calendar item, fixture venue, offering, `GET /v1/facilities/{id}`); the device zone only when none is given, with a one-line notice. Midnight and day grouping are daylight-saving safe.                                                                                                                                                                                                                                              | **Verified** in jest                                                                                         | `today-helpers.test.ts`, `HomeScreen.test.tsx`                              |
-| "Tentative" RSVP                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | **Pending decision** DEC-064 (Product and operations): not offered; a recorded tentative answer is displayed |                                                                             |
-| RSVP for a child by a guardian                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Pending decision** DEC-090 (Product and operations): not offered                                           |                                                                             |
-| Pickup arrangements per supervised session (SCR-C-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** DEC-075 (Product owner), DEC-005 (Operations); no customer command exists               |                                                                             |
-| Arrival guidance (SCR-C-04, SCR-C-20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** POL-046 (Operations): none shown on the card; the detail shows the pending state        |                                                                             |
-| Scannable pass symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** DEC-023 (Technical lead/account owners): the reference is shown as text                 |                                                                             |
-| Dispute entry on a result (SCR-C-29): a side the API says the viewer acts as captain of (`viewer.actingAsCaptain`) opens SCR-C-29 from an official result                                                                                                                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                         | `FixtureDetailScreen.test.tsx`                                              |
+| Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Status                                                                                                                                                                                                                                | Evidence                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| SCR-C-03 Home in the SPK-UX-003 order: a registration in checkout `recovery_required` pinned first ("Payment received. We are completing your registration." and "Do not pay again"), then urgent changes, next activity, actions required, invitations and offers, results, renewals; promotional messages never on Home; each section has its own loading, error (code and retry), not-available and offline state; empty state points to Discover.                                                                               | **Verified** in jest                                                                                                                                                                                                                  | `src/screens/home/__tests__/HomeScreen.test.tsx`                            |
+| SCR-C-04 next-activity card: participant (given name or "You"), activity, opponent for fixtures, place as the API states it, time with its time zone, status from journeys.md section 3 ("Payment processing", "Confirmed in <offering>. Awaiting placement.", "Confirmed" differ in words and glyph), the latest change as "Was" and "Now".                                                                                                                                                                                        | **Verified** in jest                                                                                                                                                                                                                  | `HomeScreen.test.tsx`, `src/features/today/__tests__/today-helpers.test.ts` |
+| SCR-C-05 pass: `POST /v1/passes` for the signed-in person; the reference (returned once by the API) is stored in expo-secure-store under the account (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and shown offline with its age and "may refuse it if it was revoked"; no name, household or child detail; "Replace pass" issues the new pass first, then revokes the old one with reason and expected revision; household passes are staff-issued (API rule). Device lifecycle (reinstall loses the stored reference) needs devices (§6.2). | **Verified** in jest                                                                                                                                                                                                                  | `src/screens/pass/__tests__/PassScreen.test.tsx`                            |
+| SCR-C-18 Schedule: activities by local day with zone, participant and status; changes and cancellations with old and new details; later 28-day windows load without hiding what is shown; family calendar link only when the API includes family members.                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                                                                                                                                                  | `src/screens/schedule/__tests__/ScheduleScreen.test.tsx`                    |
+| SCR-C-19 Family calendar: one week at a time, only the people `GET /v1/me/family-calendar` includes (a child without `view` is absent, even if `/me` lists another grant), a per-person filter (radio buttons), overlaps marked with "▲ Overlaps with …" and a count.                                                                                                                                                                                                                                                               | **Verified** in jest                                                                                                                                                                                                                  | `src/screens/family-calendar/__tests__/FamilyCalendarScreen.test.tsx`       |
+| SCR-C-20 fixture detail: card with RSVP, team availability counts, match readiness as the API returns it to this person (assessment, severity, responsible role, action; counts only), current official or provisional result ("Official. Corrected on <date>"), rule set summary from the readable team entry; NOT_FOUND as not available.                                                                                                                                                                                         | **Verified** in jest                                                                                                                                                                                                                  | `src/screens/activity/__tests__/FixtureDetailScreen.test.tsx`               |
+| SCR-C-20 activity detail (program session or booked session): read through the enrollment or booking the person may see; canceled sessions with the reason; payment and placement status.                                                                                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                                                                                                                                                  | `src/screens/activity/__tests__/SessionDetailScreen.test.tsx`               |
+| RSVP (SPK-CAP-003): "Available" and "Unavailable" for the signed-in person; a different answer is a new intent, a retry reuses the key; VALIDATION_FAILED (not on a roster), PARTICIPANT_AUTHORITY_REQUIRED and INVALID_TRANSITION (with "Reload") shown as the API answers; disabled offline with nothing queued.                                                                                                                                                                                                                  | **Verified** in jest                                                                                                                                                                                                                  | `FixtureDetailScreen.test.tsx`                                              |
+| Facility time zone (SPK-SCHED-008): times on the clock of the facility the API names (notice, calendar item, fixture venue, offering, `GET /v1/facilities/{id}`); the device zone only when none is given, with a one-line notice. Midnight and day grouping are daylight-saving safe.                                                                                                                                                                                                                                              | **Verified** in jest                                                                                                                                                                                                                  | `today-helpers.test.ts`, `HomeScreen.test.tsx`                              |
+| "Tentative" RSVP ("Maybe")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Proposed** (PA-14; **Pending decision** DEC-064): offered while the switch is on; a recorded answer shows.                                                                                                                          | `AvailabilityScreen.test.tsx`, `GameDay.test.tsx`                           |
+| RSVP for a child by a guardian                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Pending decision** DEC-090 (Product and operations): not offered                                                                                                                                                                    |                                                                             |
+| Pickup arrangements per supervised session (SCR-C-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** DEC-075 (Product owner), DEC-005 (Operations); no customer command exists                                                                                                                                        |                                                                             |
+| Arrival guidance (SCR-C-04, SCR-C-20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** POL-046 (Operations): none shown on the card; the detail shows the pending state                                                                                                                                 |                                                                             |
+| Scannable pass symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Proposed** (PA-22, SPK-ENTRY-010; capability `pass_symbol`, DEC-127): a QR Code of the reference made on the device, **Verified** by `qr-code.test.ts`; off, the reference is shown as text. Scanners: **Pending decision** DEC-023 |                                                                             |
+| Dispute entry on a result (SCR-C-29): a side the API says the viewer acts as captain of (`viewer.actingAsCaptain`) opens SCR-C-29 from an official result                                                                                                                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                                                                                                                                                  | `FixtureDetailScreen.test.tsx`                                              |
 
 The API gaps listed here before stage 3 (no customer read of fixtures or team entries, no
 facility zone or field names, no holder read of a pass, no inbox revision or participants, no
@@ -437,6 +458,276 @@ stage-3 operations; what the screens use now, and the API issues still open, are
 
 Discover, registration and checkout (SCR-C-07 to SCR-C-16) are described, with their status and
 pending decisions, in [`src/screens/registration/README.md`](src/screens/registration/README.md).
+
+## Parent-app redesign: Phase 0 primitives and Phase 1 core loop (handoff M 1b and friends)
+
+Status legend as above (§6.7). Everything here is ADR-008 visual system v2, **Proposed**; nothing
+has been seen on a device (§6.2). **Verified** = asserted by the named jest tests.
+
+Primitives for the screens that follow (Calendar, Explore and You reuse them):
+
+| Primitive                                                                                                                                                                                                                                                               | Where                                                      | Tests                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| Person colours: the account holder's own, then pink, blue, orange, teal, purple per child in creation order unless the family chose one (**Proposed**, PA-21, capability `person_colours`), in both themes (`theme.personColors`, `selfPersonColor`)                    | `src/ui/person-colors.ts`                                  | `src/ui/__tests__/household-primitives.test.tsx` (**Verified**) |
+| Avatar: photo (`photoUri`) → initials on the person colour (`personColor`), optional `ring`                                                                                                                                                                             | `src/ui/Avatar.tsx`                                        | same                                                            |
+| Household "who" filter: `PersonFilterProvider` (in `AppProviders`, remembered on the device through `services.personFilterStore`), `usePersonFilter(people)`, `PersonChipRow` (Everyone + each person, selected night-filled, hidden with one person, scrolls sideways) | `src/ui/PersonFilter.tsx`, `src/ui/person-filter-store.ts` | same                                                            |
+| Toast with an action: 2.4 s plain, 5 s with Undo / Try again, one at a time, `danger` tone                                                                                                                                                                              | `src/ui/Toast.tsx`                                         | same, `Toast.test.tsx`                                          |
+| Optimistic write: show at once, Undo for 5 s (sends the inverse write), revert + "didn't save" with Try again                                                                                                                                                           | `src/ui/optimistic.ts`                                     | same                                                            |
+| Sheet: `locked` (no grabber, ✕ disabled, scrim/drag/back/escape ignored), `eyebrow`, `headerContent`                                                                                                                                                                    | `src/ui/Sheet.tsx`                                         | same, `Sheet.test.tsx`                                          |
+| SegmentedControl `variant="filled"` (answer control: primary fill + check glyph), `disabled`, `value: null`                                                                                                                                                             | `src/ui/SegmentedControl.tsx`                              | same                                                            |
+
+The dev gallery shows each one in every state (`src/dev-gallery/specimens-household.tsx`).
+
+Screens (Phase 1):
+
+- **M 1b Home "Today first"** (`src/screens/home/HomeScreen.tsx`, `TodayHero.tsx`, `TodoList.tsx`,
+  `WeekStrip.tsx`; models in `src/features/home/`): greeting with the pass and the inbox beside it,
+  the who chips filtering the whole page, the hero with the live countdown, kickoff and place,
+  the answer control, Directions (maps at the facility address) and Show pass; To do acting in place
+  (Pay sheet, Sign sheet, Join sheet) with "3 left · about 2 min" and "✓ Paid" for 3 s (M 3a); This
+  week (day strip with person dots, rows, Calendar); "Picked for Maya"; skeleton, nothing today
+  ("Next up"), no activities (Explore prompt), offline (M 3f) and a cancelled game (M 3g).
+  **Verified**: `src/screens/home/__tests__/HomeSurfaces.test.tsx`, `HomeScreen.test.tsx`,
+  `src/features/home/__tests__/home-model.test.ts`.
+- **M 2b / 3b Pay sheet** (`src/features/money/PaySheet.tsx`): `POST /v1/obligations/{id}/payments`,
+  never optimistic (spinner, locked sheet, Idempotency-Key); declined keeps the sheet open, "You
+  weren't charged.", the next method picked and named on the button; unknown outcomes never read as
+  success or failure (SPK-PAY-007). **Verified** in `HomeSurfaces.test.tsx`.
+  **Saved cards** (SPK-PAY-017 **Proposed**, PA-16, DEC-116; capability `saved_payment_methods`):
+  while the switch is on, a development build pays with the account's saved cards
+  (`GET /v1/me/payment-methods`): the card row "Visa ending 4242 · Saved · expires 08/28 · Change",
+  the other saved cards, "+ Add a card", and with no saved card the row is "Add a card" and Pay is
+  disabled. After a decline the next saved card is picked and the button names it ("Pay $120.00
+  with 8810"). The card entry is a development stand-in for the provider's hosted fields
+  (`src/features/money/dev/DevCardSetup.ts`: the fake provider's set-up tokens; no card details
+  exist). **Release builds are unchanged** (DEC-019): "Pay at the front desk for now." and no Pay
+  button, whatever the switch says. Saved cards are listed, made default and removed under
+  You › Payments & receipts › Saved cards (`/payments/methods`,
+  `src/screens/payments/SavedCardsScreen.tsx`). The older balance screen (`/payments/[obligationId]`)
+  and the registration review step still pay with the development scenarios only. **Verified** in
+  `src/features/money/__tests__/PaySheet.saved.test.tsx`, `PaySheet.release.test.tsx` and
+  `src/screens/payments/__tests__/SavedCards.test.tsx`.
+  **Instalments** (SPK-PAY-018 **Proposed**, PA-16, DEC-117; capability `pay_time_installments`):
+  "Pay in full / 3 × $40" is shown only when `GET /v1/obligations/{id}/installment-options` offers
+  a plan (the count, amounts and dates are the API's). Choosing it shows "Today, then 2 monthly",
+  the later charges with their dates and "Paying today agrees that Visa ending 4242 is charged on
+  those dates", and the button reads "Pay $40.00 today"; one command makes the plan and charges the
+  first part. A declined first charge says "You weren't charged." and the sheet goes on to pay the
+  plan's first part with another card. The parts still to come stay listed in Home's To do as fees
+  that can be paid early (hiding the ones that will be collected automatically is not built).
+  **Verified** in `src/features/money/__tests__/PaySheet.plan.test.tsx`.
+  **Documents** (SPK-PAY-019 **Proposed**, PA-17, DEC-118; capability `money_documents`;
+  `src/features/money/documents.tsx`): "Download PDF" on a receipt (M 4b) and "Tax summary" on
+  Payments & receipts (M 4a: the year so far, and last year) ask the API for a short-lived link
+  and hand it to the device (`Linking.openURL`), whose browser or PDF viewer shows, saves and
+  shares the file. The link is shown nowhere and kept nowhere; asking again makes a new one. No
+  library was added and the app stores no file. This is not a payment, so release builds offer it
+  too. With the capability off, "Download PDF" is disabled with the "Proposed" tag and the tax
+  summary sheet says it is proposed. **Verified** in
+  `src/screens/payments/__tests__/PaymentsHome.test.tsx` (rendered screens with a faked link
+  handler; how a phone's viewer shows the file is not verified).
+- **M 2c Sign sheet** (`src/features/waivers/SignSheet.tsx`): summary first (the version's
+  `summary`), the full text of the version recorded, typed name prefilled and kept until the app
+  closes, "Also sign for Maya" for a sibling's same waiver that is missing or ends within 30 days,
+  one acceptance per person, partial success named. **Verified** in `HomeSurfaces.test.tsx`.
+- **M 3c Join sheet** (`src/features/teams/JoinTeamSheet.tsx`): accepts from the recipient's own
+  invitation list (`POST /v1/team-invitations/{id}/accept` without the link token, an API change
+  of this work); "Not now" hides it for 7 days (kept in memory until the app closes: **Proposed**
+  follow-up, a device store). **Verified** in `HomeSurfaces.test.tsx`.
+- **M 1j Pass** (`src/screens/pass/PassPeople.tsx` on `PassScreen`): a switch between the household
+  members and "All", each with today's activity and "✓ Cleared to play" / "▲ Waiver needed first"
+  from their waivers ("as of" offline); a waiver whose approved rule only warns clears the person
+  as the desk's arrival check does ("✓ Cleared · ▲ waiver not signed yet"), and Home's hero says
+  "can't check in yet" only for a blocking one. A form an activity asks for of its own (its
+  `requiredFormPolicyVersionIds`, which a waiver accepted elsewhere does not cover) and the child
+  has not signed holds them at the desk: the pass says "▲ Form needed first · Junior Skills",
+  Home's hero "can't check in yet" with the form and its activity, and To do asks for it, signed
+  on `/registration/forms?offeringId=&personId=` (`features/home/activity-forms.ts`, tour issue
+  4-1); `?person=` preselects. The code stays the holder's own
+  opaque reference (SPK-ENTRY-002).
+- **M 1i Game day** (`src/screens/activity/GameDay.tsx` at the top of `/fixtures/{id}`): scoreboard
+  band with the countdown, field card with Map, who's playing (bar and words) with the household
+  child's answer (shared with Home), "Check in with Maya's pass", form and mini standings with the
+  playoff line. Only the family's own team entry is read (the side named by `GET /v1/me/team-entries`;
+  the opponent's entry is never asked for), and a played game the family may not read is left out
+  of the form without a word.
+- **Shell**: the Home tab's badge is the To do count (hidden at 0, "9+"); pull to refresh says
+  "Updated just now" for 2 s.
+
+Not built here, and why: per-tab stacks (every detail route is on the root stack today, a
+navigation change of its own); "Arrive by" (arrival guidance, **Pending decision** POL-046);
+"✓ Checked in" on the countdown pill (no customer read of a desk check-in); screen brightness on the
+pass (no brightness module is installed); a coach's name in "The coach can see it" (not in the reads
+Home makes). The full-screen night pass is built in Phase 2 (below). Gates are built since the
+second pass ("Parent-app redesign, second pass: game answers and game day" below).
+
+Proposed behaviour and pending decisions (one switch each in `src/features/home/proposed.ts`):
+
+- "Maybe" (`tentative`): **Proposed** (PA-14), offered only while the organization's switch
+  `tentative_rsvp` is on (`GET /v1/me/permissions`); **Pending decision** DEC-064 (handoff DEC-021).
+  It is no longer a switch in `proposed.ts`. A parent answering for a child: **Proposed**,
+  **Pending decision** DEC-090 (the API's `register` mapping).
+- Instalments ("3 × $40"): hidden, **Pending decision** (no price rule offers them to customers).
+- Paying in the app: the methods are the fake provider's scenarios in development builds only;
+  release builds say "Pay at the front desk for now", **Pending decision** DEC-019.
+- Wallet on the pass: hidden, **Pending decision** DEC-023. The scannable code is **Proposed** behind `pass_symbol` (PA-22, DEC-127); raising the screen brightness on the pass is not built (no native module for it).
+- "Enough to play": **Proposed** (PA-15), shown when the game's read carries `playersNeeded` (the
+  organization's switch `enough_to_play`); **Pending decision** DEC-112. No switch in `proposed.ts`.
+- "Team chat" and "Message the coach": **Proposed** (SPK-COMMS-010, PA-12; DEC-108 to DEC-110),
+  built behind the organization's `coach_messaging` switch. On: both work against the API
+  (**Verified**, `messages/__tests__/MessageCoachScreen.test.tsx`, `TeamChatScreen.test.tsx`).
+  Off (the default): "Team chat" is not offered on Game day and the message screens show the
+  turned-off state with "Write to the desk"; what was already written stays readable. Texting
+  the coach is not offered: **Pending decision** DEC-020, DEC-062.
+
+## Parent-app redesign: Phase 3 (calendar, game day, inbox, You, money, settings, first run)
+
+Status legend as above (§6.7). ADR-008 visual system v2, **Proposed**; nothing has been seen on a
+device (§6.2). **Verified** = asserted by the named jest tests; looked at in the browser preview
+against the handoff renders (not native acceptance).
+
+| Screen                          | Route / file                                                                                                                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Tests (**Verified**)                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| M 1h Calendar                   | `/schedule`, `src/screens/schedule/ScheduleScreen.tsx`, `calendar-day.ts`                                                              | Household who chips, week card strip with one dot per person (read with names), "Today" hidden while today is selected, days under "Today · Saturday 21", empty runs in one line, back to back (under 45 min, different spaces) ▲ and clashes ✕ in one sentence (two children in the same session are one occurrence, neither), rows with the person's stripe, avatar and status.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `schedule/__tests__/ScheduleScreen.test.tsx`, `calendar-day.test.ts`           |
+| M 1i Game day                   | `/fixtures/[id]`, `src/screens/activity/GameDay.tsx`                                                                                   | Band with back, "season · division · Week N", Share, records from the table, countdown or score, field card; who's playing with "Maya is going · Change"; check in; Team chat (offered while `coach_messaging` is on, **Proposed**, PA-12); Message the coach; standings card with form, own row, dashed playoff cut, opening the full table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `activity/__tests__/GameDay.test.tsx`, `FixtureDetailScreen.test.tsx`          |
+| M 2d Inbox                      | `/inbox`, `src/screens/inbox/InboxScreen.tsx`                                                                                          | All / To do (count) / Changes / Results; Today / This week / Earlier cards; a change in one line with the old value struck through; swipe "Mark read" (`ui/SwipeAction`), accessibility action, "Mark all read" (one read request per notice: the API has no read-all).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `inbox/__tests__/InboxLayout.test.tsx`, `InboxScreen.test.tsx`                 |
+| M 4d Message the coach          | `/messages/coach?fixtureId=` (also `teamEntryId=`, `person=`), `src/screens/messages/MessageCoachScreen.tsx`, `src/features/messages/` | **Proposed** (SPK-COMMS-010, PA-12), **Verified** by the tests named, behind `coach_messaging`. The coach comes from `GET /v1/message-contexts` (never an id the screen supplies); the conversation starts with the game's card and the first message carries it; quick replies send at once; a sent message shows "Sending", then "Not sent" with Try again under the same idempotency key (no Undo: the writer withdraws instead); the coach's messages are marked read and the family's own show "Read"; an event card answers "Going" in place; offline, sending is disabled with the reason. Off: the turned-off state, history readable, "Write to the desk". New messages are re-read every 20 s while the screen is open (no push: DEC-020, DEC-062). Reached from Game day, Home's cancelled card and the inbox notice (`/messages/thread/[id]`). | `messages/__tests__/MessageCoachScreen.test.tsx`                               |
+| M 1i Team chat                  | `/messages/team?teamEntryId=`, `src/screens/messages/TeamChatScreen.tsx`                                                               | **Proposed** (SPK-COMMS-010, PA-12), **Verified** by the tests named, behind `coach_messaging`. The coach's posts to everyone with their event cards ("Going" in place); a parent's answer goes to the coach only, is written in the family's own conversation (`replyToMessageId`) and shows under the post with "Only the coach sees this". Polls are not built. A person who coaches the team (an adult team's captain signed in here) opens a conversation from its notice (`src/screens/messages/ThreadScreen.tsx`); the list of a coach's conversations is in the staff app.                                                                                                                                                                                                                                                                         | `messages/__tests__/TeamChatScreen.test.tsx`                                   |
+| M 2f You                        | `/account`, `src/screens/account/YouHub.tsx`                                                                                           | Family card with flags, Due now / Credits tiles, one grouped list, Legends mode, Help & contact the desk (configured contact; DEC-015 otherwise); the older rows stay under it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `people/__tests__/people.test.tsx`, `account/__tests__/AccountScreen.test.tsx` |
+| M 3e Child profile              | `/people/[id]`, `src/screens/people/ChildProfileScreen.tsx`                                                                            | Ring in the child's colour, age, colour in words, Edit (PATCH with revision; with `person_colours` on, the child's colour too: **Proposed**, PA-21, DEC-125, **Verified**), activities and waitlist, form to renew (Sign sheet), care notes summary, who can pick up (from the parent's own `collect` grant in `GET /v1/me`, with "the front desk keeps the full list": the other adults' grants, `GET /v1/people/{id}/authority`, are a staff read and never asked for). The header names the child. Photo: **Proposed**.                                                                                                                                                                                                                                                                                                                                 | `people.test.tsx`                                                              |
+| M 5c Care notes                 | `/people/[id]/care-notes`, `src/screens/people/CareNotesEditorScreen.tsx`, `care-notes-model.ts`                                       | Allergy chips with severity, "If it happens", other notes, who sees them, "Save changes?" on close; saving retires changed notes and records new text. With `care_note_flags` on, a switch per note for the check-in flag (**Proposed**, PA-21, DEC-126, **Verified**); off, the box is fixed and marked proposed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `people.test.tsx`                                                              |
+| M 3h Add a child                | `/people/new`, `src/screens/people/AddChildScreen.tsx`                                                                                 | Button grey until first name and birth date, "Add Sofia"; creates the child and adds them to the household; the who chips gain them. With `person_colours` on, the five colours as a choice, the next free one preselected (**Proposed**, PA-21, DEC-125, **Verified**); off, the next colour in order. A photo: **Proposed** (not built).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `people.test.tsx`                                                              |
+| M 4a Payments & receipts        | `/payments`, `src/screens/payments/PaymentsHomeScreen.tsx`                                                                             | Next fee with Pay now (Pay sheet); Manage plan (**Proposed**, SPK-PAY-018, `pay_time_installments`: the account's plans, change card, pay the rest early one part at a time; disabled with the "Proposed" tag while the switch is off); Saved cards row (**Proposed**, `saved_payment_methods`); Credits and Paid this year; Tax summary (**Proposed**, SPK-PAY-019, `money_documents`: this year's and last year's payments as a PDF; a sheet saying it is proposed while the switch is off); history with avatars, refunds green with "+"; Filter opens `/payments/all` (the older money views).                                                                                                                                                                                                                                                         | `payments/__tests__/PaymentsHome.test.tsx`                                     |
+| M 4b Receipt                    | `/payments/receipt/[paymentId]`, `src/screens/payments/ReceiptScreen.tsx`                                                              | Itemised lines, discount, a receipt number (the end of the payment id, never the provider's reference), refunds; refund rule from the cancellation preview; "Cancel a week" sends a payment support request naming the place and the payment (what staff S 4b approves) and is offered only while a week on the receipt has not been asked for; "Request sent" while the desk has not answered, "The desk answered your request" once it resolved it. Download PDF (**Proposed**, SPK-PAY-019, `money_documents`: the receipt as a PDF opened by the device; disabled with the tag while the switch is off).                                                                                                                                                                                                                                               | `PaymentsHome.test.tsx`                                                        |
+| M 4c Notification settings      | `/notifications`, `src/screens/preferences/NotificationSettingsScreen.tsx`                                                             | Changes locked on; "New programs" = promotional category, saves at once with Undo. With `notification_topics` on (**Proposed**, PA-20, DEC-124, **Verified**): reminders, coach requests, results, "Whose updates" per child and quiet hours on the facility clock, each saving at once with Undo (`GET`/`PATCH /v1/me/notification-settings`); off, those rows stay marked proposed. Channels: **Pending decision** DEC-062, DEC-020.                                                                                                                                                                                                                                                                                                                                                                                                                     | `preferences/__tests__/NotificationSettingsScreen.test.tsx`                    |
+| M 5a / 5b Welcome, code, family | `/sign-in` (demo builds), `src/screens/sign-in/WelcomeFlow.tsx`, `features/sign-in`                                                    | Phone or email, code boxes checked on the 6th digit, wrong code shakes and clears, resend countdown, "We found your family", new family to Add a child. Through `CodeSignInPort`: a demo stand-in only (src/demo); release builds keep "not available yet" (**Pending decision** DEC-018). Apple/Google **Proposed**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `sign-in/__tests__/WelcomeFlow.test.tsx`, `demo/__tests__/demo.test.tsx`       |
+| M 5d Legends mode               | `src/ui/theme.ts`, `src/ui/ThemeProvider.tsx`                                                                                          | Night green surfaces with floodlight accents; follows the phone's dark mode until the You switch is used.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `ui/__tests__/theme.test.tsx`, `theme-follows-device.test.tsx`                 |
+
+API change of this work (enrollment module): `FamilyCalendarItem.place` (the session's own place
+label, else the offering's), so the Calendar can name spaces. Demo data:
+`apps/api/src/dev/demo/parent-account.ts` (two more U9 teams and four played rounds with official
+results, next week's game moved from Field 3 to Field 2, Maya's care instruction).
+
+Not built, and why: "Arrive by" (arrival guidance, **Pending decision** POL-046, Operations: no
+approved policy content exists to show); per-tab stacks; the Calendar's share button and month in the large title (the
+shared tab header draws the title; the month is on the week strip).
+
+## Parent-app redesign: Phase 2, discover and register (handoff M 1d, 3d, 1e, 2a, 1f, 4e, 1g, 2e)
+
+Status legend as above (§6.7). **Verified** = asserted by the named jest tests (test renders, no
+device, §6.2). Demo data: `apps/api/src/dev/demo/parent-register.ts` (Winter Break Camp weeks, Spring
+Rec League · U9 with the `FRIENDS12` code, a uniform and a photo consent form, Futsal Skills Clinic,
+Junior Hoops at the time of Maya's game, a waitlist place offered to Maya for Goalkeeper Basics).
+
+- **M 1d Explore** (`src/screens/discover/DiscoverScreen.tsx`, `ExploreCards.tsx`; models in
+  `src/features/register/fit.ts`, `looking-for.ts`, `explore-facts.ts`, `family-busy.ts`): search sent
+  as `q` after 250 ms; "Looking for" chips with each child's age (date of birth from
+  `GET /v1/people/{id}`, on the facility day) on the shared who-filter, narrowing the list to the
+  published age band; one fit answer per card (✓ fits the child's week, ▲ clashes with a session,
+  booking or team game in the next 8 weeks, ✕ full · waitlist, ✓ already in); "3 left" at five or fewer
+  (`GET /v1/offering-availability`, hidden when the read fails); the promotion as a floodlight tag on
+  "Picked for Maya" tiles; camp weeks of one program as one card; no results with sport chips; when
+  and format behind the tune button. **Verified**: `src/screens/discover/__tests__/DiscoverExtras.test.tsx`,
+  `src/features/register/__tests__/register-model.test.ts`.
+- **M 3d Activity detail** (`OfferingDetailScreen.tsx`): picture with back and Share (an app link,
+  `sportspark://link?to=activity&id=`), fit and places answers, the facts card (when, where, ages with
+  "Maya qualifies · Leo is too young" from the API's eligibility), the earlier folds below, and the
+  bar "$95 · for 8 weeks · ~$12 a session" with "Register Maya" (Who with Maya ticked); a full activity
+  (the API's availability) offers "Join waitlist" instead. **Verified**:
+  `OfferingDetailScreen.test.tsx`.
+- **M 1e / 2a / 1f / 4e Register** (`RegisterFlowScreen.tsx`, `register/*`, `ReviewScreen.tsx`; models
+  `basket-plan.ts`, `useRegisterBasket.ts`, `useRegistrationPayment.ts`, `last-place.ts`, `draft.ts`):
+  Who as a sheet over the activity; Options for camp weeks (live places, a full week joins the
+  waitlist, a week not open yet disabled with its date), extras from the activity's add-ons, a tier
+  with `PurchaseChoices`, and the night price bar (`POST /v1/discounts/evaluate` plus the extras,
+  "estimate"); Review & pay builds the flow's own cart, holds it first ("Maya's place is held for
+  14:52"), prices it, applies or refuses a code inline, takes forms in a sheet, and pays like the Pay
+  sheet (never optimistic, Idempotency-Key, unknown outcome "Do not pay again", a payment already
+  started is never repeated). A place lost while holding or paying opens 4e ("You weren't charged.",
+  saying whether it went while paying or was already full when it was to be held, re-priced choices,
+  the best pre-selected, a dropped discount named, one-tap waitlist with what the line chose; joining
+  it ends the flow without asking and takes the line out of the cart). Back goes one step with the
+  choices kept; leaving from a later step asks "Leave registration? Your choices are kept for 30 min." The old start, forms, price and checkout links open
+  this flow or its Review. **Verified**: `RegisterFlowScreen.test.tsx`, `PurchaseChoices.test.tsx`,
+  `BasketScreen.test.tsx`, `registration-routes.test.tsx`.
+- **M 1g Done** (`register/DoneView.tsx` on the outcome route once the checkout is completed; until the
+  names are read the headline is "Registration confirmed."): who is
+  in, the sessions added to Calendar with the first one, team placement (◷ while the API's placement
+  is open, never a date of our own), the uniform to pick up, "Sign forms now" when a form is left, one
+  sibling suggestion (same day first), "Add to calendar" (the family's calendar feed, second pass
+  below) and Done. **Verified**: `CheckoutOutcomeScreen.test.tsx`, `PurchaseReceipt.test.tsx`,
+  `features/register/__tests__/AddToCalendar.test.tsx`.
+- **M 2e Waitlist offer** (`register/WaitlistOffer.tsx` in `WaitlistScreen.tsx`): the countdown in
+  hours and minutes (seconds under an hour) with the deadline on the facility clock, "Take the place ·
+  $60" → Review & pay held until the offer ends, "Pass to the next family" with its confirm, the ended
+  state with "Stay on the waitlist", "This offer ended before payment" when the hold lapses while
+  paying. **Verified**: `WaitlistScreen.test.tsx`.
+- **M 1j Pass** (`PassScreen.tsx`, `PassCard.tsx`, `PassPeople.tsx`): the full-screen night view with
+  "Facility pass" and ✕, the person switch, the card with the person, today's activity and status, the
+  code area and the reference (groups of four, monospace, digits in floodlight), "Works offline · show
+  at the front desk". **Verified**: `PassScreen.test.tsx`.
+- **Offline banner** (`ConnectivityBanner.tsx`): "▲ Offline. Showing what was saved at 8:41." with the
+  time of the oldest data shown, on the facility clock. **Verified**: `ConnectivityBanner.test.tsx`.
+
+**Proposed** (not decided): the extras note when an activity sells no add-ons ("Extras proposed");
+the 30-minute draft is kept in memory only; the "Looking for" age narrowing uses the published age band (the API's
+eligibility still decides on Who).
+
+**Pending decision**: paying in the app (DEC-019: release builds show "Pay at the front desk for
+now", the "In-app payment proposed" tag); Wallet on the pass (DEC-023: hidden). The scannable
+code is **Proposed** behind `pass_symbol` (PA-22, DEC-127): on, the code area draws a QR Code of the
+reference; off, it says "Scannable code proposed" and no pattern is drawn.
+
+Not built, and why: searching by coach (the catalog search does not index coaches); "Receipt sent to dana@…" on Done (no
+read says a receipt e-mail was sent; Done points to You › Payments); screen brightness on the pass (no
+brightness module is installed); per-tab stacks: every detail route is
+on the root stack (`RootNavigator`), and giving each tab its own stack means moving every route under
+`app/(tabs)/<tab>/` with its own `_layout`, which changes every deep link, the link landing and the
+navigation tests; re-tap to pop and scroll is part of that change. It is left for a navigation change
+of its own.
+
+## Parent-app redesign, second pass: game answers and game day
+
+What the first pass could only draw as proposed, now on the API (plan and state per rule:
+`docs/design/park-redesign-2.md`, lane B). Nothing here was run on a phone (§6.2).
+
+- **"Maybe"** (M 1b, 1i; Teams availability). **Proposed** (PA-14, **Pending decision** DEC-064):
+  the third answer is offered only while the organization's switch `tentative_rsvp` is on
+  (`features/today/tentative.ts` reads `GET /v1/me/permissions`). Off: Going and Not going only;
+  an answer already recorded as Maybe still reads and can be changed. **Verified**:
+  `GameDay.test.tsx` ("PA-14 ..."), `AvailabilityScreen.test.tsx` ("PA-14 (DEC-064) ...").
+- **"Enough to play"** (M 1i "Who's playing"). **Proposed** (PA-15, **Pending decision** DEC-112):
+  "✓ Enough to play" or "▲ 2 more needed" when the game's read carries `playersNeeded` (the switch
+  `enough_to_play`; the number is the rule set's players needed to start). Hidden without a
+  number, after kickoff and once there is a score. **Verified**: `GameDay.test.tsx`
+  ("SPK-CAP-006 (PA-15) ...").
+- **The coach on an activity page** (M 3d). **Verified**: "Coach Ana Ruiz" with "Coaches Maya's
+  team" when the API says the coach leads a team of the reader's own child
+  (`GET /v1/offerings/{id}/coaches`, signed-in only, names only). No row while nobody is named or
+  the read fails. "on Saturdays" is not said (no recorded pattern). `OfferingDetailScreen.test.tsx`
+  ("handoff 3d: the coach ...").
+- **Gates and walk times** (M 1b, 1h, 1i, 3d; `features/today/wayfinding.ts`,
+  `GET /v1/facilities/{id}/wayfinding`). **Verified**: the hero's Where reads "North Complex ·
+  Gate B" and Directions opens the gate's pin (the facility address without a gate); Game day's
+  field card and Map do the same; the activity page's place row names the gate; the Calendar's
+  back-to-back sentence ends with ", a 4 min walk" when the facility recorded the walk between
+  the two spaces. Recorded facts only: nothing is estimated. A game finds its space by id, and
+  so does a session whose calendar item carries the id of its space (`spaceResourceId`, sent when
+  the session's or offering's place names exactly one space). Without an id, or when the id is
+  not among the facility's recorded spaces, the place label is the fallback: it matches a space
+  when it is the space's name (letter case, punctuation and a " · " qualifier aside) and nothing
+  otherwise. `wayfinding.test.ts`, `GameDay.test.tsx`, `HomeSurfaces.test.tsx`,
+  `ScheduleScreen.test.tsx`, `calendar-day.test.ts`, `OfferingDetailScreen.test.tsx`.
+  **Pending decision** POL-046 (Operations): "Arrive by" is not shown.
+- **"Add to calendar" on Done** (M 1g; `features/register/AddToCalendar.tsx`). **Verified** in jest
+  with the device's link handling mocked: the sheet creates one private calendar feed for the
+  person and everyone they may view (SPK-COMMS-008) and opens its link with the calendar scheme
+  (`webcal:`), or the plain link when the device has nothing for that scheme; the calendar app
+  then follows the schedule, changes included. An active feed that already carries the registered
+  people is not created again (its link is shown only once, §4.14); the sheet points to You ›
+  Notifications and calendar. The link is held in memory only. No calendar module and no new
+  dependency. **Not verified**: what each phone's calendar app does with the link. The web also
+  offers "Download calendar file" (a one-time copy, `features/register/ics.ts`).
 
 ## Conventions for screen builders
 

@@ -15,6 +15,7 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, facilityDirectoryOf } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const COACH = '0192f1a0-0000-7000-8000-000000000002';
 
@@ -91,7 +92,7 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     const list = await screen.findByRole('list', { name: 'Qualification evidence' });
     expect(within(list).getByText('Awaiting verification')).toBeInTheDocument();
     expect(within(list).getByText(/Certificate 8812/)).toBeInTheDocument();
-    expect(screen.getByText(/DEC-011/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-011');
     await user.click(
       await within(list).findByRole('button', { name: 'Verify Referee grade 8 for Jordan Lee' }),
     );
@@ -339,10 +340,10 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     render(app.at('/staff/availability'));
     // The Today feed gives America/Los_Angeles: 17:00Z is 10:00 PDT, whatever the device zone.
     const windows = await screen.findByRole('list', { name: 'Availability windows' });
-    expect(within(windows).getByText(/10:00 (PDT|GMT-7) to 14:00/)).toBeInTheDocument();
+    expect(within(windows).getByText(/10:00 AM (PDT|GMT-7) to 2:00 PM/)).toBeInTheDocument();
     const evidence = await screen.findByRole('list', { name: 'Qualification evidence' });
     expect(
-      within(evidence).getByText(/Valid from .*16:00 (PST|PDT|GMT-8|GMT-7)/),
+      within(evidence).getByText(/Valid from .*4:00 PM (PST|PDT|GMT-8|GMT-7)/),
     ).toBeInTheDocument();
   });
 

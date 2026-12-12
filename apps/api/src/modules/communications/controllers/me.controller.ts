@@ -7,6 +7,7 @@ import {
   RegisterPushDeviceBody,
   RevokeCalendarFeedBody,
   RevokePushDeviceBody,
+  UpdateNotificationSettingsBody,
   UpdatePreferencesBody,
   z,
   type CalendarFeed,
@@ -14,6 +15,7 @@ import {
   type CommunicationPreferences,
   type InboxItem,
   type InboxUnreadCount,
+  type NotificationSettings,
   type Page,
   type Principal,
   type PushDevice,
@@ -23,12 +25,14 @@ import {
   CurrentPrincipal,
   Idempotent,
   NoRecordAuthority,
+  RecordAuthority,
   ZodBody,
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
 import { CalendarFeedsService } from '../services/calendar-feeds.service';
 import { InboxService } from '../services/inbox.service';
+import { NotificationSettingsService } from '../services/notification-settings.service';
 import { PreferencesService } from '../services/preferences.service';
 import { PushDevicesService } from '../services/push-devices.service';
 import { CorrelationId } from './correlation.decorator';
@@ -47,7 +51,25 @@ export class MeCommunicationsController {
     private readonly preferences: PreferencesService,
     private readonly feeds: CalendarFeedsService,
     private readonly pushDevices: PushDevicesService,
+    private readonly settings: NotificationSettingsService,
   ) {}
+
+  /** SPK-COMMS-011 (proposed amendment PA-20): topics, muted participants and quiet hours. */
+  @Get('notification-settings')
+  notificationSettings(@CurrentPrincipal() principal: Principal): Promise<NotificationSettings> {
+    return this.settings.getMine(principal);
+  }
+
+  @Patch('notification-settings')
+  @Idempotent()
+  @RecordAuthority('communication_preference')
+  updateNotificationSettings(
+    @CurrentPrincipal() principal: Principal,
+    @ZodBody(UpdateNotificationSettingsBody) body: z.infer<typeof UpdateNotificationSettingsBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<NotificationSettings> {
+    return this.settings.updateMine(principal, body, correlationId);
+  }
 
   @Get('inbox')
   listInbox(

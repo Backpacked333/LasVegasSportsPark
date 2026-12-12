@@ -306,7 +306,7 @@ describe('SCR-S-37 RefundsScreen', () => {
     render(app.at(REFUNDS_PATH));
     await requestRefund(user, '25');
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/finance\.refund/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to refund/)).toBeInTheDocument();
   });
 
   it('does not offer a refund of a payment that did not succeed', async () => {

@@ -23,6 +23,7 @@ import {
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const GAME = event({ id: 'e-game', title: 'U12 Red v Blue' });
 const MOVE = {
@@ -140,18 +141,18 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     expect(await within(change).findByText('1. Move: U12 Red v Blue')).toBeInTheDocument();
     expect(
       await within(change).findByText(
-        /Was .*18:00 to 19:30 PDT on Pitch 1\. Now .*19:00 to 20:30 PDT on Pitch 1\./,
+        /Was .*6:00 PM to 7:30 PM PDT on Pitch 1\. Now .*7:00 PM to 8:30 PM PDT on Pitch 1\./,
       ),
     ).toBeInTheDocument();
     expect(
       await within(change).findByText('Base revision 1; event now at revision 1'),
     ).toBeInTheDocument();
     expect(screen.getByText('Sam Scheduler')).toBeInTheDocument();
-    expect(screen.getByText('editing: Draft (autosaved 05:00)')).toBeInTheDocument();
+    expect(screen.getByText('editing: Draft (autosaved 5:00 AM)')).toBeInTheDocument();
     expect(
       screen.getByText('Not published. Customers see nothing from this draft.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-050/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-050');
   });
 
   it('autosaves a new event entered in facility local time, with expectedRevision and an idempotency key', async () => {
@@ -199,7 +200,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     expect(screen.getByRole('radiogroup', { name: 'Which 01:30' })).toBeInTheDocument();
     await user.click(screen.getByLabelText('Second 01:30 (PST)'));
     const starts = screen.getByRole('group', { name: 'Starts (America/Los_Angeles)' });
-    expect(within(starts).getByText(/01:30 PST/)).toBeInTheDocument();
+    expect(within(starts).getByText(/1:30 AM PST/)).toBeInTheDocument();
     setLocal('Ends', '2026-03-08', '02:30');
     expect(screen.getByRole('alert')).toHaveTextContent(
       '02:30 does not exist on this date in America/Los_Angeles',
@@ -547,7 +548,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
 
   it('SPK-SCHED-008: a series move whose new time happens twice on a date names it, asks which one, and previews again with the choice', async () => {
     const user = userEvent.setup();
-    // A Sunday series at 09:00 PDT; the next Sunday is 2026-11-01, when the clocks go back at 02:00.
+    // A Sunday series at 9:00 AM PDT; the next Sunday is 2026-11-01, when the clocks go back at 2:00 AM.
     const sunday = event({
       id: 'e-s3',
       title: 'Sunday futsal',
@@ -602,7 +603,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
                 eventId: 'e-s4',
                 occurrenceIndex: 3,
                 before: details('2026-11-01T17:00:00.000Z', '2026-11-01T18:00:00.000Z'),
-                // the second 01:30, in PST
+                // the second 1:30 AM, in PST
                 after: details('2026-11-01T09:30:00.000Z', '2026-11-01T10:30:00.000Z'),
                 dstResolution: 'second',
               },
@@ -636,7 +637,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     const preview = await screen.findByTestId('series-preview');
     expect(
       within(preview).getByText(
-        /Occurrence 4: .*becomes .*01:30.*PST.*\(the time happens twice that day; the second one, after the clocks go back\)/,
+        /Occurrence 4: .*becomes .*1:30 AM.*PST.*\(the time happens twice that day; the second one, after the clocks go back\)/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('series-dst-choice')).toBeNull();
@@ -677,7 +678,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     await user.click(screen.getByLabelText('The entire series'));
     await user.click(screen.getByRole('button', { name: 'Preview affected events' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/the permission scheduling\.manage_events/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to manage events/)).toBeInTheDocument();
   });
 
   it('SCR-S-04 offline: a series preview needs a connection and is never sent as an unknown outcome (§4.15)', async () => {

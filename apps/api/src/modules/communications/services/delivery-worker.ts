@@ -42,6 +42,7 @@ import {
   type ExternalChannel,
 } from '../ports';
 import { AudienceResolver } from './audience-resolver';
+import { NotificationSettingsService } from './notification-settings.service';
 import { NotificationsService } from './notifications.service';
 import { PreferencesService } from './preferences.service';
 import { RecipientAddresses } from './recipient-addresses';
@@ -132,6 +133,7 @@ export class DeliveryWorker {
     private readonly notifications: NotificationsService,
     private readonly recovery: RecoveryMode,
     private readonly preferences: PreferencesService,
+    private readonly settings: NotificationSettingsService,
   ) {}
 
   start(): void {
@@ -422,6 +424,63 @@ export class DeliveryWorker {
         'CHANNEL_DISABLED',
         `the recipient switched ${channel} off for ${notification.category} notices before hand-off`,
       );
+      return { kind: 'skipped' };
+    }
+    // SPK-COMMS-011 (proposed amendment PA-20): the recipient's topic, mute and quiet-hours
+    // choices are read again here, so one made while the attempt waited (in quiet hours, behind a
+    // retry, in recovery) is honoured. A topic switched off or a participant muted since: the
+    // attempt fails CHANNEL_DISABLED like a channel switched off, and the reason is recorded.
+    // Inside quiet hours: the attempt goes back to waiting until they end, and the hold is
+    // recorded once per attempt and end (a replay finds it).
+    const ruling = await this.settings.rulingFor(
+      trx,
+      organizationId,
+      notification,
+      recipient,
+      this.clock.now(),
+    );
+    const fact = {
+      organizationId,
+      notificationId: notification.id,
+      recipientId: recipient.id,
+      personId: recipient.person_id,
+      channel,
+      attemptId: current.id,
+    };
+    if (this.settings.withholds(ruling, notification.category, channel)) {
+      await this.settings.recordNotSent(trx, {
+        ...fact,
+        topic: ruling.topic,
+        reason: ruling.notSent.reason,
+      });
+      await fail(
+        'CHANNEL_DISABLED',
+        ruling.notSent.reason === 'topic_off'
+          ? `the recipient switched ${ruling.topic.replace(/_/g, ' ')} notices off before hand-off`
+          : 'the recipient muted the participant this notice is about before hand-off',
+      );
+      return { kind: 'skipped' };
+    }
+    if (this.settings.holds(ruling, channel)) {
+      const held = await trx
+        .updateTable('delivery_attempts')
+        .set({
+          ready_at: ruling.holdUntil,
+          locked_until: null,
+          revision: current.revision + 1,
+        })
+        .where('id', '=', current.id)
+        .where('revision', '=', current.revision)
+        .where('status', '=', 'queued')
+        .where('attempted_at', 'is', null)
+        .executeTakeFirst();
+      if (Number(held.numUpdatedRows) === 1) {
+        await this.settings.recordHold(trx, {
+          ...fact,
+          topic: ruling.topic,
+          heldUntil: ruling.holdUntil,
+        });
+      }
       return { kind: 'skipped' };
     }
     if (addresses.length === 0) {

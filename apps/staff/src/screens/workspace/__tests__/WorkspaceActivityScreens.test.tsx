@@ -23,8 +23,9 @@ import {
   personNames,
   workspaceItem,
 } from '../../../features/operations/testing';
-import { TEST_NOW, createTestApp } from '../../../testing/test-app';
+import { TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 import { formatHistoryStart, workspaceHistoryFrom } from '../MyAssignment';
+import { expectDecisions } from '../../../testing/decisions';
 
 const BASE = `/workspace/assignments/${ASSIGNMENT_1}`;
 const SESSION_ASSIGNMENT = assignmentRecord({
@@ -111,6 +112,83 @@ describe('SCR-W-04 WorkspaceAttendanceScreen', () => {
       activityId: SESSION_1,
       offeringId: OFFERING,
     });
+  });
+});
+
+describe('SCR-W-04 the coach records attendance from the attendance read (tour issue 3-2)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const KIDS = [
+    ['0192f1a0-0000-7000-8000-00000000c101', 'Ava', 'Chen'],
+    ['0192f1a0-0000-7000-8000-00000000c102', 'Ben', 'Diaz'],
+    ['0192f1a0-0000-7000-8000-00000000c103', 'Cleo', 'Ford'],
+    ['0192f1a0-0000-7000-8000-00000000c104', 'Dev', 'Gupta'],
+    ['0192f1a0-0000-7000-8000-00000000c105', 'Eli', 'Hart'],
+  ] as const;
+
+  it('SPK-ENTRY-001, SPK-UX-007: the five children the session expects are listed from GET /v1/attendance and recorded, with no enrollments or bookings read', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes([workspaceItem(SESSION_ASSIGNMENT, [])], {
+        'GET /me/permissions': mePermissions({ staffRoles: ['coach'] }),
+        'GET /attendance': {
+          status: 200,
+          body: {
+            activity: {
+              type: 'session',
+              id: SESSION_1,
+              offeringId: OFFERING,
+              sessionId: SESSION_1,
+              eventId: null,
+            },
+            people: [],
+            notComing: [],
+            // The assigned coach's read names who the session expects, as the tiles on Now use it.
+            expected: KIDS.map(([personId, givenName, familyName]) => ({
+              personId,
+              givenName,
+              familyName,
+              displayName: `${givenName} ${familyName}`,
+              enrollmentId: personId,
+              addons: [],
+            })),
+          },
+        },
+        // As the API answers a coach: the whole-offering list needs a participant, the session's
+        // bookings a desk role.
+        'GET /enrollments': {
+          status: 400,
+          body: apiErrorBody('VALIDATION_FAILED', { message: 'participantPersonId is required.' }),
+        },
+        'GET /session-bookings': { status: 403, body: apiErrorBody('ACCESS_DENIED') },
+        'POST /attendance-observations': {
+          status: 201,
+          body: { observation: {}, duplicate: false, conflict: null },
+        },
+      }),
+    });
+    render(app.at(`${BASE}/attendance`));
+    const ben = await screen.findByRole('listitem', { name: 'Ben Diaz' });
+    const list = screen.getByRole('list', { name: 'Participants' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.getAttribute('aria-label')),
+    ).toEqual(KIDS.map(([, g, f]) => `${g} ${f}`));
+    expect(screen.queryByText('No participants to record')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/expected participant list is not available/),
+    ).not.toBeInTheDocument();
+    await user.click(within(ben).getByRole('button', { name: 'Present: Ben Diaz' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.route === '/attendance-observations')?.body).toEqual({
+        personId: KIDS[1][0],
+        activity: { type: 'session', offeringId: OFFERING, sessionId: SESSION_1 },
+        observedState: 'present',
+      }),
+    );
+    expect(app.fake.requests.some((r) => r.route === '/enrollments')).toBe(false);
+    expect(app.fake.requests.some((r) => r.route === '/session-bookings')).toBe(false);
   });
 });
 
@@ -210,7 +288,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     );
     // No match sheet for this viewer: cards are not offered.
     expect(within(form).getByText('Cards are not available')).toBeInTheDocument();
-    expect(within(form).getByText(/DEC-065/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-065');
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
     expect(await within(form).findByTestId('command-success')).toHaveTextContent(
       'Submitted (provisional)',
@@ -284,7 +362,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     act(() => app.connectivity.set(false));
     expect(within(form).getByRole('button', { name: 'Submit report' })).toBeDisabled();
     expect(within(form).getByRole('radio', { name: 'Forfeit' })).toBeChecked();
-    expect(within(form).getByText(/queued submission is pending DEC-032/)).toBeInTheDocument();
+    expect(within(form).getByText(/queued submission\s+waits on a decision/)).toBeInTheDocument();
   });
 });
 
@@ -426,7 +504,7 @@ describe('SCR-W-06 not offered by the API', () => {
     const app = createTestApp({ routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])]) });
     render(app.at(`${BASE}/message`));
     expect(await screen.findByText('Messaging is not available here yet')).toBeInTheDocument();
-    expect(screen.getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-012', 'DEC-062');
   });
 });
 

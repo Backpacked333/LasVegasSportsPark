@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, todayFeed } from '../../../testing/test-app';
 import { assistantRequest, exceptionItem, recommendation } from './fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const DISABLED = () =>
   fakeResponse(
@@ -65,7 +66,7 @@ describe('SCR-S-50 AssistantPanel', () => {
   it('SPK-AUTO-005: is closed by default and asks nothing of the API until opened', async () => {
     const app = createTestApp({ routes: { 'GET /today': todayFeed([exceptionItem()]) } });
     render(app.at('/today'));
-    await screen.findByRole('list', { name: 'Open issues' });
+    await screen.findByRole('list', { name: 'Needs action' });
     expect(screen.getByRole('button', { name: 'Assistant (optional)' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -81,7 +82,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     render(app.at('/today'));
     const panel = await openPanel(user);
     expect(await within(panel).findByText('Assistant turned off')).toBeInTheDocument();
-    expect(within(panel).getByText(/product owner \(DEC-016\)/)).toBeInTheDocument();
+    expect(within(panel).getByText(/decided by the product owner/)).toBeInTheDocument();
     expect(within(panel).queryByRole('form', { name: 'Ask the assistant' })).toBeNull();
     // The rest of Today is unaffected.
     expect(screen.getByText('Payment outcome unknown for checkout')).toBeInTheDocument();
@@ -340,7 +341,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     const panel = await openPanel(user);
     const off = await within(panel).findByTestId('assistant-capability-off');
     expect(within(off).getByText('Assistant turned off')).toBeInTheDocument();
-    expect(within(off).getByText(/DEC-016/)).toBeInTheDocument();
+    expectDecisions(off, 'DEC-016');
     expect(within(off).getByText(/can still be rejected/)).toBeInTheDocument();
     expect(within(panel).queryByRole('form', { name: 'Ask the assistant' })).toBeNull();
     const card = await within(panel).findByRole('listitem', {

@@ -26,6 +26,7 @@ import {
   season,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 function member(overrides: Record<string, unknown> = {}) {
   return {
@@ -132,7 +133,7 @@ describe('SCR-S-17 RosterScreen (SPK-COMP-005, SPK-CAP-004)', () => {
     expect(await screen.findByTestId('roster-policy')).toHaveTextContent(
       'guests allowed (at most 2 at once); substitutes allowed',
     );
-    expect(screen.getByText(/depends on DEC-066/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-066');
   });
 
   it('reads the roster as of a past instant, with history, so a removed player stays on record', async () => {

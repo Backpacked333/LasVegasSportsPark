@@ -298,7 +298,8 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     });
     render(test.at('/admin/audit'));
     await showRecords(user);
-    expect(await screen.findByText(/by system:jobs \(system\)/)).toBeInTheDocument();
+    // The label is a reference, not words (tour issue 2-6): a system actor reads as the system.
+    expect(await screen.findByText(/by The system \(system\)/)).toBeInTheDocument();
     expect(test.fake.requests.some((r) => r.route === '/person-names')).toBe(false);
   });
 

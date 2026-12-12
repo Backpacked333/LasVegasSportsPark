@@ -9,14 +9,16 @@ import { formatAge, type Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
 import { useNow } from '../../providers/AppProviders';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatInstant, formatMoney } from './format';
+import { formatMoney } from './format';
 import { PAYMENT_STATUS } from './labels';
+import { useInstant } from './facilities';
 
 export function LiveAttemptNotice({
   attempt,
 }: {
   attempt: Schema<'LiveAttempt'> | null | undefined;
 }) {
+  const instant = useInstant();
   const now = useNow();
   if (!attempt) return null;
   return (
@@ -27,7 +29,7 @@ export function LiveAttemptNotice({
       </span>
       <span className="caption">
         {attempt.status === 'unknown'
-          ? `Outcome unknown since ${formatInstant(attempt.unknownSince, 'UTC')}${
+          ? `Outcome unknown since ${instant(attempt.unknownSince)}${
               attempt.unknownSince ? ` (${formatAge(new Date(attempt.unknownSince), now)})` : ''
             }: do not take payment again until it is reconciled.`
           : attempt.status === 'action_required'

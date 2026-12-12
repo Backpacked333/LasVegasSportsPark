@@ -96,6 +96,7 @@ export async function seedCompetitions(
       )
     ).id;
   const competitionId = await ensure(LEAGUE_NAME, 'Adult five-a-side, boards in play.');
+  await activateCompetition(competitions, league, competitionId);
   // The second competition stays as it was created: nothing public, no season yet.
   await ensure(DRAFT_COMPETITION_NAME, 'A one-weekend cup, still being planned.');
   return { competitionId, ruleSetId: ruleSet.id };
@@ -239,6 +240,8 @@ export async function seedLeague(
         await ensureAdultBirthDate(ctx, parent.personId, 'dev-parent');
         others.push(parent.personId);
       }
+      // On the team since the season started, so a player can open the nights already played
+      // (tour issue 14: a roster dated today hid them from the player's own app).
       await roster.changeRoster(
         league,
         entry.id,
@@ -247,8 +250,10 @@ export async function seedLeague(
             action: 'add' as const,
             personId,
             status: 'active' as const,
+            effectiveFrom: calendar.iso(firstNight, '00:00'),
             jerseyNumber: slot + 2,
           })),
+          reason: 'Demo data: the team as it has been since the season started.',
           policyReferences: [],
         },
         null,
@@ -464,4 +469,23 @@ export async function seedLeague(
     seasonPublicCode,
     facilityPublicCode,
   };
+}
+
+/**
+ * A competition with a season in play is active, not a draft (tour issue 16: "Competition draft"
+ * beside an open season with results). Runs again harmlessly: an active one is left as it is.
+ */
+export async function activateCompetition(
+  competitions: CompetitionsService,
+  principal: Principal,
+  competitionId: string,
+): Promise<void> {
+  const current = (await competitions.list(principal, {})).find((c) => c.id === competitionId);
+  if (!current || current.status !== 'draft') return;
+  await competitions.update(
+    principal,
+    competitionId,
+    { status: 'active', expectedRevision: current.revision, policyReferences: [] },
+    null,
+  );
 }

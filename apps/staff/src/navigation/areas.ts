@@ -20,7 +20,18 @@ export interface StaffArea {
   /** The API's navigation area id (`MeNavigationArea.id`). */
   id: NavigationAreaId;
   title: string;
+  /**
+   * The shorter name the rail shows (redesign handoff S 1a: "Leagues", "Arrival"); the link's
+   * accessible name stays `title`, which contains it (WCAG 2.5.3 label in name).
+   */
+  railTitle?: string;
   path: string;
+  /**
+   * Where the rail opens the area when that is not `path` itself (redesign handoff: rail › Team
+   * opens the staff week, S 5b; rail › Reports opens the manager's week, S 4e). The area stays
+   * marked current on every page under `path`.
+   */
+  landing?: string;
   icon: IconName;
   group: StaffAreaGroup;
   screenIds: string;
@@ -44,7 +55,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     id: 'today',
     title: 'Today',
     path: '/today',
-    icon: 'dashboard',
+    icon: 'today',
     group: 'Operate',
     screenIds: 'SCR-S-01, SCR-S-02, SCR-S-50',
     purpose:
@@ -63,6 +74,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'leagues',
+    railTitle: 'Leagues',
     title: 'Leagues and tournaments',
     path: '/leagues',
     icon: 'trophy',
@@ -73,6 +85,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'programs',
+    railTitle: 'Programs',
     title: 'Programs and camps',
     path: '/programs',
     icon: 'school',
@@ -83,6 +96,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'teams',
+    railTitle: 'Teams',
     title: 'Teams and placement',
     path: '/teams',
     icon: 'groups',
@@ -93,6 +107,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'people',
+    railTitle: 'People',
     title: 'People and families',
     path: '/people',
     icon: 'family_restroom',
@@ -103,6 +118,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'registrations',
+    railTitle: 'Registrations',
     title: 'Registrations and waitlists',
     path: '/registrations',
     icon: 'how_to_reg',
@@ -113,6 +129,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'arrival',
+    railTitle: 'Arrival',
     title: 'Arrival and attendance',
     path: '/arrival',
     icon: 'qr_code_scanner',
@@ -123,8 +140,10 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'staff',
+    railTitle: 'Staff & officials',
     title: 'Staff and officials',
     path: '/staff',
+    landing: '/staff/week',
     icon: 'sports',
     group: 'Compete',
     screenIds: 'SCR-S-32 to SCR-S-34',
@@ -154,9 +173,10 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'facilities',
+    railTitle: 'Facilities',
     title: 'Facilities and maintenance',
     path: '/facilities',
-    icon: 'construction',
+    icon: 'stadium',
     group: 'Operate',
     screenIds: 'SCR-S-41, SCR-S-42',
     purpose: 'Assets and maintenance tasks, operating restrictions and release to service.',
@@ -166,6 +186,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     id: 'reports',
     title: 'Reports',
     path: '/reports',
+    landing: '/reports/week',
     icon: 'monitoring',
     group: 'Business',
     screenIds: 'SCR-S-43 to SCR-S-45',

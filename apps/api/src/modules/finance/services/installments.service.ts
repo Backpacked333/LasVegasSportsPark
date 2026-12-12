@@ -35,6 +35,7 @@ import {
 } from '../finance.shared';
 import { FinanceCustomerScope } from './customer-scope';
 import { MoneyFacts } from './money-facts.service';
+import { PaymentMethodsService } from './payment-methods.service';
 import { PaymentsService } from './payments.service';
 
 /** Bound on following one registration's transfers (R2-LIFECYCLES-01); guards a cycle. */
@@ -69,6 +70,7 @@ export class InstallmentsService {
     private readonly recovery: RecoveryMode,
     private readonly exceptions: OperationalExceptions,
     private readonly scope: FinanceCustomerScope,
+    private readonly methods: PaymentMethodsService,
   ) {}
 
   async planView(db: Reader, plan: InstallmentPlanRow): Promise<InstallmentPlan> {
@@ -204,7 +206,7 @@ export class InstallmentsService {
       )) as InstallmentPlanRow;
       if (plan.status !== 'active')
         throw errors.invalidTransition('InstallmentPlan', plan.status, 'collect');
-      await this.assertOrderCollectable(trx, organizationId, plan.order_id);
+      await this.assertPlanCollectable(trx, organizationId, plan, installment);
       // SPK-PAY-007, §4.7 invariant 5: one live charge per obligation, whatever its purpose (the
       // checkout attempt names the due-now installment's obligation; a payer may pay it directly).
       const live = await this.payments.liveAttempt(trx, organizationId, {
@@ -246,6 +248,27 @@ export class InstallmentsService {
         throw errors.invalidTransition('Obligation', obligation?.status ?? 'missing', 'collect');
       }
       const authorization = plan.payment_authorization as { paymentMethodRef: string };
+      // SPK-PAY-017 (PA-16): a plan that names a saved method charges that method as it is now
+      // (the payer's own, 0698). One that is no longer active is not charged: the collection is
+      // recorded as failed, with its retry and the finance operator's action, like a decline.
+      const saved = plan.payment_method_id
+        ? await this.methods.activeForCollection(
+            trx,
+            organizationId,
+            plan.payment_method_id,
+            plan.payer_person_id,
+          )
+        : null;
+      if (plan.payment_method_id && !saved) {
+        await this.payments.recordInstallmentNotCollectable(
+          trx,
+          organizationId,
+          installment.id,
+          'payment_method_unavailable',
+          correlationId,
+        );
+        return { attempt: null, planId: plan.id, held: false };
+      }
       await trx
         .updateTable('installments')
         .set({
@@ -265,7 +288,8 @@ export class InstallmentsService {
         payerPersonId: plan.payer_person_id,
         amountMinor: obligation.amount_minor - obligation.allocated_minor,
         currency: obligation.currency,
-        paymentMethodRef: authorization.paymentMethodRef,
+        paymentMethodRef: saved?.provider_method_ref ?? authorization.paymentMethodRef,
+        paymentMethodId: saved?.id ?? null,
         actor,
       });
       await this.audit.record(trx, {
@@ -305,6 +329,8 @@ export class InstallmentsService {
     actor: Principal,
     correlationId: string | null,
   ): Promise<boolean> {
+    // SPK-PAY-018: a plan chosen at pay time pays a fee, not an order's registrations.
+    if (!plan.order_id) return false;
     const lines = await trx
       .selectFrom('order_lines')
       .select('enrollment_id')
@@ -401,17 +427,45 @@ export class InstallmentsService {
   }
 
   /**
-   * An installment of a plan is collected only once the checkout that created the plan has been
+   * An installment of a checkout's plan is collected only once the checkout that created the plan has been
    * paid (SPK-PAY-007: its own charge of the due-now installment may still be in flight, processing
    * or unknown) and its registration fulfilled (SPK-AT-006, §4.11 step 10: a checkout in recovery,
    * compensated or canceled never charges for a registration the family did not receive). Staff
    * `recover` fulfils the order, and collection resumes.
    */
-  private async assertOrderCollectable(
+  private async assertPlanCollectable(
     trx: Trx,
     organizationId: string,
-    orderId: string,
+    plan: InstallmentPlanRow,
+    installment: InstallmentRow,
   ): Promise<void> {
+    if (!plan.order_id) {
+      // SPK-PAY-018 (PA-16): a plan chosen at pay time has no checkout. Its first installment is
+      // what the payer pays themselves when choosing the plan; the saved method is charged for the
+      // later ones only once that first payment was received. A first charge that fails ends the
+      // plan (`PayTimePlanUndo`); a plan is unpaid here only while that charge is unsettled, or
+      // when it was kept for the finance operator because money had been received on it.
+      if (installment.sequence === 1) {
+        throw errors.resourceConflict(
+          'The first installment of this plan is paid by its payer, not collected.',
+          { code: 'FIRST_INSTALLMENT_PAID_BY_PAYER' },
+        );
+      }
+      const first = await trx
+        .selectFrom('installments')
+        .select('status')
+        .where('organization_id', '=', organizationId)
+        .where('plan_id', '=', plan.id)
+        .where('sequence', '=', 1)
+        .executeTakeFirst();
+      if (first?.status !== 'paid') {
+        throw errors.resourceConflict('The first installment of this plan has not been paid.', {
+          code: 'FIRST_INSTALLMENT_UNPAID',
+        });
+      }
+      return;
+    }
+    const orderId = plan.order_id;
     const order = await trx
       .selectFrom('orders')
       .select(['payment_status', 'fulfillment_status'])
@@ -607,7 +661,7 @@ export class InstallmentsService {
       let q = this.db
         .selectFrom('installments')
         .innerJoin('installment_plans', 'installment_plans.id', 'installments.plan_id')
-        .innerJoin('orders', (join) =>
+        .leftJoin('orders', (join) =>
           join
             .onRef('orders.organization_id', '=', 'installment_plans.organization_id')
             .onRef('orders.id', '=', 'installment_plans.order_id'),
@@ -620,9 +674,30 @@ export class InstallmentsService {
         .where('installment_plans.status', '=', 'active')
         // MONEY-04: a held plan is never swept (its one exception was raised when it was held).
         .where('installment_plans.held_at', 'is', null)
-        // Only plans whose checkout was paid and fulfilled (see assertOrderCollectable).
-        .where('orders.payment_status', '=', 'paid')
-        .where('orders.fulfillment_status', '=', 'fulfilled')
+        // Only plans whose checkout was paid and fulfilled, or, for a plan chosen at pay time
+        // (SPK-PAY-018, no order), the later installments once the payer paid the first one
+        // (see assertPlanCollectable).
+        .where((eb) =>
+          eb.or([
+            eb.and([
+              eb('orders.payment_status', '=', 'paid'),
+              eb('orders.fulfillment_status', '=', 'fulfilled'),
+            ]),
+            eb.and([
+              eb('installment_plans.order_id', 'is', null),
+              eb('installments.sequence', '>', 1),
+              eb.exists(
+                eb
+                  .selectFrom('installments as first')
+                  .select('first.id')
+                  .whereRef('first.organization_id', '=', 'installments.organization_id')
+                  .whereRef('first.plan_id', '=', 'installments.plan_id')
+                  .where('first.sequence', '=', 1)
+                  .where('first.status', '=', 'paid'),
+              ),
+            ]),
+          ]),
+        )
         .where((eb) =>
           eb.or([
             eb.and([

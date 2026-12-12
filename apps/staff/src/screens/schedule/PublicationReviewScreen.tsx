@@ -36,7 +36,7 @@ import {
 import { NotAvailableToYou, useActionAllowed } from '../../features/schedule-facilities/permission';
 import { resourceNames } from '../../features/schedule-facilities/inventory';
 import { OPERATION_BADGE, draftBadge } from '../../features/schedule-facilities/labels';
-import { formatInstant, localTimeOf } from '../../features/schedule-facilities/time';
+import { clockOf, formatInstant } from '../../features/schedule-facilities/time';
 import { describeChange, toInput, useTargetEvents } from './draft-changes';
 import { DRAFTS_KEY } from './ScheduleDraftsScreen';
 import { draftQueryKey } from './ScheduleDraftEditorScreen';
@@ -314,7 +314,7 @@ function Review({ draft, facility }: { draft: ScheduleDraft; facility: FacilityC
   const errors = validation?.issues.filter((i) => i.severity === 'error') ?? [];
   const warnings = validation?.issues.filter((i) => i.severity === 'warning') ?? [];
   const canPublish = PUBLISHABLE.has(draft.status) && draft.changes.length > 0;
-  const badge = draftBadge(draft.status, localTimeOf(draft.lastSavedAt, tz));
+  const badge = draftBadge(draft.status, clockOf(draft.lastSavedAt, tz));
 
   return (
     <div>

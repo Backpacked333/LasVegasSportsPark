@@ -209,7 +209,7 @@ function ExtraFields({
               { value: 'conflict_units', label: 'By conflict units' },
               { value: 'custom', label: 'Custom weights per space' },
             ]}
-            hint="The weighting used is always disclosed with the result (SPK-REPORT-003)."
+            hint="The weighting used is always disclosed with the result."
           />
           {extras.weighting === 'custom' ? (
             <TextField
@@ -246,7 +246,7 @@ function ExtraFields({
               },
             ]}
             error={errors.allocationMethod}
-            hint="No method is preselected: per-hour figures appear only under the method you name (SPK-REPORT-004)."
+            hint="No method is preselected: per-hour figures appear only under the method you name."
           />
           <PendingNote
             decisions={DECISIONS.allocationMethod.ids}
@@ -278,7 +278,7 @@ function ExtraFields({
                 label: 'Trailing mean (an engineering baseline, not an approved forecast)',
               },
             ]}
-            hint="A forecast is a separate series and is never combined with observed demand (SPK-REPORT-006)."
+            hint="A forecast is a separate series and is never combined with observed demand."
           />
           {extras.forecastMethod === 'trailing_mean' ? (
             <TextField
@@ -303,7 +303,7 @@ function ExtraFields({
             onChange={(cohort) => set({ cohort })}
             placeholder="Choose a cohort"
             options={COHORTS}
-            hint="A household purchase and a returning individual participant are different metrics (SPK-REPORT-005)."
+            hint="A household purchase and a returning individual participant are different metrics."
             error={errors.cohort}
           />
           {SEASON_COHORTS.has(extras.cohort) ? (
@@ -482,7 +482,7 @@ export function InsightReportsScreen() {
       {withheld && entry.key === 'economics' ? (
         <p className="ia-withheld" role="status" data-testid="allocation-withheld">
           <StatusBadge tone="warning" label="Per-hour figures withheld" /> Revenue per field hour is
-          shown only under an explicit allocation method (SPK-REPORT-004). Choose one above.
+          shown only under an explicit allocation method. Choose one above.
         </p>
       ) : null}
       <ReportPanel

@@ -387,12 +387,16 @@ export const ConflictDetailSchema = z
       'incompatible_sport',
       'configuration_not_permitted',
       'intra_draft_overlap',
+      // SPK-SCHED-011 (proposed amendment PA-18): a live slot hold covers the range.
+      'slot_hold',
     ]),
     message: z.string(),
     resourceId: z.uuid().optional(),
     conflictUnitId: z.uuid().optional(),
     conflictingEventIds: z.array(z.uuid()).default([]),
     closureId: z.uuid().optional(),
+    /** The live slot holds in the way (`slot_hold`). */
+    slotHoldIds: z.array(z.uuid()).optional(),
     party: PartyCommitmentSchema.pick({ partyType: true, partyId: true }).optional(),
     changeSequences: z.array(z.number().int()).optional(),
     /**

@@ -703,7 +703,7 @@ export class ResourcesService {
       if (colliding.length > 0) {
         throw this.inventoryConflict([
           reservation.event_id,
-          ...colliding.map((c) => c.event_id).sort(),
+          ...colliding.flatMap((c) => (c.event_id ? [c.event_id] : [])).sort(),
         ]);
       }
       // SCH-03: holds are stamped from the injected Clock, like every other hold writer.

@@ -33,6 +33,7 @@ import {
   mePermissions,
   staffMe,
 } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const MANAGER = mePermissions({
   staffRoles: ['system_administrator'],
@@ -146,7 +147,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     render(app().at('/admin/accounts'));
     const note = await screen.findByTestId('pending-note');
     expect(note).toHaveTextContent('Multifactor status for privileged staff is not shown');
-    expect(note).toHaveTextContent('DEC-018');
+    expectDecisions(note, 'DEC-018');
     expect(screen.getByRole('link', { name: 'audit records' })).toHaveAttribute(
       'href',
       '/admin/audit',
@@ -158,9 +159,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     const test = app({ 'GET /staff-memberships': page([staffMembershipView()]) });
     render(test.at('/admin/accounts'));
     const row = await listedMembership();
-    expect(
-      within(row).getByText(`Alex Rivera · Membership ${MEMBERSHIP_1.slice(0, 8)}: Scheduler`),
-    ).toBeInTheDocument();
+    expect(within(row).getByText('Alex Rivera · Membership: Scheduler')).toBeInTheDocument();
     expect(within(row).getByText('active')).toBeInTheDocument();
     expect(await within(row).findByText('Facility scope: North Park 1')).toBeInTheDocument();
     expect(test.fake.requests.find((r) => r.route === '/staff-memberships')?.query).toMatchObject({
@@ -269,9 +268,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     });
     render(test.at('/admin/accounts'));
     await assign(user);
-    expect(
-      await screen.findByText(`Membership ${MEMBERSHIP_1.slice(0, 8)} active`),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Membership for Scheduler: active')).toBeInTheDocument();
     const post = test.fake.requests.find((r) => r.route === '/staff-memberships' && r.body);
     expect(post?.body).toEqual({
       personId: PERSON_1,
@@ -337,7 +334,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     const row = await listedMembership();
     await user.click(within(row).getByRole('button', { name: 'Change roles or scope' }));
     const form = within(row).getByRole('form', {
-      name: `Change membership ${MEMBERSHIP_1.slice(0, 8)}`,
+      name: 'Change the membership for Scheduler',
     });
     await user.click(within(form).getByRole('checkbox', { name: 'Front desk' }));
     await user.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -363,7 +360,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     const section = screen.getByRole('region', { name: 'Staff role assignments' });
     expect(
       await within(section).findByText(
-        `Changes saved: membership ${MEMBERSHIP_1.slice(0, 8)} is active with Scheduler, Front desk (revision 3)`,
+        'Changes saved: the membership for Scheduler, Front desk is active (revision 3)',
       ),
     ).toBeInTheDocument();
     // The note about the reload no longer asks to save again.
@@ -404,13 +401,11 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     );
     await user.click(within(row).getByRole('button', { name: 'End membership now' }));
     const section = screen.getByRole('region', { name: 'Staff role assignments' });
-    expect(
-      await within(section).findByText(`Membership ${MEMBERSHIP_1.slice(0, 8)} ended`),
-    ).toBeInTheDocument();
+    expect(await within(section).findByText('Membership for Scheduler: ended')).toBeInTheDocument();
     // The row left the active list; the confirmation stays.
     expect(await within(section).findByText('No membership matches')).toBeInTheDocument();
     expect(within(section).getByRole('status')).toHaveTextContent(
-      `Membership ${MEMBERSHIP_1.slice(0, 8)} ended`,
+      'Membership for Scheduler: ended',
     );
     expect(test.fake.requests.find((r) => r.route === '/staff-memberships/{id}/end')?.body).toEqual(
       { reason: 'Left the organization', expectedRevision: 1 },
@@ -461,11 +456,11 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     expect(test.fake.requests.some((r) => r.route === '/audit-records')).toBe(false);
     await user.click(
       within(row).getByRole('button', {
-        name: `Show audit history of membership ${MEMBERSHIP_1.slice(0, 8)}`,
+        name: 'Show audit history of the membership for Scheduler',
       }),
     );
     const history = await within(row).findByRole('list', {
-      name: `Audit history of membership ${MEMBERSHIP_1.slice(0, 8)}`,
+      name: 'Audit history of the membership for Scheduler',
     });
     expect(within(history).getByText(/identity\.manage_staff_membership/)).toBeInTheDocument();
     expect(within(history).getByText('Reason: Role change approved')).toBeInTheDocument();
@@ -522,7 +517,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     const list = await screen.findByRole('list', { name: 'Staff memberships' });
     expect(
       within(list).getByRole('listitem', {
-        name: `Alex Rivera · Membership ${MEMBERSHIP_1.slice(0, 8)}: Scheduler`,
+        name: 'Alex Rivera · Membership: Scheduler',
       }),
     ).toBeInTheDocument();
     await screen.findByRole('list', { name: 'Your staff memberships' });
@@ -668,7 +663,7 @@ describe('SPK-SCHED-008 role assignment times name the device time zone', () => 
     const row = await listedMembership();
     await user.click(within(row).getByRole('button', { name: 'Change roles or scope' }));
     const form = within(row).getByRole('form', {
-      name: `Change membership ${MEMBERSHIP_1.slice(0, 8)}`,
+      name: 'Change the membership for Scheduler',
     });
     expect(within(form).getByLabelText('New end')).toHaveAccessibleDescription(
       "Leave empty to keep the current end. Your device's time zone (America/New_York).",

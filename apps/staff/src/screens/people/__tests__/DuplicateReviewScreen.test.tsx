@@ -24,6 +24,7 @@ import {
   duplicateSide,
   person,
 } from './fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const DETAIL = `/people/duplicates/${CANDIDATE_ID}`;
 const READER = mePermissions({ actions: ['identity.read_duplicates'] });
@@ -82,7 +83,7 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
       status: 'open',
       limit: '25',
     });
-    expect(screen.getByText(/depends on DEC-014, DEC-067, DEC-068/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-014', 'DEC-067', 'DEC-068');
   });
 
   it('filters by status through the API and pages with its cursor; says when there are none', async () => {

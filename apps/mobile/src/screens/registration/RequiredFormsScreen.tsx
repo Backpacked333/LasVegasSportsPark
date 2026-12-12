@@ -1,7 +1,8 @@
 /**
  * SCR-C-13 Required forms and acknowledgments (SPK-IAM-003, SPK-REG-009, POL-037,
  * MISSING_ACKNOWLEDGMENT; journeys A4, C2). For every participant of a basket (or of a waitlist
- * offer), lists the required form versions, and records each signature with
+ * offer, or of one activity the participant is registered for), lists the required form
+ * versions, and records each signature with
  * `POST /v1/acknowledgments`. The Forms step of registering (PA-11, ADR-008): each form is a card
  * with its status and a "Read and sign" button that opens a `Sheet` with the wording, the
  * agreement and the Sign button; signing closes it. From a waitlist offer the steps are not shown.
@@ -26,7 +27,7 @@
  * (signing); success (signed, with date); partial completion per participant.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
@@ -42,7 +43,6 @@ import { formatInstant } from '../../features/registration/format';
 import { useMe, useParticipantNames } from '../../features/registration/participants';
 import { useApiRecords, type RecordState } from '../../features/registration/queries';
 import { param, registrationRoutes } from '../../features/registration/routes';
-import { RegistrationSteps } from '../../features/registration/steps';
 import { WaiverCard } from '../../features/waivers/WaiverCard';
 import { useApp, useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
@@ -62,6 +62,12 @@ type PolicyVersion = Schema<'PolicyVersion'>;
 export interface FormsSource {
   basketId?: string;
   waitlistEntryId?: string;
+  /**
+   * An activity the participant is registered for, with the forms it asks of them (an activity
+   * may ask for a form of its own after they registered; tour issue 4-1, from Home's To do).
+   */
+  offeringId?: string;
+  participantPersonId?: string;
 }
 
 /** The requirements of the source, or `undefined` while they load. */
@@ -78,10 +84,11 @@ function useRequirements(source: FormsSource) {
     request: { path: { id: source.waitlistEntryId ?? '' } },
     enabled: signedIn && source.waitlistEntryId !== undefined,
   });
+  const offeringId = source.offeringId ?? entry.data?.offeringId;
   const offering = useApiQuery({
     path: '/offerings/{id}',
-    request: { path: { id: entry.data?.offeringId ?? '' } },
-    enabled: entry.data !== undefined,
+    request: { path: { id: offeringId ?? '' } },
+    enabled: signedIn && offeringId !== undefined,
   });
   if (source.basketId) {
     return {
@@ -94,6 +101,21 @@ function useRequirements(source: FormsSource) {
         participantPersonId: l.participantPersonId,
         offeringId: l.offeringId,
       })),
+    };
+  }
+  if (source.offeringId && source.participantPersonId) {
+    const participantPersonId = source.participantPersonId;
+    return {
+      query: offering,
+      requirements: offering.data
+        ? [
+            {
+              participantPersonId,
+              policyVersionIds: offering.data.requiredFormPolicyVersionIds,
+            },
+          ]
+        : undefined,
+      waiverTargets: [{ participantPersonId, offeringId: source.offeringId }],
     };
   }
   const requirements =
@@ -364,7 +386,17 @@ function FormCard({
   );
 }
 
-function FormsContent({ source }: { source: FormsSource }) {
+/**
+ * The forms and waivers of a cart or a waitlist offer. `embedded`: inside Review & pay's sign sheet
+ * (1f), without the steps and the "Back" button.
+ */
+export function FormsContent({
+  source,
+  embedded = false,
+}: {
+  source: FormsSource;
+  embedded?: boolean;
+}) {
   const styles = useStyles();
   const router = useRouter();
   const { reachable } = useConnectivity();
@@ -414,12 +446,9 @@ function FormsContent({ source }: { source: FormsSource }) {
     ) : (
       (whenNone ?? null)
     );
-  // From a cart, Forms is step 3 of 5 whichever forms or waivers it holds.
-  const steps = source.basketId ? <RegistrationSteps step="Forms" /> : null;
   if (groups.length === 0) {
     return (
       <View>
-        {steps}
         {requiredWaivers(
           <StateView
             variant="empty"
@@ -432,12 +461,13 @@ function FormsContent({ source }: { source: FormsSource }) {
   }
   const signed = status.total - status.outstanding;
   const back = source.basketId
-    ? () => router.push(registrationRoutes.basket(source.basketId as string))
-    : () => router.push(registrationRoutes.waitlist(source.waitlistEntryId as string));
+    ? () => router.push(registrationRoutes.review(source.basketId as string))
+    : source.waitlistEntryId
+      ? () => router.push(registrationRoutes.waitlist(source.waitlistEntryId as string))
+      : () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
     <View>
-      {steps}
       {/* The screen's title is "Required forms": this section says how far signing has got. */}
       <Section title="Signing progress">
         <StatusBadge
@@ -482,13 +512,21 @@ function FormsContent({ source }: { source: FormsSource }) {
         );
       })}
       {requiredWaivers()}
-      <View style={styles.actions}>
-        <Button
-          label={source.basketId ? 'Back to your cart' : 'Back to the waitlist offer'}
-          variant={status.outstanding === 0 ? 'primary' : 'secondary'}
-          onPress={back}
-        />
-      </View>
+      {embedded ? null : (
+        <View style={styles.actions}>
+          <Button
+            label={
+              source.basketId
+                ? 'Back to Review'
+                : source.waitlistEntryId
+                  ? 'Back to the waitlist offer'
+                  : 'Done'
+            }
+            variant={status.outstanding === 0 ? 'primary' : 'secondary'}
+            onPress={back}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -497,7 +535,9 @@ export function RequiredFormsScreen(props: FormsSource) {
   return (
     <Screen>
       <RequireSession what="required forms">
-        {props.basketId || props.waitlistEntryId ? (
+        {props.basketId ||
+        props.waitlistEntryId ||
+        (props.offeringId && props.participantPersonId) ? (
           <FormsContent source={props} />
         ) : (
           <StateView variant="unavailable" />
@@ -507,15 +547,28 @@ export function RequiredFormsScreen(props: FormsSource) {
   );
 }
 
-/** Route component for app/registration/forms.tsx (`?basketId=` or `?waitlistEntryId=`). */
+/**
+ * Route component for app/registration/forms.tsx (`?basketId=`, `?waitlistEntryId=`, or
+ * `?offeringId=&personId=` for the forms an activity asks of a registered participant).
+ */
 export function RequiredFormsRoute() {
-  const params = useLocalSearchParams<{ basketId?: string; waitlistEntryId?: string }>();
+  const params = useLocalSearchParams<{
+    basketId?: string;
+    waitlistEntryId?: string;
+    offeringId?: string;
+    personId?: string;
+  }>();
+  const basketId = param(params.basketId);
+  // A cart's forms are signed on its Review (1f): the old link opens it there.
+  if (basketId) return <Redirect href={registrationRoutes.review(basketId)} />;
   return (
     <>
       <Stack.Screen options={{ title: 'Required forms' }} />
       <RequiredFormsScreen
         basketId={param(params.basketId)}
         waitlistEntryId={param(params.waitlistEntryId)}
+        offeringId={param(params.offeringId)}
+        participantPersonId={param(params.personId)}
       />
     </>
   );

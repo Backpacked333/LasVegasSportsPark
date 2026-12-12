@@ -141,8 +141,7 @@ export function AddLineForm({ sale, onReload }: { sale: Sale; onReload: () => vo
         ) : null}
       </div>
       <p className="caption">
-        The product&apos;s price and its approved taxes and fees apply; no price is typed here
-        (SPK-PAY-001, DEC-057).
+        The product&apos;s price and its approved taxes and fees apply; no price is typed here.
       </p>
       {shown.length > 0 ? (
         <ul className="pos-tiles" aria-label="Tap to add one of a product">
@@ -424,7 +423,7 @@ export function TenderForm({ sale, onReload }: { sale: Sale; onReload: () => voi
           <TextField
             label="Evidence reference"
             required
-            hint="The terminal slip, cheque or transfer reference (SPK-PAY-012)."
+            hint="The terminal slip, cheque or transfer reference."
             value={evidence}
             onChange={setEvidence}
             error={touched && !evidence.trim() ? 'Enter the evidence reference.' : null}

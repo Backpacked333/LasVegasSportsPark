@@ -123,11 +123,19 @@ export class ArrivalChecks {
         trx,
       );
       if (!acknowledged) {
+        // A required form is a policy version this activity's offering asks for (SPK-REG-009): it
+        // is the activity's own, unlike a waiver family accepted once for every activity that
+        // requires it (SPK-REG-011). The message names the form and the activity, so staff and
+        // the family can tell the two apart (tour issue 4-1).
+        const form = await this.policies.getPolicyVersion(organizationId, formId, trx);
+        const activityName = activity.offeringName ?? activity.title;
         issues.push(
           issue(
             'missing_acknowledgment',
             'blocking',
-            'A required form has not been acknowledged for this participant.',
+            form
+              ? `"${form.title}", a form ${activityName} requires, has not been signed for this participant.`
+              : `A form ${activityName} requires has not been signed for this participant.`,
             'complete_acknowledgment',
             { type: 'policy_version', id: formId },
           ),

@@ -26,6 +26,7 @@ import {
   relationshipCreated,
   searchPage,
 } from './fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const PATH = `/people/${PERSON_ID}/relationships`;
 
@@ -75,7 +76,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     expect(within(pending).getByText('Status: pending')).toBeInTheDocument();
     expect(within(pending).getByText('email: grandma@example.test')).toBeInTheDocument();
     expect(within(pending).getByText('view, collect')).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-004/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-004');
   });
 
   it('says when the person has no relationships, households or pending invitations', async () => {

@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ReorderableList } from '../ReorderableList';
 import { STATUS_GLYPHS, StatusBadge } from '../StatusBadge';
 import { StateView } from '../StateView';
+import { expectDecisions } from '../../testing/decisions';
 
 const NOW = new Date('2026-10-24T12:00:00Z');
 const error = (code: string, nextAction: string) =>
@@ -92,8 +93,11 @@ describe('StateView (SPK-UX-008)', () => {
       />,
     );
     expect(
-      screen.getByText(/Staff sign-in is not available yet: it depends on DEC-018/),
+      screen.getByText(
+        'Staff sign-in is not available yet: it waits on a decision that has not been made (owner: Technical lead/account owners).',
+      ),
     ).toBeInTheDocument();
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'DEC-018');
   });
 });
 

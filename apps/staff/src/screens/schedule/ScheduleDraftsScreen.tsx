@@ -20,7 +20,8 @@ import {
   type FacilityContext,
 } from '../../features/schedule-facilities/facility-scope';
 import { draftBadge } from '../../features/schedule-facilities/labels';
-import { formatInstant, localTimeOf } from '../../features/schedule-facilities/time';
+import { clockOf, formatInstant } from '../../features/schedule-facilities/time';
+import { actorWords } from '../../ui/codes';
 
 type DraftStatus = Schema<'ScheduleDraft'>['status'];
 
@@ -112,7 +113,7 @@ function DraftList({ facility }: { facility: FacilityContext }) {
             {[...list]
               .sort((a, b) => b.lastSavedAt.localeCompare(a.lastSavedAt))
               .map((d) => {
-                const badge = draftBadge(d.status, localTimeOf(d.lastSavedAt, facility.timezone));
+                const badge = draftBadge(d.status, clockOf(d.lastSavedAt, facility.timezone));
                 return (
                   <li key={d.id}>
                     <div className="row-text">
@@ -121,7 +122,7 @@ function DraftList({ facility }: { facility: FacilityContext }) {
                       </Link>
                       <span className="caption">
                         {d.changes.length} change{d.changes.length === 1 ? '' : 's'} · Author:{' '}
-                        {d.author.actorLabel || 'not recorded'} · Last saved{' '}
+                        {actorWords(d.author.actorLabel)} · Last saved{' '}
                         {formatInstant(d.lastSavedAt, facility.timezone)}
                         {d.publishedAt
                           ? ` · Published ${formatInstant(d.publishedAt, facility.timezone)}`

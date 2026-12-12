@@ -10,8 +10,9 @@ import { useApiPages } from '../../api/useApiPages';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatInstant, formatMoney, humanize, shortRef } from './format';
+import { formatMoney, humanize, shortRef } from './format';
 import { RESERVATION_STATUS, refundBadge } from './labels';
+import { useInstant } from './facilities';
 
 export function RefundList({
   filter,
@@ -22,6 +23,7 @@ export function RefundList({
   label: string;
   emptyDescription: string;
 }) {
+  const instant = useInstant();
   const refunds = useApiPages({
     path: '/refunds',
     request: { query: { limit: 50, ...filter } },
@@ -45,7 +47,7 @@ export function RefundList({
                     {shortRef(r.id)}
                   </Link>
                   <span className="caption">
-                    Requested {formatInstant(r.createdAt, 'UTC')} · {r.reason}
+                    Requested {instant(r.createdAt)} · {r.reason}
                   </span>
                   {r.status === 'unknown' ? (
                     <span>

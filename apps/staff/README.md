@@ -63,7 +63,7 @@ pnpm --filter @sportspark/staff dev      # http://localhost:5173
 | SCR-W-01 My assignments, phone-width layout (one column below 768 px); "Accept" only where the API lists it, with `expectedRevision` and an idempotency key; STALE_REVISION offers Reload; offline "Accept" and "Try again" are disabled and nothing is queued (commands are never paused and replayed, `MUTATION_DEFAULTS`); "Try again" after an unknown outcome resends the accept that was sent, with the same key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Verified** in jsdom (behaviour); the phone layout is CSS and needs real devices (SPK-UX-007, §6.3)                     | `src/screens/workspace/__tests__/WorkspaceScreen.test.tsx`                                                                                                                                                                                                     |
 | State primitives (same variants and wording as the customer app) and `StatusBadge` (glyph and text).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | **Verified** in jsdom                                                                                                    | `src/ui/__tests__/primitives.test.tsx`                                                                                                                                                                                                                         |
 | `usePermissions()` (`src/api/permissions.ts`): one cached `GET /v1/me/permissions` per session, re-read on window focus and after any CAPABILITY_DISABLED answer (`onCapabilityDisabled` in `AppProviders`); `actionPermission`, `isPermitted`, `isAreaVisible`, `visibleAreas`, `isCapabilityEnabled`, each `undefined` until the read answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | **Verified** in jsdom                                                                                                    | `src/api/__tests__/permissions.test.tsx`                                                                                                                                                                                                                       |
-| `CapabilityGate` (`src/ui/CapabilityGate.tsx`) and `StateView variant="turned-off"`: children only while the switch is on; off, "<Subject> turned off" naming DEC-016 and the capability's own decision (wording shared with the customer app and consistent with SCR-S-50); `whenOff="notice"` keeps existing records under the notice; loading, error with code and "Try again", offline and "not available" for the read. A command answering ACCESS_DENIED `CAPABILITY_DISABLED` renders the same state through `StateView variant="error"`, everywhere.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **Verified** in jsdom                                                                                                    | `src/ui/__tests__/CapabilityGate.test.tsx`                                                                                                                                                                                                                     |
+| `CapabilityGate` (`src/ui/CapabilityGate.tsx`) and `StateView variant="turned-off"`: children only while the switch is on; off, "<Subject> turned off" saying who decides and that an administrator turns it on in Capability switches, DEC-016 and the capability's own decision kept on the element (`data-decisions`), not in the words; `whenOff="notice"` keeps existing records under the notice; loading, error with code and "Try again", offline and "not available" for the read. A command answering ACCESS_DENIED `CAPABILITY_DISABLED` renders the same state through `StateView variant="error"`, everywhere.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Verified** in jsdom                                                                                                    | `src/ui/__tests__/CapabilityGate.test.tsx`                                                                                                                                                                                                                     |
 | `useApiPages` (`src/api/useApiPages.ts`) and `LoadMore` (`src/ui/LoadMore.tsx`): keyset paging with the API's `nextCursor`; a failed "Load more" keeps the loaded items and shows its code; disabled offline; nothing silently cut off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Verified** in jsdom                                                                                                    | `src/api/__tests__/useApiPages.test.tsx`                                                                                                                                                                                                                       |
 | Package G staff screens SCR-S-51 to SCR-S-57 (`src/screens/package-g/<slug>/`) in the areas the inventory assigns (Schedule: rentals, parties; Finance: memberships, session packages, point of sale, accounting export batches; Administration: access hardware), each behind its `CapabilityGate` (`whenOff="notice"`: existing records stay readable and never-gated commands such as cancellations, reversals, retirements and closing stay offered), listed in the area's navigation. Rentals, parties, memberships and session packages: `src/screens/package-g/participation/README.md`; point of sale, access hardware and accounting export: `src/features/pos-access-accounting/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | **Verified** in jsdom; whether each is used is **Pending decision** DEC-016 and its own record (every switch starts off) | `src/screens/package-g/*/__tests__`                                                                                                                                                                                                                            |
 | Keyboard alternative to drag (SPK-UX-009): `ReorderableList` with Move buttons, Alt+Arrow keys and announcements. No screen uses drag yet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | **Verified** in jsdom                                                                                                    | same                                                                                                                                                                                                                                                           |
@@ -93,9 +93,25 @@ recorded decision; **Not verified** names what this environment could not check.
 - **Type and wording.** Archivo at its normal width, sentence case everywhere (nothing is set in
   capitals), weights from 500 to 700. A status badge shows a lifecycle's state name as plain
   words ("in service", "recovery required"; `plainWords` in `src/ui/StatusBadge.tsx`), leaving
-  codes in capitals, action ids and file names as written. The inventory screen ids in section
-  tabs stay in each link's name but are not drawn. Verified: `src/ui/__tests__/primitives.test.tsx`
-  and the screens' own tests.
+  codes in capitals and file names as written. Internal codes are never shown as text: action
+  ids and the permission a role lacks ("Your role does not include permission to manage
+  registers"), exception categories, owner queues and audit actions read through `src/ui/codes.ts`;
+  who did something reads as a name or a role ("Coach", "Facilities operator and 2 other roles",
+  "The system"; `actorWords`, `features/operations/ActorName.tsx`), never the actor label's account
+  reference; a record reference reads as its kind ("Enrollment"; `ui/RecordRef.tsx`, the id kept
+  on the element for support); a membership is named by its roles; a state name offered in a
+  dropdown reads as words like its badge. Inventory screen ids are neither drawn nor in a link's
+  name. A pending decision or a requirement is said in words, as the customer app does (PA-11
+  applied to staff screens): "it waits on a decision that has not been made (owner: Finance)",
+  "Proposed, decision pending"; the decision and requirement codes stay on the element
+  (`data-decisions`) and in the documentation, never in the text. A guard
+  (`src/ui/__tests__/staff-codes.test.tsx`) reads every screen's visible text; its ratchet
+  (`src/ui/staff-copy.baseline.json`) holds only the Capability switches screen, where an
+  administrator records the decision that turns a switch on. Times are written month first on a 12-hour clock with the facility zone ("Fri, Dec 18,
+  7:00 PM PST", a block "2:00–3:30 PM"; `features/operations/format.ts`,
+  `features/schedule-facilities/time.ts`); time inputs keep their 24-hour value. Verified:
+  `src/ui/__tests__/primitives.test.tsx`, `src/ui/__tests__/codes.test.tsx`, the format and time
+  tests and the screens' own tests.
 - **The "Legends mode" switch** (`src/theme/`): in the header, on the sign-in page and in quick
   navigation. `role="switch"` with its state, keyboard operable; the choice is a display
   preference kept in this browser (`providers/preferences`, never sent to the API) and applied
@@ -158,6 +174,49 @@ Routes: `/today`, `/today/exceptions/:exceptionId`, `/people`, `/people/:personI
 `/:caseId`, linked from Administration). What each screen does, its states, its status (§6.7) and
 what stays open are in `src/features/people/README.md`; tests live in
 `src/screens/{today,people,support}/__tests__/`.
+
+## Front desk (redesign phase 5: S 2a, S 3c, S 3d, S 4a, S 4b, S 4c)
+
+**Verified implementation** (tests named after the requirement in each `__tests__/`):
+
+| Screen                    | Route                                                   | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S 2a Arrival desk         | `/arrival` (`screens/arrival/desk`)                     | Scan a pass (`POST /passes/scan`) or search by name (`GET /people`, then `POST /arrival-lookups`); one ✓ Cleared / ✕ Not cleared answer per person from the arrival checks the scan returns (a missing form is named with the activity it belongs to, "Liability waiver (the Junior Skills form) not signed", so it is not read as the waiver the family accepted); the household line counts the activities running now or starting within the hour; care-note pill re-read on tap (`GET /people/{id}/care-notes`, audited); "Check in Maya and Leo" records the arrival, the check-in and the attendance of the cleared only (a cleared child can be left out: "Not today"; a session starting more than an hour from now is shown "Later today" with its AM or PM and left out until the desk includes it, "Check Maya in early"); Sessions now (running or starting within the hour) and Later today, Still expected (names as the role may read them; a child the coach recorded absent is not still expected) |
+| S 3c Tablet to the parent | overlay on `/arrival`                                   | Full-screen form, rail and staff shortcuts out of reach; finger signature (or the typed name); one digital acceptance per child for a waiver (`POST /waiver-acceptances`) or an acknowledgment for a required form (`POST /acknowledgments`), signer named, staff never sign; "Thanks, Dana. Please hand the tablet back."; the family re-opens so the verdict re-checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| S 3d Checked in, offline  | `/arrival`                                              | One big green answer with faces, clears in 3 s (a tap holds it). Offline, each check-in is queued as its facility arrival and attendance observation (§4.15) through the existing queue (`features/operations/offline`, `purpose: 'desk_checkin'`), counted on the rail's Arrival badge (`useQueuedCheckinCount`) and listed under "Waiting to sync"; sent in order on reconnection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| S 4a Front desk sale      | `/finance/point-of-sale/desk?household=`                | Owed fees first (every member's open fees, a child's own fee included, each with the child it names and its due day in the facility's zone), tap to add or remove; family credit applied as a line (`POST /credits/{id}/redeem`); products through a register sale; fees settled by cash or the card terminal (`POST /cash-tenders`); never optimistic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| S 4b Refund request       | `/finance/refund-requests`, `/:caseId`                  | The family's request (a support request) with the amount worked out by the cancellation preview, the add-ons bought with the place listed and what is kept taken from what the share was worked out on (the consequence's `basis`); Refund cancels, refunds through the case and resolves the request; the place goes to the next family by the queue itself (said on the screen) or, when automatic offers are paused, when ticked; Family credit; Change amount and Decline need a note; finance commands only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| S 4c Household record     | `/people/households/:id`, `/people/:personId/household` | Balance and credit of the whole household (every member's money summary added up, as the family's app counts what is owed), forms, visits; each child's activities, care flag and who may pick up; the family timeline; Take payment opens S 4a for the family                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+The one-by-one selection (visitor categories, held check-ins, adults without a session) stays at
+`/arrival/select` ("One by one" tab, "Record arrivals one by one" on the desk).
+
+**"Not coming" (Proposed, PA-19 part 3, SPK-ENTRY-009, DEC-123; behind the switch
+`expected_absence`).** With the switch on and the action `entry.record_expected_absence`, a
+still-expected row offers "Mark not coming": a reason and who told the desk, each from a fixed
+list (`POST /expected-absences`), with an Undo toast. Those noted leave "Still expected" and are
+listed under "Not coming" with "Coming after all" (`POST /expected-absences/{id}/withdraw`). The
+names come with the attendance read (`notComing`). It is not attendance: nothing is charged,
+refunded or marked absent. With the switch off, or without the action, "Mark not coming" shows
+disabled in the pending tone; "Coming after all" on a note already recorded stays available, since
+taking a note back is a correction and is never gated. **Verified**:
+`arrival/desk/__tests__/ArrivalDesk.test.tsx` ("Not coming").
+
+**Proposed behaviour** (shown in the purple pending tone, never faked): the "+10%" bonus on a
+family credit (no policy decides one: DEC-009; the credit is issued without it); "Over $200 needs
+a manager" (a constant, `MANAGER_REFUND_THRESHOLD_MINOR`, not an approved policy: no approved
+refund or approval policy exists, and the refund command does not enforce a threshold); a saved
+card on file at the desk (a customer's saved cards exist in the API for the customer's own
+payments only, SPK-PAY-017 **Proposed**; charging one from the staff side is not built and is
+part of DEC-116); a staff note on a household.
+
+**Pending decisions and limits:** instalment plans (a customer can choose one when paying in the
+parent app, SPK-PAY-018 **Proposed**, DEC-117; staff do not create or move one, and the demo's
+"instalment" fees at the desk are plain obligations); auto-offering a freed place (open decision 4: staff tick "the place goes to
+the waitlist" and the offer is their command); card tenders in release builds (DEC-019); a sibling
+whose waiver is current but ends soon cannot be signed for again (the API renews only a lapsed
+acceptance); offline, a new pass cannot be opened (no encrypted roster on the device, DEC-032), a
+family opened before the drop can still be checked in.
 
 ## Screen coverage (SCR-S-01 to SCR-S-57, SCR-W-01 to SCR-W-10)
 
@@ -240,6 +299,407 @@ of stage 4 (2026-10-30), from the screen groups' verified coverage. Details per 
 | SCR-W-08 Hours and fee records                         | Implemented and tested | Never shown as "Paid" (§1.7). Completed assignments over a named 180-day period (**Proposed** length); older fee records from the viewer's own fee list, newest first (`order=desc`, said on screen), with their assignments from one paged bulk read, also newest first.                                                          |
 | SCR-W-09 Supervised release (coach)                    | Partial                | Procedure **Pending decision** DEC-005, DEC-034, DEC-075.                                                                                                                                                                                                                                                                          |
 | SCR-W-10 Workspace connectivity state                  | Implemented and tested |                                                                                                                                                                                                                                                                                                                                    |
+
+## Redesign handoff: shared primitives, shell, Today (Phase 0 staff side, Phase 4)
+
+Screen ids are the handoff's (`docs/design/redesign-handoff`, staff board): S 1a Today desktop,
+S 1d Today phone, S 3a session drawer, S 3b weather cancel, S 3h locked shared tablet.
+Status words follow §6.7 (Verified, Proposed, Pending decision).
+
+### Shared primitives (`src/ui`), shown in every state at `/dev/ui` (development and demo builds)
+
+| Primitive          | File                   | Use                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StatusBadge`      | `StatusBadge.tsx`      | Six tones (success, warning, error = `danger`, info, neutral, pending), glyph + word; `size="sm"` for the 20 px chips of dense cards.                                                                                                                                                                                                                               |
+| `Avatar`           | `Avatar.tsx`           | Photo, or initials on the person colour when there is none or it fails: the colour the family chose when the organization has `person_colours` on (**Proposed**, PA-21, DEC-125; `person-colours.tsx`, **Verified** by `ui/__tests__/person-colours.test.tsx`), else `personColour(id)` (`--person-1..5`); `ring`; `decorative` when the name is written beside it. |
+| `Toast`            | `Toast.tsx`            | `useToast().show({ message, onUndo?, action?, tone?, durationMs?, countdown? })`: 2.4 s, 5 s with Undo, one at a time (the replaced one's `onClose('replaced')` runs), above the tab bar.                                                                                                                                                                           |
+| `Drawer`           | `Drawer.tsx`           | Right-hand panel over a dimmed page; Escape, ✕ or the scrim close it (not while `locked`); focus moves in, stays and returns (`useFocusTrap`).                                                                                                                                                                                                                      |
+| `BottomSheet`      | `BottomSheet.tsx`      | Phone sheet: drag the handle down, the scrim, ✕ or Escape; `locked` while processing.                                                                                                                                                                                                                                                                               |
+| `Skeleton`         | `Skeleton.tsx`         | Blocks in the final layout; `SkeletonGroup` announces "Loading …" once.                                                                                                                                                                                                                                                                                             |
+| `SegmentedControl` | `SegmentedControl.tsx` | A radio group on a sunk track; arrow keys move and choose; `size="lg"` for desk tablets.                                                                                                                                                                                                                                                                            |
+| `OfflineBanner`    | `OfflineBanner.tsx`    | Amber, the time of the last good data, what needs a connection, the queued count; the shell's `ConnectivityBanner` uses it.                                                                                                                                                                                                                                         |
+| `Flash`            | `Flash.tsx`            | A live number that flashes floodlight for 1 s when it changes.                                                                                                                                                                                                                                                                                                      |
+
+People and account rules of the second pass (**Proposed**, each behind its switch; **Verified** by
+`src/ui/__tests__/person-colours.test.tsx`):
+
+- **A family's colour on every avatar** (PA-21, SPK-IAM-008, `person_colours`, DEC-125):
+  `PersonColoursProvider` (in `AppProviders`) reads the colours of the people on screen with one
+  `GET /v1/person-names` per moment (names only, §4.14); the coach's list hands them over from
+  `GET /v1/attendance`, since a coach may not read person names. Off, nothing is read and the
+  derived colour stands. The name is always beside the avatar.
+- **Which care notes flag** (PA-21, SPK-IAM-009, `care_note_flags`, DEC-126): the pass scan (S 2a)
+  and the coach's tile flags (S 2d) come from the API with flagged notes only. The audited detail
+  reads mark a note "(not flagged for check-in)"; a looked-up person's unflagged notes are counted
+  and left to the person record, which marks them too. Off, every note flags.
+- **The pass symbol** (PA-22, SPK-ENTRY-010): nothing changed here. The camera scan already asks
+  for `qr_code` and sends what it reads as the typed reference. Not scanned on a facility tablet
+  (§6.3).
+
+Tokens added to `styles.css` (both themes): person colours, `--toast-*`, `--shadow-drawer`,
+`--shadow-sheet`, `--flash`, `--skeleton*`. Verified: `src/ui/__tests__/redesign-primitives.test.tsx`.
+
+### Shell (`src/layout`)
+
+- One responsive shell: the expanded glass sidebar from 1280 px, the 84 px icon rail on desk
+  tablets (601-1279 px), and under 600 px a floating glass tab bar (`PhoneTabBar`: Today, Scan,
+  Schedule, Report) with everything else behind Menu. The collapse button's choice is remembered
+  and wins over the automatic one. Proposed (the design marks the manager's phone tab bar so).
+- The rail shows shorter names (`railTitle` in `navigation/areas.ts`); each link's accessible
+  name stays the area title (WCAG 2.5.3). "Bookings & parties" and "Point of sale" are shortcuts
+  to their Package G screens, shown only while their capability is on.
+- Rail badges: the API's attention counts, toned by what waits (red Today, amber Staff and
+  officials, purple Registrations). **For other screens:** `useRailBadge(area, { count, tone,
+label } | null)` (`layout/RailBadges.tsx`) shows a count that only this device knows (the
+  arrival desk's offline queue) on that area's rail item and phone tab while the caller is mounted;
+  it replaces the API's count for that area. The counts are read every two minutes and again
+  whenever another area is opened, so a pill and the page it leads to agree.
+- G then T / S / R / A opens Today, Schedule, Registrations or Arrival (`useGoShortcuts`; not
+  while typing, not in a dialog, only areas the API lists). Facility switcher hidden with a single
+  facility. "Live · 8:46 AM" is the facility's time. Account menu: Profile, Lock this tablet when
+  idle, Lock now, Switch user, Sign out (the sign-out icon stays beside the name).
+- Verified: `src/__tests__/shell.test.tsx`, `src/layout/__tests__/shell-redesign.test.tsx`.
+
+### Locked shared tablet (S 3h): Proposed design and its security reasoning
+
+The design asks for a 4-digit PIN that unlocks a shared desk tablet after 10 minutes idle, with
+check-ins still working while locked. Chosen (Proposed, not yet accepted in a recorded decision):
+a **per-device, per-staff PIN**, set when the staff member turns on "Lock this tablet when idle"
+in the account menu, kept only as a **salted PBKDF2-SHA-256 hash** (150 000 iterations, 16-byte
+random salt, constant-time compare) in this browser's storage (`layout/lock/pin.ts`). Reasoning:
+
+- The lock is a **screen guard, not authentication**. The API session is not touched while
+  locked (the check-ins of the locked screen are sent with it, recorded as that staff member), and
+  every request still passes the API's authentication guard and authorization unchanged. Nothing
+  about the PIN reaches the API, so the guard cannot be weakened by it and no API credential is
+  added.
+- An API-backed PIN was not chosen: it would add a credential store and a second sign-in path to
+  the identity module for a device convenience, while a person holding the unlocked browser could
+  use the session token anyway; it buys nothing against that person and adds attack surface.
+- Brute force is limited where it matters (at the keypad): five wrong tries block the keypad for
+  a minute, and the **third block in a row signs the session out** (the token is removed; a full
+  sign-in is needed). The attempt count and the locked state are stored, so a reload stays locked
+  and does not reset the count. A 4-digit hash is weak against someone who can read the browser's
+  storage offline; such a person can read the session token too, so the PIN is not meant to
+  protect against them.
+- While locked the page underneath is inert (and hidden from assistive technology) and keeps its
+  place, so the PIN returns exactly where the person was. The locked screen shows no care notes,
+  reasons or family names: a cleared pass says "Checked in: Maya", anything else "Please wait
+  for staff".
+- "Switch user" signs the session out so another staff member signs in. Turning the setting off
+  forgets the PIN. If browser storage is blocked, the lock lasts for the page only.
+- Pending decision: whether shared tablets must lock (a facility setting instead of a per-device
+  choice), and whether operators want a managed-device kiosk lock instead (DEC-018 identity).
+
+### Today (S 1a, S 1d, S 3a, S 3b)
+
+- Reads (no new API read was needed; existing reads are composed, `screens/today/start-checks.ts`):
+  `GET /today`, `GET /events` (the facility day), `GET /facilities/{id}/operating-status`,
+  `GET /sessions`, per start `GET /fixtures/{id}/readiness` and `GET /events/{id}/detail`, for
+  classes the offering's required waivers, the expected children (`GET /attendance`) and their
+  waivers (`GET /people/{id}/waivers`, at most 30), for bookings `GET /bookings/{id}` and its
+  roster; KPIs from `GET /facilities/{id}/occupancy`, `GET /reports/expected-arrivals` and
+  `GET /reports/sales-by-product-line` (read only by a role with `reporting.view_financial_reports`;
+  for the others, the front desk among them, "Taken today" says "Not available to you" without
+  asking); candidates from `GET /assignments/{id}/replacements` or
+  `GET /assignment-requirements/{id}/candidates`; "resolved today" from `GET /exceptions`.
+  Everything refreshes every 60 s and on focus; a changed number flashes for 1 s.
+- Writes: Assign and Ask (`POST /assignments` with `offer: true`; Undo is
+  `POST /assignments/{id}/withdraw` with the expected revision), Acknowledge
+  (`POST /exceptions/{id}/acknowledge`), and the weather cancellation (`PATCH /fixtures/{id}`
+  action cancel, `POST /sessions/{id}/cancel`, `POST /bookings/{id}/cancel`,
+  `POST /events/{id}/cancel`), each with an idempotency key per intent.
+- Snooze (30 min), "Flag at arrival" and the issues leaving the list after ✓ are kept on this
+  device (`today-local.tsx`); the API stays the source of truth.
+- "Open check-in" opens `/arrival?type=event&eventId=…` or
+  `/arrival?type=session&offeringId=…&sessionId=…` (the query `activityFromSearch` reads).
+- Verified: `src/screens/today/__tests__/TodayScreen.test.tsx`, `today-model.test.ts`.
+- **Dragging a booking on the field board** (INTERACTIONS 1a row 4; `FieldBoard`, with the day
+  timeline's engine `schedule/useBlockDrag` and move control `schedule/useMoveControl`): the same
+  rules as S 3e. A block is dragged to another time or another space's row in 15-minute steps;
+  the old place is marked "was here"; the row says "✓ Free · drop here" or "✕ Clashes with …"
+  (bookings, closures, shared space and slot holds, on the schedule records read for a viewer who
+  may move); a clash snaps back, Escape cancels; a free drop writes and validates a one-change
+  draft and waits, "not told yet", for Notify or Undo. Offered on the full board (not the phone's
+  compact list) to a viewer holding scheduling.manage_drafts and scheduling.publish_schedule, on
+  the row of the booking's own space; resizing stays on the day timeline. Keyboard: the drawer's
+  "Move" opens the schedule's own Move form (`DirectChange`: new times, checked and published at
+  once) for a viewer who publishes; others get the way to the schedule. **Verified**:
+  `TodayScreen.test.tsx` "INTERACTIONS 1a row 4: dragging a booking on the field board".
+- Care flags on players are not
+  read in the drawer: care notes are protected and every read is audited, so they stay at
+  check-in.
+- **Pending decision**: Assign. Only the assignee accepts an assignment (§4.8), so "Assign" sends
+  the offer and the slot counts as covered once they accept; a manager assigning directly needs a
+  product decision. "Send reminder" for missing waivers waits on DEC-012 (shown disabled with the
+  proposed tag).
+- **Proposed**: the weather cancellation's 2-minute Undo is a delayed send
+  (`pending-cancellations.ts`): games, sessions and events cannot be un-cancelled in the API, so
+  nothing is cancelled and nobody is told until the window closes (the page warns before it is
+  closed while a batch waits). The design's "Families are told within a minute" is therefore
+  "within the 2-minute window". "Pick a date now" writes the make-up date into the reason; it
+  does not reschedule. The added line travels as the command's reason; whether families see it
+  depends on the owning modules' notices. The dialog counts people (event attendees), not
+  families.
+
+## Schedule and registrations (redesign phase 6: S 1b, S 3e, S 2b, S 5a, S 1c, S 3f, S 2c)
+
+Status words follow §6.7 (Verified = asserted by a jsdom test here; Proposed; Pending decision).
+
+### Schedule (`src/screens/schedule`, `/schedule/calendar`)
+
+- **S 1b day timeline** (`ScheduleCalendarScreen`, `ResourceTimeline`, `TimelineDetail`,
+  `schedule-model.ts`). 68 px rows (fields, then courts and other spaces, then rooms; a
+  subdivision only on a day it is booked or closed on its own); kind chips with counts, and the
+  conflict and draft chips, filter the grid (the other blocks dim; the text list "Bookings by
+  space" keeps everything). Open schedule drafts are drawn on the grid: a draft "create" is a
+  dashed block, a draft move or resize a dashed ghost. Conflicts are blocks holding the same ground
+  at overlapping times (only a draft can overlap a published event; the exclusion constraint is
+  the guarantee) and changes the API's validation flagged. Free hours of 60 min or more from now
+  on are "+ Free 12–2 · book" blocks; a gap or empty time opens New booking with the space and
+  time. The rail lists the readiness checks of Today (`useStartChecks`) with the first failed
+  check's fix as the primary action (Assign referee in place, missing forms, the restriction,
+  payment on the booking), Move (the facility-local move form, the keyboard path of a drag) and
+  Message; a rental or party also shows its booking. A draft block offers Publish
+  (`POST /schedule-drafts/{id}/publish`; an unpublished event outside a draft is put in a
+  one-change draft first) and Delete (discard, or autosave without that change). Day and Week
+  keep the date (`?date=`, `?view=week`). **Verified.**
+- **S 3e drag** (`useScheduleMove`). Pointer: press and move; touch and pen: long-press 400 ms.
+  The block tilts (not with reduced motion), "was here" marks its place, fitting gaps glow, a
+  clash turns it red and names what it hits; dropping there snaps back; Escape cancels; edges
+  resize in 15-minute steps. No new command: a drop writes a one-change schedule draft (`move`,
+  `resize` or `resource_change`) and validates it; a refused validation discards it and says why.
+  A valid move waits with a toast that stays until a choice: **Notify** publishes the draft (the
+  move commits under the exclusion constraint and the change notice goes out; bookings follow
+  their event through enrollment's handler), **Undo** discards it. Nobody is told before Notify;
+  a draft left by a closed page stays in Drafts and on the grid. Shortening a booked rental
+  that is paid needs a refund note (the change's reason); the refund itself is requested on the
+  payment. Only roles holding scheduling.manage_drafts and scheduling.publish_schedule can drag
+  (the front desk reads why). The toast counts people (event attendees), not families.
+  **Verified.**
+- **S 2b week by use** (`WeekHeatmap`). Space by local day (Monday to Sunday); the share of open
+  hours booked comes from `GET /reports/utilization` per day (its per-resource rows), the week's
+  total from `GET /reports/utilization-heatmap` (weekday by hour, summed); both need
+  reporting.view_utilization, so other roles see the cells toned by bookings with a sentence that
+  says so. Closures are hatched ("Closed", "Until 1 PM"), conflicts written in the cell; a cell
+  opens that day. **Verified.**
+- **Find a free slot** (`FreeSlotPanel`): `GET /resource-availability` over 14 days, filtered by
+  space type (format or kind), length, days and hours; the earliest start per space and day, with
+  the matching cells outlined; the no-match sentence of INTERACTIONS 2b row 3. **Verified.**
+- **S 5a New booking** (`NewBookingDrawer`): regulars first (`GET /bookings`, with what they
+  usually book), a people search once typing pauses, Enter picks the top; only the rentals and
+  parties whose booking availability lists the space (a rental's availability is asked with the
+  slot's length, `durationMinutes`, which the API requires for a rental; a failed check is said,
+  never read as "nothing books this space"); `POST /bookings`, then the API's quote
+  (`POST /registration-quotes`) and checkout in assisted registration. **Verified.**
+- **Slot holds (Proposed, PA-18, SPK-SCHED-011, DEC-120; behind the switch `slot_holds`).** With
+  the switch on, "Hold" asks what the hold is for and places it on the server
+  (`POST /slot-holds`); the live holds of the day are drawn on their space for every staff user
+  ("Hold · Chen party · expires 2:00 PM", `GET /slot-holds`), and a held range is not free. The
+  holder's block reopens the booking drawer with the server's countdown, amber "Keep holding"
+  near the end (`POST /slot-holds/{id}/extend`, as often as the server allows) and release
+  (`POST /slot-holds/{id}/release`); a booking made from it sends `slotHoldId`, so it takes the
+  slot in the same step. A colleague's hold says what it is for and until when; a role holding
+  scheduling.manage_slot_holds can release it. The expiry is the server's: the screen counts
+  down to it and never decides it. With the switch off "Hold" opens the booking drawer and nothing is held, as before.
+  **Verified**: `ScheduleRedesign.test.tsx`.
+- **Pending decision 5 (staff-side prices):** no price is shown before booking; the price shown
+  after is the API's quote.
+  Add-ons on a booking are not in the API (shown as proposed). "Text a pay link" is proposed
+  (no payment links in the API). A card on file cannot be charged by staff: saved cards are the customer's
+  own (SPK-PAY-017 **Proposed**, DEC-116; provider DEC-019), so "Charge card" opens the checkout.
+- The drag engine (`useBlockDrag`) and the move control (`useMoveControl`) are shared with
+  Today's field board (INTERACTIONS 1a row 4), which moves bookings by the same rules.
+
+### Registrations (`src/screens/registrations`, `/registrations`, also `/registrations/queue`)
+
+- **S 1c triage** (`RegistrationQueueScreen`, `TriageQueue`, `TriageRail`, `triage-model.ts`):
+  tabs with live counts (Needs a decision, Waitlist offers, Forms missing from
+  `GET /reports/enrollment-completeness`, All). Reasons in plain words with glyph badges (age
+  reasons from the date of birth: "Turns 5 on Dec 4"). Checkbox or X selects; rows sharing one
+  reason get the night bulk bar (Approve N, Decline…), each command on its own record. J/K/X/A/O/D
+  (not while typing or in a dialog); on narrow screens the rail is a bottom sheet. Approve is
+  optimistic with a 5 s Undo; the commands go after the window (an exception is
+  `override-eligibility` with the reason, then `accept` with the new revision), so the family is
+  told after it; a failure brings the row back with Try again. Over capacity: "Approve and
+  over-fill by 1" (`POST /capacity-pools/{id}/adjust`) or "Waitlist" (`POST /waitlist-entries`,
+  then decline with that reason). Deciding is offered to roles holding
+  enrollment.review_application (the front desk sees the facts). **Verified.**
+- **S 3f decline**: a reason (radio) and the family's message, prefilled per reason and
+  editable; the button follows the choices; when the API names an alternative offering with
+  places it is ticked by default and travels in the message. **Verified.**
+- **S 2c waitlist offers** (`WaitlistOffersTab`): `GET /waitlist-queue` (enrollment.manage_waitlist;
+  the front desk is told who manages offers). Time left with a bar; under 2 h the row turns amber
+  and suggests Call family (the payer's phone from `GET /people/{id}`); Withdraw (confirm) ends
+  the offer through `POST /waitlist-entries/{id}/remove`; a passed or lapsed offer goes to the
+  next family with `POST /waitlist-entries/{id}/offer`. The API does not record whether a family
+  opened an offer, so "not opened" is never claimed. **Verified.**
+- **Extend and "Offer the next family by itself" (Proposed, PA-19 part 1, SPK-REG-013, DEC-121;
+  behind the switch `waitlist_offer_rules`).** Extend offers the steps the server allows
+  (`GET /waitlist-settings`: +12 h, +24 h, with what is left of the limit) and sends
+  `POST /waitlist-offers/{id}/extend` with the offer's revision; the family gets "More time to
+  decide". The switch shows the organization's setting: on unless a general manager or system
+  administrator paused it (`POST /waitlist-settings`, with a reason); everyone else sees it
+  read-only. On, a freed place is offered by the queue itself; off, each place waits for "Offer
+  to next". With the capability off the Extend choices show disabled, with the reason, and the
+  queue offers by itself as it always has.
+- **Call family and "Called 8:52" (Proposed, PA-19 part 2, SPK-SUPPORT-004, DEC-122; behind the
+  switch `contact_log`).** Call family shows the payer's number and logs the call with its outcome
+  (No answer, Left a message, Reached them: `POST /contact-log`, about the offer); the row reads
+  "Called 8:52" from the log (`GET /contact-log`), so every colleague sees it, and the household
+  record's timeline lists it (" · taken back" for a retracted entry). With the switch off the
+  note is kept on this device only, and says so.
+- The median time to accept is worked out from the settled offers listed. **Verified** for the
+  three bullets above: `RegistrationQueueScreen.test.tsx`, `HouseholdRecordScreen.test.tsx`,
+  `finance/refund-requests/__tests__/RefundRequestScreen.test.tsx`.
+- The old area home (`RegistrationsScreen`) is replaced by the triage; its sections are linked
+  under "More".
+
+## Coach, manager and team (redesign phase 7: S 2d, S 3g, S 4d, S 5c, S 5b, S 4e)
+
+Screen ids are the handoff's (`docs/design/redesign-handoff`, staff board). Status words follow
+§6.7 (verified implementation, proposed behaviour, pending decision).
+
+**Verified implementation** (tests named after the requirement in each `__tests__/`):
+
+| Screen                 | Route / file                                                                                                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S 2d Coach attendance  | `/workspace` (`screens/workspace/coach/CoachNow.tsx`)                                                                 | The coach's session on now (or within the hour, or at pickup) opens as tap tiles; `?view=list` shows every assignment. Tap cycles Unmarked → ✓ Here → ◷ Late (time stamped) → Unmarked; a 0.5 s press (or A) marks ✕ Absent with `navigator.vibrate(15)`. A mark waits on the device during its 5 s Undo and is sent when the toast closes (`POST /attendance-observations`, then corrections with a reason: observations are append-only, so a sent mark never returns to Unmarked); offline it is queued like check-ins. Flags: ▲ form (a required waiver missing, `GET /people/{id}/waivers`), ✕ allergy / ℹ care (`GET /attendance/care-flags`, kinds only); tapping opens a bottom sheet, care-note text read on tap (`GET /attendance/care-notes`, audited). |
+| S 3g Release at pickup | `/workspace/assignments/:id/pickup` (`coach/PickupRelease.tsx`)                                                       | Children marked here; big tiles of only the adults who may collect now (`GET /releases/authorized-collectors`); "Release Leo to Dana" (`POST /releases`, never optimistic; a refusal sends the coach to the desk); "Someone else" is a dead end ("Not authorised. Call the desk."); offline unavailable (DEC-034). Full screen: the tab bar hides (`workspace-tabs.ts`).                                                                                                                                                                                                                                                                                                                                                                                           |
+| S 4d Injury report     | `/workspace/issues` (Issues tab, `coach/InjuryReport.tsx`)                                                            | Who → what (where, what was done) → review; a head injury adds a concussion check. Send records one restricted `injury` incident on the session (`POST /incidents` with `offeringId`/`sessionId`): the API raises a `competition.injury_incident` issue on the managers' Today and composes an `injury_report` notice to the child's guardians. The summary carries no name (it is the Today title); concussion signs and notes go in the restricted narrative. The field problem report stays at `/workspace/report-problem` (the Issues tab stays current there).                                                                                                                                                                                                |
+| S 5c Skills assessment | `/workspace/assessments` (Assess tab, `coach/SkillsAssessment.tsx`)                                                   | One child at a time on the program's approved template (plain-word levels), a note, a suggested next class (the class this coach already suggested most, else the first upcoming offering of the program). Save drafts and moves on (optimistic, "Go back" on failure); arrows or a swipe skip; "Send all to families" submits each draft and shares each suggestion. The detailed records (corrections, review, templates) moved to `/workspace/assessments/records`.                                                                                                                                                                                                                                                                                             |
+| S 5b Team week         | `/staff/week` (first Staff and officials tab, where the rail opens the area; `screens/staff/team/TeamWeekScreen.tsx`) | Shifts composed from assignments (one chip per person and day, first start to last end, coloured and written by role); open shifts from `GET /reports/uncovered-assignments` as a red dashed row, each listing who is free and qualified with Ask (`POST /assignments`, `offer: true`); a swap is a declined assignment with a proposed replacement, checked by `GET /assignments/{id}/replacements` and the week's hours; Approve offers the replacement (`POST /assignments/{id}/offer`), Decline withdraws it.                                                                                                                                                                                                                                                  |
+| S 4e Manager week      | `/reports/week` (first Reports tab, where the rail opens the area; `screens/reports/week/ManagerWeekScreen.tsx`)      | Sales (sales by product line, against the previous period, reason = the line that moved most), fields booked (utilization, reason = the longest closure), no-shows (attendance); stacked sales by day (week) or week (month, season) in the schedule's kind colours, a day opens the schedule; Worth a look (families waiting → Add a session opens New booking on the first free hour tomorrow; applications waiting → Review; offers accepted → Details; injuries → Open; Promote → composer); Export CSV (stored run + export download) and PDF (print).                                                                                                                                                                                                        |
+
+The workspace phone tabs are one list (`screens/workspace/workspace-tabs.ts`); a future coach home
+(Phase 8 "My week") or a new tab changes that file only.
+
+**API added for these screens** (owning modules, CLAUDE.md): `GET /releases/authorized-collectors`,
+`GET /attendance/care-flags`, `GET /attendance/care-notes` (entry); session incidents and the Today
+issue (competition, migration 0472; workforce implements the `sessionCoverage` port); the
+`injury_report` notice (communications, migration 1072).
+
+**Proposed behaviour** (purple pending tone, never faked):
+
+- Assigned coaches read the operational care notes of their own session's participants (each read
+  audited). Identity's care-note readers stay the desk and the managers; whether coaches should
+  read them is a privacy decision for the operator.
+- The voice note in the injury report (the API stores no attachments); a typed note stands in.
+  The parent's name and a "Call" button are not shown: the coach reads no contacts.
+- Desk check-in time on the manager week (no timing is recorded); a "past players" audience for
+  Promote (the composer opens without it; a bulk-message composer is not specified yet).
+- The 40-hour weekly limit of a swap check (`WEEKLY_HOURS_LIMIT`, a constant, not a policy);
+  telling families of a coach change (no notice exists); "Add shift" (shifts without an activity
+  are not in the API); a coach asking for a swap from the phone (the request is today the
+  decline reason and the manager's proposed replacement).
+
+**Pending decisions and limits:** text messages to families (DEC-020, DEC-062) beyond the
+injury notice; assessments reach families only after a program manager approves them
+(SPK-YOUTH-005); the demo's sales all fall on the seed day (payments cannot be backdated), so the
+chart shows one bar; approving a swap offers the slot: the session's coach changes once the person
+accepts (§4.8).
+
+## Phase 8: coach, referee and field crew screens (specified, not yet drawn)
+
+Built from `docs/design/redesign-handoff/BUILD_PLAN.md` "Phase 8" (no renders exist), in the
+language of the drawn phone screens (S 1d, S 2d, S 3g, S 4d, S 5c): a night header band, white
+20 px cards, 52 to 56 px field targets, floodlight for "now". Files: `src/screens/crew/*` (routes in
+`crew/routes.tsx`, one line in `App.tsx`), `src/screens/facilities/MaintenanceBoardScreen.tsx`,
+`src/screens/today/field-readiness.ts`. Status words follow §6.7.
+
+- **Homes per role** (`crew/workspace-kind.ts`). "/" opens the coach's week, the referee's home or
+  the field crew's fields (Today for anyone who runs the facility); the phone workspace tab bar
+  follows the role: coach Week · Teams · Now · Messages · More, referee Home · Games · Pay · Issues ·
+  More, crew Fields · Tasks · Report · Queue · More, everyone else the original tabs. This chooses
+  a layout from `GET /me` staff roles, never what the viewer may do. A `Field crew` demo role
+  (`demo-crew`, facilities operator) signs in to Fields. **Verified.**
+- **Coach · My week** (`/workspace/week`): Needs you (Nudge the next game's players without an
+  answer, `POST /fixtures/{id}/availability-requests`; a played game whose score waits for the
+  referee; offers to answer), the next session's night card (countdown pill, going / no answer,
+  Lineup, Start game day; Attendance and Pickup for a class), the rest of today, day chips.
+  Composed from `/me/assignments`, `/me/team-entries` (a youth team's coach holds its captain
+  role), `/me/fixtures` and the team sheet. **Verified.** **Pending decision:** allergy counts:
+  care notes are read by the desk and managers only (`identity.read_care_notes`), so the tile says
+  "At check-in".
+- **Coach · Lineup** (`/workspace/fixtures/:id/lineup`): the pitch in formation (initials on the
+  person colour; no photo API), the bench of Going players only, fewest minutes this season first,
+  ▲ amber below the team average. Drag to place or swap (pointer, touch, pen), or choose a player
+  and then a place (tap, Enter / Space; Escape lets go; each move announced). "Auto-fill fairly"
+  keeps the keeper and starts the fewest minutes. Save with Undo, Share. API added (competition
+  migration 0475): `GET/POST /fixtures/{id}/lineup`, `POST /fixtures/{id}/lineup/share`; minutes
+  come from the coach's game logs. **Verified.** **Pending decision:** sharing is recorded and
+  announced (`competition.lineup_shared`), but no notice is composed for families from it yet; the
+  coach can post in the team's thread (Messages, **Proposed**, PA-12).
+- **Coach · Live game day** (`/workspace/fixtures/:id/game-day`, night): ± per team (our goal
+  asks the scorer and assist), the timeline, Sub, Half time, Injury, "End game · 3–1". The game is
+  kept on this phone (ids and minutes only) and sent as the side's game log with every player's
+  minutes (`POST /fixtures/{id}/game-log`); offline it waits and is sent when the connection is
+  back. The game log is never the result: families see the score once the league publishes the
+  referee's report, which is checked against it. **Verified.** **Proposed:** the Injury button
+  opens `INJURY_REPORT_PATH` (`/workspace/report-problem?fixtureId=…&injury=1`), to be pointed at
+  the injury report (S 4d) route when it is merged.
+- **Coach · Messages** (`/workspace/messages`, `src/screens/crew/TeamMessagesScreen.tsx`):
+  **Proposed** (SPK-COMMS-010, PA-12; DEC-108 to DEC-110), behind the organization's
+  `coach_messaging` switch; **Verified** by `crew/__tests__/TeamMessagesScreen.test.tsx`. For each
+  team the coach coaches: the team's thread and the families' conversations with what is unread
+  (`GET /v1/me/message-threads?side=coach`). A family's conversation is read (and marked read) and
+  answered in place. The team's thread posts to everyone, can carry a game as an event card, shows
+  "Read by 7 of 9", and lists a parent's answer under the post marked "to you only"; "Answer"
+  writes in that family's conversation. The writer can withdraw a message. A refused send keeps
+  what was typed and shows the error with "Try again" (same idempotency key). Names only: phone
+  numbers and email addresses are never read or shown. Off (the default): the turned-off state,
+  history readable, nothing to send (`CrewScreens.test.tsx`). **Pending decision** DEC-020,
+  DEC-062: "Text them" stays disabled with its pending tag. **Not built:** polls; a screen for the
+  safeguarding review (`POST /v1/message-thread-reviews` exists, with no screen).
+- **Referee home** (`/workspace/referee`): requests with Accept (at once, so Today's "no referee"
+  issue clears on its next read; Undo withdraws) and Can't (one-tap reason, `POST
+/assignments/{id}/decline`), confirmed games with their fee, availability (`GET/POST
+/availability` in the facility zone) and pay totals. **Verified.** **Proposed / pending
+  decision:** a reply-by time (no field in the API) and passing a declined request to the next
+  candidate by itself (the league manager offers it today).
+- **Referee match report** (SCR-W-05 with `crew/RefereeReportExtras.tsx`): the score is prefilled
+  from the coach's game log (`GET /fixtures/{id}/game-logs`); a different score must be fixed or
+  explained (the explanation goes into the report's notes); Field damage creates a crew task after
+  the report; Injury adds an injury incident; conduct chips go into the notes; the payout line.
+  **Verified.**
+- **Field crew · Fields** (`/workspace/fields`): pitches by first use, each with its checklist;
+  ticks save at once (`POST /field-preparations`), "Mark ready" only with every item ticked, shown
+  at once and sent after the 5 s Undo window. It drives Today's "Field" check (S 1a / S 3a, in
+  `start-checks.ts`), and a pitch not ready 15 minutes before its first use is a red Needs action
+  issue (`field-readiness.ts`). "Report a problem" creates a maintenance task. API added
+  (facilities migration 0975). **Verified.** **Proposed:** the photo (tasks keep evidence by
+  reference only; no upload API).
+- **Maintenance tasks board** (`/facilities/board`, tablet): To do / Doing / Done with the photo
+  (when the evidence links an image), field, bookings affected for the rest of today and assignee;
+  Assign to me, Start and Done move at once and send after the Undo window; "Close field" lists the
+  affected bookings with Move (the schedule day timeline, S 3e) and Cancel these (the S 3b dialog),
+  then closes the pitch for the task (`POST /maintenance-restrictions`). **Verified.**
+- Tests: `src/screens/crew/__tests__/*` and the Phase 8 block of
+  `src/screens/today/__tests__/TodayScreen.test.tsx`.
+
+## Second pass: game answers and game day at the staff screens
+
+State per rule: `docs/design/park-redesign-2.md`, lane B. Nothing here was run on a facility
+workstation or a phone (§6.2, §6.3).
+
+- **"Enough to play"** on the coach's week (`crew/CoachWeekScreen.tsx`, the next game card) and on
+  the lineup (`crew/LineupScreen.tsx`): "Enough to play (7 going, 7 needed)" or "2 more needed
+  (5 going, 7 needed)" as a status badge with its words, when the game's read carries
+  `playersNeeded`. **Proposed** (PA-15, **Pending decision** DEC-112): the API sends the number
+  only while the organization's switch `enough_to_play` is on, and it is the rule set's "Players
+  needed to start" (Leagues > rule sets, a new version to change it). Without a number nothing is
+  shown. **Verified**: `crew/__tests__/CrewScreens.test.tsx` ("My week: \"Enough to play\" ...").
+- **"Maybe"**: the staff screens only read answers (the fixture's counts, the session drawer), so
+  nothing is offered or hidden here; a recorded tentative answer always reads (PA-14, DEC-064).
+- **Facilities > Gates and walk times** (`screens/facilities/WayfindingScreen.tsx`, route
+  `/facilities/wayfinding`; `GET /v1/facilities/{id}/wayfinding`). Per facility: the gates (a name
+  and a map pin as latitude and longitude; add, change, remove with what the removal takes with
+  it), the gate each space is reached through, and walking minutes between two spaces or from a
+  gate to a space. These are the facts the parent app shows; nothing is estimated. The read says
+  whether the viewer may maintain them (`facilities.manage_wayfinding`: facilities operator,
+  general manager, system administrator); everyone else reads only. Each change sends the revision
+  read (§4.9). **Verified**: `facilities/__tests__/WayfindingScreen.test.tsx` (8 tests). A pin is typed as coordinates: choosing it on a map needs a map provider, which is
+  not selected (§5.2).
 
 ## Conventions for screen builders
 

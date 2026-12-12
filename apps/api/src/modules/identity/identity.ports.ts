@@ -1,4 +1,4 @@
-import type { GrantPermissionValue, PersonKind, PersonStatus } from '@sportspark/db';
+import type { GrantPermissionValue, PersonColour, PersonKind, PersonStatus } from '@sportspark/db';
 import type { StaffRole } from '@sportspark/contracts';
 import type { Trx } from '../../kernel';
 
@@ -29,6 +29,8 @@ export interface PersonDisplayName {
   familyName: string;
   displayName: string;
   kind: PersonKind;
+  /** The colour the family chose (SPK-IAM-008, Proposed; PA-21); null or absent when none. */
+  colour?: PersonColour | null;
 }
 
 export interface PersonDirectoryPort {

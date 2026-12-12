@@ -92,6 +92,23 @@ describe('SCR-S-35 ObligationsScreen', () => {
     expect(screen.getByText(/pending DEC-008, DEC-073/)).toBeInTheDocument();
   });
 
+  it("tour issue 5 (SPK-SCHED-008): a due date is the facility's day, the day the family's app shows, never the UTC day", async () => {
+    const app = createTestApp({
+      routes: routes({
+        // 18:00 on Thu 17 Dec in Los Angeles is 02:00 UTC on Fri 18 Dec.
+        'GET /obligations': ok({
+          items: [obligation({ dueAt: '2026-12-18T02:00:00.000Z' })],
+          nextCursor: null,
+        }),
+      }),
+    });
+    render(app.at('/finance/obligations'));
+    const list = await screen.findByRole('list', { name: 'Obligations' });
+    await waitFor(() => expect(list).toHaveTextContent(/due Thu, Dec 17, 2026, 6:00 PM PST/));
+    expect(list).not.toHaveTextContent('Dec 18');
+    expect(list).not.toHaveTextContent('UTC');
+  });
+
   it('narrows to one customer by reference', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes: routes() });
@@ -213,9 +230,10 @@ describe('SCR-S-35 ObligationsScreen', () => {
       within(live).getByText('Attempt unknown: reconcile before any retry'),
     ).toBeInTheDocument();
     expect(within(live).getByText(/2 hours ago\): do not take payment again/)).toBeInTheDocument();
-    // Money records carry no facility: the time is UTC, named.
+    // Money records carry no facility: the time is in the viewer's facility zone, named, never
+    // UTC (tour issue 4).
     expect(
-      within(live).getByText(/Outcome unknown since Sat, Oct 24, 2026, 10:00 AM UTC/),
+      within(live).getByText(/Outcome unknown since Sat, Oct 24, 2026, 3:00 AM PDT/),
     ).toBeInTheDocument();
     expect(within(live).getByRole('link', { name: 'Open the payment attempt' })).toHaveAttribute(
       'href',

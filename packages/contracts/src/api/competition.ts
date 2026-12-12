@@ -959,7 +959,12 @@ export const TeamInvitationIssuedSchema = TeamInvitationSchema.extend({
 export type TeamInvitationIssued = z.infer<typeof TeamInvitationIssuedSchema>;
 
 export const AcceptTeamInvitationBody = withCommandMeta({
-  token: z.string().min(16).max(512),
+  /**
+   * The link's secret. Optional for the signed-in recipient accepting from their own invitation
+   * list (`GET /v1/me/team-invitations`: the invitation names them, or one of their verified
+   * contact points), as for decline; anyone else without it gets NOT_FOUND (§4.10).
+   */
+  token: z.string().min(16).max(512).optional(),
   /** A guardian holding `register` accepts for the invited child; defaults to the acting person. */
   personId: z.uuid().optional(),
 }).openapi('AcceptTeamInvitationRequest');
@@ -1226,6 +1231,13 @@ export const FixtureDetailSchema = FixtureSchema.extend({
   rosterStatus: RosterPlayingStatusSchema.nullable(),
   /** CMP-04: answers of the viewer and of every rostered person they hold `register` over. */
   responses: z.array(FixtureResponseSchema),
+  /**
+   * SPK-CAP-006 (PA-15, Proposed): the players a side needs at kickoff for the game to start, read
+   * from the season's rule-set version (`forfeit.minimumPlayersToStart`, SPK-COMP-002). Null while
+   * the organization's `enough_to_play` capability is off. Compare with a side's `available`
+   * count; an answer is neither attendance nor eligibility (SPK-CAP-003).
+   */
+  playersNeeded: z.number().int().nullable(),
 }).openapi('FixtureDetail');
 export type FixtureDetail = z.infer<typeof FixtureDetailSchema>;
 

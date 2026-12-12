@@ -39,6 +39,7 @@ import { CheckboxGroup, SelectField, TextField } from '../../../ui/FormFields';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Product = Schema<'PosProduct'>;
 
@@ -91,7 +92,7 @@ function ChargeChoice({
       return (
         <p className="caption">
           Approved taxes and fees could not be listed ({versions.error.code}). The product keeps the
-          charges it has; the API applies only approved versions at sale time (DEC-057).
+          charges it has; the API applies only approved versions at sale time.
         </p>
       );
     }
@@ -107,15 +108,14 @@ function ChargeChoice({
   if (all.length === 0) {
     return (
       <p className="caption" data-testid="no-approved-charges">
-        No tax or fee is approved (DEC-057): products sell without charges until finance approves
-        one.
+        No tax or fee is approved: products sell without charges until finance approves one.
       </p>
     );
   }
   return (
     <CheckboxGroup
       legend="Taxes and fees"
-      hint="Only the approved version in effect at sale time applies (DEC-057)."
+      hint="Only the approved version in effect at sale time applies."
       options={all}
       value={value}
       onChange={onChange}
@@ -143,7 +143,7 @@ export function ProductsPage() {
       <h3 id="pos-products-title">Products</h3>
       <p className="caption">
         Merchandise, concessions and services only: registrations, memberships, packages and
-        bookings are never sold at a register (SPK-PAY-012).
+        bookings are never sold at a register.
       </p>
       <div className="rf-grid">
         <FacilityField
@@ -365,7 +365,7 @@ function CreateProduct({
   if (!offer.allowed(POS_ACTIONS.manageProducts, target)) {
     return (
       <p className="caption">
-        Creating products needs the permission {POS_ACTIONS.manageProducts}.
+        Creating products needs {permissionPhrase(POS_ACTIONS.manageProducts)}.
       </p>
     );
   }

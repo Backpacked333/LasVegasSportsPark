@@ -777,3 +777,124 @@ Verified by `__tests__/composer-counts.spec.ts`:
   `kernel/__tests__/request-nul.spec.ts`); the shared command metadata (`reason`,
   `policyReferences`) still accepts the other C0 controls. Whatever is stored, the ICS rendering
   above never emits a control character.
+
+## Messages between families and coaches (SPK-COMMS-010, proposed amendment PA-12) — 2026-12-12
+
+**Proposed** behind capability `coach_messaging` (off by default; DEC-108, with DEC-109 for
+safeguarding and retention and DEC-110 for limits). **Verified** by
+`__tests__/message-threads.spec.ts` and `__tests__/message-threads-schema.spec.ts`. Code in
+`threads/`, contracts in `packages/contracts/src/api/communications-threads.ts`.
+
+### Model
+
+- A **direct conversation** is between one adult customer and the coaches of one team entry, about
+  one participant (the adult, or a child the adult holds `receive_messages` over). A **team
+  thread** is one per team entry: its coaches post to every family of the team.
+- The coach side is whoever holds `captain` or `co_captain` on the team entry now
+  (`TEAM_ENTRY_QUERY_PORT.roleHolders`), never a stored list and never an id from the request. The
+  family side of a direct conversation is the adult who opened it, re-checked on every read and
+  write (`ThreadParties.viewerOf`); anyone else gets a protected NOT_FOUND.
+- A family's answer to a team post is a message in the family's own direct conversation with
+  `reply_to_message_id`; the team thread's read shows it under the post to the coaches and to
+  that family only.
+- People are returned as `{ personId, displayName }`. No contact point is read anywhere in
+  `threads/`.
+
+### Tables (migrations `1073`, `1074`)
+
+| Table                        | Purpose                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `message_threads`            | kind, context (`team_entry`), the adult and the participant of a direct conversation, `last_seq`, revision |
+| `thread_messages`            | append-only: seq per thread, author and side, body, the game it is about, the post it answers              |
+| `thread_message_withdrawals` | append-only correction row, one per message                                                                |
+| `thread_read_cursors`        | how far each reader has read, per thread (a guardian's cursor is per participant acted for)                |
+
+### Endpoints
+
+| Method | Path                                                      | Who                                                                                                     |
+| ------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| GET    | `/me/message-threads` (`side=family\|coach`)              | the caller's conversations with unread counts                                                           |
+| GET    | `/message-contexts` (`fixtureId` or `teamEntryId`)        | whom the caller may write to and about whom, with the existing thread ids and the game's card           |
+| POST   | `/message-threads`                                        | open (find or create) a direct conversation (`communications.message_coach`) or a team thread (a coach) |
+| GET    | `/message-threads/{id}`, `/message-threads/{id}/messages` | a party of the conversation                                                                             |
+| POST   | `/message-threads/{id}/messages`                          | a party; in a team thread only a coach (`communications.coach_team_messages`)                           |
+| POST   | `/message-threads/{id}/read`                              | a party; also marks the caller's in-app notices about the conversation read                             |
+| POST   | `/message-threads/{id}/messages/{messageId}/withdraw`     | the writer                                                                                              |
+| POST   | `/message-thread-reviews`                                 | `communications.review_message_threads` (general manager, system administrator), with a reason          |
+
+Opening and posting need the capability (`CAPABILITY_DISABLED` otherwise); reading, marking read
+and withdrawing do not. Every command is idempotent; the review's transcript is withheld from the
+idempotency store.
+
+### Behaviour: verified
+
+- Parties, as in the model; an adult's authority that ended, a coach who left the role and a
+  participant who left the roster each lose what they should at once.
+- `communications.thread_message_posted` composes one protected operational `thread_message`
+  notice about the conversation (`subject: { type: 'message_thread', id }`), titled with the team
+  name, with no message text and no person's name; a direct conversation gets one notice per run
+  of unread messages.
+- Read counts of a team post count the team's participants (the roster without its coaches) for
+  whom someone has read it.
+- Withdrawal leaves the row; participants read `body: null`, a review reads the original.
+- Limits (`threads/messaging.policy.ts`, proposed defaults): 1,000 characters, 10 messages a minute
+  and 200 a day per writer, 20 new direct conversations a day. The message limits count the
+  writer's messages in all their conversations, and one writer's posts are taken one at a time (a
+  transaction-scoped advisory lock per writer), so posting to several conversations at once cannot
+  exceed them.
+- A safeguarding review writes one audit record per conversation read (and one when none is
+  found), with the reason and never the text.
+- A safeguarding review is authorized at the facility of the team's division (§4.3): a reviewer
+  whose role is scoped to one facility reads that facility's teams only and gets NOT_FOUND for any
+  other team. A team with no facility of record (no division, or a division without a facility)
+  and an id that names no team are reviewed by an organization-wide reviewer only, with the same
+  NOT_FOUND for a scoped one. **Verified**: `__tests__/message-thread-reviews.spec.ts`.
+
+### Known gaps of messages
+
+- Class and camp coaches (workforce assignments) are not parties; only team entries are contexts.
+- Polls are not built. Text messages are DEC-020 and DEC-062.
+- No retention period and no deletion (DEC-109). Person merges are not followed.
+- The body of a posted message sits in the idempotency store until its sweep.
+
+## Injury report notice (staff S 4d, migration 1072) — verified 2026-11-21
+
+`communications.notify_injury_report` on `competition.incident_reported`: an injury about a person
+is one protected operational `injury_report` notice with that person as its subject (the guardians
+holding `receive_messages` over a child hear about it, re-checked before dispatch), keyed on the
+source event (a replay composes nothing). It says that a report was made and where to ask; the
+restricted narrative is never copied. Migration 1072 adds the kind to the check constraint (a
+parallel branch adding another kind must merge both lists). Tested in
+`apps/api/src/modules/competition/__tests__/session-incidents.spec.ts`.
+
+## Notification topics, a mute per participant, quiet hours (SPK-COMMS-011, proposed amendment PA-20) — 2026-12-12
+
+**Proposed** rule behind the capability `notification_topics` (off by default; DEC-124). **Verified**
+by `__tests__/notification-settings.spec.ts`, `__tests__/notification-settings-schema.spec.ts` and
+`services/quiet-hours.spec.ts`.
+
+- **Model.** Every notice kind maps to at most one topic (`communications.policy.ts` `topicByKind`):
+  `changes` (locked on), `reminders`, `coach_requests`, `results`, `new_programs`. Kinds with no
+  topic (payment attention, injury report, waiting-list offer, thread message, and others) are
+  never affected. `new_programs` is the promotional category of SPK-COMMS-007: it is read from and
+  written to those rows (`PreferencesService.setPromotionalIn`), never stored twice.
+- **Tables (migration `1077`).** `notification_topic_preferences`, `notification_participant_mutes`,
+  `notification_quiet_hours` (minutes of the day and the facility whose clock they follow) and the
+  append-only `delivery_preference_decisions` (`not_sent` for `topic_off` or `participant_muted`;
+  `held` for `quiet_hours` with its attempt and release time).
+- **Endpoints.** `GET /v1/me/notification-settings` (defaults when nothing is stored; open while
+  the switch is off) and `PATCH /v1/me/notification-settings` (idempotent; refused
+  `CAPABILITY_DISABLED` while off; a mute needs `receive_messages` over the participant, else the
+  participant is "not found"). `GET /v1/notifications/{id}/deliveries` carries
+  `preferenceDecisions`.
+- **Delivery.** `NotificationsService.dispatch` asks `NotificationSettingsService.rulingFor` per
+  recipient: a topic switched off, or a notice whose every subject is muted, creates no attempt on
+  a channel the person can turn off, and writes the fact; the in-app notice is always written
+  (SPK-COMMS-007). Inside quiet hours an external attempt is queued with `ready_at` at the
+  window's end and a `held` fact. `DeliveryWorker` asks again at the hand-off, so a choice made
+  after dispatch is honoured (`CHANNEL_DISABLED` plus the fact, or back to waiting), and
+  `DeliveryRetryService` refuses to retry what the person has since switched off. Replays write
+  each fact once (partial unique indexes).
+- **Known gaps.** Choices are not carried when two person records are merged. Quiet hours follow
+  one facility's clock per person. No staff screen lists the facts. Channels stay **Pending
+  decision** DEC-062 and DEC-020.

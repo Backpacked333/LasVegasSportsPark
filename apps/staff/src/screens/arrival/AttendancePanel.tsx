@@ -4,9 +4,11 @@
  * §4.15, SPK-AT-018).
  *
  * - `GET /v1/attendance` gives each person's current state, full history and name (ENT-01, names
- *   only); for a session the expected participants come from confirmed enrollments and session
- *   bookings, named through `GET /v1/person-names` (a person the viewer may not view keeps a short
- *   reference).
+ *   only), and for a session the participants it expects (`expected`, named), the read the assigned
+ *   coach's tiles use. Only when that read does not say (`expected: null`) do confirmed enrollments
+ *   and session bookings name who is expected, for a role that holds those lists
+ *   (`useExpectedFallback`), named through `GET /v1/person-names` (a person the viewer may not view
+ *   keeps a short reference). A coach never asks for them (tour issue 3-2).
  * - A first observation is `POST /v1/attendance-observations`. Changing a recorded state is a
  *   correction, a new row that keeps actor, time and the required reason
  *   (`POST /v1/attendance-observations/{id}/corrections`); nothing is overwritten.
@@ -27,6 +29,7 @@ import {
 } from '../../features/operations/activity';
 import { useKeyedCommands } from '../../features/operations/commands';
 import { nameOf, usePersonNames } from '../../features/operations/context';
+import { useExpectedFallback } from '../../features/operations/expected';
 import { CommandError } from '../../features/operations/feedback';
 import { TextAreaField, fieldErrorsOf } from '../../features/operations/fields';
 import { formatInstant, initialsOf } from '../../features/operations/format';
@@ -64,32 +67,22 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
     request: { query: attendanceQuery(activity) },
   });
   const isSession = activity.type === 'session';
-  const enrollments = useApiQuery({
-    path: '/enrollments',
-    request: {
-      query: {
-        offeringId: isSession ? activity.offeringId : undefined,
-        status: 'confirmed',
-        limit: 200,
-      },
-    },
-    enabled: isSession,
-  });
-  const bookings = useApiQuery({
-    path: '/session-bookings',
-    request: {
-      query: { sessionId: isSession ? activity.sessionId : undefined, status: 'confirmed' },
-    },
-    enabled: isSession,
-  });
+  const fallback = useExpectedFallback(activity, facilityId, attendance.data);
   const commands = useKeyedCommands({ invalidate: [ATTENDANCE_KEY] });
 
-  const expectedIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const e of enrollments.data?.items ?? []) ids.add(e.participantPersonId);
-    for (const b of bookings.data ?? []) if (b) ids.add(b.participantPersonId);
-    return ids;
-  }, [enrollments.data, bookings.data]);
+  // The participants the session expects, named by the attendance read, else the fallback lists.
+  const expectedNames = useMemo(() => {
+    const byId = new Map<string, string | null>();
+    for (const e of attendance.data?.expected ?? []) {
+      byId.set(
+        e.personId,
+        e.displayName ?? ([e.givenName, e.familyName].filter(Boolean).join(' ') || null),
+      );
+    }
+    for (const id of fallback.personIds) if (!byId.has(id)) byId.set(id, null);
+    return byId;
+  }, [attendance.data, fallback.personIds]);
+  const expectedIds = useMemo(() => [...expectedNames.keys()], [expectedNames]);
 
   const people = useMemo(() => {
     const byId = new Map<string, PersonAttendance | null>();
@@ -101,14 +94,17 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
   // ENT-01: the attendance read names its people (after authorizing the read); the expected
   // participants without a record yet are named through the minimal names read.
   const unnamed = useMemo(
-    () => people.filter((p) => !p.record?.displayName).map((p) => p.personId),
-    [people],
+    () =>
+      people
+        .filter((p) => !p.record?.displayName && !expectedNames.get(p.personId))
+        .map((p) => p.personId),
+    [people, expectedNames],
   );
   const names = usePersonNames(unnamed);
   const labelOf = useCallback(
     (personId: string, record: PersonAttendance | null) =>
-      record?.displayName ?? nameOf(names, personId),
-    [names],
+      record?.displayName ?? expectedNames.get(personId) ?? nameOf(names, personId),
+    [names, expectedNames],
   );
   const sorted = useMemo(
     () =>
@@ -188,9 +184,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
       <QueryBoundary
         query={attendance}
         label="attendance"
-        isEmpty={() =>
-          people.length === 0 && !(isSession && (enrollments.isLoading || bookings.isLoading))
-        }
+        isEmpty={() => people.length === 0 && !(isSession && fallback.loading)}
         empty={{
           title: 'No participants to record',
           description:
@@ -230,7 +224,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
               {counts.conflict > 0 ? `, conflicting ${counts.conflict}` : ''}. Observed attendance,
               not verified occupancy.
             </p>
-            {isSession && (enrollments.error || bookings.error) ? (
+            {isSession && fallback.unavailable ? (
               <p className="caption">
                 The expected participant list is not available to you; people with recorded
                 observations are shown.

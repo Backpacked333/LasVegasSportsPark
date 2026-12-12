@@ -4,6 +4,19 @@ import { defineActions } from '../../kernel';
 /** Staff who assist customers (§2.1 front desk, support operator, general manager). */
 const CASE_STAFF: readonly StaffRole[] = ['front_desk', 'support_operator', 'general_manager'];
 
+/**
+ * PA-19 (SPK-SUPPORT-004): staff who call families about their places and arrivals: the desk, the
+ * support operator and the managers of programs, leagues and the facility.
+ */
+const CONTACT_STAFF: readonly StaffRole[] = [
+  'front_desk',
+  'support_operator',
+  'program_manager',
+  'league_manager',
+  'general_manager',
+  'system_administrator',
+];
+
 /** Staff who work the Today workspace (the kernel's `exceptions.read` audience, SPK-UX-006). */
 const OPERATIONS_STAFF: readonly StaffRole[] = [
   'front_desk',
@@ -87,5 +100,27 @@ export const SupportActions = defineActions({
     description: 'Define exception queues: owning roles and service levels',
     staffRoles: ['general_manager', 'system_administrator'],
     requirements: ['SPK-UX-006', '§5.11'],
+  },
+  readContactLog: {
+    id: 'support.read_contact_log',
+    description:
+      'Read the staff contact log of a person or of a record (staff only; also needs identity.read_person on the person)',
+    staffRoles: CONTACT_STAFF,
+    requirements: ['SPK-SUPPORT-004'],
+  },
+  logContact: {
+    id: 'support.log_contact',
+    description:
+      'Note that staff contacted a person, or tried to, and take back their own entry logged in error',
+    staffRoles: CONTACT_STAFF,
+    capability: 'contact_log',
+    requirements: ['SPK-SUPPORT-004'],
+  },
+  manageContactLog: {
+    id: 'support.manage_contact_log',
+    description: 'Take back a contact log entry another staff member logged in error',
+    staffRoles: ['general_manager', 'system_administrator'],
+    capability: 'contact_log',
+    requirements: ['SPK-SUPPORT-004'],
   },
 });

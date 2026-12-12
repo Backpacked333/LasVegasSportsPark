@@ -51,19 +51,14 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { EligibilityView } from '../../features/registration-finance/Eligibility';
-import { useFacilities } from '../../features/registration-finance/facilities';
+import { useFacilities, useInstant } from '../../features/registration-finance/facilities';
 import {
   Facts,
   SelectField,
   TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
-import {
-  formatInstant,
-  formatMoney,
-  humanize,
-  shortRef,
-} from '../../features/registration-finance/format';
+import { formatMoney, humanize, shortRef } from '../../features/registration-finance/format';
 import {
   BASKET_STATUS,
   CHECKOUT_STATUS,
@@ -155,8 +150,8 @@ function StartBasket() {
       <h3 id="start-basket-title">Start a household basket</h3>
       <p className="caption">
         Name the household adult the registration belongs to. The participant, payer and any form
-        signer stay distinct from you, the staff actor, who is recorded separately (SPK-REG-009).
-        Search by name or contact, or find people in <Link to="/people">People and families</Link>.
+        signer stay distinct from you, the staff actor, who is recorded separately. Search by name
+        or contact, or find people in <Link to="/people">People and families</Link>.
       </p>
       <form
         noValidate
@@ -269,7 +264,7 @@ function LineItem({ basket, line }: { basket: Basket; line: Basket['lines'][numb
         {forms > 0 ? (
           <span className="caption">
             {forms} required form(s): signed by the participant or a guardian in the customer app.
-            Staff never sign a guardian acknowledgment (SPK-REG-009).
+            Staff never sign a guardian acknowledgment.
           </span>
         ) : null}
         {line.enrollmentId ? (
@@ -478,6 +473,7 @@ function AddLine({ basket }: { basket: Basket }) {
 }
 
 function QuoteView({ quote }: { quote: Quote }) {
+  const instant = useInstant();
   const now = useNow();
   const expired = quote.status === 'expired' || new Date(quote.expiresAt) <= now;
   return (
@@ -485,7 +481,7 @@ function QuoteView({ quote }: { quote: Quote }) {
       <p>
         <StatusBadge {...QUOTE_STATUS[expired ? 'expired' : quote.status]} />{' '}
         <span className="caption">
-          Quote {shortRef(quote.id)} valid until {formatInstant(quote.expiresAt)} (server-owned)
+          Quote {shortRef(quote.id)} valid until {instant(quote.expiresAt)} (server-owned)
         </span>
       </p>
       <div className="rf-table-wrap">
@@ -556,8 +552,7 @@ function QuoteView({ quote }: { quote: Quote }) {
               ? 'None'
               : quote.futureObligations
                   .map(
-                    (o) =>
-                      `${formatMoney(o.amountMinor, quote.currency)} due ${formatInstant(o.dueAt)}`,
+                    (o) => `${formatMoney(o.amountMinor, quote.currency)} due ${instant(o.dueAt)}`,
                   )
                   .join('; '),
           ],
@@ -614,12 +609,9 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
         <div data-testid="state-recovery">
           <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" />
           <p>
-            Do not take payment again. The attempt must be reconciled from provider evidence first
-            (SPK-PAY-007).
+            Do not take payment again. The attempt must be reconciled from provider evidence first.
           </p>
-          <Link to={`/finance/payments/${checkout.payment.id}`}>
-            Reconcile the payment attempt (SCR-S-36)
-          </Link>
+          <Link to={`/finance/payments/${checkout.payment.id}`}>Reconcile the payment attempt</Link>
         </div>
       ) : null}
       {checkout.status === 'recovery_required' ? (
@@ -804,7 +796,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       <h3 id="price-pay-title">Price and payment</h3>
       {basket.approvalPending ? (
         <p>
-          A line needs approval before payment is captured (SPK-REG-007). It is in the{' '}
+          A line needs approval before payment is captured. It is in the{' '}
           <Link to="/registrations/queue">approval queue</Link>.
         </p>
       ) : null}
@@ -817,8 +809,8 @@ function PriceAndPay({ basket }: { basket: Basket }) {
             </Button>
           </div>
           <p className="caption">
-            Prices come from the server&apos;s price rules, never from this screen (SPK-PAY-001).
-            Installment plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
+            Prices come from the server&apos;s price rules, never from this screen. Installment
+            plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
             {PENDING.installments.owner}).
           </p>
         </>
@@ -925,8 +917,8 @@ function PriceAndPay({ basket }: { basket: Basket }) {
                     owner={PENDING.refundsCreditsCash.owner}
                   />
                   <p className="caption">
-                    Recording a tender never bypasses eligibility, approval or capacity checks
-                    (SPK-PAY-012); the API checks your tender permissions.
+                    Recording a tender never bypasses eligibility, approval or capacity checks ; the
+                    API checks your tender permissions.
                   </p>
                 </>
               ) : null}
@@ -959,6 +951,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
 }
 
 function BasketView({ basket }: { basket: Basket }) {
+  const instant = useInstant();
   const online = useOnline();
   const now = useNow();
   const queryClient = useQueryClient();
@@ -992,7 +985,7 @@ function BasketView({ basket }: { basket: Basket }) {
           [
             'Hold expires',
             basket.holdExpiresAt
-              ? `${formatInstant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
+              ? `${instant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
               : 'No hold',
           ],
         ]}
@@ -1020,7 +1013,7 @@ function BasketView({ basket }: { basket: Basket }) {
                   <StatusBadge {...HOLD_STATUS[h.status]} />
                   <span className="caption">
                     Pool {shortRef(h.poolId)} · quantity {h.quantity} · expires{' '}
-                    {formatInstant(h.expiresAt)}
+                    {instant(h.expiresAt)}
                     {h.status === 'active' && new Date(h.expiresAt) <= now
                       ? ' (expiry reached; the server decides)'
                       : ''}

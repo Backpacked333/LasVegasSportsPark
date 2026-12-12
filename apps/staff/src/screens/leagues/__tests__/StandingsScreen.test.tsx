@@ -45,7 +45,13 @@ describe('SCR-S-13 StandingsScreen (SPK-RESULT-003)', () => {
     ).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Points' })).toBeInTheDocument();
     expect(screen.getByTestId('standings-provenance')).toHaveTextContent(
-      /Rule set version 3 .* from 2 official results · standings revision/,
+      /Rule set version 3 .* from 2 official results · stored standings/,
+    );
+    // Tour issue 3-4 (SPK-UX-010): no id in the text; it stays on the element.
+    expect(screen.getByTestId('standings-provenance')).not.toHaveTextContent(/\(?[0-9a-f]{8}\)?/);
+    expect(screen.getByTestId('standings-provenance')).toHaveAttribute(
+      'data-rule-set-id',
+      ID.ruleSet,
     );
   });
 

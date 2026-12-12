@@ -24,6 +24,7 @@ import {
   type,
   useTheme,
 } from './theme';
+import { a11yState } from './a11y-state';
 
 export interface ChipProps {
   label: string;
@@ -59,7 +60,7 @@ export function Chip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={selectable ? { selected: on, disabled } : { disabled }}
+      {...a11yState(selectable ? { selected: on, disabled } : { disabled })}
       disabled={disabled}
       onPress={() => {
         if (selectable) haptic();

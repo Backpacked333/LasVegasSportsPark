@@ -29,7 +29,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import { restrictionReleaseRequired } from '../../features/schedule-facilities/error-details';
 import { useCommandReload } from '../../features/schedule-facilities/reload';
@@ -71,6 +71,7 @@ import {
 } from './maintenance-shared';
 import { ActiveRestrictions } from './ReleaseReadiness';
 import { Toolbar } from '../../ui/glass/GlassCard';
+import { ActorName } from '../../features/operations/ActorName';
 
 type Task = Schema<'MaintenanceTask'>;
 type Severity = Task['severity'];
@@ -264,7 +265,7 @@ function TaskList({ facility }: { facility: FacilityContext }) {
                         </Link>
                         <span className="caption">
                           {whereLabel(t, assetNames, resourceNames)} · Reported by{' '}
-                          {t.reporter.actorLabel || 'staff'}{' '}
+                          <ActorName actor={t.reporter} />{' '}
                           {formatInstant(t.reportedAt, facility.timezone)} · Owner:{' '}
                           {ownerLabel(t.assignedOwnerPersonId, me, ownerNames)}
                           {t.dueAt ? ` · Due ${formatInstant(t.dueAt, facility.timezone)}` : ''}
@@ -433,7 +434,7 @@ function ReportIssueForm({ facility }: { facility: FacilityContext }) {
         <p role="status">
           Reported:{' '}
           <Link to={`/facilities/maintenance/tasks/${reported.id}`}>{reported.issue}</Link> (status{' '}
-          {reported.status}
+          {plainWords(reported.status)}
           {reported.dueAt ? `, due ${formatInstant(reported.dueAt, tz)}` : ''}).
         </p>
       ) : null}

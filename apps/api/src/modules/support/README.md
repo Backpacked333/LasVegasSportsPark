@@ -71,6 +71,8 @@ their owning modules' events and reads.
 
 ## Tables
 
+`contact_log_entries` (PA-19, proposed) is described in "Contact log" at the end of this file.
+
 | Table                               | Purpose                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cases`                             | Category (`access/registration/payment/schedule/team/facility/other`), priority, CaseMachine status, title, description, subject person / household (protected), owner staff person and queue, related records, origin (escalated access review or operational exception), how it was opened (`opened_via`: `staff`, `customer`, `hook`, 1102), due date (service level), resolution, provenance, revision |
@@ -388,3 +390,41 @@ DEC-015 (support coverage, service objectives) and the §6.6 support/operations 
   before SUP-02).
 - Outbox handlers receive the transaction but not the kernel's transaction context; the module
   binds it with `runWithTransaction` so the owning modules' reads go through it.
+
+## Contact log (SPK-SUPPORT-004, proposed amendment PA-19): proposed, behind `contact_log`
+
+**Proposed.** Not part of the master specification until accepted
+(`docs/package-a/proposed-specification-amendments.md` PA-19 part 2, DEC-122). Built ahead of the
+decision and off until a system administrator turns the capability `contact_log` on; reads and
+retracting an entry stay open with it off (the capability catalogue's rule: a correction is never
+gated). What the code does is **Verified** by `__tests__/contact-log.spec.ts` (PGlite and
+`TEST_DATABASE_URL`). `services/contact-log.service.ts`, `controllers/contact-log.controller.ts`;
+table `contact_log_entries` (migration `1181_support_contact_log.sql`); contract
+`packages/contracts/src/api/support-contact-log.ts`.
+
+- **What it records.** That a staff member contacted a person, or tried to: the person, the
+  channel (`phone`, `text`, `email`, `in_person`), how it went (`reached`, `no_answer`,
+  `left_message`, or not said), what it was about (a reference to a record of another module:
+  `waitlist_offer`, `expected_arrival`, `enrollment`, `booking`, `support_case`), the facility,
+  who logged it and when (the injected clock; a contact is logged as it happens). **There is no
+  free text**: the log says that a contact happened, never what was said (§4.14).
+- **Endpoints.** `POST /v1/contact-log` (201), `POST /v1/contact-log/{id}/retract`,
+  `GET /v1/contact-log?personId=` and `?subjectType=&subjectIds=` (the rows of a list, at most 100
+  ids), newest first.
+- **Who.** Staff only: `support.read_contact_log` and `support.log_contact` (front desk, support
+  operator, program, league and general managers, system administrators). Each call then runs
+  identity's own read of the person with the operator's principal (`PeopleService.getPerson`), so
+  it is authorized like reading that person's contact details. A customer of any household,
+  including the person the entry is about, and staff outside those roles receive NOT_FOUND
+  (§4.10). List reads leave out entries of people or facilities the caller may not read.
+- **Append-only.** `forbid_mutation` on the table. An entry logged in error is taken back by its
+  recorder, or by a general manager or system administrator (`support.manage_contact_log`), with
+  a reason: a new `retraction` row that names it (`corrects_id`); one per entry (partial unique
+  index), and the contact stays listed with `retractedAt`.
+- **Timeline (S 4c).** `GET /v1/customers/{personId}/timeline` has a `support.contact_log` source
+  for viewers who hold `support.read_contact_log`: category `support`, kind `contact.<channel>`,
+  title such as "Called about a waitlist offer · no answer", status `retracted` when taken back.
+- **Not built.** A back-dated contact time; contacts with a household rather than one person;
+  following a person merge by copying rows (reads resolve merged people through identity instead).
+  **Pending decision** (DEC-122): whether the log is kept, who reads it, how long entries are
+  retained, and whether free text is ever allowed.

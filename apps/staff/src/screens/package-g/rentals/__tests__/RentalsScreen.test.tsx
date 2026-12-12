@@ -34,6 +34,7 @@ import {
   page,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const STAFF_ACTIONS = [
   'enrollment.read_booking',
@@ -117,7 +118,7 @@ describe('SCR-S-51 Rentals', () => {
     expect(pageEl).toHaveAccessibleName('Rentals');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Rentals turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-076)');
+    expectDecisions(off, 'DEC-016', 'DEC-076');
     expect(off).toHaveTextContent('Existing rentals stay listed');
     const list = await within(pageEl).findByRole('list', { name: 'Rental bookings' });
     expect(within(list).getByRole('link', { name: 'Pitch 1 hourly rental' })).toHaveAttribute(
@@ -175,7 +176,7 @@ describe('SCR-S-51 Rentals', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(1);
     const row = rows[0] as HTMLElement;
-    expect(within(row).getByText(/18:00 to 19:00 PST/)).toBeInTheDocument();
+    expect(within(row).getByText(/6:00 PM to 7:00 PM PST/)).toBeInTheDocument();
     expect(await within(row).findByText('Booked for Rosa Diaz')).toBeInTheDocument();
     expect(within(row).getByText('requested')).toBeInTheDocument();
     expect(within(row).getByText('Outstanding: approval')).toBeInTheDocument();
@@ -311,7 +312,7 @@ describe('SCR-S-51 Rentals', () => {
     });
     render(app.at(DETAIL));
     const decision = await screen.findByRole('group', { name: 'Approve the rental' });
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent('DEC-029, DEC-030');
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'DEC-029', 'DEC-030');
     await user.click(within(decision).getByRole('button', { name: 'Approve the rental' }));
     expect(await screen.findByText('Approved: now held')).toBeInTheDocument();
     const call = app.fake.requests.find((r) => r.route === '/bookings/{id}/approve');
@@ -353,7 +354,7 @@ describe('SCR-S-51 Rentals', () => {
     ).toBeInTheDocument();
     expect(
       within(within(decision).getByRole('list', { name: 'Conflicting times' })).getByText(
-        /18:00 PST: Pitch 1 is not free/,
+        /6:00 PM PST: Pitch 1 is not free/,
       ),
     ).toBeInTheDocument();
     const before = reads;
@@ -424,7 +425,7 @@ describe('SCR-S-51 Rentals', () => {
     });
     render(app.at(DETAIL));
     const denied = await screen.findByText(/Approving rentals is not available to you/);
-    expect(denied).toHaveTextContent('enrollment.decide_booking');
+    expect(denied).toHaveTextContent('permission to decide booking');
     expect(screen.queryByRole('button', { name: 'Decline the request…' })).toBeNull();
   });
 
@@ -487,9 +488,7 @@ describe('SCR-S-51 Rentals', () => {
     expect(await within(list).findByText(/1 of/)).toBeInTheDocument();
     expect(within(list).getByText('No staff required by the definition')).toBeInTheDocument();
     expect(within(list).getByText('Price: Not priced')).toBeInTheDocument();
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent(
-      'POL-040, DEC-029, DEC-030',
-    );
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-040', 'DEC-029', 'DEC-030');
     expect(screen.queryByRole('button', { name: /Save|Edit|Approve/ })).toBeNull();
   });
 
@@ -643,7 +642,7 @@ describe('SCR-S-51 Rentals', () => {
     await user.click(within(form).getByRole('button', { name: 'Book the rental' }));
     const conflicts = await within(form).findByRole('list', { name: 'Conflicting times' });
     expect(
-      within(conflicts).getByText(/Mon, Nov 16, 18:00 PST: Pitch 1 is not free/),
+      within(conflicts).getByText(/Mon, Nov 16, 6:00 PM PST: Pitch 1 is not free/),
     ).toBeInTheDocument();
     expect(
       app.fake.requests.find((r) => r.method === 'POST' && r.route === '/bookings')?.body,

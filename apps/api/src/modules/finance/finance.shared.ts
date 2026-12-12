@@ -293,6 +293,7 @@ export function toPaymentAttempt(row: PaymentAttemptRow): PaymentAttempt {
     contributionRequestId: row.contribution_request_id,
     installmentId: row.installment_id,
     posSaleId: row.pos_sale_id ?? null,
+    paymentMethodId: row.payment_method_id ?? null,
     unknownSince: isoOrNull(row.unknown_since),
     resolvedAt: isoOrNull(row.resolved_at),
     createdAt: iso(row.created_at),
@@ -491,6 +492,8 @@ export function toInstallmentPlan(
   return {
     id: row.id,
     orderId: row.order_id,
+    sourceObligationId: row.source_obligation_id ?? null,
+    paymentMethodId: row.payment_method_id ?? null,
     payerPersonId: row.payer_person_id,
     currency: row.currency,
     totalMinor: row.total_minor,

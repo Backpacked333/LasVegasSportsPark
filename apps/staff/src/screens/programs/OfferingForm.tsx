@@ -138,9 +138,9 @@ export function RequiredWaivers({
     <section className="rf-panel" aria-labelledby="required-waivers-title">
       <h4 id="required-waivers-title">Requires waiver</h4>
       <p className="caption">
-        Proposed (DEC-095 pending). A participant&apos;s waiver is judged current, lapsed or missing
-        at registration, on rosters and at check-in. Whether a missing waiver warns or blocks, and
-        how often it is renewed, is what the approved waiver says.
+        Proposed, waiting on a decision. A participant&apos;s waiver is judged current, lapsed or
+        missing at registration, on rosters and at check-in. Whether a missing waiver warns or
+        blocks, and how often it is renewed, is what the approved waiver says.
       </p>
       {required.error && required.data === undefined ? (
         <CommandError error={required.error} onRetry={() => void required.refetch()} />
@@ -542,10 +542,10 @@ export function OfferingForm({
       <fieldset className="rf-fieldset">
         <legend>Capacity units</legend>
         <p className="caption">
-          Capacity counts active holds and accepted commitments (SPK-REG-005). Group size and the
-          staffing ratio limit what commercial capacity can sell (SPK-YOUTH-002). Approved youth
-          values are pending {PENDING.youthStaffing.ids.join(', ')} (owner:{' '}
-          {PENDING.youthStaffing.owner}); nothing is preset.
+          Capacity counts active holds and accepted commitments. Group size and the staffing ratio
+          limit what commercial capacity can sell. Approved youth values are pending{' '}
+          {PENDING.youthStaffing.ids.join(', ')} (owner: {PENDING.youthStaffing.owner}); nothing is
+          preset.
         </p>
         {err('capacityUnits') ? <p className="rf-error">{err('capacityUnits')}</p> : null}
         <ul className="list" aria-label="Capacity units">

@@ -42,6 +42,7 @@ import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { RESULT_CLASSIFICATION } from '../../features/competition/labels';
 import { RESULT_REVIEW_CATEGORY } from './ResultsReviewScreen';
 import { INCOMPLETE_SEASON_CATEGORY } from './ResultsReviewQueueScreen';
+import { actorWords } from '../../ui/codes';
 
 type OperationalException = Schema<'OperationalException'>;
 type Revision = Schema<'ResultRevision'>;
@@ -141,8 +142,8 @@ function SubmittedCall({ revision }: { revision: Revision }) {
       <span className="call-title">{match}</span>
       <span className="caption">{RESULT_CLASSIFICATION[revision.classification]}</span>
       <span className="caption">
-        Submitted by {revision.submittedBy.actorLabel}, revision {revision.revisionNo}. Publish it
-        or return it.
+        Submitted by {actorWords(revision.submittedBy.actorLabel)}, revision {revision.revisionNo}.
+        Publish it or return it.
       </span>
       <span className="actions-row">
         <AcceptReport revision={revision} match={match} />

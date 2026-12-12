@@ -29,6 +29,7 @@ import type {
   HouseholdMembershipsTable,
   HouseholdsTable,
   InvitationsTable,
+  PersonColour,
   PersonMergesTable,
   RelationshipsTable,
   StaffMembershipsTable,
@@ -462,6 +463,7 @@ export const personColumns = [
   'persons.merged_into_person_id',
   'persons.source',
   'persons.created_by_person_id',
+  'persons.colour',
   'persons.revision',
   'persons.created_at',
   'persons.updated_at',
@@ -478,6 +480,7 @@ export interface PersonRow {
   merged_into_person_id: string | null;
   source: string;
   created_by_person_id: string | null;
+  colour: PersonColour | null;
   revision: number;
   created_at: Date | string;
   updated_at: Date | string;
@@ -490,6 +493,7 @@ export function toPerson(row: PersonRow): Person {
     givenName: row.given_name,
     familyName: row.family_name,
     dateOfBirth: row.date_of_birth,
+    colour: row.colour,
     status: row.status,
     mergedIntoPersonId: row.merged_into_person_id,
     revision: row.revision,

@@ -32,6 +32,7 @@ import type { DemoSpaces } from './spaces';
  */
 export const WAIVER_KEY = 'demo-liability-waiver';
 export const RENTAL_TERMS_KEY = 'demo-field-rental-terms';
+export const PARTY_TERMS_KEY = 'demo-party-terms';
 
 export interface DemoSession {
   id: string;
@@ -63,6 +64,8 @@ export interface DemoCatalog {
   };
   membership: DemoOffering;
   rental: DemoOffering;
+  /** A birthday party in the party room (tour issue 4-3): the parties the timeline shows are booked. */
+  party: DemoOffering;
   draftOffering: DemoOffering;
 }
 
@@ -224,7 +227,7 @@ export async function seedCatalog(
   const knownDefinitions = await definitions.list(manager, {});
   const ensureDefinition = async (
     name: string,
-    kind: 'seat' | 'membership_benefit' | 'rental_resource',
+    kind: 'seat' | 'membership_benefit' | 'rental_resource' | 'party_package',
     scope: Record<string, unknown>,
     equivalenceScope: 'offering' | 'none',
   ): Promise<string> =>
@@ -282,10 +285,59 @@ export async function seedCatalog(
     calendar.iso(-60, '00:00'),
   );
 
+  // A birthday party (SPK-COND-003, tour issue 4-3): the party room for two hours, up to 20
+  // guests, booked at once under its terms like the field rental.
+  const partyDefinition = await ensureDefinition(
+    'Birthday party package',
+    'party_package',
+    {
+      durationMinutes: 120,
+      guestLimit: 20,
+      resources: { resourceIds: [spaces.partyRoom], count: 1 },
+      staffing: [],
+      equipmentAssetIds: [],
+    },
+    'none',
+  );
+  await ensurePolicy(
+    ctx,
+    manager,
+    {
+      kind: 'booking_terms',
+      key: PARTY_TERMS_KEY,
+      title: 'Party terms (sample)',
+      content: {
+        confirmationMode: 'instant',
+        installmentPolicyKey: null,
+        accessConditions: 'Check in at the front desk; the party room is ready ten minutes before.',
+        hostResponsibilities: 'The host is responsible for every guest.',
+      },
+    },
+    calendar.iso(-60, '00:00'),
+  );
+
   const youth = await ensureProgram(
     'Youth soccer school',
     { minAgeYears: 5, maxAgeYears: 12 },
     'Weekly classes for children, by age and level.',
+  );
+  // A class whose name states an age range is in a program with that age band, so eligibility
+  // (the program's band, SPK-REG-003) holds what the name says: a 6-year-old cannot join a class
+  // "for ages 8 to 12" (tour issue 2-10).
+  const youngest = await ensureProgram(
+    'Youth soccer school · ages 5 to 8',
+    { minAgeYears: 5, maxAgeYears: 8 },
+    'First classes for the youngest players.',
+  );
+  const juniors = await ensureProgram(
+    'Youth soccer school · ages 8 to 12',
+    { minAgeYears: 8, maxAgeYears: 12 },
+    'Skills and position classes for older children.',
+  );
+  const futsal = await ensureProgram(
+    'Youth futsal · ages 7 to 12',
+    { minAgeYears: 7, maxAgeYears: 12 },
+    'Futsal for children from seven.',
   );
   const camps = await ensureProgram(
     'School holiday camps',
@@ -436,7 +488,7 @@ export async function seedCatalog(
   };
 
   // 1. A weekly class with a term price, on today's weekday: a session today.
-  const term = await ensureOffering(youth, {
+  const term = await ensureOffering(youngest, {
     name: 'Mini kickers (ages 5 to 8)',
     description: 'First touches, small games and a lot of running. One hour a week.',
     kind: 'term',
@@ -477,7 +529,7 @@ export async function seedCatalog(
   }
 
   // 2. A class priced per session, three sessions into its term (SPK-PAY-013).
-  const perSession = await ensureOffering(youth, {
+  const perSession = await ensureOffering(juniors, {
     name: 'Skills academy (ages 8 to 12)',
     description: 'Ball mastery and one-on-one play. Join any week and pay for the classes left.',
     kind: 'term',
@@ -553,7 +605,7 @@ export async function seedCatalog(
       null,
     );
   }
-  const member = await ensureOffering(youth, {
+  const member = await ensureOffering(futsal, {
     name: 'Futsal club (ages 7 to 12)',
     description: 'Fast five-a-side on the court. Members of the park pay less.',
     kind: 'term',
@@ -596,7 +648,7 @@ export async function seedCatalog(
   }
 
   // 4. A small class that is full, so the waitlist has someone on it.
-  const small = await ensureOffering(youth, {
+  const small = await ensureOffering(juniors, {
     name: 'Goalkeeper clinic (ages 8 to 12)',
     description: 'Two keepers and a coach: handling, footwork and distribution.',
     kind: 'term',
@@ -814,6 +866,39 @@ export async function seedCatalog(
     await publish(rental.offering);
   }
 
+  // 6b. Birthday parties in the party room (SPK-COND-003, tour issue 4-3).
+  const party = await ensureOffering(community, {
+    name: 'Birthday party',
+    description: 'Two hours in the party room for up to 20 guests.',
+    kind: 'party',
+    locationLabel: 'Party room',
+    resourceIds: [spaces.partyRoom],
+    startsOn: calendar.day(-30),
+    endsOn: calendar.day(150),
+    seats: 1,
+    capacityUnit: 'rental_resources',
+    entitlementDefinitionId: partyDefinition,
+    bookingTermsKey: PARTY_TERMS_KEY,
+    publish: true,
+  });
+  if (party.created) {
+    await priceRules.create(
+      manager,
+      party.offering.id,
+      {
+        effectiveFrom: await priceFrom(),
+        basePriceMinor: 25_000,
+        currency: 'USD',
+        chargeLines: [],
+        pricingBasis: 'term',
+        tiers: [],
+        policyReferences: [],
+      },
+      null,
+    );
+    await publish(party.offering);
+  }
+
   // 7. A class still being set up, so Programs shows a draft beside the published ones.
   const draft = await ensureOffering(youth, {
     name: 'Spring term: mini kickers (draft)',
@@ -858,6 +943,7 @@ export async function seedCatalog(
     },
     membership: await describe(membership.offering),
     rental: await describe(rental.offering),
+    party: await describe(party.offering),
     draftOffering: await describe(draft.offering),
   };
 }

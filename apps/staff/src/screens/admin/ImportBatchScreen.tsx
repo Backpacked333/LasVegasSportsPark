@@ -65,6 +65,7 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { actorWords } from '../../ui/codes';
 type ImportBatch = Schema<'ImportBatch'>;
 type ApiErrorLike = { details?: unknown } | null;
 
@@ -418,8 +419,9 @@ function ReportList({ batch, latestId }: { batch: ImportBatch; latestId: string 
                     ) : null}
                   </span>
                   <span className="caption">
-                    Generated {formatInstant(report.generatedAt)} by {report.generatedBy.actorLabel}{' '}
-                    · {report.discrepancyCount} discrepanc
+                    Generated {formatInstant(report.generatedAt)} by{' '}
+                    {actorWords(report.generatedBy.actorLabel)} · {report.discrepancyCount}{' '}
+                    discrepanc
                     {report.discrepancyCount === 1 ? 'y' : 'ies'}
                     {report.supersededByReportId
                       ? ` · superseded by ${shortId(report.supersededByReportId)}`
@@ -581,7 +583,7 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
         <dd>{formatInstant(batch.snapshotTakenAt)}</dd>
         <dt>Received</dt>
         <dd>
-          {formatInstant(batch.receivedAt)} by {batch.submittedBy.actorLabel}
+          {formatInstant(batch.receivedAt)} by {actorWords(batch.submittedBy.actorLabel)}
         </dd>
         <dt>Transformation version</dt>
         <dd>{batch.transformationVersion}</dd>

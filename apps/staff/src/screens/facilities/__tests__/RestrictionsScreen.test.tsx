@@ -22,6 +22,7 @@ import {
   task,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const ACTIVE = restriction({
   id: 'r-1',
@@ -171,7 +172,7 @@ describe('SCR-S-42 RestrictionsScreen', () => {
     expect(
       await within(form).findByRole('link', { name: 'Torn net on north goal' }),
     ).toBeInTheDocument();
-    expect(within(form).getByText(/depends on DEC-001/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-001');
     await user.click(within(form).getByRole('button', { name: 'Propose for approval' }));
     const problems = within(form).getByRole('list', { name: 'Problems to correct' });
     expect(problems).toHaveTextContent('Choose the kind of restriction.');
@@ -401,7 +402,7 @@ describe('SCR-S-42 RestrictionDetailScreen', () => {
     await user.type(await screen.findByLabelText('Reason for the release'), 'Repair complete');
     await user.click(screen.getByRole('button', { name: 'Release to service' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/the permission facilities\.release_to_service/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to release to service/)).toBeInTheDocument();
   });
 
   it('stale version: an inspection recorded concurrently surfaces as STALE_REVISION with Reload', async () => {
@@ -638,7 +639,7 @@ describe('SCR-S-42 restriction withdrawal (FAC-01, SPK-FAC-004)', () => {
     await user.click(screen.getByRole('button', { name: 'Withdraw restriction' }));
     expect(
       await screen.findByText(
-        /Withdrawing the restriction is not available to you\. Your role does not include the permission facilities\.apply_restriction/,
+        /Withdrawing the restriction is not available to you\. Your role does not include permission to apply restriction\./,
       ),
     ).toBeInTheDocument();
   });

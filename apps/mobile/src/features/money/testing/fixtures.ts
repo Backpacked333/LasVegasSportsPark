@@ -387,6 +387,25 @@ export function paymentAttempt(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** A saved payment method (SPK-PAY-017 Proposed): display facts only. */
+export function savedMethod(overrides: Record<string, unknown> = {}) {
+  return {
+    id: '0192f1a0-0000-7000-8000-00000000c4a1',
+    status: 'active',
+    brand: 'visa',
+    last4: '4242',
+    expMonth: 8,
+    expYear: 2028,
+    isDefault: true,
+    inUseByPlan: false,
+    failureReason: null,
+    revision: 2,
+    createdAt: T,
+    removedAt: null,
+    ...overrides,
+  };
+}
+
 export function receipt(overrides: Record<string, unknown> = {}) {
   return {
     id: IDS.booking,

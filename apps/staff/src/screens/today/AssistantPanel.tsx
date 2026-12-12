@@ -718,11 +718,11 @@ export function AssistantPanel({ facilityId }: { facilityId: string | null }) {
     );
   } else if (pending.error && isAssistantDisabled(pending.error)) {
     body = (
-      <section className="state" data-testid="assistant-disabled">
+      <section className="state" data-testid="assistant-disabled" data-decisions="DEC-016">
         <StatusBadge tone="neutral" label="Assistant turned off" />
         <p>
           The assistant is turned off for this organization. Whether it is used is decided by the
-          product owner (DEC-016). Everything on Today works without it.
+          product owner. Everything on Today works without it.
         </p>
       </section>
     );

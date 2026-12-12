@@ -360,6 +360,61 @@ Verified by `__tests__/release-checklist.spec.ts`.
   (`scheduling.read_schedule`), restriction counts by status and open/overdue task counts
   (`facilities.view_maintenance`). A section the viewer may not read is `null`, never 0.
 
+## Field preparation (migration 0975, staff redesign Phase 8 "Field crew · Fields") — verified
+
+- **Table** `field_preparations`: one record per pitch and facility-local day (`unique
+(organization_id, resource_id, local_date)`), the fixed checklist `checked_items` (a subset of
+  lines, goals_anchored, nets, corner_flags), status `in_progress / ready` with the ready facts.
+  The database refuses a ready record without every item (`field_preparations_ready_complete`) or
+  without who/when (`field_preparations_ready_facts`), an unknown item, and a pitch of another
+  facility (facility-scoped key to `resources`). Lifecycle: `FieldPreparationMachine`
+  (`mark_ready`, `reopen`).
+- **Endpoints:** `GET /v1/field-preparations?facilityId=&date=` (`facilities.view_maintenance`;
+  Today's Field check and the crew screen), `POST /v1/field-preparations` (tick or untick, creates
+  the day's record; `expectedRevision` once it exists; unticking an item of a ready pitch reopens
+  it), `POST /v1/field-preparations/{id}/ready` (every item ticked, `ELIGIBILITY_FAILED`
+  `checklist_incomplete` otherwise). Writes need `facilities.prepare_field` (facilities operator,
+  general manager), are `@Idempotent()`, audited; ready enqueues `facilities.field_marked_ready`
+  (no handler). Only a whole pitch is prepared (its halves share it); only today or tomorrow in
+  the facility's zone.
+- **Proposed:** the checklist items are fixed engineering defaults; "not ready 15 minutes before
+  first use" is computed by the staff Today screen from this record and the day's events (no
+  stored exception). **Verified:** `__tests__/field-preparations.spec.ts`.
+
+## Gates and walk times (migration 0976; parent app M 1b, M 1h) — verified 2026-12-12
+
+How a visitor reaches a space, as recorded facts (SPK-UX-004, SPK-SCHED-008). No capability
+switch: nothing here is a product rule, only data the facility records.
+
+- **Tables** (`0976_facilities_wayfinding.sql`): `facility_gates` (a name, a map pin as WGS 84
+  latitude and longitude, `revision`), `space_gates` (the one gate a scheduling resource is reached
+  through), `walk_times` (whole minutes from a gate to a space, or between two spaces). The
+  database guarantees: one gate per name and facility (case and surrounding spaces aside); a pin on
+  the globe; one gate per space; a walk time with exactly one origin, minutes from 1 to 120, the two
+  spaces of a pair stored in one order (so a pair has one record) and one record per pair or per
+  gate and space; and that a gate, a space and a walk time belong to one facility of one
+  organization (facility-scoped composite keys to `resources` and `facility_gates`).
+- **Read:** `GET /v1/facilities/{id}/wayfinding`, open to every signed-in person of the
+  organization (place facts, no personal data). Space names come from scheduling's
+  `ResourcesService` (asked as the system: a customer holds no inventory authority, §4.2). A reader
+  who may maintain wayfinding gets every active space; anyone else only the spaces a gate or a walk
+  time is recorded for, never the whole inventory. `availableActions` says which.
+- **Commands** (`facilities.manage_wayfinding`: facilities operator, general manager, system
+  administrator; `@Idempotent()`, audited, each enqueues `facilities.wayfinding_changed`):
+  `POST /v1/facility-gates`, `PATCH /v1/facility-gates/{id}`, `POST /v1/facility-gates/{id}/remove`
+  (also removes the gate's space links and walk times, in the same transaction, and says how
+  many), `POST /v1/space-gates` (record, change or clear), `POST /v1/walk-times` (record, change or
+  remove; either order of two spaces). A record that exists is changed only with its
+  `expectedRevision` (§4.9); a gate name already used at the facility is `gate_name_taken`.
+- **Not here:** no distance or time is computed or estimated; a pin is entered as coordinates (no
+  map provider is selected, §5.2); arrival guidance ("Arrive by") is POL-046, **Pending decision**
+  (Operations), and has no store.
+
+**Verified:** `__tests__/wayfinding.spec.ts` (9 tests; "refuses a second gate of the same name, a
+pin off the globe and an empty name", "refuses a second gate for a space, and a gate or a space of
+another facility" and "refuses a walk time with no origin, two origins, unordered or equal spaces,
+minutes out of range and a duplicate pair" prove the database rejects the violations).
+
 ## Known gaps / pending decisions
 
 - Due lead time per severity (critical 4 h, high 24 h, medium 72 h, low 168 h), the escalating

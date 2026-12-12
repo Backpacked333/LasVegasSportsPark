@@ -522,7 +522,9 @@ describe('SPK-SCHED-010 staff controls', () => {
     const blocked = await screen.findByRole('region', { name: 'Public pages' });
     expect(await within(blocked).findByText('Cannot be public')).toBeInTheDocument();
     expect(
-      within(blocked).getByText(/Proposed\s+rule, pending decision DEC-100/),
+      within(blocked).getByText(
+        /Proposed\s+rule, waiting on a decision about\s+public adult competitions/,
+      ),
     ).toBeInTheDocument();
     const reasons = within(blocked).getByRole('list', { name: 'Why it cannot be public' });
     expect(
@@ -621,7 +623,9 @@ describe('SPK-SCHED-010 staff controls', () => {
     expect(await screen.findByText('Public schedule not enabled')).toBeInTheDocument();
     // The rules a visitor's page follows are stated, with the pending decision.
     expect(screen.getByText(/reads "Reserved", without the renter's name/)).toBeInTheDocument();
-    expect(screen.getByText(/pending decision DEC-100/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Proposed rules, waiting on a decision \(what is public/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enable the public schedule' }));
     expect(await screen.findByTestId('command-success')).toHaveTextContent(
       'Public schedule enabled',

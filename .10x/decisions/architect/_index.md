@@ -15,3 +15,4 @@
 
 - `customer-redesign`: `customer-redesign.md` (ADR-008, PA-11; customer app visual system v2).
 - `glass-demo-amendments`: see `glass-demo-amendments.md`, ADR-001 to ADR-007.
+- `park-redesign-2`: `park-redesign-2.md` (ADR-009; the owner's design handoff of 2026-12-12).

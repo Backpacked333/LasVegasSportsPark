@@ -5,6 +5,7 @@
  * marked `aria-invalid`. Values stay in the caller's state, so a failed command keeps the input.
  */
 import { useId, type ReactNode } from 'react';
+import { plainWords } from './StatusBadge';
 import './form-fields.css';
 
 interface FieldFrameProps {
@@ -187,7 +188,8 @@ export function SelectField({
         {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {/* A state name in an option reads as words, as in its badge (tour issue 2-6). */}
+            {plainWords(o.label)}
           </option>
         ))}
       </select>

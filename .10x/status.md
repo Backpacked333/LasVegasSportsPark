@@ -1,5 +1,37 @@
 # Status
 
+## Feature: `park-redesign-2` (second pass on the owner's design handoff)
+
+Branch: `claude/sweet-cray-b1ffp3`, which contains the first pass (draft pull request 30, branch
+`claude/funny-archimedes-nkunow`: every screen of the handoff's phases 0 to 8). Decision record:
+ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per rule:
+`docs/design/park-redesign-2.md`.
+
+| Phase            | State       | Notes                                                              |
+| ---------------- | ----------- | ------------------------------------------------------------------ |
+| 0 Brainstorming  | Complete    | The handoff is the approved design; defaults for its open points   |
+| 1 Strategy       | Complete    | `decisions/cto`, `decisions/product-manager`                       |
+| 2 Design         | Complete    | ADR-009; `decisions/architect`, `decisions/staff-engineer`         |
+| 3 Planning       | Complete    | `decisions/engineering-manager`, `decisions/senior-engineer`       |
+| 4 Implementation | Complete    | Lanes A to E (rules the first pass left proposed), then fidelity F |
+| 5 Verification   | Complete    | Security review and QA report in `reviews/`; tour fixes merged     |
+| 6 Delivery       | Not started |                                                                    |
+
+| Lane                           | State  |
+| ------------------------------ | ------ |
+| A Messaging                    | Merged |
+| B Game answers and game day    | Merged |
+| C Money at the point of paying | Merged |
+| D Desk and schedule rules      | Merged |
+| E People and account           | Merged |
+| F Fidelity against the boards  | Merged |
+
+Blockers: none in the code. The handoff's open decisions are built behind switches (off by
+default, on in the demo dataset) or left as the first pass decided
+(`docs/design/park-redesign-2.md`, last table).
+
+---
+
 ## Feature: `customer-redesign` (customer app visual system v2)
 
 Branch: `claude/jolly-johnson-gd61vv`. Part 1 merged as pull request 26; part 2 (journeys, copy

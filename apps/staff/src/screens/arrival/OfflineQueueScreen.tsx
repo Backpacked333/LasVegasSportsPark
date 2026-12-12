@@ -128,7 +128,7 @@ export function OfflineQueueScreen({
         <p className="caption">
           Only identifiers, states and times are kept on this device; names are not stored.
           {maxAge === null
-            ? ' The maximum roster age is not configured (DEC-033): the service flags observations against an old roster for review.'
+            ? ' The maximum roster age is not configured: the service flags observations against an old roster for review.'
             : ` Maximum roster age: ${Math.round(maxAge / 60_000)} minutes.`}
         </p>
         {!online ? (

@@ -15,6 +15,7 @@ import {
   ok,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const MEMBER_A = '0192f1a0-0000-7000-8000-0000000007a1';
 const MEMBER_B = '0192f1a0-0000-7000-8000-0000000007a2';
@@ -140,7 +141,7 @@ describe('SCR-S-51 rental group roster', () => {
     expect(within(removed).getByText(/Cannot come/)).toBeInTheDocument();
     expect(within(panel).getByText(/does not block the booking/)).toBeInTheDocument();
     expect(within(panel).getByText(/grants nothing else/)).toBeInTheDocument();
-    expect(within(panel).getByText('Proposed, DEC-103 pending')).toBeInTheDocument();
+    expect(within(panel).getByText('Proposed, decision pending')).toBeInTheDocument();
   });
 
   it('adds a person at the desk, invites a contact showing the one-time code once, and removes a member with a reason', async () => {
@@ -205,7 +206,7 @@ describe('SCR-S-51 rental group roster', () => {
     await user.click(within(invite).getByRole('button', { name: 'Create invitation' }));
     const issued = await within(invite).findByRole('status', { name: 'Invitation created' });
     expect(within(issued).getByText(`${INVITATION}.one-time-code-0123456789`)).toBeInTheDocument();
-    expect(within(issued).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(issued, 'DEC-012', 'DEC-062');
     expect(
       app.fake.requests.find((r) => r.route === '/bookings/{id}/roster/invitations')?.body,
     ).toEqual({ recipientContact: { kind: 'email', value: 'new@example.test' } });

@@ -57,6 +57,7 @@ import {
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
+import { PayTimePlanUndo } from './pay-time-plan-undo.service';
 import { PosSaleFinalizer } from './pos/pos-sale-finalizer.service';
 
 export interface CreateAttemptInput {
@@ -73,6 +74,11 @@ export interface CreateAttemptInput {
   amountMinor: number;
   currency: string;
   paymentMethodRef: string;
+  /**
+   * SPK-PAY-017: the payer's saved method `paymentMethodRef` is the reference of. The database
+   * refuses an attempt whose payer is not the method's owner (0698).
+   */
+  paymentMethodId?: string | null;
   actor: Principal;
 }
 
@@ -133,6 +139,7 @@ export class PaymentsService {
     private readonly policy: FinancePolicyResolver,
     private readonly posSales: PosSaleFinalizer,
     private readonly scope: FinanceCustomerScope,
+    private readonly payTimePlanUndo: PayTimePlanUndo,
   ) {}
 
   get providerName(): string {
@@ -264,6 +271,7 @@ export class PaymentsService {
           currency: input.currency,
           provider: this.provider.name,
           payment_method_ref: input.paymentMethodRef,
+          payment_method_id: input.paymentMethodId ?? null,
           provider_reference: null,
           status: 'created',
           action_required_payload: null,
@@ -396,6 +404,11 @@ export class PaymentsService {
         amountMinor: submitted.amount_minor,
         currency: submitted.currency,
         paymentMethodRef: submitted.payment_method_ref,
+        // SPK-PAY-017: a saved method is charged for the customer it was vaulted under, who is
+        // the attempt's payer (0698 composite key).
+        ...(submitted.payment_method_id
+          ? { savedMethod: { customerKey: submitted.payer_person_id } }
+          : {}),
         metadata: { organizationId, paymentAttemptId: submitted.id },
       });
     } catch (error) {
@@ -946,6 +959,12 @@ export class PaymentsService {
     if (attempt.purpose === 'installment' && attempt.installment_id) {
       await this.onInstallmentFailed(trx, attempt, correlationId);
     }
+    if (attempt.purpose === 'obligation') {
+      // SPK-PAY-018 (PA-16): the first charge of a plan chosen at pay time failed for good (a
+      // decline, or an unknown outcome settled as not charged): the plan is undone and the fee
+      // it replaced is owed again, in this unit of work. Any other obligation: nothing.
+      await this.payTimePlanUndo.onPaymentFailed(trx, attempt, correlationId);
+    }
     await this.outbox.enqueue(trx, FinanceEvents.paymentFailed, {
       organizationId,
       aggregateType: 'payment_attempt',
@@ -972,12 +991,59 @@ export class PaymentsService {
     attempt: PaymentAttemptRow,
     correlationId: string | null,
   ): Promise<void> {
-    const organizationId = attempt.organization_id;
+    await this.markInstallmentFailed(
+      trx,
+      attempt.organization_id,
+      attempt.installment_id as string,
+      attempt.failure_reason,
+      correlationId,
+    );
+  }
+
+  /**
+   * SPK-PAY-017 (PA-16): a collection that could not even be attempted because the saved method
+   * the plan names is no longer active. It counts as a collection attempt and is recorded exactly
+   * like a decline (failed installment, retry time, the finance operator's exception, the payer's
+   * notice), so it is never a silent skip. The caller holds the installment's row lock.
+   */
+  async recordInstallmentNotCollectable(
+    trx: Trx,
+    organizationId: string,
+    installmentId: string,
+    failureReason: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    await trx
+      .updateTable('installments')
+      .set((eb) => ({
+        attempt_count: eb('attempt_count', '+', 1),
+        last_attempt_at: this.clock.now(),
+        revision: eb('revision', '+', 1),
+      }))
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', installmentId)
+      .execute();
+    await this.markInstallmentFailed(
+      trx,
+      organizationId,
+      installmentId,
+      failureReason,
+      correlationId,
+    );
+  }
+
+  private async markInstallmentFailed(
+    trx: Trx,
+    organizationId: string,
+    installmentId: string,
+    failureReason: string | null,
+    correlationId: string | null,
+  ): Promise<void> {
     const installment = await trx
       .selectFrom('installments')
       .selectAll()
       .where('organization_id', '=', organizationId)
-      .where('id', '=', attempt.installment_id as string)
+      .where('id', '=', installmentId)
       .forUpdate()
       .executeTakeFirstOrThrow();
     const plan = await trx
@@ -994,7 +1060,7 @@ export class PaymentsService {
       .set({
         status: 'failed',
         failed_at: now,
-        last_failure_reason: attempt.failure_reason,
+        last_failure_reason: failureReason,
         next_retry_at: finalAttempt ? null : hoursFrom(now, retry.retryIntervalHours),
         revision: installment.revision + 1,
       })
@@ -1016,7 +1082,7 @@ export class PaymentsService {
         obligationId: installment.obligation_id,
         attemptCount: installment.attempt_count,
         maxAttempts: retry.maxAttempts,
-        failureReason: attempt.failure_reason,
+        failureReason,
       },
     });
     await this.outbox.enqueue(trx, FinanceEvents.installmentFailed, {

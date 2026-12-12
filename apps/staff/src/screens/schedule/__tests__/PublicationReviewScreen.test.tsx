@@ -16,6 +16,7 @@ import {
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const GAME = event({ id: 'e-game', title: 'U12 Red v Blue' });
 const DRAFT = draft({
@@ -110,7 +111,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     const changes = screen.getByRole('list', { name: 'Changes to publish' });
     expect(
       await within(changes).findByText(
-        /Was .*18:00 to 19:30 PDT on Pitch 1\. Now .*19:00 to 20:30 PDT/,
+        /Was .*6:00 PM to 7:30 PM PDT on Pitch 1\. Now .*7:00 PM to 8:30 PM PDT/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -118,7 +119,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
         /one schedule notice per changed event \(1\) is queued with the old and new details/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-012', 'DEC-062');
     expect(
       screen.getByRole('list', { name: 'Publication steps' }).querySelectorAll('li'),
     ).toHaveLength(7);
@@ -143,7 +144,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     const remaining = within(result).getByRole('list', { name: 'Remaining obligations' });
     expect(remaining).toHaveTextContent('2 division games are not scheduled yet.');
     expect(remaining).toHaveTextContent('Owner: league_manager');
-    expect(remaining).toHaveTextContent(/Deadline: .*00:00 PDT/);
+    expect(remaining).toHaveTextContent(/Deadline: .*12:00 AM PDT/);
     expect(await within(result).findByText('Operation succeeded: Done')).toBeInTheDocument();
   });
 
@@ -367,7 +368,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     render(app.at('/schedule/drafts/d1/publish'));
     await user.click(await screen.findByRole('button', { name: 'Publish 1 change' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/the permission scheduling\.publish_schedule/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to publish schedule/)).toBeInTheDocument();
   });
 
   it('offline: publishing is disabled and says it needs a connection', async () => {

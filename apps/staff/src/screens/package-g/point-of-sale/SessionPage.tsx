@@ -57,6 +57,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { SessionOpenAmountLines } from './OpenAmount';
 import { POS_PATHS } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Session = Schema<'PosRegisterSession'>;
 
@@ -259,7 +260,9 @@ function StartSale({ session }: { session: Session }) {
   const intent = useIntentForm(command);
   if (!offer.capabilityOn('point_of_sale')) return null;
   if (!offer.allowed(POS_ACTIONS.operateRegister, session.facilityId)) {
-    return <p className="caption">Selling needs the permission {POS_ACTIONS.operateRegister}.</p>;
+    return (
+      <p className="caption">Selling needs {permissionPhrase(POS_ACTIONS.operateRegister)}.</p>
+    );
   }
   const customerError = referenceError(customer, false);
   const submit = async (event: FormEvent) => {
@@ -332,7 +335,7 @@ function CloseSession({ session, onReload }: { session: Session; onReload: () =>
       <h4>Close the session</h4>
       <p>
         Count the drawer and enter what is there. Any difference from the expected cash is recorded
-        and raised for finance; no tolerance is approved (POL-018).
+        and raised for finance; no tolerance is approved.
       </p>
       <MoneyField
         label="Counted cash"

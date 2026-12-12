@@ -447,9 +447,7 @@ describe('SCR-S-41 MaintenanceTaskScreen', () => {
     });
     render(app.at('/facilities/maintenance/tasks/t-1'));
     await user.click(await screen.findByRole('button', { name: 'Start work' }));
-    expect(
-      await screen.findByText(/the permission facilities\.manage_maintenance_task/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage maintenance task/)).toBeInTheDocument();
   });
 
   it('a task the viewer may not see is not available', async () => {

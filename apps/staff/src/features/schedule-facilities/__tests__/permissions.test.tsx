@@ -26,6 +26,7 @@ import {
   scopedPermissions,
   task,
 } from '../test-fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const without = (...ids: string[]) =>
   scopedPermissions(SCHEDULE_FACILITY_ACTIONS.filter((a) => !ids.includes(a)));
@@ -136,7 +137,12 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
 }
 
 const notAvailable = (permission: string) =>
-  new RegExp(`Your role does not include the permission ${permission.replace('.', '\\.')}`);
+  // The permission in words, never its action id (tour issue 4).
+  new RegExp(
+    `Your role does not include permission to ${permission
+      .slice(permission.indexOf('.') + 1)
+      .replaceAll('_', ' ')}\\.`,
+  );
 
 describe('schedule and facilities: permission restriction from GET /v1/me/permissions', () => {
   it('SCR-S-04: without scheduling.manage_drafts the draft reads only, naming the permission', async () => {
@@ -444,7 +450,7 @@ describe('CommandError on the schedule and facilities screens', () => {
     render(<CommandError error={error} action="Booking the space" />);
     const state = screen.getByTestId('state-turned-off');
     expect(state).toHaveTextContent('Rentals turned off');
-    expect(state).toHaveTextContent('(DEC-016, DEC-076)');
+    expectDecisions(state, 'DEC-016', 'DEC-076');
     expect(screen.queryByText('Not available to you')).toBeNull();
   });
 

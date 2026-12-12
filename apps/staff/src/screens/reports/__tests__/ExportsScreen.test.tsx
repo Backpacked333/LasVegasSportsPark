@@ -25,6 +25,7 @@ import {
 import { setFileSaver, type DownloadedFile } from '../../../features/insight-admin/download';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 let restoreSaver: (() => void) | null = null;
 afterEach(() => {
@@ -545,7 +546,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     await createExport(user);
     const note = await screen.findByTestId('pending-note');
     expect(note).toHaveTextContent('REPORTING_EXPORT_LIFETIME_MINUTES');
-    expect(note).toHaveTextContent('DEC-060');
+    expectDecisions(note, 'DEC-060');
     expect(screen.queryByText('Something went wrong')).toBeNull();
   });
 });

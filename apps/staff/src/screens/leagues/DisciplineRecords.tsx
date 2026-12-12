@@ -29,6 +29,7 @@ import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { actorWords } from '../../ui/codes';
 
 type Decision = Schema<'DisciplinaryDecision'>;
 type DecisionStatus = Schema<'DisciplinaryDecisionStatus'>;
@@ -173,7 +174,8 @@ export function Decisions() {
                       <div>
                         <dt>Decided by</dt>
                         <dd>
-                          {decision.decidedBy.actorLabel} {formatInstant(decision.decidedAt)}
+                          {actorWords(decision.decidedBy.actorLabel)}{' '}
+                          {formatInstant(decision.decidedAt)}
                         </dd>
                       </div>
                       <div>
@@ -379,7 +381,8 @@ export function Appeals() {
                       <div>
                         <dt>Submitted by</dt>
                         <dd>
-                          {appeal.submittedBy.actorLabel} {formatInstant(appeal.submittedAt)}
+                          {actorWords(appeal.submittedBy.actorLabel)}{' '}
+                          {formatInstant(appeal.submittedAt)}
                         </dd>
                       </div>
                       <div>

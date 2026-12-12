@@ -102,7 +102,7 @@ function NewOffering({ programId }: { programId: string }) {
       <h3 id="new-offering-title">New draft offering</h3>
       <p className="caption">
         A new offering is a draft: nothing is visible to customers until it is published and
-        registration is opened (SPK-CAT-004).
+        registration is opened.
       </p>
       <OfferingForm
         mode="create"

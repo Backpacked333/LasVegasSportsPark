@@ -22,6 +22,7 @@ import { PersonName } from '../../features/competition/names';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { actorWords } from '../../ui/codes';
 
 type Incident = Schema<'Incident'>;
 
@@ -177,7 +178,7 @@ export function IncidentScreen() {
                 </div>
                 <div>
                   <dt>Reported by</dt>
-                  <dd>{data.reportedBy.actorLabel}</dd>
+                  <dd>{actorWords(data.reportedBy.actorLabel)}</dd>
                 </div>
                 {data.fixtureId ? (
                   <div>

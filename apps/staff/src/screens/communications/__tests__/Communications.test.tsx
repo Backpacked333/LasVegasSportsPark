@@ -20,6 +20,7 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const NOTICE = '0192f1a0-0000-7000-8000-0000000003a1';
 const RECIPIENT_A = '0192f1a0-0000-7000-8000-0000000003b1';
@@ -196,7 +197,7 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     render(app.at('/communications/compose'));
     const form = await screen.findByRole('form', { name: 'Compose a message' });
-    expect(within(form).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-012', 'DEC-062');
 
     await user.click(within(form).getByRole('button', { name: 'Preview recipients' }));
     expect(within(form).getByText('Choose essential or promotional.')).toBeInTheDocument();
@@ -520,7 +521,7 @@ describe('SCR-S-40 Delivery status', () => {
     render(app.at(`/communications/notifications/${NOTICE}`));
     // FACILITY_A is America/Los_Angeles in the Today feed: 16:30Z is 09:30 PDT on any device.
     expect(
-      await screen.findByText(/Delivered no earlier than .*09:30 (PDT|GMT-7)/),
+      await screen.findByText(/Delivered no earlier than .*9:30 AM (PDT|GMT-7)/),
     ).toBeInTheDocument();
   });
 

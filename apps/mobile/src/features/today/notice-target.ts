@@ -15,6 +15,7 @@
  * | `contribution_request` | your share      | `/team/contribution/{id}`       |
  * | `booking`              | booking         | `/bookings/{id}`                |
  * | `offering`             | activity        | `/registration/offering/{id}`   |
+ * | `message_thread`       | conversation    | `/messages/thread/{id}`         |
  *
  * An availability request (COM-06) opens its game, from the subject or from its details. Anything
  * else (a schedule change about an event, which the inbox shows with its old and new details; a
@@ -41,6 +42,8 @@ const ROUTES: Readonly<Record<string, (id: string) => string>> = {
   contribution_request: (id) => `/team/contribution/${id}`,
   booking: (id) => `/bookings/${id}`,
   offering: (id) => `/registration/offering/${id}`,
+  // A conversation with a coach or a team's thread (SPK-COMMS-010, proposed).
+  message_thread: (id) => `/messages/thread/${id}`,
 };
 
 /** The subject types a notice row opens directly (the rest open the inbox). */

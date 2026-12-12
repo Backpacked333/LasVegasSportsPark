@@ -34,6 +34,7 @@ import { StateView } from '../../ui/StateView';
 import { Icon } from '../../ui/Icon';
 import './today.css';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { codeLabel, exceptionCategoryLabel, queueLabel } from '../../ui/codes';
 import { formatDateTime, formatMinutes } from '../../ui/time';
 import {
   EXCEPTION_STATUS_TONE,
@@ -243,8 +244,8 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
           <Facts
             label="Exception details"
             items={[
-              ['Category', exception.category],
-              ['Owner queue', exception.ownerQueue],
+              ['Category', exceptionCategoryLabel(exception.category)],
+              ['Owner queue', queueLabel(exception.ownerQueue)],
               ['Facility', facilities.name(exception.facilityId) ?? 'Whole organization'],
               ['Opened', formatDateTime(exception.openedAt, zone)],
               ['Age', formatMinutes(exception.ageMinutes)],
@@ -272,7 +273,6 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
               {next.map((a) => (
                 <li key={`${a.action}-${a.href ?? ''}`}>
                   <NextActionLink action={a} />
-                  <span className="caption">{a.action}</span>
                 </li>
               ))}
             </ul>
@@ -284,7 +284,7 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
           <ol aria-label="Resolution history">
             {exception.history.map((h, i) => (
               <li key={`${h.at}-${i}`}>
-                {formatDateTime(h.at, zone)}: {h.action} by {h.actorLabel}
+                {formatDateTime(h.at, zone)}: {codeLabel(h.action)} by {h.actorLabel}
                 {h.reason ? `. Note: ${h.reason}` : ''}
               </li>
             ))}

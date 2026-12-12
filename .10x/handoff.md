@@ -1,5 +1,22 @@
 # Handoff
 
+## Park redesign 2 (`park-redesign-2`, branch `claude/sweet-cray-b1ffp3`)
+
+### For whoever continues
+
+- The design: `docs/design/redesign-handoff/` (text). The HTML boards came with the owner's handoff
+  archive and are not in the repository.
+- The rules for building from it: ADR-009; the specification in `specs/`; lanes and number ranges
+  in `decisions/engineering-manager/park-redesign-2.md`; approach in
+  `decisions/senior-engineer/park-redesign-2.md`.
+- The first pass (every screen, on the existing API) is draft pull request 30, merged into this
+  branch; its state per screen is in the two app READMEs.
+- What the second pass builds, rule by rule: `docs/design/park-redesign-2.md`. Update its rows
+  with each lane.
+- Two demos can run on one machine: `DEMO_PORT_OFFSET=100 pnpm demo --fresh --web`.
+
+---
+
 ## Customer app redesign (`customer-redesign`, branch `claude/jolly-johnson-gd61vv`)
 
 ### For the product owner

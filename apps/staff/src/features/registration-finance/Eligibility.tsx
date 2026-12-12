@@ -7,6 +7,7 @@ import type { Schema } from '@sportspark/api-client';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { formatDate, formatInstant, humanize, shortRef } from './format';
 import { severityBadge } from './labels';
+import { actorWords } from '../../ui/codes';
 
 export function EligibilityView({
   result,
@@ -66,8 +67,8 @@ export function EligibilityView({
       ) : null}
       {override ? (
         <p className="caption">
-          Overridden by {override.actorLabel} on {formatInstant(override.overriddenAt)}: “
-          {override.reason}”. Original reasons kept: {override.originalReasons.length}.
+          Overridden by {actorWords(override.actorLabel)} on {formatInstant(override.overriddenAt)}:
+          “{override.reason}”. Original reasons kept: {override.originalReasons.length}.
         </p>
       ) : null}
     </div>

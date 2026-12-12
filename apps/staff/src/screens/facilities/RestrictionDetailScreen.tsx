@@ -30,7 +30,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import { inspectionRequired } from '../../features/schedule-facilities/error-details';
 import { ActionGate } from '../../features/schedule-facilities/permission';
@@ -99,8 +99,8 @@ function InspectionGate({
     <section aria-labelledby="gate-title">
       <h4 id="gate-title">Inspection before release</h4>
       <p>
-        Task: <Link to={`/facilities/maintenance/tasks/${t.id}`}>{t.issue}</Link> (status {t.status}
-        )
+        Task: <Link to={`/facilities/maintenance/tasks/${t.id}`}>{t.issue}</Link> (status{' '}
+        {plainWords(t.status)})
       </p>
       {t.requiresInspection ? (
         latest?.outcome === 'passed' ? (

@@ -15,6 +15,7 @@ import {
   offering,
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const CANCELLATION_MISSING = {
   code: 'cancellation_policy_missing',
@@ -64,7 +65,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Not ready to publish')).toBeInTheDocument();
     expect(screen.getByText(/Checked against revision 4/)).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-007/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-007');
     expect(screen.getByRole('button', { name: 'Validate and publish' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open registration' })).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/offerings/{id}/price-rules')).toBe(false);
@@ -234,7 +235,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Validate and publish' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/catalog\.publish_offering/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to publish offering/)).toBeInTheDocument();
   });
 
   it('keeps the offering on screen offline with its age and disables the commands', async () => {

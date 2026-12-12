@@ -1,7 +1,12 @@
 /**
- * Demo banner and tour card over every screen of the customer app in demo mode (development builds
- * with appMode `demo` only). Says the data is sample data, steps through the family tour and lets
- * the presenter end the demo.
+ * Demo banner and tour card of the customer app in demo mode (development builds with appMode
+ * `demo` only). Says the data is sample data, steps through the family tour and lets the presenter
+ * end the demo.
+ *
+ * Tour issue 2: the bar sits below the app in the layout, not over it, so it never covers the tab
+ * bar or a sticky footer (Continue, Pay, Register, Add to calendar): the screens end above it. It
+ * folds to one short line ("Demo") and opens again; the tour card opens above the bar and hides
+ * with "Hide tour".
  */
 import { usePathname, useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
@@ -34,6 +39,27 @@ export function DemoOverlay() {
     await signOut();
     router.replace('/sign-in');
   };
+
+  if (demo.collapsed) {
+    // Inside the same wrapper as the full bar, so the screenshot script hides either the same way.
+    return (
+      <View style={styles.wrap} pointerEvents="box-none">
+        <View
+          style={[styles.bar, styles.barCollapsed]}
+          accessibilityLabel="Demo mode"
+          testID="demo-bar"
+        >
+          <Text style={styles.barText}>Demo mode</Text>
+          <Button
+            label="Open"
+            accessibilityLabel="Open the demo bar"
+            variant="secondary"
+            onPress={() => setDemoState({ collapsed: false })}
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.wrap} pointerEvents="box-none">
@@ -68,9 +94,15 @@ export function DemoOverlay() {
           </View>
         </GlassSurface>
       ) : null}
-      <View style={styles.bar} accessibilityLabel="Demo mode">
+      <View style={styles.bar} accessibilityLabel="Demo mode" testID="demo-bar">
         <Text style={styles.barText}>Demo mode · sample data, nothing here is real</Text>
         <View style={styles.row}>
+          <Button
+            label="Fold"
+            accessibilityLabel="Fold the demo bar"
+            variant="secondary"
+            onPress={() => setDemoState({ collapsed: true, open: false })}
+          />
           <Button
             label={demo.open ? 'Hide tour' : 'Show tour'}
             variant="secondary"
@@ -84,15 +116,17 @@ export function DemoOverlay() {
 }
 
 const useStyles = makeStyles(({ colors }) => ({
+  // In the layout below the app (never over the tab bar or a sticky footer).
   wrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     padding: spacing.sm,
-    gap: spacing.sm,
+    backgroundColor: colors.page,
   },
+  // The tour card opens above the bar, over the screen, until "Hide tour".
   card: {
+    position: 'absolute',
+    left: spacing.sm,
+    right: spacing.sm,
+    bottom: '100%',
     borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radius.lg,
@@ -115,4 +149,10 @@ const useStyles = makeStyles(({ colors }) => ({
     gap: spacing.sm,
   },
   barText: { ...type.caption, color: colors.text },
+  barCollapsed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
 }));

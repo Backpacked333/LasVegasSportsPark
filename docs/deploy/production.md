@@ -72,7 +72,8 @@ Recommended:
 | `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                                                                                                                                                                      |
 
 Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DATA_DIR`,
-`STAGING_INLINE_WORKER`. Every option is documented in `apps/api/src/kernel/config.ts`.
+`STAGING_INLINE_WORKER`, `SPORTSPARK_DEMO_TIME_SHIFT_MS` (the demo clock; the API refuses to boot
+with it). Every option is documented in `apps/api/src/kernel/config.ts`.
 
 ## 4. Observability (§5.11)
 

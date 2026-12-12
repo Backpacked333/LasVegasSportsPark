@@ -25,6 +25,7 @@ import {
   visit,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const RELEASE_ID = '0192f1a0-0000-7000-8000-0000000000ab';
 
@@ -191,7 +192,7 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     expect(await screen.findByText('No children awaiting release')).toBeInTheDocument();
     const record = screen.getByRole('listitem', { name: 'Release record for Alex Rivera' });
     expect(within(record).getByText('Released to Sam Rivera')).toBeInTheDocument();
-    expect(within(record).getByText(/Checked .*05:00 (PDT|GMT-7)/)).toBeInTheDocument();
+    expect(within(record).getByText(/Checked .*5:00 AM (PDT|GMT-7)/)).toBeInTheDocument();
   });
 
   it('asks for the collecting person before checking authority, and restriction notes to withhold', async () => {
@@ -238,7 +239,7 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     act(() => app.connectivity.set(false));
     const offline = await screen.findByTestId('release-offline');
     expect(within(offline).getByText('Release needs a connection')).toBeInTheDocument();
-    expect(within(offline).getByText(/DEC-005, DEC-034/)).toBeInTheDocument();
+    expectDecisions(offline, 'DEC-005', 'DEC-034');
     expect(screen.queryByRole('button', { name: 'Check authority and release' })).toBeNull();
   });
 
@@ -369,9 +370,9 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
       expect(screen.getByText(/checked again when the release is recorded/)).toBeInTheDocument();
       // SPK-SCHED-008: the check and the confirmation use the facility zone, as the record does.
       expect(screen.getByTestId('collector-check')).toHaveTextContent(
-        /Checked .*05:00 (PDT|GMT-7)/,
+        /Checked .*5:00 AM (PDT|GMT-7)/,
       );
-      expect(screen.getByText(/Collector confirmed at .*05:00 (PDT|GMT-7)/)).toBeInTheDocument();
+      expect(screen.getByText(/Collector confirmed at .*5:00 AM (PDT|GMT-7)/)).toBeInTheDocument();
       // Read-only: the reference travels in the body, nothing is recorded yet.
       const check = app.fake.requests.find((r) => r.route === '/releases/collector-checks');
       expect(check?.body).toEqual({

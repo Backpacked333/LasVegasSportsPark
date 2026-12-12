@@ -37,6 +37,7 @@ import {
   humanize,
 } from '../../features/operations/format';
 import { FEE_STATUS } from '../../features/operations/labels';
+import { codeLabel } from '../../ui/codes';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -293,7 +294,7 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
                     <li key={c.name}>
                       <StatusBadge
                         tone={READINESS_TONE[c.status]}
-                        label={`${humanize(c.name)}: ${humanize(c.status)}`}
+                        label={`${codeLabel(c.name)}: ${humanize(c.status)}`}
                       />
                       {c.issueCount > 0 ? ` (${c.issueCount})` : ''}
                     </li>
@@ -337,7 +338,8 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
           <ul className="ops-history" aria-label="Changes to this activity">
             {changes.map((n) => (
               <li key={n.attemptId}>
-                {n.title}: was {summaryOf(n.detailsBefore)}, now {summaryOf(n.detailsAfter)}
+                {n.title}: was {summaryOf(n.detailsBefore, activityZone(item))}, now{' '}
+                {summaryOf(n.detailsAfter, activityZone(item))}
                 {n.supersededByNotificationId ? ' (replaced by a newer update)' : ''}
               </li>
             ))}
@@ -357,16 +359,27 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
   );
 }
 
-function summaryOf(details: Record<string, unknown> | null): string {
+/**
+ * A notice's old or new details in words (SPK-COMMS-005, SPK-UX-010; tour issue 3-1): the
+ * facility-local `summary` an assignment notice carries, else a schedule notice's event details
+ * (`EventDetails`: start and end in the event's own zone, the spaces by name, "canceled"). Never
+ * the raw fields: ids and UTC instants are not for the screen. Anything else is "not stated".
+ */
+export function summaryOf(details: Record<string, unknown> | null, zone?: string | null): string {
   if (!details) return 'not stated';
-  const summary = details.summary;
-  if (typeof summary === 'string') return summary;
-  return Object.entries(details)
-    .map(
-      ([k, v]) =>
-        `${humanize(k)} ${typeof v === 'string' || typeof v === 'number' ? v : JSON.stringify(v)}`,
-    )
+  if (typeof details.summary === 'string') return details.summary;
+  const start = details.scheduledStart;
+  const end = details.scheduledEnd;
+  if (typeof start !== 'string' || typeof end !== 'string') return 'not stated';
+  const timezone = typeof details.timezone === 'string' ? details.timezone : (zone ?? null);
+  const resources = Array.isArray(details.resources) ? details.resources : [];
+  const where = resources
+    .map((r) => (r && typeof r === 'object' ? (r as { name?: unknown }).name : null))
+    .filter((name): name is string => typeof name === 'string' && name.length > 0)
     .join(', ');
+  const when = formatRange(start, end, timezone);
+  const text = where ? `${when} at ${where}` : when;
+  return details.status === 'canceled' ? `${text} (canceled)` : text;
 }
 
 /** Navigation to the other workspace screens for this assignment; each screen asks the API. */

@@ -26,8 +26,10 @@ export function DemoBar() {
     <Glass as="section" radius={20} material="frost" className="demo-bar" aria-label="Demo mode">
       <p>
         <strong>Demo mode</strong>
-        <span> · sample data, nothing here is real</span>
-        {role ? <span> · viewing as {role.title.toLowerCase()}</span> : null}
+        <span className="demo-bar-detail"> · sample data, nothing here is real</span>
+        {role ? (
+          <span className="demo-bar-detail"> · viewing as {role.title.toLowerCase()}</span>
+        ) : null}
       </p>
       <div className="demo-bar-actions">
         {role && role.tour.length > 0 ? (

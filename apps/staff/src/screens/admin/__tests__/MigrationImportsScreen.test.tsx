@@ -16,6 +16,7 @@ import {
   page,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 function app(routes: Record<string, FakeHandler> = {}) {
   return createTestApp({
@@ -69,7 +70,7 @@ describe('SCR-S-48 MigrationImportsScreen', () => {
       'href',
       `/admin/migration/batches/${BATCH_2}`,
     );
-    expect(screen.getByTestId('pending-note')).toHaveTextContent('DEC-014');
+    expectDecisions(screen.getByTestId('pending-note'), 'DEC-014');
   });
 
   it('says so when there is no batch yet', async () => {

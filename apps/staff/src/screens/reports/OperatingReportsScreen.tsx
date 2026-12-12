@@ -81,7 +81,7 @@ export function OperatingReportsScreen() {
               value={entry.key}
               onChange={chooseReport}
               options={OPERATING_REPORTS.map((e) => ({ value: e.key, label: e.title }))}
-              hint="The SPK-REPORT-002 operating reports. Each lists its metric definitions below."
+              hint="The operating reports. Each lists its metric definitions below."
             />
             <BaseParameterFields
               shape={entry.shape}

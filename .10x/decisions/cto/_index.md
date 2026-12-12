@@ -11,3 +11,4 @@
 ## Features
 
 - `glass-demo-amendments`: build, do not buy. See `glass-demo-amendments.md`.
+- `park-redesign-2`: `park-redesign-2.md` (ADR-009; the owner's design handoff of 2026-12-12).

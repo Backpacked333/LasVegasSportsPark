@@ -21,6 +21,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const ADMIN = mePermissions({
   staffRoles: ['system_administrator'],
@@ -79,7 +80,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('0 of 2 switches turned on.');
     const note = screen.getByTestId('pending-note');
-    expect(note).toHaveTextContent('DEC-016');
+    expectDecisions(note, 'DEC-016');
     expect(note).toHaveTextContent('Product owner');
     const nav = screen.getByRole('navigation', { name: 'Administration pages' });
     expect(within(nav).getByRole('link', { name: 'Capability switches' })).toHaveAttribute(

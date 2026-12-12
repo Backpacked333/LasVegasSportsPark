@@ -105,3 +105,74 @@ export const AccountingExportBatchMachine = defineStateMachine<
     canceled: {},
   },
 });
+
+/**
+ * A saved payment method (SPK-PAY-017, proposed amendment PA-16; migration 0698 lists the same
+ * states). `pending`: the set-up was sent to the provider. `unknown`: no answer arrived; the
+ * provider is asked again and nothing can be charged meanwhile. `active`: vaulted and usable.
+ * `failed`: the provider refused the set-up. `removed`: no longer usable (the record stays for the
+ * payments that named it).
+ */
+export type SavedPaymentMethodState = 'pending' | 'active' | 'failed' | 'unknown' | 'removed';
+export type SavedPaymentMethodEvent = 'activate' | 'fail' | 'lose_track' | 'remove';
+export const SavedPaymentMethodMachine = defineStateMachine<
+  SavedPaymentMethodState,
+  SavedPaymentMethodEvent
+>({
+  name: 'SavedPaymentMethod',
+  initial: 'pending',
+  states: ['pending', 'active', 'failed', 'unknown', 'removed'],
+  terminal: ['failed', 'removed'],
+  transitions: {
+    pending: { activate: 'active', fail: 'failed', lose_track: 'unknown' },
+    unknown: { activate: 'active', fail: 'failed' },
+    active: { remove: 'removed' },
+    failed: {},
+    removed: {},
+  },
+});
+
+/**
+ * An installment plan (SPK-PAY-006, SPK-PAY-018; migration 0600 lists the same states in the
+ * `installment_plans.status` check). `active`: its installments are still owed or collected.
+ * `completed`: every installment was paid. `defaulted`: collection was given up. `canceled`: the
+ * plan was ended and what it still asked for is no longer owed through it (an aborted or
+ * compensated checkout, or a plan chosen at pay time whose first charge failed).
+ */
+export type InstallmentPlanState = 'active' | 'completed' | 'defaulted' | 'canceled';
+export type InstallmentPlanEvent = 'complete' | 'default' | 'cancel';
+export const InstallmentPlanMachine = defineStateMachine<
+  InstallmentPlanState,
+  InstallmentPlanEvent
+>({
+  name: 'InstallmentPlan',
+  initial: 'active',
+  states: ['active', 'completed', 'defaulted', 'canceled'],
+  terminal: ['completed', 'defaulted', 'canceled'],
+  transitions: {
+    active: { complete: 'completed', default: 'defaulted', cancel: 'canceled' },
+    completed: {},
+    defaulted: {},
+    canceled: {},
+  },
+});
+
+/**
+ * One installment of a plan (the database guard `installments_machine` of migration 0600 refuses
+ * exactly the transitions this machine refuses). A failed collection that fails again stays
+ * `failed`; an extension reschedules it.
+ */
+export type InstallmentState = 'scheduled' | 'paid' | 'failed' | 'canceled';
+export type InstallmentEvent = 'pay' | 'fail' | 'reschedule' | 'cancel';
+export const InstallmentMachine = defineStateMachine<InstallmentState, InstallmentEvent>({
+  name: 'Installment',
+  initial: 'scheduled',
+  states: ['scheduled', 'paid', 'failed', 'canceled'],
+  terminal: ['paid', 'canceled'],
+  transitions: {
+    scheduled: { pay: 'paid', fail: 'failed', cancel: 'canceled' },
+    failed: { pay: 'paid', reschedule: 'scheduled', cancel: 'canceled' },
+    paid: {},
+    canceled: {},
+  },
+});

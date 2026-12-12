@@ -1,0 +1,573 @@
+/**
+ * Handoff M 4a Payments & receipts and M 4b Receipt with a refund request (SPK-PAY-005,
+ * SPK-PAY-008, SPK-REG-010, SPK-SUPPORT-002).
+ */
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import {
+  DOCUMENT_ASK_AGAIN,
+  DOCUMENT_NOT_OPENED,
+  DOCUMENT_OPENED,
+  documentUrl,
+} from '../../../features/money/documents';
+import {
+  cancellationPreview,
+  consequence,
+  IDS,
+  obligation,
+  order,
+  paymentAttempt,
+  receipt,
+} from '../../../features/money/testing/fixtures';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { PaymentsHomeScreen } from '../PaymentsHomeScreen';
+import { ReceiptScreen } from '../ReceiptScreen';
+import { historyRows, refundWords, rowAmount } from '../receipts-model';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  ...jest.requireActual('expo-router'),
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+}));
+beforeEach(() => mockPush.mockClear());
+
+const ok = (body: unknown) => ({ status: 200, body });
+const ME = {
+  principal: {
+    kind: 'customer',
+    organizationId: IDS.facility,
+    accountId: IDS.operation,
+    personId: IDS.self,
+    staffRoles: [],
+    facilityIds: [],
+  },
+  person: {
+    id: IDS.self,
+    kind: 'adult',
+    givenName: 'Dana',
+    familyName: 'Ortiz',
+    dateOfBirth: null,
+    status: 'active',
+    mergedIntoPersonId: null,
+    revision: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  staffMemberships: [],
+  authorities: [{ subjectPersonId: IDS.child, permissions: ['view', 'pay', 'register'] }],
+};
+
+const camp = order({
+  totalMinor: 20880,
+  lines: [
+    {
+      ...order().lines[0],
+      id: IDS.enrollmentB,
+      enrollmentId: IDS.enrollment,
+      description: 'Winter Break Camp · week 1',
+      baseAmountMinor: 11600,
+      discountMinor: 1160,
+      totalMinor: 10440,
+    },
+    {
+      ...order().lines[0],
+      id: IDS.enrollmentC,
+      enrollmentId: IDS.enrollmentB,
+      description: 'Winter Break Camp · week 2',
+      baseAmountMinor: 11600,
+      discountMinor: 1160,
+      totalMinor: 10440,
+    },
+  ],
+});
+const paid = paymentAttempt({ amountMinor: 20880, obligationId: null, purpose: 'checkout' });
+
+function routes(extra: Record<string, unknown> = {}) {
+  return {
+    'GET /me': ok(ME),
+    'GET /person-names': ok({
+      items: [
+        {
+          personId: IDS.child,
+          canonicalPersonId: IDS.child,
+          givenName: 'Maya',
+          familyName: 'Ortiz',
+          displayName: 'Maya Ortiz',
+          kind: 'child',
+        },
+      ],
+    }),
+    'GET /obligations': (req: { query: Record<string, string> }) =>
+      fakeResponse(200, {
+        items:
+          req.query.debtorPersonId === IDS.child
+            ? [
+                obligation({
+                  description: 'Spring Rec League · 2 of 3',
+                  debtor: { kind: 'person', personId: IDS.child, teamEntryId: null },
+                  status: 'open',
+                }),
+              ]
+            : [],
+        nextCursor: null,
+      }),
+    'GET /people/{id}/waivers': ok({ personId: IDS.child, evaluated: true, waivers: [] }),
+    'GET /me/team-invitations': ok({ items: [], nextCursor: null }),
+    'GET /me/payments': ok({ items: [paid], nextCursor: null }),
+    'GET /payments/{id}': ok({
+      ...paid,
+      refundableMinor: 20880,
+      refunds: [
+        {
+          id: IDS.credit,
+          status: 'succeeded',
+          amountMinor: 1200,
+          currency: 'USD',
+          requestedAt: '2026-10-25T10:00:00.000Z',
+        },
+      ],
+    }),
+    'GET /orders/{id}': ok(camp),
+    'GET /people/{id}/money-summary': ok({
+      personId: IDS.self,
+      accountBalance: [],
+      openObligations: 1,
+      pastDueObligations: 0,
+      creditsAvailable: [{ amountMinor: 2500, currency: 'USD' }],
+      creditsPendingApproval: [],
+      paidThisYear: [{ amountMinor: 128400, currency: 'USD' }],
+      refundedThisYear: [],
+      paidSince: '2026-01-01T00:00:00.000Z',
+      yearTimeZone: 'America/Los_Angeles',
+      asOf: '2026-10-24T12:00:00.000Z',
+    }),
+    'GET /me/cases': ok({ items: [], nextCursor: null }),
+    'GET /enrollments/{id}/cancellation-preview': (req: { params: Record<string, string> }) =>
+      fakeResponse(
+        200,
+        cancellationPreview({
+          enrollmentId: req.params.id,
+          financialConsequence: consequence({
+            amountMinor: 11600,
+            explanation: 'Full refund until Dec 8.',
+          }),
+        }),
+      ),
+    ...extra,
+  };
+}
+
+describe('handoff M 4a Payments & receipts', () => {
+  it('the next payment on top with Pay now; Manage plan and the tax summary are proposed', async () => {
+    const app = createTestApp({ routes: routes() as never });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const next = await screen.findByTestId('payments-next');
+    expect(within(next).getByText(/Spring Rec League · 2 of 3/)).toBeOnTheScreen();
+    expect(within(next).getByRole('button', { name: 'Manage plan' })).toBeDisabled();
+    expect(within(next).getByText('Proposed')).toBeOnTheScreen();
+    fireEvent.press(within(next).getByRole('button', { name: 'Pay now' }));
+    expect(await screen.findByTestId('pay-sheet')).toBeOnTheScreen();
+    expect(await screen.findByText('$1,284')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Tax summary, proposed' }));
+    expect(await screen.findByTestId('payments-tax-proposed')).toBeOnTheScreen();
+  });
+
+  it('SPK-PAY-018 (Proposed): with instalment plans on, Manage plan opens the plans; saved cards has its row', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          enabled: ['saved_payment_methods', 'pay_time_installments'],
+        }),
+        'GET /me/installment-plans': ok({ items: [] }),
+        'GET /me/payment-methods': ok({ items: [] }),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const next = await screen.findByTestId('payments-next');
+    await waitFor(() =>
+      expect(within(next).getByRole('button', { name: 'Manage plan' })).toBeEnabled(),
+    );
+    expect(within(next).queryByText('Proposed')).toBeNull();
+    expect(screen.getByTestId('payments-saved-cards')).toBeOnTheScreen();
+    fireEvent.press(within(next).getByRole('button', { name: 'Manage plan' }));
+    expect(await screen.findByText('No payment plan')).toBeOnTheScreen();
+  });
+
+  it('SPK-PAY-004: a payment that went through closes the Pay sheet and says so, so the fee cannot be paid again from it', async () => {
+    const app = createTestApp({
+      toasts: true,
+      routes: routes({
+        'POST /obligations/{id}/payments': (req: { params: Record<string, string> }) =>
+          fakeResponse(201, {
+            payment: paymentAttempt({
+              status: 'succeeded',
+              amountMinor: 4000,
+              obligationId: req.params.id,
+            }),
+            receipt: receipt({ amountMinor: 4000, allocatedMinor: 4000 }),
+            obligation: obligation({ id: req.params.id, status: 'settled' }),
+            overpaymentCreditId: null,
+          }),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const next = await screen.findByTestId('payments-next');
+    fireEvent.press(within(next).getByRole('button', { name: 'Pay now' }));
+    const sheet = await screen.findByTestId('pay-sheet');
+    // The first development method ("Succeeds at once") is picked already.
+    fireEvent.press(await within(sheet).findByRole('button', { name: /^Pay \$/u }));
+    expect(await screen.findByText('Paid $40. Your receipt is below.')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByTestId('pay-sheet')).toBeNull());
+    expect(app.fake.requests.filter((r) => r.route === '/obligations/{id}/payments')).toHaveLength(
+      1,
+    );
+  });
+
+  it('history names what each payment was for and who; refunds are green with a +; a row opens its receipt', async () => {
+    const app = createTestApp({ routes: routes() as never });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const history = await screen.findByTestId('payments-history');
+    expect(
+      await within(history).findByText('Winter Break Camp · week 1 + 1 more'),
+    ).toBeOnTheScreen();
+    expect(await within(history).findByText('+$12.00')).toBeOnTheScreen();
+    fireEvent.press(
+      within(history).getByRole('button', { name: /^Winter Break Camp · week 1 \+ 1 more, Maya/ }),
+    );
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/payments/receipt/[paymentId]',
+      params: { paymentId: paid.id },
+    });
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Filter: every payment, receipt and order' }),
+    );
+    expect(mockPush).toHaveBeenLastCalledWith('/payments/all');
+  });
+
+  it('pure parts: only payments that went through, refunds after their payment, amounts', () => {
+    const rows = historyRows(
+      [paid as never, paymentAttempt({ id: IDS.makeup, status: 'processing' }) as never],
+      {},
+      { [IDS.order]: camp as never },
+      {},
+    );
+    expect(rows.map((r) => r.title)).toEqual(['Winter Break Camp · week 1 + 1 more']);
+    // Tour issue 3-9 (SPK-PAY-005): two weeks with a hot lunch each are two places, not four.
+    const lunch = (id: string, enrollmentId: string) => ({
+      ...order().lines[0],
+      id,
+      enrollmentId,
+      lineKind: 'addon',
+      description: 'Hot lunch',
+      baseAmountMinor: 3000,
+      discountMinor: 0,
+      totalMinor: 3000,
+    });
+    const withLunches = order({
+      totalMinor: 26880,
+      lines: [...camp.lines, lunch(IDS.makeup, IDS.enrollment), lunch(IDS.policy, IDS.enrollmentB)],
+    });
+    expect(
+      historyRows([paid as never], {}, { [IDS.order]: withLunches as never }, {}).map(
+        (r) => r.title,
+      ),
+    ).toEqual(['Winter Break Camp · week 1 + 1 more']);
+    expect(rowAmount({ kind: 'refund', amountMinor: 1200, currency: 'USD' })).toBe('+$12.00');
+    expect(refundWords(consequence() as never, () => '$60.00')).toBe('$60.00 back to your card');
+    expect(refundWords(consequence({ kind: 'review_required' }) as never, () => '')).toBe(
+      'The desk decides what comes back',
+    );
+  });
+});
+
+describe('handoff M 4b Receipt with a refund request', () => {
+  it('is itemised with the discount and the reference; Download PDF is proposed', async () => {
+    const app = createTestApp({ routes: routes() as never });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    const lines = await screen.findByTestId('receipt-lines');
+    expect(within(lines).getByText('Winter Break Camp · week 1')).toBeOnTheScreen();
+    expect(within(lines).getByText('−$23.20')).toBeOnTheScreen();
+    // Tour issue 3-4 (SPK-UX-010): a receipt number from the payment, never the provider's
+    // internal reference.
+    expect(
+      within(lines).getByText(`Receipt no. ${paid.id.replace(/-/g, '').slice(-12).toUpperCase()}`),
+    ).toBeOnTheScreen();
+    expect(within(lines).queryByText(/fake_ref_1/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+    expect(await screen.findByText('Full refund until Dec 8.')).toBeOnTheScreen();
+  });
+
+  it('"Cancel a week" lists the weeks with what comes back and sends a request the desk approves', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'POST /me/support-requests': {
+          status: 201,
+          body: {
+            id: IDS.policy,
+            category: 'payment',
+            title: 'Cancel a week: Winter Break Camp · week 2',
+            status: 'open',
+            subjectPersonId: IDS.child,
+            createdAt: '2026-10-24T12:00:00.000Z',
+            updatedAt: '2026-10-24T12:00:00.000Z',
+            resolvedAt: null,
+          },
+        },
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Cancel a week' }));
+    const week = await screen.findByRole('radio', {
+      name: 'Winter Break Camp · week 2, $116.00 back to your card',
+    });
+    fireEvent.press(week);
+    fireEvent.press(screen.getByRole('button', { name: 'Send the request' }));
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/me/support-requests')).toBe(true),
+    );
+    const sent = app.fake.requests.find((r) => r.route === '/me/support-requests');
+    expect(sent?.headers['idempotency-key']).toBeTruthy();
+    expect(sent?.body).toMatchObject({
+      category: 'payment',
+      title: 'Cancel a week: Winter Break Camp · week 2',
+      subjectPersonId: IDS.child,
+      relatedRecords: [
+        { type: 'enrollment', id: IDS.enrollmentB },
+        { type: 'payment_attempt', id: paid.id },
+      ],
+    });
+    expect(await screen.findByText('Request sent · the desk will confirm')).toBeOnTheScreen();
+  });
+
+  it('a week already asked about shows "Request sent" and cannot be asked again', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/cases': ok({
+          items: [
+            {
+              id: IDS.policy,
+              category: 'payment',
+              title: 'Cancel a week: Winter Break Camp · week 2',
+              status: 'open',
+              subjectPersonId: IDS.child,
+              createdAt: '2026-10-24T12:00:00.000Z',
+              updatedAt: '2026-10-24T12:00:00.000Z',
+              resolvedAt: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    expect(await screen.findByText('Request sent · the desk will confirm')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel a week' }));
+    expect(
+      await screen.findByRole('radio', { name: 'Winter Break Camp · week 2, request sent' }),
+    ).toBeDisabled();
+  });
+});
+
+describe('handoff M 4b Receipt after the desk answered (tour issue 2-2)', () => {
+  it('SPK-PAY-008, SPK-SUPPORT-002: a request the desk resolved reads as answered next to its refund, never "the desk will confirm"', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/cases': ok({
+          items: [
+            {
+              id: IDS.policy,
+              category: 'payment',
+              title: 'Cancel a week: Winter Break Camp · week 2',
+              status: 'resolved',
+              subjectPersonId: IDS.child,
+              createdAt: '2026-10-24T12:00:00.000Z',
+              updatedAt: '2026-10-25T10:00:00.000Z',
+              resolvedAt: '2026-10-25T10:00:00.000Z',
+            },
+          ],
+          nextCursor: null,
+        }),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByText('The desk answered your request · refund above'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Request sent · the desk will confirm')).toBeNull();
+    expect(within(screen.getByTestId('receipt-lines')).getByText('+$12.00')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel a week' }));
+    expect(
+      await screen.findByRole('radio', {
+        name: 'Winter Break Camp · week 2, answered by the desk',
+      }),
+    ).toBeDisabled();
+  });
+});
+
+describe('tour issue 3-8: a week already asked for is not offered again (SPK-REG-010)', () => {
+  it('SPK-REG-010, SPK-SUPPORT-002: once every week has been asked for and the desk answered, "Cancel a week" is not offered', async () => {
+    const caseOf = (week: string, status: string, id: string) => ({
+      id,
+      category: 'payment',
+      title: `Cancel a week: Winter Break Camp · ${week}`,
+      status,
+      subjectPersonId: IDS.child,
+      createdAt: '2026-10-24T12:00:00.000Z',
+      updatedAt: '2026-10-25T10:00:00.000Z',
+      resolvedAt: status === 'resolved' ? '2026-10-25T10:00:00.000Z' : null,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/cases': ok({
+          items: [
+            caseOf('week 1', 'resolved', IDS.policy),
+            caseOf('week 2', 'resolved', IDS.order),
+          ],
+          nextCursor: null,
+        }),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByText('The desk answered your request · refund above'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Cancel a week' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask the desk' })).toBeOnTheScreen();
+  });
+});
+
+describe('money documents: Download PDF and the tax summary (SPK-PAY-019 Proposed, PA-17)', () => {
+  const documentsOn = { 'GET /me/permissions': mePermissions({ enabled: ['money_documents'] }) };
+  const link = (kind: 'receipt' | 'year_summary', fileName: string) => ({
+    status: 201,
+    body: {
+      id: IDS.policy,
+      kind,
+      path: '/v1/money-documents/01a26842-06c1-7df2-9a2f-4c1cfe4ce887.pdf?key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      fileName,
+      expiresAt: '2026-10-24T12:10:00.000Z',
+    },
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('the link is the API origin plus the path it returned', () => {
+    expect(documentUrl('http://api.test/v1', '/v1/money-documents/abc.pdf?key=k')).toBe(
+      'http://api.test/v1/money-documents/abc.pdf?key=k',
+    );
+    expect(documentUrl('https://park.example/v1', '/v1/money-documents/abc.pdf?key=k')).toBe(
+      'https://park.example/v1/money-documents/abc.pdf?key=k',
+    );
+  });
+
+  it('M 4b: Download PDF asks for the receipt and hands the link to the device; the link is shown nowhere', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /payments/{id}/receipt-document': link('receipt', 'receipt-0193a7c0.pdf'),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    await screen.findByTestId('receipt-lines');
+    const button = await screen.findByTestId('receipt-pdf');
+    expect(button).toBeEnabled();
+    expect(screen.queryByText('Proposed')).toBeNull();
+    fireEvent.press(button);
+    await waitFor(() =>
+      expect(openURL).toHaveBeenCalledWith(
+        'http://api.test/v1/money-documents/01a26842-06c1-7df2-9a2f-4c1cfe4ce887.pdf?key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      ),
+    );
+    const note = await screen.findByTestId('receipt-pdf-note');
+    expect(within(note).getByText(DOCUMENT_OPENED)).toBeOnTheScreen();
+    expect(screen.queryByText(/money-documents/u)).toBeNull();
+    const posts = app.fake.requests.filter((r) => r.route === '/payments/{id}/receipt-document');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.params).toEqual({ id: paid.id });
+    // Asking again is a new request under a new key: a new link, not a replay of the old one.
+    fireEvent.press(screen.getByTestId('receipt-pdf'));
+    await waitFor(() => expect(openURL).toHaveBeenCalledTimes(2));
+    const again = app.fake.requests.filter((r) => r.route === '/payments/{id}/receipt-document');
+    expect(again).toHaveLength(2);
+    expect(again[1]?.headers['idempotency-key']).not.toBe(again[0]?.headers['idempotency-key']);
+  });
+
+  it('M 4b: a device that cannot open the link says so; a replay that cannot return the link says to ask again', async () => {
+    jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no handler'));
+    let calls = 0;
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /payments/{id}/receipt-document': () => {
+          calls += 1;
+          return calls === 1
+            ? fakeResponse(201, link('receipt', 'receipt.pdf').body)
+            : fakeResponse(
+                409,
+                apiErrorBody('IDEMPOTENCY_SECRET_WITHHELD', {
+                  message: 'This request already succeeded.',
+                  nextAction: 'revoke_and_reissue',
+                  details: { resourceId: IDS.policy },
+                }),
+              );
+        },
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByTestId('receipt-pdf'));
+    const note = await screen.findByTestId('receipt-pdf-note');
+    expect(within(note).getByText(DOCUMENT_NOT_OPENED)).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId('receipt-pdf'));
+    expect(await screen.findByText(DOCUMENT_ASK_AGAIN)).toBeOnTheScreen();
+    expect(screen.queryByText(/Something went wrong/u)).toBeNull();
+  });
+
+  it('M 4b: a refusal is shown with its reason and nothing is opened', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /payments/{id}/receipt-document': {
+          status: 409,
+          body: apiErrorBody('RESOURCE_CONFLICT', {
+            message: 'Only a payment that went through has a receipt.',
+            details: { code: 'RECEIPT_NOT_AVAILABLE', status: 'failed' },
+          }),
+        },
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByTestId('receipt-pdf'));
+    expect(
+      await screen.findByText(/Only a payment that went through has a receipt\./u),
+    ).toBeOnTheScreen();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it('M 4a: the tax summary offers this year so far and last year, each as a PDF of my payments', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /people/{id}/payment-summary-document': link('year_summary', 'payments-2026.pdf'),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByText('$1,284')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Tax summary' }));
+    const sheet = await screen.findByTestId('payments-tax-sheet');
+    expect(within(sheet).queryByText('Proposed')).toBeNull();
+    expect(within(sheet).getByText(/a record of payments, not tax advice/u)).toBeOnTheScreen();
+    expect(within(sheet).getByRole('button', { name: '2025 summary (PDF)' })).toBeOnTheScreen();
+    fireEvent.press(within(sheet).getByRole('button', { name: '2026 summary (PDF)' }));
+    await waitFor(() => expect(openURL).toHaveBeenCalledTimes(1));
+    const posts = app.fake.requests.filter(
+      (r) => r.route === '/people/{id}/payment-summary-document',
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.params).toEqual({ id: IDS.self });
+    expect(posts[0]?.body).toEqual({ year: 2026 });
+    expect(await screen.findByTestId('summary-pdf-2026-note')).toBeOnTheScreen();
+  });
+});

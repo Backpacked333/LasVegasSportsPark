@@ -615,7 +615,7 @@ function Detail({ enrollment }: { enrollment: Enrollment }) {
         <p>
           Canceling shows its financial consequence first and needs the customer&apos;s acceptance:{' '}
           <Link to={`/registrations/enrollments/${enrollment.id}`}>
-            cancel or transfer this membership (SCR-S-27)
+            cancel or transfer this membership
           </Link>
           .
         </p>

@@ -21,6 +21,7 @@ import {
   specification,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const entries = [
   teamEntry({ status: 'approved', divisionId: ID.division }),
@@ -54,7 +55,7 @@ describe('SCR-S-09 FixtureGenerationScreen (SPK-FIX-001, SPK-FIX-003)', () => {
     expect(await within(teams).findByText('Red')).toBeInTheDocument();
     expect(screen.getByText('Hard constraints')).toBeInTheDocument();
     expect(screen.getByText('Fairness preferences')).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-049/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-049');
     // Season dates prefill the specification; nothing else is preset.
     expect(screen.getByLabelText(/^First day/)).toHaveValue('2026-11-01');
     expect(screen.getByLabelText(/^Games per team/)).toHaveValue('');

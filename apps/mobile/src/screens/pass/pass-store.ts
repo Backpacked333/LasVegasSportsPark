@@ -24,6 +24,12 @@ export interface StoredPass {
    * "Try again" resends the same revoke, also after a restart (§4.9).
    */
   pendingRevoke?: { passId: string; revision: number } | null;
+  /**
+   * Whether the organization had the scannable symbol on when this device last heard (capability
+   * `pass_symbol`, SPK-ENTRY-010 **Proposed**): lets the symbol show offline, when the switches
+   * cannot be read. Absent means off.
+   */
+  symbol?: boolean;
 }
 
 export interface PassStore {
@@ -66,6 +72,7 @@ export function parseStoredPass(raw: string | null): StoredPass | null {
       issuedAt: v.issuedAt,
       revision: v.revision,
       pendingRevoke,
+      ...(v.symbol === true ? { symbol: true } : {}),
     };
   } catch {
     return null;

@@ -576,6 +576,63 @@ describe('quote lines for tiers, add-ons and uniforms (SPK-PAY-014, SPK-REG-012;
     expect(await rejectsWith(relabel({}))).toBe(UNIQUE);
   });
 
+  it('SPK-PAY-014, SPK-REG-010 (tour issue 2-11): the cancellation preview states what the share is taken of, the place and its add-ons, so what is given back and what is kept add up', async () => {
+    await switches({ tiers: true, uniforms: true });
+    const halfBack = await createPolicyVersionFixture(t, {
+      kind: 'cancellation',
+      content: { refundBasisPoints: 5_000 },
+    });
+    const { setup, priceRuleId, sessionIds } = await camp();
+    const threeDay = await tierOf(priceRuleId, setup.offeringId, {
+      code: 'three_day',
+      attendance: 'chosen_sessions',
+      minSessions: 3,
+      maxSessions: 3,
+      priceMinor: 14_500,
+    });
+    const dropOff = await createOfferingAddonFixture(t, {
+      offeringId: setup.offeringId,
+      priceMinor: 1_000,
+      selection: 'per_session',
+    });
+    const days = sessionIds.slice(0, 3);
+    const bought = await basketLine(setup, {
+      priceTierId: threeDay,
+      selectedSessionIds: days,
+      addons: [{ addonId: dropOff, sessionIds: days }],
+    });
+    await pay((await quoted(bought.basketId)).id);
+    const enrollmentId = enrollmentOf(bought.body);
+    // The camp week of the tour: 145.00 place + 3 x 10.00 early drop-off, half back.
+    const consequence = await port.cancellationConsequence(t.organizationId, {
+      enrollmentId,
+      participantPersonId: bought.kid,
+      offeringId: setup.offeringId,
+      cancellationPolicyVersionId: halfBack,
+      price: { amountMinor: 30_000, currency: 'USD' },
+      at: new Date(NOW),
+    });
+    expect(consequence).toMatchObject({
+      kind: 'refund',
+      amountMinor: 8_750,
+      currency: 'USD',
+      basis: { placeMinor: 14_500, addonsMinor: 3_000, uniformMinor: 0 },
+    });
+    // What is kept is the share's other half of place and add-ons, never price minus refund.
+    const basis = consequence.basis!;
+    expect(basis.placeMinor + basis.addonsMinor - (consequence.amountMinor ?? 0)).toBe(8_750);
+    // The preview the desk and the family read carries the same basis.
+    const preview = await t.http
+      .get(`/v1/enrollments/${enrollmentId}/cancellation-preview`)
+      .set(parent.header);
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    expect(preview.body.financialConsequence.basis).toEqual({
+      placeMinor: 14_500,
+      addonsMinor: 3_000,
+      uniformMinor: 0,
+    });
+  });
+
   it('SPK-PAY-014, SPK-REG-012: a cancellation follows the lines bought: the policy share applies to the place and its add-ons together, the uniform is named and reviewed, and a transfer of a place with extras goes to finance review', async () => {
     await switches({ tiers: true, uniforms: true });
     const halfBack = await createPolicyVersionFixture(t, {
@@ -619,7 +676,12 @@ describe('quote lines for tiers, add-ons and uniforms (SPK-PAY-014, SPK-REG-012;
       price: { amountMinor: 30_000, currency: 'USD' },
       at,
     });
-    expect(consequence).toMatchObject({ kind: 'refund', amountMinor: 10_400, currency: 'USD' });
+    expect(consequence).toMatchObject({
+      kind: 'refund',
+      amountMinor: 10_400,
+      currency: 'USD',
+      basis: { placeMinor: 19_000, addonsMinor: 1_800, uniformMinor: 2_500 },
+    });
     expect(consequence.explanation).toBe(
       'The cancellation policy grants a refund of 50% of the price, the add-ons included. The uniform is not part of this amount; finance reviews it.',
     );

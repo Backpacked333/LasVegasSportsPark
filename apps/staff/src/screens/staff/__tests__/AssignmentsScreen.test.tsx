@@ -155,7 +155,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     expect(screen.getByLabelText('Role')).toHaveValue('referee');
     // The slot's activity is shown by its title and facility time, never as a record id.
     expect(screen.getByTestId('proposal-target')).toHaveTextContent(
-      /U12 Red v Blue · .*11:00 (PDT|GMT-7) \(from the uncovered slot\)/,
+      /U12 Red v Blue · .*11:00 AM (PDT|GMT-7) \(from the uncovered slot\)/,
     );
     expect(screen.queryByLabelText(/record id/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Propose and offer' }));
@@ -248,7 +248,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     await waitFor(() =>
       expect(
         within(session).getByRole('option', {
-          name: /Junior skills, session 3, .*09:00 (PDT|GMT-7) to 10:00/,
+          name: /Junior skills, session 3, .*9:00 AM (PDT|GMT-7) to 10:00 AM/,
         }),
       ).toBeInTheDocument(),
     );
@@ -332,7 +332,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     const fixture = await screen.findByLabelText('Fixture');
     await waitFor(() =>
       expect(
-        within(fixture).getByRole('option', { name: /U12 Red v Blue, .*11:00 (PDT|GMT-7)/ }),
+        within(fixture).getByRole('option', { name: /U12 Red v Blue, .*11:00 AM (PDT|GMT-7)/ }),
       ).toBeInTheDocument(),
     );
     expect(app.fake.requests.find((r) => r.route === '/events')?.query).toMatchObject({
@@ -424,7 +424,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     render(app.at('/staff'));
     const list = await screen.findByRole('list', { name: 'Assignments' });
     // assignmentRecord starts 18:00Z at FACILITY_A (America/Los_Angeles in the facility directory).
-    expect(await within(list).findByText(/11:00 (PDT|GMT-7) to 12:00/)).toBeInTheDocument();
+    expect(await within(list).findByText(/11:00 AM (PDT|GMT-7) to 12:00 PM/)).toBeInTheDocument();
   });
 
   it('withdraws with a required reason and the expected revision; STALE_REVISION reloads', async () => {

@@ -31,3 +31,4 @@ dist-demo/
 # Playwright (apps/staff e2e)
 test-results/
 playwright-report/
+.pglite-demo-*/

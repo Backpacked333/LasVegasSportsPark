@@ -144,3 +144,31 @@ export const FacilitiesEvents = {
   MaintenanceTaskDueReached,
   PreventiveOccurrencesGenerated,
 };
+
+/**
+ * A pitch was marked ready for the day (migration 0975, SPK-READY-001): Today's field check
+ * reads the record; no handler yet. Identifiers only.
+ */
+export const FieldMarkedReady = defineEvent(
+  'facilities.field_marked_ready',
+  z.object({
+    preparationId: z.uuid(),
+    facilityId: z.uuid(),
+    resourceId: z.uuid(),
+    date: z.string(),
+  }),
+);
+
+/**
+ * A gate, the gate of a space or a walk time changed (migration 0976). Readers that keep a copy
+ * of how a space is reached refresh it; nothing is notified to customers.
+ */
+export const WayfindingChanged = defineEvent(
+  'facilities.wayfinding_changed',
+  z.object({
+    facilityId: z.uuid(),
+    subject: z.enum(['gate', 'space_gate', 'walk_time']),
+    subjectId: z.uuid(),
+    change: z.enum(['recorded', 'changed', 'removed']),
+  }),
+);

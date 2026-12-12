@@ -25,6 +25,21 @@ export function formatDateOnly(date: string): string {
   return `${MONTHS[Number(month) - 1] ?? month} ${Number(day)}, ${year}`;
 }
 
+/**
+ * "Maya is 8 on Dec 19, 2026", or "Maya was 8 on Nov 22, 2026" once that date has passed (tour
+ * issue 4-6): the age an activity counts on its reference date (SPK-REG-002), never phrased as
+ * still to come when the date is behind `today` (a local `YYYY-MM-DD`).
+ */
+export function ageOnDate(
+  name: string,
+  ageYears: number,
+  referenceDate: string,
+  today: string,
+): string {
+  const verb = referenceDate < today ? 'was' : 'is';
+  return `${name} ${verb} ${ageYears} on ${formatDateOnly(referenceDate)}`;
+}
+
 export function formatDateRange(startsOn: string, endsOn: string): string {
   return startsOn === endsOn
     ? formatDateOnly(startsOn)

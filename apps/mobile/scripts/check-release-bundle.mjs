@@ -14,6 +14,9 @@ const MARKERS = [
   'Development payment method',
   'Development payment:',
   'pm_fake_',
+  // The stand-in for the provider's hosted card fields (saved payment methods, DEC-019).
+  'Development card entry',
+  'seti_fake_',
   // Demo mode (src/demo) is development-server only.
   'Sign in as the parent',
   'Family tour',

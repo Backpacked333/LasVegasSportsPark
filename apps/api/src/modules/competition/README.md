@@ -528,7 +528,8 @@ built, waiting on a decision or another module.
   roster is not specified).
 - Invitation lifetime 7 days (`TEAM_INVITATION_DEFAULT_HOURS`); the raw token is returned once to
   the inviter because no messaging provider is selected (§5.2).
-- The `tentative` RSVP state is accepted (DEC-064 pending).
+- The `tentative` RSVP state is accepted only while the organization's switch `tentative_rsvp` is
+  on (PA-14; DEC-064 pending). See "Game answers behind capability switches" at the end.
 - Result publication authority: `league_manager` plus the rule set's `approveRoles`; review of a
   correction against published history: league manager or general manager (DEC-065).
 - Discipline managers: league manager and general manager; rule-set card suspensions are scoped
@@ -947,3 +948,72 @@ private.
 tournament views. The fixture venue shown publicly is the copied venue (`fixtures.venue`), which
 follows the scheduling event through the outbox, so a field change appears after the next
 dispatch.
+
+## Session incidents: a coach reports an injury (staff S 4d, migration 0472) — verified 2026-11-21
+
+- An incident may name a program session (`offeringId` + `sessionId`): `incidents` gains
+  `offering_session_id` and `facility_id` (composite references to `offering_sessions` and
+  `facilities`; a check keeps a session incident an injury or an operational incident, with its
+  facility and no fixture). The session's facility, and whether the reporter holds an accepted
+  coach assignment for it, come from the workforce port `AssignmentCheckPort.sessionCoverage`
+  (read outside the transaction). Coaches report injuries and operational incidents of their own
+  session (`competition.report_incident` now lists `coach`); officials keep the fixture rule.
+- Every injury raises a `competition.injury_incident` operational exception (Today group
+  `incident`; the program managers' queue for a session, league management otherwise) titled with
+  the safe summary; the narrative is never copied (SPK-DISC-004).
+- `competition.incident_reported` carries `sessionId` and `facilityId` (optional for older events);
+  communications composes the guardians' `injury_report` notice from it.
+  `__tests__/session-incidents.spec.ts`.
+
+## Lineups and game logs (migration 0475, staff redesign Phase 8 "Coach · Lineup", "Live game day") — verified
+
+- **Tables:** `fixture_lineups` (one per fixture side; formation such as `2-3-1`; shared facts
+  with the shared revision, so a later save reads "changed since shared"), `fixture_lineup_slots`
+  (slot 1 is the goalkeeper; a player holds one place: `fixture_lineup_slots_one_place`),
+  `fixture_game_logs` (one per side: the side's score, a timeline of goal / opponent_goal /
+  substitution / half_time with identifiers only, a revision for corrections) and
+  `fixture_player_minutes` (minutes 0 to 150 per player of the game log's side). Triggers keep the
+  side one of the fixture's sides and the minutes on the game log's side.
+- **Endpoints** (`packages/contracts/src/api/competition-lineups.ts`, `LineupsService`):
+  `GET /v1/fixtures/{id}/lineup?teamEntryId=` (the team sheet: players at kickoff with their own
+  availability answer and minutes in the side's earlier game logs, the team average, the lineup,
+  the game log, the official result once published and the viewer's `availableActions`);
+  `POST /v1/fixtures/{id}/lineup` (save, `expectedRevision` once saved; places within the
+  formation, players on the roster at kickoff); `POST /v1/fixtures/{id}/lineup/share` (records
+  the share, enqueues `competition.lineup_shared`); `POST /v1/fixtures/{id}/game-log` (after
+  kickoff, while the fixture is scheduled or played); `GET /v1/fixtures/{id}/game-logs` (the sides'
+  scores for the official's match check).
+- **Authority:** the side's captain (a youth team's coach holds the captain role) or league staff
+  (`competition.read_team_sheet`, `manage_lineup`, `record_game_log`); `competition.read_game_logs`
+  also for an official with an accepted assignment (ASSIGNMENT_CHECK_PORT through
+  `FixtureAttendanceService.sidesFor`). Anyone else: protected NOT_FOUND.
+- The game log is never the result (SPK-RESULT-001/002): no result revision is written; the
+  official's report is checked against it on the referee's screen, and publication stays with the
+  league.
+- **Pending decision 8 (messaging):** nothing delivers `competition.lineup_shared` to families
+  yet; the share is recorded. **Verified:** `__tests__/lineups.spec.ts`.
+
+## Game answers behind capability switches (proposed amendments PA-14 and PA-15) — 2026-12-12
+
+Two rules the game-day redesign draws (parent app M 1b, M 1i; staff coach week and lineup). Both
+are **Proposed** and off by default (core migration `0022_core_game_answer_capabilities.sql` adds
+the two capability ids; ADR-002). No table of this module changed.
+
+- **`tentative_rsvp`** (SPK-CAP-003 "Tentative, if enabled"; **Pending decision** DEC-064).
+  `POST /v1/fixtures/{id}/availability` calls `CapabilityService.require` only for a _new_
+  tentative answer: off, it is refused with ACCESS_DENIED and `details.code: CAPABILITY_DISABLED`,
+  and nothing is recorded. An answer that is already tentative may be saved again and changed to
+  either other answer, and every read keeps counting and showing it. Who may answer is unchanged
+  (DEC-090). An organization that relied on "maybe" before migration 0022 turns the switch on to
+  keep offering it.
+- **`enough_to_play`** (new SPK-CAP-006; **Pending decision** DEC-112). `FixtureDetail.playersNeeded`
+  (`GET /v1/fixtures/{id}`, `GET /v1/me/fixtures`) and `TeamSheet.playersNeeded`
+  (`GET /v1/fixtures/{id}/lineup`) carry the season rule set's `forfeit.minimumPlayersToStart`
+  while the switch is on, and null while it is off (`FixturesService.playersNeeded`). Advice only:
+  no command reads it, readiness and forfeits are untouched. The number is edited where rule sets
+  are (a new immutable version by the league manager); no number is stored per fixture, which is
+  an open value of DEC-112.
+
+**Verified:** `__tests__/game-answers.spec.ts` (4 tests). The existing suites that record a
+tentative answer (`fixtures.spec.ts`, `team-workspace.spec.ts`, the journey
+`spk-cap-001-availability-request.spec.ts`) turn the switch on first.

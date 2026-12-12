@@ -338,7 +338,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
       { id: FIXTURE_1 },
     );
     // WRK-01 / SPK-SCHED-008: the activity's time in its facility's zone.
-    expect(screen.getByText(/11:00 (GMT-7|PDT)/)).toBeInTheDocument();
+    expect(screen.getByText(/11:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
   });
 
   it('SPK-UX-007: the accepted official checks players in on the match sheet; pressing again clears', async () => {
@@ -510,5 +510,76 @@ describe('SCR-W-03 readiness: unknown or stale evidence is never shown as ready 
     expect(screen.getByRole('note')).toHaveTextContent(/older than the stale threshold/);
     await user.click(screen.getByRole('button', { name: 'Re-evaluate' }));
     await waitFor(() => expect(calls).toBe(2));
+  });
+});
+
+describe('SCR-W-03 activity detail in words (tour issues 3-1, 3-4)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const SNAPSHOT = {
+    title: 'U12 Red v Blue',
+    kind: 'fixture',
+    timezone: 'America/Los_Angeles',
+    facilityId: FACILITY_A,
+    status: 'scheduled',
+  };
+
+  it('SPK-COMMS-005, SPK-UX-010: a schedule change reads old and new times and places, never raw fields, ids or UTC; a readiness check is named in words', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /fixtures/{id}/readiness': {
+          ...READINESS,
+          body: {
+            ...READINESS.body,
+            checks: [{ name: 'workforce.required_officials', status: 'warning', issueCount: 1 }],
+          },
+        },
+        'GET /me/inbox': {
+          status: 200,
+          body: {
+            items: [
+              {
+                attemptId: '0192f1a0-0000-7000-8000-0000000004c1',
+                notificationId: '0192f1a0-0000-7000-8000-0000000004c2',
+                kind: 'schedule_changed',
+                category: 'operational',
+                title: 'Kickoff moved',
+                body: 'New time.',
+                facilityId: FACILITY_A,
+                subject: { type: 'fixture', id: FIXTURE_1 },
+                detailsBefore: {
+                  ...SNAPSHOT,
+                  scheduledStart: '2026-10-25T00:00:00.000Z',
+                  scheduledEnd: '2026-10-25T01:30:00.000Z',
+                  resources: [{ id: '0192f1a0-0000-7000-8000-0000000007a1', name: 'Field 2' }],
+                },
+                detailsAfter: {
+                  ...SNAPSHOT,
+                  scheduledStart: '2026-10-25T01:00:00.000Z',
+                  scheduledEnd: '2026-10-25T02:30:00.000Z',
+                  resources: [{ id: '0192f1a0-0000-7000-8000-0000000007a2', name: 'Field 1' }],
+                },
+                status: 'delivered',
+                deliveredAt: null,
+                readAt: null,
+                acknowledgedAt: null,
+                supersededByNotificationId: null,
+                createdAt: '2026-10-24T09:00:00.000Z',
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+      }),
+    });
+    render(app.at(`/workspace/assignments/${OFFERED.assignment.id}`));
+    const changes = await screen.findByRole('list', { name: 'Changes to this activity' });
+    expect(changes).toHaveTextContent(
+      'Kickoff moved: was Sat, Oct 24, 5:00 PM PDT to 6:30 PM at Field 2, now Sat, Oct 24, 6:00 PM PDT to 7:30 PM at Field 1',
+    );
+    expect(changes).not.toHaveTextContent(/0192f1a0|T00:00|Scheduled start|\{/);
+    const checks = await screen.findByRole('list', { name: 'Readiness checks' });
+    expect(checks).toHaveTextContent('Required officials: Warning');
+    expect(checks).not.toHaveTextContent(/workforce/i);
   });
 });

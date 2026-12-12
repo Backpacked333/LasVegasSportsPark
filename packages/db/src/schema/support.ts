@@ -171,11 +171,32 @@ export interface SupportTimelineBackfillCursorsTable {
   updated_at: GeneratedTimestamp;
 }
 
+/** PA-19 (SPK-SUPPORT-004): append-only staff contact log; a retraction is a new row. */
+export interface ContactLogEntriesTable {
+  id: string;
+  organization_id: string;
+  person_id: string;
+  kind: Generated<'contact' | 'retraction'>;
+  channel: 'phone' | 'text' | 'email' | 'in_person' | null;
+  outcome: 'reached' | 'no_answer' | 'left_message' | null;
+  subject_type:
+    'waitlist_offer' | 'expected_arrival' | 'enrollment' | 'booking' | 'support_case' | null;
+  subject_id: string | null;
+  facility_id: string | null;
+  corrects_id: string | null;
+  reason: string | null;
+  contacted_at: Timestamp;
+  recorded_by_person_id: string;
+  recorded_by: Json<Record<string, unknown>>;
+  recorded_at: GeneratedTimestamp;
+}
+
 export interface SupportTables {
   cases: CasesTable;
   case_actions: CaseActionsTable;
   case_events: CaseEventsTable;
   exception_queues: ExceptionQueuesTable;
   timeline_references: TimelineReferencesTable;
+  contact_log_entries: ContactLogEntriesTable;
   support_timeline_backfill_cursors: SupportTimelineBackfillCursorsTable;
 }

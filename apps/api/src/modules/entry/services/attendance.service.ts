@@ -52,6 +52,7 @@ import {
   type ReadAudience,
 } from '../entry.shared';
 import { ActivityResolver, refOf, type ResolvedActivity } from './activity-resolver';
+import { ExpectedAbsencesService } from './expected-absences.service';
 import { StaffScope } from './staff-scope';
 import { attendanceLockKey, lockEntrySubjects } from './subject-locks';
 
@@ -144,6 +145,7 @@ export class AttendanceService implements AttendancePort {
     private readonly scope: StaffScope,
     @Inject(SESSION_ROSTER_PORT) private readonly roster: SessionRosterPort,
     private readonly capabilities: CapabilityService,
+    private readonly expectedAbsences: ExpectedAbsencesService,
   ) {}
 
   async record(
@@ -356,6 +358,11 @@ export class AttendanceService implements AttendancePort {
     return {
       activity: activity.detail,
       people,
+      // PA-19 (SPK-ENTRY-009): staff and the assigned coach see who is noted not coming.
+      notComing:
+        audience === 'staff' && personFilter === null
+          ? await this.expectedAbsences.notComing(organizationId, activity.detail)
+          : null,
       expected: await this.expected(organizationId, activity.detail, audience, personFilter),
     };
   }
@@ -668,11 +675,13 @@ export class AttendanceService implements AttendancePort {
 
 function nameFields(
   name: PersonDisplayName | undefined,
-): Pick<PersonAttendance, 'givenName' | 'familyName' | 'displayName'> {
+): Pick<PersonAttendance, 'givenName' | 'familyName' | 'displayName' | 'colour'> {
   return {
     givenName: name?.givenName ?? null,
     familyName: name?.familyName ?? null,
     displayName: name?.displayName ?? null,
+    // The family's colour travels with the name (SPK-IAM-008, Proposed; PA-21).
+    colour: name?.colour ?? null,
   };
 }
 

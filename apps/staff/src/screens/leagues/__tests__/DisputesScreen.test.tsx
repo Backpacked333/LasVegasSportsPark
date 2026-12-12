@@ -130,7 +130,7 @@ describe('SCR-S-12 DisputesScreen (SPK-RESULT-005, CMP-05)', () => {
     expect(within(list).getByText('Submission window closed').nextElementSibling).toHaveTextContent(
       /11:00.*PST/,
     );
-    expect(within(list).getByText('Decision').nextElementSibling).toHaveTextContent(/09:30.*PST/);
+    expect(within(list).getByText('Decision').nextElementSibling).toHaveTextContent(/9:30 AM.*PST/);
   });
 
   it('shows a failed fixture read with its code and Try again, not as not available', async () => {

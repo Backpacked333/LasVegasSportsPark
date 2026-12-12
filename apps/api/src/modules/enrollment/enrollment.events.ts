@@ -201,6 +201,24 @@ export const EnrollmentEvents = {
       basketId: z.uuid().nullable(),
     }),
   ),
+  /** PA-19 (SPK-REG-013): staff gave an offer in flight more time; the family is told. */
+  waitlistOfferExtended: defineEvent(
+    'enrollment.waitlist_offer_extended',
+    z.object({
+      ...Ref,
+      offerId: z.uuid(),
+      waitlistEntryId: z.uuid(),
+      participantPersonId: z.uuid(),
+      hours: z.number().int(),
+      previousExpiresAt: z.string(),
+      expiresAt: z.string(),
+    }),
+  ),
+  /** PA-19 (SPK-REG-013): the organization turned offering the next family by itself on or off. */
+  waitlistSettingsChanged: defineEvent(
+    'enrollment.waitlist_settings_changed',
+    z.object({ ...Ref, autoOfferNext: z.boolean() }),
+  ),
   placementRequested: defineEvent(
     'enrollment.placement_requested',
     z.object({

@@ -23,6 +23,7 @@ import {
   syncBatch,
 } from '../../../features/operations/testing';
 import { FACILITY_A, TEST_SESSION, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const OBS_MINE = '0192f1a0-0000-7000-8000-0000000000c1';
 const OBS_OTHER = '0192f1a0-0000-7000-8000-0000000000c2';
@@ -97,7 +98,7 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     expect(await within(rows[1] as HTMLElement).findByText('Alex Rivera')).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByText('Taken 30 minutes ago')).toBeInTheDocument();
     expect(screen.getByText(/1 observation queued by another account/)).toBeInTheDocument();
-    expect(screen.getByText(/DEC-032/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-032');
   });
 
   it('SPK-AT-018: synchronises once and keeps a conflict for review', async () => {
@@ -330,9 +331,9 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     const batch = await screen.findByTestId('offline-batch');
     // FACILITY_A is America/Los_Angeles (Today feed): 12:00Z is 05:00 PDT on any device.
     await waitFor(() =>
-      expect(within(batch).getByText(/Taken .*05:00 (PDT|GMT-7)/)).toBeInTheDocument(),
+      expect(within(batch).getByText(/Taken .*5:00 AM (PDT|GMT-7)/)).toBeInTheDocument(),
     );
-    expect(within(batch).getAllByText(/05:00 (PDT|GMT-7)/)).toHaveLength(2);
+    expect(within(batch).getAllByText(/5:00 AM (PDT|GMT-7)/)).toHaveLength(2);
   });
 
   it('opens a batch by reference after validating it, and shows a refused one as not available', async () => {

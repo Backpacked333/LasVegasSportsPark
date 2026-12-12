@@ -7,7 +7,7 @@
  * facts as tags, the description with "Read more", the facts in folds, and the bar's one action.
  */
 import { apiErrorBody, fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import {
   IDS,
   basket,
@@ -20,7 +20,12 @@ import {
   registrationOptions,
 } from '../../../features/registration/testing/fixtures';
 import { createRegistrationTestApp } from '../../../features/registration/testing/registration-test-app';
-import { OfferingDetailScreen, detailActionFor, sessionPattern } from '../OfferingDetailScreen';
+import {
+  OfferingDetailScreen,
+  coachLine,
+  detailActionFor,
+  sessionPattern,
+} from '../OfferingDetailScreen';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() };
@@ -87,7 +92,6 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(screen.getByLabelText('Location: Field 2')).toBeOnTheScreen();
     expect(screen.getByLabelText('Dates: Nov 2, 2026 to Dec 14, 2026')).toBeOnTheScreen();
     expect(screen.getByLabelText('Age: Ages 8 to 10')).toBeOnTheScreen();
-    expect(screen.getByText('20 places')).toBeOnTheScreen();
     expect(screen.getByLabelText('Base price: $120.00')).toBeOnTheScreen();
     expect(screen.getByLabelText('Facility fee: $5.00, added to the price')).toBeOnTheScreen();
     expect(await screen.findByText('• Medical consent')).toBeOnTheScreen();
@@ -286,11 +290,13 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(screen.queryByRole('button', { name: 'Register' })).not.toBeOnTheScreen();
   });
 
-  it('opens the registration chooser (SCR-C-09) from Register', async () => {
+  it('handoff 3d: "Register Ada" opens Who (1e) with the first child who qualifies ticked', async () => {
     const app = createRegistrationTestApp({ routes: routes() });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
-    fireEvent.press(await screen.findByRole('button', { name: 'Register' }));
-    expect(mockRouter.push).toHaveBeenCalledWith(`/registration/start/${IDS.offering}`);
+    fireEvent.press(await screen.findByRole('button', { name: 'Register Ada' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      `/registration/start/${IDS.offering}?person=${IDS.childA}`,
+    );
   });
 
   it('SPK-CAT-004: a paused registration keeps existing participation and offers no registration', async () => {
@@ -346,9 +352,9 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
   it('§4.15: offline keeps the detail with its age and disables registration', async () => {
     const app = createRegistrationTestApp({ routes: routes() });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
-    expect(await screen.findByRole('button', { name: 'Register' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Register Ada' })).toBeOnTheScreen();
     act(() => app.sources.setReachable(false));
-    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Register Ada' })).toBeDisabled();
     expect(screen.getByText('Registration needs a connection.')).toBeOnTheScreen();
     // ADR-008: under the app's offline banner the section says its own age and needs on one quiet line.
     expect(
@@ -356,25 +362,16 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     ).toBeOnTheScreen();
   });
 
-  it('Activity page: the key facts are tags under the name, with the picture above', async () => {
+  it('handoff 3d: the page answers for this family: where it is, the ages, and which child qualifies', async () => {
     const app = createRegistrationTestApp({ routes: routes() });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
     const facts = await screen.findByTestId('offering-facts');
-    await screen.findByLabelText('Mon · 3:00 PM');
+    expect(within(facts).getByLabelText('Field 2. Test complex')).toBeOnTheScreen();
     expect(
-      within(facts)
-        .getAllByRole('text')
-        .map((tag) => tag.props.accessibilityLabel as string | undefined)
-        // The tags' decorative icons are text too, without a name.
-        .filter((name) => name !== undefined),
-    ).toEqual([
-      'Ages 8 to 10',
-      'Nov 2 to Dec 14, 2026',
-      'Mon · 3:00 PM',
-      'Field 2',
-      '20 places',
-      'From $120.00',
-    ]);
+      await within(facts).findByLabelText('Ages 8–10. Ada qualifies · Ben qualifies'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeOnTheScreen();
     // Facts move into folds: closed until the person opens one.
     expect(screen.queryByLabelText('Format: 7v7')).toBeNull();
     expect(screen.getByRole('button', { name: 'Schedule' })).toBeCollapsed();
@@ -388,6 +385,125 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
         'America/Los_Angeles',
       ),
     ).toBe('Mon & Thu · 5:00 PM');
+  });
+
+  it('handoff 3d: the coach the API names is shown by name; "coaches Ada\'s team" only when the API says so', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}/coaches': {
+          status: 200,
+          body: {
+            offeringId: IDS.offering,
+            coaches: [
+              {
+                displayName: 'Ana Ruiz',
+                sessionCount: 8,
+                coachesTeamsOf: [{ personId: IDS.childA, teamName: 'Desert Foxes U9' }],
+              },
+              { displayName: 'Theo Brandt', sessionCount: 2, coachesTeamsOf: [] },
+            ],
+          },
+        },
+      }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
+    const facts = await screen.findByTestId('offering-facts');
+    expect(
+      await within(facts).findByLabelText("Coach Ana Ruiz. Coaches Ada's team"),
+    ).toBeOnTheScreen();
+    // Name only: the read is asked for this activity and nothing else about the coach is shown.
+    expect(app.fake.requests.some((r) => r.path === `/offerings/${IDS.offering}/coaches`)).toBe(
+      true,
+    );
+    expect(
+      coachLine(
+        [
+          { displayName: 'Ana Ruiz', sessionCount: 8, coachesTeamsOf: [] },
+          { displayName: 'Theo Brandt', sessionCount: 2, coachesTeamsOf: [] },
+        ],
+        () => null,
+      ),
+    ).toEqual({ title: 'Coach Ana Ruiz', detail: 'With 1 more coach' });
+    // A team of somebody outside the family (never sent, but never said either).
+    expect(
+      coachLine(
+        [
+          {
+            displayName: 'Ana Ruiz',
+            sessionCount: 1,
+            coachesTeamsOf: [{ personId: 'someone-else', teamName: 'Comets' }],
+          },
+        ],
+        () => null,
+      ),
+    ).toEqual({ title: 'Coach Ana Ruiz', detail: null });
+    expect(coachLine([], () => null)).toBeNull();
+  });
+
+  it('handoff 3d: the place row names the gate recorded for the space, and only the facility without one', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /facilities/{id}/wayfinding': {
+          status: 200,
+          body: {
+            facilityId: IDS.facility,
+            gates: [
+              {
+                id: 'gate-a',
+                facilityId: IDS.facility,
+                name: 'Gate A',
+                latitude: 36.1151,
+                longitude: -115.1702,
+                revision: 1,
+              },
+            ],
+            spaces: [{ resourceId: 'space-1', name: 'Field 2', gateId: 'gate-a', gateRevision: 1 }],
+            walkTimes: [],
+            availableActions: [],
+          },
+        },
+      }),
+    });
+    const first = render(<OfferingDetailScreen offeringId={IDS.offering} />, {
+      wrapper: app.wrapper,
+    });
+    const facts = await screen.findByTestId('offering-facts');
+    expect(await within(facts).findByLabelText('Field 2. Test complex, Gate A')).toBeOnTheScreen();
+    first.unmount();
+
+    const none = createRegistrationTestApp({ routes: routes() });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: none.wrapper });
+    const plain = await screen.findByTestId('offering-facts');
+    expect(within(plain).getByLabelText('Field 2. Test complex')).toBeOnTheScreen();
+  });
+
+  it('handoff 3d: no coach row while the API names nobody, or when the read fails', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}/coaches': {
+          status: 200,
+          body: { offeringId: IDS.offering, coaches: [] },
+        },
+      }),
+    });
+    const first = render(<OfferingDetailScreen offeringId={IDS.offering} />, {
+      wrapper: app.wrapper,
+    });
+    await screen.findByTestId('offering-facts');
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.path.endsWith('/coaches'))).toBe(true),
+    );
+    expect(screen.queryByTestId('offering-coach')).toBeNull();
+    first.unmount();
+
+    const failing = createRegistrationTestApp({
+      routes: routes({ 'GET /offerings/{id}/coaches': { status: 500, body: {} } }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: failing.wrapper });
+    expect(
+      await within(await screen.findByTestId('offering-facts')).findByLabelText(/^Ages 8–10/),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('offering-coach')).toBeNull();
   });
 
   it('Activity page: a long description is clamped, and "Read more" shows all of it', async () => {
@@ -418,8 +534,8 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     const app = createRegistrationTestApp({ routes: routes() });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
     const bar = await screen.findByTestId('offering-action');
-    expect(within(bar).getByLabelText('From, $120.00')).toBeOnTheScreen();
-    expect(await within(bar).findByRole('button', { name: 'Register' })).toBeEnabled();
+    expect(within(bar).getByLabelText(/^\$120/)).toBeOnTheScreen();
+    expect(await within(bar).findByRole('button', { name: 'Register Ada' })).toBeEnabled();
     await app.settle();
   });
 
@@ -449,7 +565,7 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
     const bar = await screen.findByTestId('offering-action');
     fireEvent.press(await within(bar).findByRole('button', { name: 'Check out' }));
-    expect(within(bar).getByLabelText('In your cart, $120.00')).toBeOnTheScreen();
+    expect(within(bar).getByLabelText(/^In your cart, \$120/)).toBeOnTheScreen();
     expect(mockRouter.push).toHaveBeenCalledWith(`/registration/basket/${IDS.basket}`);
     expect(app.fake.requests.find((r) => r.route === '/me/baskets')?.query).toEqual({
       limit: '20',
@@ -476,7 +592,9 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByRole('button', { name: 'Join waitlist' }));
-    expect(mockRouter.push).toHaveBeenCalledWith(`/registration/start/${IDS.offering}`);
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`^/registration/start/${IDS.offering}`)),
+    );
     expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();
   });
 
@@ -488,7 +606,9 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByRole('button', { name: 'Book' }));
-    expect(mockRouter.push).toHaveBeenCalledWith(`/registration/start/${IDS.offering}`);
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`^/registration/start/${IDS.offering}`)),
+    );
   });
 
   it('Activity page: the bar picks one action for each state', () => {
@@ -507,6 +627,12 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(pick({ signedIn: false })).toEqual({ kind: 'sign_in' });
     expect(pick({ cartBasketId: IDS.basket })).toEqual({ kind: 'checkout', basketId: IDS.basket });
     expect(pick({ waitlistOnly: true })).toEqual({ kind: 'waitlist' });
+    // Tour issue 3: a full activity offers the waitlist, not "Register"; a cart still checks out.
+    expect(pick({ full: true })).toEqual({ kind: 'waitlist' });
+    expect(pick({ full: true, cartBasketId: IDS.basket })).toEqual({
+      kind: 'checkout',
+      basketId: IDS.basket,
+    });
     expect(pick({ offering: offering({ kind: 'pickup' }) })).toEqual({ kind: 'book' });
     expect(
       pick({

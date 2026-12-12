@@ -22,6 +22,7 @@ import {
   restriction,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 function affected(id: string, title: string, over: Record<string, unknown> = {}) {
   return {
@@ -175,7 +176,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     expect(events).toHaveTextContent('U12 Red v Blue');
     await waitFor(() =>
       expect(events).toHaveTextContent(
-        '18:00 to 19:30 PDT on Pitch 1 · 2 teams, 1 person · from a fixture',
+        '6:00 PM to 7:30 PM PDT on Pitch 1 · 2 teams, 1 person · from a fixture',
       ),
     );
     expect(screen.getByText('pending: impact preview, not applied')).toBeInTheDocument();
@@ -260,7 +261,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
       }),
     });
     render(app.at('/schedule/closures/c1'));
-    expect(await screen.findByText(/depends on POL-041, DEC-009/)).toBeInTheDocument();
+    expectDecisions(await screen.findByTestId('state-pending-decision'), 'POL-041', 'DEC-009');
     const first = screen.getByRole('group', { name: /^U12 Red v Blue:/ });
     await user.click(within(first).getByLabelText('Relocate to another space'));
     const spaces = within(first).getByRole('group', { name: 'Spaces for U12 Red v Blue' });
@@ -385,9 +386,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     render(app.at('/schedule/closures/c1'));
     await user.click(await screen.findByLabelText(/Cancel them now/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
-    expect(
-      await screen.findByText(/the permission scheduling\.manage_closures/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage closures/)).toBeInTheDocument();
   });
 
   it('SPK-UX-008 stale version: an apply refused as STALE_REVISION offers a Reload button that re-reads the closure', async () => {
@@ -521,7 +520,7 @@ describe('SCR-S-06 closure withdrawal (SPK-FAC-003)', () => {
     await user.click(screen.getByRole('button', { name: 'Withdraw closure' }));
     expect(
       await screen.findByText(
-        /Withdrawing the closure is not available to you\. Your role does not include the permission scheduling\.manage_closures/,
+        /Withdrawing the closure is not available to you\. Your role does not include permission to manage closures\./,
       ),
     ).toBeInTheDocument();
     app.fake.set('POST /closures/{id}/withdraw', () =>
@@ -655,9 +654,7 @@ describe('SCR-S-06 closures list', () => {
       fireEvent.change(within(field).getByLabelText('Time'), { target: { value: time } });
     }
     await user.click(screen.getByRole('button', { name: 'Preview impact' }));
-    expect(
-      await screen.findByText(/the permission scheduling\.manage_closures/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage closures/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create pending closure' })).toBeNull();
   });
 

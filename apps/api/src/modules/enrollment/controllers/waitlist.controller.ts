@@ -2,26 +2,31 @@ import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import {
   AcceptWaitlistOfferBody,
   DeclineWaitlistOfferBody,
+  ExtendWaitlistOfferBody,
   JoinWaitlistBody,
   ListWaitlistQuery,
   OfferWaitlistEntryBody,
   RemoveWaitlistEntryBody,
+  UpdateWaitlistSettingsBody,
   WithdrawWaitlistBody,
   z,
   type Principal,
   type WaitlistAcceptance,
   type WaitlistEntry,
   type WaitlistOffer,
+  type WaitlistSettings,
 } from '@sportspark/contracts';
 import {
   CurrentPrincipal,
   Idempotent,
+  NoRecordAuthority,
   RecordAuthority,
   ZodBody,
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
 import { CorrelationId } from '../enrollment.shared';
+import { WaitlistOfferRulesService } from '../services/waitlist-offer-rules.service';
 import { WaitlistService } from '../services/waitlist.service';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -29,7 +34,10 @@ const IdParams = z.object({ id: z.uuid() });
 /** Waitlists and offers (SPK-REG-008, §4.8 `POST /v1/waitlist-offers/{id}/accept`). */
 @Controller()
 export class WaitlistController {
-  constructor(private readonly waitlist: WaitlistService) {}
+  constructor(
+    private readonly waitlist: WaitlistService,
+    private readonly rules: WaitlistOfferRulesService,
+  ) {}
 
   @Post('waitlist-entries')
   @Idempotent()
@@ -125,5 +133,38 @@ export class WaitlistController {
     @CorrelationId() correlationId: string | null,
   ): Promise<WaitlistOffer> {
     return this.waitlist.decline(principal, params.id, body, correlationId);
+  }
+
+  /** PA-19 (SPK-REG-013): staff give an offer in flight more time; the family is told. */
+  @Post('waitlist-offers/:id/extend')
+  @HttpCode(200)
+  @Idempotent()
+  @RecordAuthority('program')
+  extend(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(ExtendWaitlistOfferBody) body: z.infer<typeof ExtendWaitlistOfferBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<WaitlistOffer> {
+    return this.rules.extend(principal, params.id, body, correlationId);
+  }
+
+  /** PA-19 (SPK-REG-013): how waitlist offers behave for the organization (staff read). */
+  @Get('waitlist-settings')
+  settings(@CurrentPrincipal() principal: Principal): Promise<WaitlistSettings> {
+    return this.rules.read(principal);
+  }
+
+  /** PA-19 (SPK-REG-013): offering the next family by itself, on or off (named roles). */
+  @Post('waitlist-settings')
+  @HttpCode(200)
+  @Idempotent()
+  @NoRecordAuthority('An organization setting of the waitlist; not a §5.3 record category.')
+  changeSettings(
+    @CurrentPrincipal() principal: Principal,
+    @ZodBody(UpdateWaitlistSettingsBody) body: z.infer<typeof UpdateWaitlistSettingsBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<WaitlistSettings> {
+    return this.rules.change(principal, body, correlationId);
   }
 }

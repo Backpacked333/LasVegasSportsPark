@@ -18,6 +18,7 @@ import {
   uuid,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { FACILITY_A, TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const ADMIN = mePermissions({
   staffRoles: ['system_administrator'],
@@ -148,7 +149,7 @@ describe('SCR-S-46 staff access', () => {
     expect(await within(form).findByTestId('invitation-token')).toHaveTextContent(
       'tok_0123456789abcdefghijklmnop',
     );
-    expect(within(form).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-012', 'DEC-062');
     const posted = a.fake.requests.find(
       (r) => r.route === '/staff-invitations' && r.method === 'POST',
     );

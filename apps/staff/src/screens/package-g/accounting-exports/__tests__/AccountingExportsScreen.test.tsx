@@ -28,6 +28,7 @@ import {
   permissions,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const BASE = '/finance/accounting-exports';
 const BATCH_PATH = `${BASE}/batches/${BATCH_ID}`;
@@ -70,20 +71,16 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(
-      within(nav).getByRole('link', { name: 'Accounting export batches (SCR-S-57)' }),
-    );
+    await user.click(within(nav).getByRole('link', { name: 'Accounting export batches' }));
     const pageEl = await screen.findByTestId('package-g-accounting-exports');
     expect(pageEl).toHaveAccessibleName('Accounting export batches');
     const notice = await within(pageEl).findByTestId('state-turned-off');
     expect(notice).toHaveTextContent('Accounting export turned off');
-    expect(notice).toHaveTextContent(
-      `(${CAPABILITY_PRESENTATION.accounting.decisions.join(', ')})`,
-    );
+    expectDecisions(notice, ...CAPABILITY_PRESENTATION.accounting.decisions);
     expect(await screen.findByRole('list', { name: 'Export batches' })).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
     // DEC-022: the connection itself stays a pending decision.
-    expect(within(pageEl).getByTestId('state-pending-decision')).toHaveTextContent('DEC-022');
+    expectDecisions(within(pageEl).getByTestId('state-pending-decision'), 'DEC-022');
   });
 
   it('SPK-PAY-010: lists batches with their UTC period, status and per-currency totals', async () => {
@@ -476,7 +473,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(BASE));
     expect(
-      await screen.findByText('Preparing batches needs the permission finance.export_accounting.'),
+      await screen.findByText('Preparing batches needs permission to prepare accounting exports.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
   });

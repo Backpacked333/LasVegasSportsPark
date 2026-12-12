@@ -230,7 +230,7 @@ function UnknownOutcomesCard({
     <section className="card card-flush fin-card" aria-labelledby="fin-unknown-title">
       <div className="card-head">
         <h3 id="fin-unknown-title">Unknown provider outcomes</h3>
-        <span className="caption">A timeout is not proof of failure (SPK-PAY-007)</span>
+        <span className="caption">A timeout is not proof of failure</span>
       </div>
       <div className="fin-body">
         <QueryBoundary
@@ -438,7 +438,7 @@ function PastDueCard({
         </QueryBoundary>
         <p className="caption fin-remind-note">
           A reminder is an essential payment notice; which channels carry it is pending the
-          operator&apos;s channel approval (DEC-062).
+          operator&apos;s channel approval.
         </p>
       </div>
     </section>
@@ -700,7 +700,6 @@ export function FinanceScreen() {
                   {screen.title}
                 </Link>
                 <span className="caption">{screen.purpose}</span>
-                <span className="label-caps screen-id">{screen.id}</span>
               </div>
             </li>
           ))}
@@ -719,9 +718,7 @@ export function FinanceScreen() {
                   {screen.title}
                 </Link>
                 <span className="caption">{screen.purpose}</span>
-                <span className="label-caps">
-                  <span className="screen-id">{screen.id}, </span>Used only when turned on (DEC-016)
-                </span>
+                <span className="label-caps">Used only when turned on</span>
               </div>
             </li>
           ))}

@@ -94,7 +94,7 @@ function CreateCompetitionForm() {
         onChange={setKind}
         options={KIND_OPTIONS}
         error={errors.kind}
-        hint="Tournament use by the complex is pending DEC-078 (Product owner)."
+        hint="Tournament use by the complex waits on a decision by the product owner."
       />
       <SelectField
         label="Soccer format"
@@ -103,7 +103,7 @@ function CreateCompetitionForm() {
         onChange={setFormat}
         options={FORMAT_OPTIONS}
         error={errors.format}
-        hint="Each format has its own rule set; no universal indoor rule set is assumed (SPK-COMP-002)."
+        hint="Each format has its own rule set; no universal indoor rule set is assumed."
       />
       <TextAreaField label="Description" value={description} onChange={setDescription} />
       <div className="actions">
@@ -266,7 +266,7 @@ export function LeaguesScreen() {
             <h3 id="rules-title">Rule sets</h3>
             <p className="caption">
               Each soccer format has its own versioned rule set; a season keeps the version it was
-              created with (SPK-COMP-002, SPK-RESULT-003).
+              created with.
             </p>
             <Link className="button button-secondary button-sm" to="/leagues/rule-sets">
               Open rule sets

@@ -36,7 +36,7 @@ import {
   SchedulePublished,
   SchedulingModule,
 } from '../scheduling';
-import { DeliveryRequested } from './communications.events';
+import { DeliveryRequested, ThreadMessagePosted } from './communications.events';
 import { COMMUNICATIONS_POLICY, DEFAULT_COMMUNICATIONS_POLICY } from './communications.policy';
 import { CalendarFeedController } from './controllers/calendar-feed.controller';
 import { DeliveryAttemptsController } from './controllers/delivery-attempts.controller';
@@ -46,6 +46,7 @@ import {
   NotificationsController,
 } from './controllers/notifications.controller';
 import { MessageSequencesController } from './controllers/message-sequences.controller';
+import { MessageThreadsController } from './controllers/message-threads.controller';
 import { MessagingWebhooksController } from './controllers/webhooks.controller';
 import {
   CHANNEL_PROVIDERS,
@@ -77,6 +78,7 @@ import { InboxService } from './services/inbox.service';
 import { NotificationsService } from './services/notifications.service';
 import { MergedPersons } from './services/merged-persons';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
+import { NotificationSettingsService } from './services/notification-settings.service';
 import { PreferencesService } from './services/preferences.service';
 import { PushDevicesService } from './services/push-devices.service';
 import { RecipientAddresses } from './services/recipient-addresses';
@@ -90,6 +92,11 @@ import { MessageSequencesService } from './sequences/message-sequences.service';
 import { MessageTemplatesService } from './sequences/message-templates.service';
 import { ScheduledMessageSender } from './sequences/scheduled-message-sender';
 import { SubjectFactsReader } from './sequences/subject-facts';
+import { MessageThreadReviewsService } from './threads/message-thread-reviews.service';
+import { MessageThreadsService } from './threads/message-threads.service';
+import { DEFAULT_MESSAGING_POLICY, MESSAGING_POLICY } from './threads/messaging.policy';
+import { ThreadNotices } from './threads/thread-notices';
+import { ThreadParties } from './threads/thread-parties';
 
 /** The selector that chooses each external channel's adapter (§5.2). */
 const CHANNEL_SELECTORS: Record<'push' | 'email' | 'sms', ProviderSelector> = {
@@ -129,6 +136,7 @@ const providers: Provider[] = [
   MergedPersons,
   RecipientAddresses,
   PreferencesService,
+  NotificationSettingsService,
   NotificationsService,
   DeliveryWorker,
   InboxService,
@@ -155,6 +163,14 @@ const providers: Provider[] = [
   MessageTemplatesService,
   MessageSequencesService,
   ScheduledMessageSender,
+  // SPK-COMMS-010 (proposed amendment PA-12, capability coach_messaging): a family and a coach
+  // writing through the park, and the team thread. Length, rate and withdrawal values are policy
+  // content (DEC-109, DEC-110 pending).
+  { provide: MESSAGING_POLICY, useValue: DEFAULT_MESSAGING_POLICY },
+  ThreadParties,
+  MessageThreadsService,
+  MessageThreadReviewsService,
+  ThreadNotices,
 ];
 
 /**
@@ -176,10 +192,15 @@ const providers: Provider[] = [
     CalendarFeedController,
     MessagingWebhooksController,
     MessageSequencesController,
+    MessageThreadsController,
   ],
   exports: [
+    MessageThreadsService,
+    MessageThreadReviewsService,
+    MESSAGING_POLICY,
     NotificationsService,
     PreferencesService,
+    NotificationSettingsService,
     InboxService,
     CalendarFeedsService,
     CalendarEntriesService,
@@ -219,6 +240,7 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
     private readonly reminders: ActivityReminders,
     private readonly messageSchedule: MessageScheduleService,
     private readonly scheduledMessageSender: ScheduledMessageSender,
+    private readonly threadNotices: ThreadNotices,
     private readonly periodicJobs: PeriodicJobRegistry,
     @Inject(INTEGRATION_REGISTRY) private readonly integrations: IntegrationRegistryPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -352,6 +374,14 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       { failureOwner: 'support_operator' },
     );
     // SPK-COMMS-002 notices about competition facts (COM-03, COM-06; IF-22).
+    // SPK-COMMS-010 (proposed amendment PA-12): a new message in a thread reaches the other side
+    // as an in-app notice (and the inbox badge); the notice never holds the message's text.
+    this.registry.on<EventPayload<typeof ThreadMessagePosted>>(
+      ThreadMessagePosted.type,
+      'communications.notify_thread_message',
+      (event, ctx) => this.threadNotices.onMessagePosted(ctx.trx, event),
+      { failureOwner: 'front_desk' },
+    );
     this.registry.on<EventPayload<typeof CompetitionEvents.teamInvitationCreated>>(
       CompetitionEvents.teamInvitationCreated.type,
       'communications.notify_team_invitation',
@@ -363,6 +393,12 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       'communications.notify_result_published',
       (event, ctx) => this.competitionNotices.onResultPublished(ctx.trx, event),
       { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof MatchEvents.incidentReported>>(
+      MatchEvents.incidentReported.type,
+      'communications.notify_injury_report',
+      (event, ctx) => this.competitionNotices.onIncidentReported(ctx.trx, event),
+      { failureOwner: 'program_manager' },
     );
     this.registry.on<EventPayload<typeof CompetitionEvents.availabilityRequested>>(
       CompetitionEvents.availabilityRequested.type,

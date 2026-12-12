@@ -32,6 +32,7 @@ import {
   session,
   sessionBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const ACTIONS = [
   'enrollment.read_package_entitlement',
@@ -65,12 +66,12 @@ describe('SCR-S-54 Session packages', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Session packages (SCR-S-54)' }));
+    await user.click(within(nav).getByRole('link', { name: 'Session packages' }));
     const pageEl = await screen.findByTestId('package-g-session-packages');
     expect(pageEl).toHaveAccessibleName('Session packages');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Session packages turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-074)');
+    expectDecisions(off, 'DEC-016', 'DEC-074');
     const item = await packageItem();
     expect(within(item).getByText('7 of 10 left (3 used)')).toBeInTheDocument();
     // New redemptions are not offered while off; reversal stays available.
@@ -90,10 +91,10 @@ describe('SCR-S-54 Session packages', () => {
       await within(item).findByRole('heading', { name: 'Ten-session pass: Ken Ito' }),
     ).toBeInTheDocument();
     expect(within(item).getByText('active')).toBeInTheDocument();
-    expect(within(item).getByText('Mon, Mar 1, 00:00 PST')).toBeInTheDocument();
+    expect(within(item).getByText('Mon, Mar 1, 12:00 AM PST')).toBeInTheDocument();
     expect(await within(item).findByText('Friday pickup')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load more session packages' })).toBeInTheDocument();
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent('POL-039, POL-007');
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-039', 'POL-007');
 
     await user.selectOptions(screen.getByLabelText('State'), 'expired');
     await waitFor(() =>
@@ -245,7 +246,7 @@ describe('SCR-S-54 Session packages', () => {
     const form = within(item).getByRole('form', { name: 'Book a session with a credit' });
     await user.click(await within(form).findByRole('radio', { name: 'Friday pickup' }));
     await user.click(
-      await within(form).findByRole('radio', { name: /Fri, Oct 30, 18:00 to 19:30 PDT/ }),
+      await within(form).findByRole('radio', { name: /Fri, Oct 30, 6:00 PM to 7:30 PM PDT/ }),
     );
     await user.click(within(form).getByRole('button', { name: 'Book the session' }));
     expect(
@@ -320,7 +321,7 @@ describe('SCR-S-54 Session packages', () => {
     render(noRole.at(PATH));
     expect(
       await screen.findByText(/Reading session packages is not available to you/),
-    ).toHaveTextContent('enrollment.read_package_entitlement');
+    ).toHaveTextContent('permission to read package entitlement');
     expect(noRole.fake.requests.some((r) => r.route === '/package-entitlements')).toBe(false);
   });
   it('SPK-SCHED-008: a session redeemed at another facility is shown in that facility’s zone', async () => {
@@ -353,11 +354,13 @@ describe('SCR-S-54 Session packages', () => {
     const item = await packageItem();
     await user.click(within(item).getByRole('button', { name: 'Show redemptions (1)' }));
     const redemptions = within(item).getByRole('list', { name: 'Redemptions' });
-    // 01:00 UTC is 21:00 in New York (EDT); the package offering's zone would say 18:00 PDT.
+    // 1:00 AM UTC is 9:00 PM in New York (EDT); the package offering's zone would say 6:00 PM PDT.
     expect(
-      await within(redemptions).findByText(/Fri, Oct 16, 21:00 to 22:30 EDT, booking confirmed/),
+      await within(redemptions).findByText(
+        /Fri, Oct 16, 9:00 PM to 10:30 PM EDT, booking confirmed/,
+      ),
     ).toBeInTheDocument();
-    expect(within(redemptions).queryByText(/18:00 to 19:30 PDT/)).toBeNull();
+    expect(within(redemptions).queryByText(/6:00 PM to 7:30 PM PDT/)).toBeNull();
   });
 
   it('§4.9: a reversal after a lost connection reads "Outcome not known yet"; Try again resends the same key and body', async () => {
@@ -410,7 +413,7 @@ describe('SCR-S-54 Session packages', () => {
     const form = within(item).getByRole('form', { name: 'Book a session with a credit' });
     await user.click(await within(form).findByRole('radio', { name: 'Friday pickup' }));
     await user.click(
-      await within(form).findByRole('radio', { name: /Fri, Oct 30, 18:00 to 19:30 PDT/ }),
+      await within(form).findByRole('radio', { name: /Fri, Oct 30, 6:00 PM to 7:30 PM PDT/ }),
     );
     await user.click(within(form).getByRole('button', { name: 'Book the session' }));
     const unknown = await within(form).findByTestId('state-outcome-unknown');

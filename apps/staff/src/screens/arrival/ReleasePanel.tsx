@@ -627,7 +627,7 @@ function ReleaseForm({
         label="If the collector is not authorised, escalate under the pickup procedure"
         checked={escalate}
         onChange={setEscalate}
-        hint="The pickup procedure is pending (DEC-005, Operations); without escalation a denial is recorded and raised for follow-up."
+        hint="The pickup procedure waits on a decision by Operations; without escalation a denial is recorded and raised for follow-up."
       />
       {escalate ? (
         <TextAreaField

@@ -113,7 +113,7 @@ export function MembershipOfferings() {
         <h3 id="membership-offerings-title">Membership offerings</h3>
         <p className="caption">
           Read-only: what a membership includes, its term and renewal notice are set with the
-          offering in Programs and camps (SCR-S-14).
+          offering in Programs and camps.
         </p>
         <QueryBoundary
           query={pages}

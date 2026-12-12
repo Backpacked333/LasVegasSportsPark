@@ -59,7 +59,7 @@ import { PersonIdField } from '../../features/insight-admin/PersonSearch';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 import { PageHeader } from '../../ui/Page';
@@ -157,7 +157,7 @@ function MembershipSummary({
     <div className="row-text">
       <span className="row-title" id={membershipTitleId(idPrefix, membership)}>
         {personName !== undefined ? `${personName ?? 'Name not available'} · ` : ''}
-        Membership {shortId(membership.id)}: {membership.roles.map(roleLabel).join(', ')}
+        Membership: {rolesOf(membership)}
       </span>
       <StatusBadge tone={badge.tone} label={badge.label} />
       <span className="caption">Facility scope: {scopeText(membership.facilityIds, name)}</span>
@@ -170,6 +170,14 @@ function MembershipSummary({
       </span>
     </div>
   );
+}
+
+/**
+ * A membership named by its roles ("Scheduler, coach"), never by its id (tour issue 2-6): a person
+ * holds one membership per set of roles they were given together.
+ */
+function rolesOf(membership: Pick<StaffMembership, 'roles'>): string {
+  return membership.roles.map(roleLabel).join(', ') || 'no role';
 }
 
 function YourAccess() {
@@ -307,7 +315,7 @@ function AssignRoles() {
       .then((membership) => {
         setDraft(EMPTY_DRAFT);
         setCheckedPerson(null);
-        setSuccess(`Membership ${shortId(membership.id)} ${membership.status}`);
+        setSuccess(`Membership for ${rolesOf(membership)}: ${plainWords(membership.status)}`);
       })
       .catch(() => undefined);
   const submit = (event: FormEvent) => {
@@ -458,7 +466,7 @@ function ChangeMembership({
     <form
       className="ia-form"
       onSubmit={submit}
-      aria-label={`Change membership ${shortId(membership.id)}`}
+      aria-label={`Change the membership for ${rolesOf(membership)}`}
       noValidate
     >
       <CheckboxGroup
@@ -537,7 +545,7 @@ function EndMembership({
     <form
       className="ia-form"
       onSubmit={submit}
-      aria-label={`End membership ${shortId(membership.id)}`}
+      aria-label={`End the membership for ${rolesOf(membership)}`}
       noValidate
     >
       <TextField
@@ -603,15 +611,13 @@ function MembershipRow({
     setMode('view');
     setReloadNote(false);
     onOutcome(
-      `Changes saved: membership ${shortId(result.id)} is ${result.status} with ${result.roles
-        .map(roleLabel)
-        .join(', ')} (revision ${result.revision})`,
+      `Changes saved: the membership for ${rolesOf(result)} is ${plainWords(result.status)} (revision ${result.revision})`,
     );
   };
   const ended = (result: StaffMembership) => {
     setMode('view');
     setReloadNote(false);
-    onOutcome(`Membership ${shortId(result.id)} ${result.status}`);
+    onOutcome(`Membership for ${rolesOf(result)}: ${plainWords(result.status)}`);
   };
   const titleId = membershipTitleId('membership', membership);
   return (
@@ -665,7 +671,7 @@ function MembershipRow({
       <AuditTrail
         targetType="staff_membership"
         targetId={membership.id}
-        subject={`membership ${shortId(membership.id)}`}
+        subject={`the membership for ${rolesOf(membership)}`}
       />
     </li>
   );

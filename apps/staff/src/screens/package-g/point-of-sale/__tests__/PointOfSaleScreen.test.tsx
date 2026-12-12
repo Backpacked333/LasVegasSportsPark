@@ -33,6 +33,7 @@ import {
   taxVersion,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../../testing/test-app';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const POS = '/finance/point-of-sale';
 const ON = ['point_of_sale'] as const;
@@ -65,14 +66,12 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Point of sale (SCR-S-55)' }));
+    await user.click(within(nav).getByRole('link', { name: 'Point of sale' }));
     const pageEl = await screen.findByTestId('package-g-point-of-sale');
     expect(pageEl).toHaveAccessibleName('Point of sale');
     const notice = await within(pageEl).findByTestId('state-turned-off');
     expect(notice).toHaveTextContent('Point of sale turned off');
-    expect(notice).toHaveTextContent(
-      `(${CAPABILITY_PRESENTATION.point_of_sale.decisions.join(', ')})`,
-    );
+    expectDecisions(notice, ...CAPABILITY_PRESENTATION.point_of_sale.decisions);
     expect(notice).toHaveTextContent('Voids, returns, closing a register session');
     const list = await screen.findByRole('list', { name: 'Registers' });
     expect(within(list).getByText('Front desk (FD1)')).toBeInTheDocument();
@@ -210,7 +209,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     });
     render(app.at(`${POS}/products`));
     expect(await screen.findByTestId('no-approved-charges')).toHaveTextContent(
-      'No tax or fee is approved (DEC-057)',
+      'No tax or fee is approved:',
     );
   });
 
@@ -392,7 +391,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     expect(within(facts).getByText(/PDT/)).toBeInTheDocument();
     expect(within(facts).getByText('Oct 24, 2026')).toBeInTheDocument();
     const form = screen.getByRole('form', { name: 'Close the session' });
-    expect(form).toHaveTextContent('no tolerance is approved (POL-018)');
+    expect(form).toHaveTextContent('no tolerance is approved');
     await user.type(within(form).getByLabelText(/^Counted cash \(USD\)/), '122.10');
     await user.click(within(form).getByRole('button', { name: 'Close with this count' }));
     expect(await screen.findByText('short by $5.00: raised for finance')).toBeInTheDocument();
@@ -531,7 +530,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     });
     render(app.at(`${POS}/sessions/${SESSION_ID}`));
     expect(
-      await screen.findByText('Selling needs the permission finance.operate_register.'),
+      await screen.findByText('Selling needs permission to sell at a register.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Start a sale' })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Close the session' })).toBeNull();

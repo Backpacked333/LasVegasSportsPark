@@ -9,8 +9,8 @@
  * - Two choices, "Going" (sends `available`) and "Not going" (sends `unavailable`), as a radio
  *   group; the recorded answer stays visible in its journeys §3 phrase ("Available",
  *   "Unavailable", "No response").
- * - "Tentative" is not offered while DEC-064 is open, and nothing says so on the card: two choices
- *   are the whole offer.
+ * - "Maybe" (tentative) is offered while the organization's `tentative_rsvp` capability is on
+ *   (PA-14, DEC-064); off, nothing says so on the card: two choices are the whole offer.
  * - A viewer on no roster is not offered the choices; answering for a child is DEC-090, so the
  *   card says what to do instead (`pendingMessage`) and the decision is in "Details for support".
  * - The radio group is named "Are you going to this game?"; where several cards each carry one
@@ -38,10 +38,18 @@ import {
   type RsvpControlProps,
 } from './RsvpControl';
 import { rsvpStatus, type RsvpState } from './status';
+import { useTentativeOffered } from './tentative';
+import { a11yState } from '../../ui/a11y-state';
 
 /** The two inline choices and the answer each one sends. */
 export const INLINE_RSVP_CHOICES: readonly { state: RsvpState; label: string }[] = [
   { state: 'available', label: 'Going' },
+  { state: 'unavailable', label: 'Not going' },
+];
+/** The choices while the organization's `tentative_rsvp` capability is on (PA-14, DEC-064). */
+export const INLINE_RSVP_CHOICES_WITH_MAYBE: readonly { state: RsvpState; label: string }[] = [
+  { state: 'available', label: 'Going' },
+  { state: 'tentative', label: 'Maybe' },
   { state: 'unavailable', label: 'Not going' },
 ];
 
@@ -103,6 +111,7 @@ export function RsvpInline({
   const styles = useStyles();
   const { colors } = useTheme();
   const { rsvp, recorded, open, offline, choose, retry } = useRsvpAnswer(props);
+  const choices = useTentativeOffered() ? INLINE_RSVP_CHOICES_WITH_MAYBE : INLINE_RSVP_CHOICES;
   const disabled = offline || rsvp.isProcessing;
   return (
     <View style={styles.box} testID="rsvp">
@@ -114,7 +123,7 @@ export function RsvpInline({
       </View>
       {open ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.choices}>
-          {INLINE_RSVP_CHOICES.map(({ state, label }) => {
+          {choices.map(({ state, label }) => {
             const selected = recorded === state;
             return (
               <PressableScale
@@ -122,7 +131,7 @@ export function RsvpInline({
                 accessibilityRole="radio"
                 accessibilityLabel={label}
                 accessibilityHint={offline ? 'Needs a connection' : undefined}
-                accessibilityState={{ checked: selected, disabled, busy: rsvp.isProcessing }}
+                {...a11yState({ checked: selected, disabled, busy: rsvp.isProcessing })}
                 disabled={disabled}
                 haptic="selection"
                 onPress={() => choose(state)}

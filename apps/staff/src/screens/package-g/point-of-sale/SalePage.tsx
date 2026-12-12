@@ -327,7 +327,7 @@ function UnknownCardRecovery({ tenders }: { tenders: Schema<'PosTender'>[] }) {
       <p>
         The provider has not confirmed this card payment. The sale stays open and is not paid. Do
         not take the card again: reconcile the payment attempt from the provider&apos;s evidence
-        first (SPK-PAY-007).
+        first.
       </p>
       <ul aria-label="Card payments to reconcile">
         {tenders.map((t) =>

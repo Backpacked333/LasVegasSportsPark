@@ -31,6 +31,7 @@ import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ACCOUNTING_PATHS, BATCHES_PREFIX } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Batch = Schema<'AccountingExportBatch'>;
 
@@ -123,7 +124,7 @@ function PrepareBatch() {
   if (!offer.allowed(ACCOUNTING_ACTIONS.exportAccounting)) {
     return (
       <p className="caption">
-        Preparing batches needs the permission {ACCOUNTING_ACTIONS.exportAccounting}.
+        Preparing batches needs {permissionPhrase(ACCOUNTING_ACTIONS.exportAccounting)}.
       </p>
     );
   }

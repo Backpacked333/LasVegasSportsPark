@@ -19,9 +19,11 @@ import {
 } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { usePermissions } from '../../api/permissions';
 import { usePersonNames as usePersonNameEntries } from '../../api/person-names';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApi, useApp } from '../../providers/AppProviders';
+import type { PersonColourKey } from '../../ui/person-colors';
 import { calendarWindowQuery } from './calendar';
 
 type GetPath = PathsWithMethod<'get'>;
@@ -32,6 +34,8 @@ type Me = Schema<'Me'>;
 export const INBOX_PAGE_SIZE = 50;
 /** How far ahead Schedule and Home look by default: a display window, not a policy value. */
 export const SCHEDULE_WINDOW_DAYS = 28;
+
+export const PERSON_COLOURS_CAPABILITY = 'person_colours' as const;
 
 export function useSignedIn(): boolean {
   return useApp().session.status === 'signed_in';
@@ -146,6 +150,31 @@ export function usePersonNames(personIds: readonly string[], me: Me | undefined)
     names.set(id, entry?.state === 'ready' ? entry.name.givenName : UNNAMED_PERSON);
   }
   return names;
+}
+
+/**
+ * The colours families chose for these people (SPK-IAM-008 **Proposed**, PA-21), from the same
+ * `GET /v1/person-names` read as their names (no second request). Empty while the organization's
+ * `person_colours` capability is off: the apps then derive every colour as before.
+ */
+export function usePersonColourChoices(
+  personIds: readonly string[],
+  me: Me | undefined,
+): Map<string, PersonColourKey> {
+  const selfId = me?.principal.personId ?? null;
+  const others = useMemo(
+    () => [...new Set(personIds)].filter((id) => id !== selfId).sort(),
+    [personIds, selfId],
+  );
+  const on = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
+  const entries = usePersonNameEntries(me !== undefined ? others : []);
+  const colours = new Map<string, PersonColourKey>();
+  if (!on) return colours;
+  for (const id of others) {
+    const entry = entries.get(id);
+    if (entry?.state === 'ready' && entry.name.colour) colours.set(id, entry.name.colour);
+  }
+  return colours;
 }
 
 export function nameOf(names: Map<string, string>, personId: string): string {
