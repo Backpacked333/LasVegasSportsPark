@@ -280,17 +280,33 @@ Status words follow §6.7 (Verified, Proposed, Pending decision).
 
 ### Shared primitives (`src/ui`), shown in every state at `/dev/ui` (development and demo builds)
 
-| Primitive          | File                   | Use                                                                                                                                                                                       |
-| ------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StatusBadge`      | `StatusBadge.tsx`      | Six tones (success, warning, error = `danger`, info, neutral, pending), glyph + word; `size="sm"` for the 20 px chips of dense cards.                                                     |
-| `Avatar`           | `Avatar.tsx`           | Photo, or initials on the person colour (`personColour(id)`, `--person-1..5`) when there is none or it fails; `ring`; `decorative` when the name is written beside it.                    |
-| `Toast`            | `Toast.tsx`            | `useToast().show({ message, onUndo?, action?, tone?, durationMs?, countdown? })`: 2.4 s, 5 s with Undo, one at a time (the replaced one's `onClose('replaced')` runs), above the tab bar. |
-| `Drawer`           | `Drawer.tsx`           | Right-hand panel over a dimmed page; Escape, ✕ or the scrim close it (not while `locked`); focus moves in, stays and returns (`useFocusTrap`).                                            |
-| `BottomSheet`      | `BottomSheet.tsx`      | Phone sheet: drag the handle down, the scrim, ✕ or Escape; `locked` while processing.                                                                                                     |
-| `Skeleton`         | `Skeleton.tsx`         | Blocks in the final layout; `SkeletonGroup` announces "Loading …" once.                                                                                                                   |
-| `SegmentedControl` | `SegmentedControl.tsx` | A radio group on a sunk track; arrow keys move and choose; `size="lg"` for desk tablets.                                                                                                  |
-| `OfflineBanner`    | `OfflineBanner.tsx`    | Amber, the time of the last good data, what needs a connection, the queued count; the shell's `ConnectivityBanner` uses it.                                                               |
-| `Flash`            | `Flash.tsx`            | A live number that flashes floodlight for 1 s when it changes.                                                                                                                            |
+| Primitive          | File                   | Use                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StatusBadge`      | `StatusBadge.tsx`      | Six tones (success, warning, error = `danger`, info, neutral, pending), glyph + word; `size="sm"` for the 20 px chips of dense cards.                                                                                                                                                                                                                               |
+| `Avatar`           | `Avatar.tsx`           | Photo, or initials on the person colour when there is none or it fails: the colour the family chose when the organization has `person_colours` on (**Proposed**, PA-21, DEC-125; `person-colours.tsx`, **Verified** by `ui/__tests__/person-colours.test.tsx`), else `personColour(id)` (`--person-1..5`); `ring`; `decorative` when the name is written beside it. |
+| `Toast`            | `Toast.tsx`            | `useToast().show({ message, onUndo?, action?, tone?, durationMs?, countdown? })`: 2.4 s, 5 s with Undo, one at a time (the replaced one's `onClose('replaced')` runs), above the tab bar.                                                                                                                                                                           |
+| `Drawer`           | `Drawer.tsx`           | Right-hand panel over a dimmed page; Escape, ✕ or the scrim close it (not while `locked`); focus moves in, stays and returns (`useFocusTrap`).                                                                                                                                                                                                                      |
+| `BottomSheet`      | `BottomSheet.tsx`      | Phone sheet: drag the handle down, the scrim, ✕ or Escape; `locked` while processing.                                                                                                                                                                                                                                                                               |
+| `Skeleton`         | `Skeleton.tsx`         | Blocks in the final layout; `SkeletonGroup` announces "Loading …" once.                                                                                                                                                                                                                                                                                             |
+| `SegmentedControl` | `SegmentedControl.tsx` | A radio group on a sunk track; arrow keys move and choose; `size="lg"` for desk tablets.                                                                                                                                                                                                                                                                            |
+| `OfflineBanner`    | `OfflineBanner.tsx`    | Amber, the time of the last good data, what needs a connection, the queued count; the shell's `ConnectivityBanner` uses it.                                                                                                                                                                                                                                         |
+| `Flash`            | `Flash.tsx`            | A live number that flashes floodlight for 1 s when it changes.                                                                                                                                                                                                                                                                                                      |
+
+People and account rules of the second pass (**Proposed**, each behind its switch; **Verified** by
+`src/ui/__tests__/person-colours.test.tsx`):
+
+- **A family's colour on every avatar** (PA-21, SPK-IAM-008, `person_colours`, DEC-125):
+  `PersonColoursProvider` (in `AppProviders`) reads the colours of the people on screen with one
+  `GET /v1/person-names` per moment (names only, §4.14); the coach's list hands them over from
+  `GET /v1/attendance`, since a coach may not read person names. Off, nothing is read and the
+  derived colour stands. The name is always beside the avatar.
+- **Which care notes flag** (PA-21, SPK-IAM-009, `care_note_flags`, DEC-126): the pass scan (S 2a)
+  and the coach's tile flags (S 2d) come from the API with flagged notes only. The audited detail
+  reads mark a note "(not flagged for check-in)"; a looked-up person's unflagged notes are counted
+  and left to the person record, which marks them too. Off, every note flags.
+- **The pass symbol** (PA-22, SPK-ENTRY-010): nothing changed here. The camera scan already asks
+  for `qr_code` and sends what it reads as the typed reference. Not scanned on a facility tablet
+  (§6.3).
 
 Tokens added to `styles.css` (both themes): person colours, `--toast-*`, `--shadow-drawer`,
 `--shadow-sheet`, `--flash`, `--skeleton*`. Verified: `src/ui/__tests__/redesign-primitives.test.tsx`.
