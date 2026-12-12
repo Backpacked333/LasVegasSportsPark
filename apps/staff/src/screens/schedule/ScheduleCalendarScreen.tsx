@@ -90,8 +90,7 @@ import {
   type SlotMatch,
   type TimelineBlock,
 } from './schedule-model';
-import { useMoveAbility, useScheduleMove, type MoveProposal } from './useScheduleMove';
-import { RefundNoteDialog, needsRefundNote } from './RefundNoteDialog';
+import { useMoveControl } from './useMoveControl';
 import './schedule.css';
 import './schedule-redesign.css';
 
@@ -366,7 +365,6 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
   const [selected, setSelected] = useState<Selection>(null);
   const [slotPanel, setSlotPanel] = useState(false);
   const [booking, setBooking] = useState<BookingSlot | null>(null);
-  const [noteFor, setNoteFor] = useState<MoveProposal | null>(null);
   const [matches, setMatches] = useState<readonly SlotMatch[]>([]);
   const [announcement, setAnnouncement] = useState('');
   // Narrow (a phone, or a tablet in portrait): the rail opens over the page.
@@ -435,12 +433,12 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
 
   const inventory = resources.data ?? [];
   const spaceName = (id: string) => inventory.find((r) => r.id === id)?.name ?? 'another space';
-  const ability = useMoveAbility(facility.id);
-  const mover = useScheduleMove({
+  const moves = useMoveControl({
     facilityId: facility.id,
     timeZone: tz,
     spaceName,
     onPublished: () => pinned.showLatest(),
+    announce: setAnnouncement,
   });
   const openDrafts = (drafts.data ?? []).filter(isOpenDraft);
 
@@ -573,14 +571,6 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
           }
         : {}),
     });
-  };
-
-  const onDrop = (proposal: MoveProposal) => {
-    if (needsRefundNote(proposal)) {
-      setNoteFor(proposal);
-      return;
-    }
-    void mover.propose(proposal);
   };
 
   const mayReadUse = useActionAllowed('reporting.view_utilization', facility.id);
@@ -771,7 +761,7 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
                   facilityId={facility.id}
                   rangeLabel={rangeLabel}
                   truncated={truncated}
-                  moveTip={ability.reason}
+                  moveTip={moves.control.ability.reason}
                   onClear={() => setSelected(null)}
                   onPublished={() => pinned.showLatest()}
                 />
@@ -884,15 +874,7 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
                           }
                           holds={liveHolds}
                           onHold={onHoldBlock}
-                          move={{
-                            ability,
-                            pending: mover.pending,
-                            onDrop,
-                            onRefused: (message) => {
-                              setAnnouncement(message);
-                              toast.show({ tone: 'error', message });
-                            },
-                          }}
+                          move={moves.control}
                         />
                         <div className="card-foot">
                           <TrackLegend />
@@ -987,18 +969,7 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
           onClose={() => setBooking(null)}
         />
       ) : null}
-      {noteFor ? (
-        <RefundNoteDialog
-          proposal={noteFor}
-          timeZone={tz}
-          onCancel={() => setNoteFor(null)}
-          onConfirm={(note) => {
-            const p = { ...noteFor, note };
-            setNoteFor(null);
-            void mover.propose(p);
-          }}
-        />
-      ) : null}
+      {moves.dialog}
     </div>
   );
 }

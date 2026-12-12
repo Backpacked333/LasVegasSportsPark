@@ -21,6 +21,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
+import { overlaps } from '../../features/schedule-facilities/time';
 import { PHONE_QUERY, useMediaQuery } from '../../layout/useMediaQuery';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -28,10 +29,11 @@ import { Icon } from '../../ui/Icon';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import type { StatusTone } from '../../ui/StatusBadge';
 import '../../ui/form-fields.css';
+import { useMoveControl } from '../schedule/useMoveControl';
 import { AssistantPanel } from './AssistantPanel';
 import { CancelGamesDialog } from './CancelGamesDialog';
 import { fieldDays, fieldIssues } from './field-readiness';
-import { FieldBoard } from './FieldBoard';
+import { FieldBoard, type BoardMoves } from './FieldBoard';
 import { NeedsAction, type IssueContext, type WaiverIssue } from './NeedsAction';
 import { NextHourStrip, type StripContext } from './NextHourStrip';
 import { ResolvedToday } from './ResolvedToday';
@@ -198,6 +200,58 @@ function FacilityToday({
   const [drawer, setDrawer] = useState<{ event: ScheduledEvent; focus: FixKind | null } | null>(
     null,
   );
+
+  // Dragging a booking on the field board (INTERACTIONS 1a row 4): the day timeline's move control
+  // and rules. The schedule's own records are read only by a viewer who may move, for the clash
+  // feedback while dragging; the API's validation decides every move.
+  const [announcement, setAnnouncement] = useState('');
+  const moves = useMoveControl({
+    facilityId: facility.facilityId,
+    timeZone,
+    spaceName: (id) => spaceNames.get(id) ?? 'another space',
+    announce: setAnnouncement,
+  });
+  const mayDrag = moves.control.ability.allowed && !phone && facility.activities.visible;
+  const inventory = useApiQuery({
+    path: '/resources',
+    request: { query: { facilityId: facility.facilityId } },
+    enabled: mayDrag,
+  });
+  const closures = useApiQuery({
+    path: '/closures',
+    request: { query: { facilityId: facility.facilityId } },
+    enabled: mayDrag,
+  });
+  const slotHolds = useApiQuery({
+    path: '/slot-holds',
+    request: {
+      query: {
+        facilityId: facility.facilityId,
+        start: facility.window.start,
+        end: facility.window.end,
+      },
+    },
+    enabled: mayDrag,
+    refetchInterval: TODAY_REFRESH_MS,
+  });
+  const boardMoves = useMemo<BoardMoves | undefined>(
+    () =>
+      mayDrag && inventory.data
+        ? {
+            control: moves.control,
+            inventory: inventory.data,
+            closures: (closures.data ?? []).filter(
+              (c) =>
+                (c.status === 'active' || c.status === 'pending') &&
+                overlaps(c.interval, facility.window),
+            ),
+            holds: (slotHolds.data?.items ?? []).filter(
+              (h) => Date.parse(h.expiresAt) > now.getTime(),
+            ),
+          }
+        : undefined,
+    [mayDrag, moves.control, inventory.data, closures.data, slotHolds.data, facility.window, now],
+  );
   const [cancelling, setCancelling] = useState<ScheduledEvent | null>(null);
   const openDrawer = useCallback(
     (event: ScheduledEvent, focus?: FixKind) => setDrawer({ event, focus: focus ?? null }),
@@ -274,6 +328,7 @@ function FacilityToday({
       error={status.error}
       onRetry={() => void status.refetch()}
       compact={phone}
+      moves={boardMoves}
     />
   );
   const issues = (
@@ -314,7 +369,8 @@ function FacilityToday({
       )}
       {drawer ? (
         <SessionDrawer
-          event={drawer.event}
+          // The latest read of the event: after a move the drawer shows the new time and revision.
+          event={dayEvents.find((e) => e.id === drawer.event.id) ?? drawer.event}
           focus={drawer.focus}
           context={{
             timeZone,
@@ -332,6 +388,10 @@ function FacilityToday({
           }}
         />
       ) : null}
+      {moves.dialog}
+      <p className="visually-hidden" role="status">
+        {announcement}
+      </p>
       {cancelling && resources ? (
         <CancelGamesDialog
           origin={cancelling}
