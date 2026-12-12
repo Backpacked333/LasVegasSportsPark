@@ -31,17 +31,24 @@ import { fonts, layout, makeStyles, radius, spacing } from '../../ui/theme';
 
 type PersonWaivers = Schema<'PersonWaivers'>;
 
-export type Readiness = 'cleared' | 'waiver' | 'unknown';
+export type Readiness = 'cleared' | 'unsigned' | 'waiver' | 'unknown';
 
-/** The arrival status from a person's waivers (SPK-REG-011). */
+/**
+ * The arrival status from a person's waivers (SPK-REG-011), judged as the desk's arrival check
+ * judges it: an unsigned waiver whose approved rule blocks is "needed first"; one that only warns
+ * still clears the person, and says it is not signed (tour issue 7).
+ */
 export function readinessOf(waivers: PersonWaivers | undefined): Readiness {
   if (!waivers) return 'unknown';
-  if (waivers.waivers.some((w) => w.status !== 'current')) return 'waiver';
+  const open = waivers.waivers.filter((w) => w.status !== 'current');
+  if (open.some((w) => w.rule?.enforcement === 'block')) return 'waiver';
+  if (open.length > 0) return 'unsigned';
   return 'cleared';
 }
 
 export const READINESS_WORDS: Readonly<Record<Readiness, string>> = {
   cleared: '✓ Cleared to play',
+  unsigned: '✓ Cleared · ▲ waiver not signed yet',
   waiver: '▲ Waiver needed first',
   unknown: '● Status not checked',
 };
@@ -59,7 +66,11 @@ function Readiness({ person, now }: { person: HouseholdPerson; now: Date }) {
     <View
       style={[
         styles.status,
-        state === 'cleared' ? styles.cleared : state === 'waiver' ? styles.warn : styles.neutral,
+        state === 'cleared' || state === 'unsigned'
+          ? styles.cleared
+          : state === 'waiver'
+            ? styles.warn
+            : styles.neutral,
       ]}
       accessible
       accessibilityLabel={`${READINESS_WORDS[state].slice(2)}${asOf}`}
@@ -68,7 +79,7 @@ function Readiness({ person, now }: { person: HouseholdPerson; now: Date }) {
       <Text
         style={[
           styles.statusText,
-          state === 'cleared'
+          state === 'cleared' || state === 'unsigned'
             ? styles.clearedText
             : state === 'waiver'
               ? styles.warnText

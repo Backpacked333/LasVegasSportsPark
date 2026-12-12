@@ -39,7 +39,13 @@ import { illustrations } from '../../artwork/manifest';
 import { PaySheet } from '../../features/money/PaySheet';
 import { formatMoney } from '../../features/money/format';
 import { useFilterPeople, useHousehold, type HouseholdPerson } from '../../features/home/household';
-import { todoItems, todoSummary, useTodoReads, type TodoItem } from '../../features/home/todo';
+import {
+  todoItems,
+  todoSummary,
+  useTodoReads,
+  type TodoItem,
+  waiverBlocksCheckIn,
+} from '../../features/home/todo';
 import { registrationRoutes } from '../../features/registration/routes';
 import {
   JoinTeamSheet,
@@ -345,6 +351,10 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
     (d) => !items.some((i) => i.id === d.item.id) && shown([d.item.personId]),
   );
   const needsWaiver = new Set(items.filter((i) => i.kind === 'sign').map((i) => i.personId));
+  // Only a waiver whose approved rule blocks keeps a child from checking in (SPK-REG-011; the
+  // desk's arrival check judges it the same way). A "warn" waiver is still asked for, without
+  // saying check-in is refused (tour issue 7).
+  const blocksCheckIn = waiverBlocksCheckIn(items);
   /** Rows of the To do card that act in place (the rows that open an item follow them). */
   const inPlace = items.length + doneOnly.length;
 
@@ -631,6 +641,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
               inbox={inbox.data?.items ?? []}
               now={now}
               needsWaiver={needsWaiver}
+              blocksCheckIn={blocksCheckIn}
               onSign={(personId) =>
                 setSheet({ kind: 'sign', personId, itemId: `sign:${personId}` })
               }

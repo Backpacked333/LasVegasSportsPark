@@ -9,7 +9,9 @@
  * - Under it: Kickoff / Starts with the end time, Where (field, then facility), the latest change
  *   (old and new, SPK-COMMS-005) and the required action; for a game, "Is Maya going?" with the
  *   answer control (`GameAnswer`); for a class whose participant has a waiver to sign, "▲ Leo
- *   can't check in yet" with Sign on the warning tint (the prototype's Leo hero).
+ *   can't check in yet" with Sign on the warning tint (the prototype's Leo hero) when the
+ *   waiver's approved rule blocks check-in, else "▲ Leo's waiver isn't signed" with Sign: the
+ *   desk clears a "warn" waiver, so the app never says check-in is refused (tour issue 7).
  * - The current status of a class or camp (SPK-UX-004: "Confirmed", "Payment processing" and
  *   the rest never look alike) is a badge on the picture's top right corner, so the first screen
  *   keeps room for To do; it is also part of the card's spoken name.
@@ -282,6 +284,11 @@ export interface TodayHeroProps {
   now: Date;
   /** People with a waiver to sign (Sign opens the sheet for them). */
   needsWaiver: ReadonlySet<string>;
+  /**
+   * Of those, the people whose unsigned waiver blocks check-in by its approved rule
+   * (`enforcement: 'block'`); the others may check in and are asked to sign (tour issue 7).
+   */
+  blocksCheckIn?: ReadonlySet<string>;
   onSign: (personId: string) => void;
   onPass: (personId: string | null) => void;
 }
@@ -409,6 +416,7 @@ function SessionHero({
   names,
   now,
   needsWaiver,
+  blocksCheckIn,
   onSign,
   onPass,
 }: TodayHeroProps & { item: FamilyCalendarItem }) {
@@ -423,7 +431,8 @@ function SessionHero({
   const pill = pillFor(model.start, model.end, now, zone);
   const notice = zoneNotice(model.zone, model.start ?? item.start);
   const art = artworkFor(offering ?? { title: model.title }, 'wide');
-  const blocked = needsWaiver.has(item.personId);
+  const unsigned = needsWaiver.has(item.personId);
+  const blocked = unsigned && (blocksCheckIn?.has(item.personId) ?? false);
   const name = person?.self ? 'You' : (person?.givenName ?? participant);
   // A session names its space by id when its place is one space, else by its place label: the
   // gate shows when either is a recorded space.
@@ -468,13 +477,18 @@ function SessionHero({
           testID="next-activity-card-action"
         />
       ) : null}
-      {blocked ? (
-        <View style={styles.blocked} testID="hero-waiver-blocked">
+      {unsigned ? (
+        <View
+          style={styles.blocked}
+          testID={blocked ? 'hero-waiver-blocked' : 'hero-waiver-unsigned'}
+        >
           <Text variant="caption" style={styles.blockedText}>
             <Text variant="caption" style={styles.bold}>
-              {`▲ ${name} can't check in yet.`}
+              {blocked
+                ? `▲ ${name} can't check in yet.`
+                : `▲ ${name === 'You' ? 'Your' : `${name}'s`} waiver isn’t signed.`}
             </Text>
-            {' The waiver isn’t signed.'}
+            {blocked ? ' The waiver isn’t signed.' : ' Sign it before you arrive.'}
           </Text>
           <Button
             label="Sign"

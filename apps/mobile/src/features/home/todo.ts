@@ -207,3 +207,19 @@ export function useTodoReads(people: readonly HouseholdPerson[], selfId: string 
     },
   };
 }
+
+/**
+ * The people whose waiver to sign keeps them from checking in: only a waiver whose approved rule
+ * blocks (`enforcement: 'block'`, SPK-REG-011), as the desk's arrival check judges it. A "warn"
+ * waiver is still a To do, but the person may check in (tour issue 7).
+ */
+export function waiverBlocksCheckIn(items: readonly TodoItem[]): Set<string> {
+  return new Set(
+    items
+      .filter(
+        (i): i is Extract<TodoItem, { kind: 'sign' }> =>
+          i.kind === 'sign' && i.waiver.rule?.enforcement === 'block',
+      )
+      .map((i) => i.personId),
+  );
+}
