@@ -741,6 +741,51 @@ describe('messages between a family and a coach (SPK-COMMS-010, PA-12, M 4d, M 1
       await post(writer.auth, opened.body.id, { body: 'after the wait' }).expect(201);
     });
 
+    it('SPK-COMMS-010: the rate limit holds across threads: an author posting at once to several of their threads gets exactly the limit accepted and the rest RATE_LIMITED', async () => {
+      const writer = await adult();
+      const threads: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const child = await createPersonFixture(t, { kind: 'child' });
+        await createRelationshipFixture(t, {
+          actorPersonId: writer.id,
+          subjectPersonId: child,
+          permissions: ['receive_messages'],
+        });
+        await addRosterMemberFixture(t, { teamEntryId, personId: child });
+        const opened = await open(writer.auth, {
+          kind: 'direct',
+          contextType: 'team_entry',
+          contextId: teamEntryId,
+          subjectPersonId: child,
+        }).expect(200);
+        threads.push(opened.body.id as string);
+      }
+      const limit = DEFAULT_MESSAGING_POLICY.messageRates[0]?.limit ?? 0;
+      const attempts = limit + 2;
+      // All at once, spread over the three threads: each thread's row lock alone would let every
+      // thread count before the others commit (PostgreSQL); the per-author lock orders them.
+      const results = await Promise.all(
+        Array.from({ length: attempts }, (_, i) =>
+          post(writer.auth, threads[i % threads.length] as string, { body: `at once ${i + 1}` }),
+        ),
+      );
+      const statuses = results.map((r) => r.status);
+      expect(statuses.filter((s) => s === 201)).toHaveLength(limit);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(attempts - limit);
+      for (const refused of results.filter((r) => r.status === 429)) {
+        expect(refused.body.code).toBe('RATE_LIMITED');
+      }
+      // The database holds exactly the accepted messages, in no more than the three threads.
+      const stored = await t.db
+        .selectFrom('thread_messages')
+        .select('thread_id')
+        .where('organization_id', '=', org)
+        .where('author_person_id', '=', writer.id)
+        .execute();
+      expect(stored).toHaveLength(limit);
+      expect(new Set(stored.map((m) => m.thread_id)).size).toBe(threads.length);
+    });
+
     it('SPK-COMMS-010: turned off again, conversations stay readable and messages can still be withdrawn, and nothing new can be written', async () => {
       const mineBefore = await post(parent, directId, { body: 'Before the switch' }).expect(201);
       await t.disableCapability('coach_messaging');
