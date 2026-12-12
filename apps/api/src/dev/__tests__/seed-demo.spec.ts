@@ -21,6 +21,7 @@ import { PrincipalResolver } from '../../modules/identity';
 import { localDateOf } from '../../modules/scheduling';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { WAIVER_KEY } from '../demo/catalog';
+import { COACH_MESSAGES_DEMO } from '../demo/coach-messages';
 import { DEMO_TIMEZONE, seedDemo, type DemoSeedSummary } from '../seed-demo';
 
 /**
@@ -416,6 +417,65 @@ describe('demo dataset (ADR-007)', () => {
     const sent = schedule.messages.find((m) => m.status === 'sent');
     // Sent to the people of the eight approved teams (captains and players).
     expect(sent?.delivery?.recipientCount).toBeGreaterThanOrEqual(32);
+  });
+
+  it('SPK-COMMS-010 (proposed, PA-12): the family and its coach have a short conversation about the next game, the team has a coach post with an event card, and the staff coach has a family waiting for an answer', async () => {
+    const parentReads = await as('dev-parent');
+    const mine = await parentReads<{
+      items: {
+        id: string;
+        kind: string;
+        contextName: string;
+        viewerSide: string;
+        messageCount: number;
+        unreadCount: number;
+      }[];
+    }>('/v1/me/message-threads');
+    const direct = mine.items.find((thread) => thread.kind === 'direct');
+    expect(direct).toMatchObject({
+      contextName: 'Desert Foxes U9',
+      viewerSide: 'family',
+      messageCount: 3,
+    });
+    const messages = await parentReads<{
+      items: {
+        mine: boolean;
+        body: string;
+        about: { type: string; title: string } | null;
+        readByOtherSide: boolean | null;
+      }[];
+    }>(`/v1/message-threads/${direct?.id}/messages`);
+    expect(messages.items.map((m) => [m.mine, m.body])).toEqual([
+      [true, COACH_MESSAGES_DEMO.familyQuestion],
+      [false, COACH_MESSAGES_DEMO.coachAnswer],
+      [true, COACH_MESSAGES_DEMO.familyThanks],
+    ]);
+    // The conversation starts with the game it is about, and the coach has read it.
+    expect(messages.items[0]?.about).toMatchObject({ type: 'fixture' });
+    expect(messages.items[0]?.about?.title).toContain('Desert Foxes U9');
+    expect(messages.items[2]?.readByOtherSide).toBe(true);
+
+    // The team's thread: the coach's post to everyone, with the game as its event card.
+    const team = mine.items.find((thread) => thread.kind === 'team');
+    expect(team).toMatchObject({ contextName: 'Desert Foxes U9', messageCount: 1 });
+    const posts = await parentReads<{
+      items: { body: string; authorSide: string; about: { type: string } | null }[];
+    }>(`/v1/message-threads/${team?.id}/messages`);
+    expect(posts.items).toMatchObject([
+      { body: COACH_MESSAGES_DEMO.teamPost, authorSide: 'coach', about: { type: 'fixture' } },
+    ]);
+
+    // The coach workspace of the staff app: the team's thread and a family's unread message.
+    const coachReads = await as('dev-coach');
+    const coached = await coachReads<{
+      items: { kind: string; contextName: string; unreadCount: number; viewerSide: string }[];
+      unreadTotal: number;
+    }>('/v1/me/message-threads?side=coach');
+    expect(coached.items.map((thread) => [thread.kind, thread.contextName]).sort()).toEqual([
+      ['direct', 'Hawks U10'],
+      ['team', 'Hawks U10'],
+    ]);
+    expect(coached.unreadTotal).toBe(1);
   });
 
   it('gives each staff role rows on its main screens and the seeded parent a populated app', async () => {
