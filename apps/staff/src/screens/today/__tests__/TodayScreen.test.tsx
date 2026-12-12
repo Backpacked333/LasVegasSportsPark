@@ -352,6 +352,47 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(kpis.getByText(/blocks a 5:15 start/)).toBeInTheDocument();
   });
 
+  it('tour issue 15 (§4.10, SPK-REPORT-004): a role without the financial reports (the front desk) never asks for sales; the tile says it is not available', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ staffRoles: ['front_desk'], actions: [] }),
+        'GET /reports/sales-by-product-line': {
+          status: 403,
+          body: apiErrorBody('ACCESS_DENIED'),
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
+    expect(await kpis.findByText('142')).toBeInTheDocument();
+    const taken = kpis.getByText('Taken today').closest('.kpi') as HTMLElement;
+    expect(within(taken).getByText('Not available to you')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/reports/sales-by-product-line')).toBe(false);
+  });
+
+  it('SPK-PAY-001: with the financial reports, Taken today shows the sales in money with POS and online apart', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_financial_reports'] }),
+        'GET /reports/sales-by-product-line': {
+          status: 200,
+          body: {
+            rows: [
+              { source: 'point_of_sale', salesMinor: 4_550, currency: 'USD' },
+              { source: 'online', salesMinor: 12_000, currency: 'USD' },
+            ],
+            columns: [],
+            values: [],
+          },
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
+    expect(await kpis.findByText('$165.50')).toBeInTheDocument();
+    expect(kpis.getByText('POS $45.50 · online $120')).toBeInTheDocument();
+  });
+
   it('SPK-READY-001: every start in the next hour shows its checks; a failed check marks the card and opens its fix', async () => {
     render(createTestApp({ routes: routes() as never }).at('/today'));
     const strip = within(await screen.findByRole('list', { name: 'Starts in the next hour' }));

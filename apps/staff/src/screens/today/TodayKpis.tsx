@@ -12,10 +12,14 @@
  *   point of sale and online), with payment outcomes still unknown from the Today feed.
  *
  * A figure the viewer may not read shows "Not available to you" (never zero, §4.10); a changed
- * figure flashes for 1 s (`Flash`).
+ * figure flashes for 1 s (`Flash`). Sales are a financial report
+ * (`reporting.view_financial_reports`): for a role without it (the front desk) the read is never
+ * made, so the screen causes no refusal, and the tile says so (tour issue 15).
  */
 import type { Schema } from '@sportspark/api-client';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
+import { minorDigits } from '../../features/registration-finance/format';
 import { Flash } from '../../ui/Flash';
 import { Kpi, KpiRow } from '../../ui/Page';
 import { Skeleton } from '../../ui/Skeleton';
@@ -23,12 +27,18 @@ import { localClock, type IssueCard, type TodayFacility } from './today-model';
 
 type Report = Schema<'ReportResponse'>;
 
+const SALES_VIEW_ACTION = 'reporting.view_financial_reports';
+
+/** A tile amount from minor units with the currency's own exponent (SPK-PAY-001). */
 function money(minor: number, currency: string): string {
+  const digits = minorDigits(currency);
+  const unit = 10 ** digits;
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
-    maximumFractionDigits: minor % 100 === 0 ? 0 : 2,
-  }).format(minor / 100);
+    minimumFractionDigits: minor % unit === 0 ? 0 : digits,
+    maximumFractionDigits: minor % unit === 0 ? 0 : digits,
+  }).format(minor / unit);
 }
 
 function hourWord(instant: number, timeZone: string, meridiem: boolean): string {
@@ -82,12 +92,14 @@ export function TodayKpis({
     request: { query: { facilityId: facility.facilityId, date: facility.localDate } },
     staleTime: 5 * 60_000,
   });
+  const permissions = usePermissions();
+  const maySeeSales = permissions.isPermitted(SALES_VIEW_ACTION, facility.facilityId);
   const sales = useApiQuery({
     path: '/reports/sales-by-product-line',
     request: {
       query: { facilityId: facility.facilityId, from: facility.localDate, to: facility.localDate },
     },
-    enabled: !phone,
+    enabled: !phone && maySeeSales === true,
     refetchInterval: 60_000,
   });
 
@@ -218,7 +230,9 @@ export function TodayKpis({
           tone="warning"
           label="Taken today"
           value={
-            pending(sales) ? (
+            maySeeSales === false ? (
+              '—'
+            ) : maySeeSales === undefined || pending(sales) ? (
               <Skeleton width={90} height={28} />
             ) : taken ? (
               <Flash value={taken.total}>{money(taken.total, taken.currency)}</Flash>
@@ -227,7 +241,7 @@ export function TodayKpis({
             )
           }
           sub={
-            sales.error ? (
+            maySeeSales === false || sales.error ? (
               'Not available to you'
             ) : unknownOutcomes > 0 ? (
               <span>
