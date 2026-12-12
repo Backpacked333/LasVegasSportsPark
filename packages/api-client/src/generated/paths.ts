@@ -62504,7 +62504,7 @@ export type components = {
         /** @enum {string} */
         CapabilityEnforcement: "commands" | "recorded_only";
         /** @enum {string} */
-        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist";
+        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "tentative_rsvp" | "enough_to_play";
         CapabilityList: {
             items: components["schemas"]["Capability"][];
         };
@@ -66092,6 +66092,7 @@ export type components = {
             away: components["schemas"]["FixtureSide"] | null;
             home: components["schemas"]["FixtureSide"];
             myResponse: components["schemas"]["AvailabilityState"] | null;
+            playersNeeded: number | null;
             responses: components["schemas"]["FixtureResponse"][];
             rosterStatus: components["schemas"]["RosterPlayingStatus"] | null;
             venue: components["schemas"]["FixtureVenue"] | null;
@@ -72834,6 +72835,7 @@ export type components = {
             } | null;
             opponentName: string | null;
             players: components["schemas"]["TeamSheetPlayer"][];
+            playersNeeded: number | null;
             /** Format: date-time */
             scheduledEnd: string | null;
             /** Format: date-time */

@@ -12,8 +12,10 @@
  * - "Who's playing": the side's answers as one bar and in words (going, maybe, not going, no
  *   answer: `FixtureSide.availability`), then the household person's answer as one line ("Maya is
  *   going" with Change); Change, or no answer yet, shows the answer control (`GameAnswer`, the same
- *   as Home: one shared answer). "Enough to play" needs a players-needed figure per game:
- *   **Pending decision** (`PROPOSED.playersNeeded`), hidden.
+ *   as Home: one shared answer). "✓ Enough to play" or the shortfall ("▲ 2 more needed") compares
+ *   the side's Going count with `FixtureDetail.playersNeeded` (the season's rule set, SPK-CAP-006,
+ *   PA-15 **Proposed**): the API sends it only while the organization's `enough_to_play` capability
+ *   is on, so with the switch off the card is as before; it leaves once the game has started.
  * - "Check in" opens the pass on that person (row 4); "Team chat" needs a messaging API:
  *   **Proposed** (`PROPOSED.teamChat`), shown disabled with the "Proposed" tag. "Message the coach"
  *   opens M 4d in its proposed state.
@@ -215,6 +217,8 @@ export function GameDay({
     result && result.homeScore !== null && result.awayScore !== null
       ? `${result.homeScore} – ${result.awayScore}`
       : null;
+  const started = !!fixture.scheduledStart && now.getTime() >= Date.parse(fixture.scheduledStart);
+  const enough = a && !scored ? enoughToPlay(a.available, fixture.playersNeeded, started) : null;
   const kickoff = fixture.scheduledStart ? formatTime(fixture.scheduledStart, zone) : null;
   const share = () => {
     const words = [
@@ -336,6 +340,18 @@ export function GameDay({
             <Text variant="title3" accessibilityRole="header">
               Who&apos;s playing
             </Text>
+            {enough ? (
+              <Text
+                style={[
+                  styles.enough,
+                  { color: enough.short === 0 ? theme.colors.success : theme.colors.warning },
+                ]}
+                accessibilityLabel={enough.label}
+                testID="game-day-enough"
+              >
+                {enough.words}
+              </Text>
+            ) : null}
           </View>
           <View
             style={styles.track}
@@ -493,6 +509,31 @@ function StandingsCard({ workspace }: { workspace: Workspace }) {
   );
 }
 
+/**
+ * "Enough to play" (SPK-CAP-006, PA-15 Proposed): the side's Going answers against the players
+ * the rule set needs to start. Null (nothing shown) when the API states no number (the
+ * capability is off) or the game has started: an answer is not attendance (SPK-CAP-003).
+ */
+export function enoughToPlay(
+  going: number,
+  playersNeeded: number | null | undefined,
+  started: boolean,
+): { short: number; words: string; label: string } | null {
+  if (playersNeeded === null || playersNeeded === undefined || started) return null;
+  const short = Math.max(0, playersNeeded - going);
+  return short === 0
+    ? {
+        short,
+        words: '✓ Enough to play',
+        label: `Enough to play: ${going} going, ${playersNeeded} needed`,
+      }
+    : {
+        short,
+        words: `▲ ${short} more needed`,
+        label: `${short} more ${short === 1 ? 'player' : 'players'} needed: ${going} going, ${playersNeeded} needed`,
+      };
+}
+
 const useStyles = makeStyles(({ colors }) => ({
   band: {
     backgroundColor: colors.pitch,
@@ -568,6 +609,7 @@ const useStyles = makeStyles(({ colors }) => ({
     borderRadius: radius.lg,
   },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  enough: { ...fonts.semibold, fontSize: 13, flexShrink: 0 },
   track: {
     flexDirection: 'row',
     height: 10,

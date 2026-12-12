@@ -51,7 +51,9 @@
           "uniforms",
           "open_amount_lines",
           "rental_rosters",
-          "team_waitlist"
+          "team_waitlist",
+          "tentative_rsvp",
+          "enough_to_play"
         ]
       },
       "CapabilityEnforcement": {
@@ -21191,6 +21193,12 @@
                 "items": {
                   "$ref": "#/components/schemas/FixtureResponse"
                 }
+              },
+              "playersNeeded": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -21199,7 +21207,8 @@
               "myResponse",
               "venue",
               "rosterStatus",
-              "responses"
+              "responses",
+              "playersNeeded"
             ]
           }
         ]
@@ -22045,6 +22054,12 @@
               "$ref": "#/components/schemas/TeamSheetPlayer"
             }
           },
+          "playersNeeded": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "teamAverageMinutes": {
             "type": "number"
           },
@@ -22123,6 +22138,7 @@
           "timezone",
           "venueName",
           "players",
+          "playersNeeded",
           "teamAverageMinutes",
           "lineup",
           "gameLog",

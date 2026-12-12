@@ -6,8 +6,10 @@
  *   /v1/fixtures/{id}/availability-requests`, which reaches only those without an answer), a
  *   played game whose score is not confirmed yet (the coach's game log without the official
  *   result, `GET /v1/fixtures/{id}/lineup`), a game played without a score, and offers to answer;
- * - a night card for the next session: the countdown pill, going / no answer / allergies, Lineup
- *   and Start game day for a game, Attendance and Pickup for a class;
+ * - a night card for the next session: the countdown pill, going / no answer / allergies, "Enough
+ *   to play" or the shortfall while the API states the players a game needs (SPK-CAP-006, PA-15
+ *   Proposed, the `enough_to_play` capability), Lineup and Start game day for a game, Attendance
+ *   and Pickup for a class;
  * - the rest of today as rows, then day chips for the week (a chip lists that day).
  *
  * Reads come from the existing workspace and team reads (coach-model.ts); nothing is decided here
@@ -36,6 +38,7 @@ import {
   weekDays,
   weekItems,
   type WeekItem,
+  enoughToPlay,
 } from './coach-model';
 import { clockOf, countdownText, CrewHero, dayLabelOf, localDayOf } from './crew-ui';
 import './crew.css';
@@ -237,6 +240,8 @@ function NextCard({
   const live = new Date(item.start).getTime() <= now.getTime();
   const going = item.availability?.available ?? 0;
   const noAnswer = item.availability?.noResponse ?? 0;
+  // SPK-CAP-006 (PA-15): only while the game still takes answers; the API sends no number when off.
+  const enough = live ? null : enoughToPlay(going, item.playersNeeded);
   return (
     <section className="crew-card crew-night" aria-labelledby={titleId}>
       <span className="crew-pill" data-testid="countdown">
@@ -267,6 +272,11 @@ function NextCard({
               <span>Allergies</span>
             </div>
           </div>
+          {enough ? (
+            <p className="crew-meta" data-testid="enough-to-play">
+              <StatusBadge tone={enough.tone} label={enough.label} size="sm" />
+            </p>
+          ) : null}
           {sheet?.lineup ? (
             <p className="crew-meta">
               {sheet.lineup.sharedAt

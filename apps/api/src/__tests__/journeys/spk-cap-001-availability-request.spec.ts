@@ -19,6 +19,8 @@ describe('SPK-CAP-001: a captain asks the team who can play (assembled applicati
   it('a scheduled fixture shows on the team; the request reaches only players without an answer (a child through the guardian who receives messages); a reminder reaches fewer; requests close at kickoff', async () => {
     const t: TestApp = await journeyApp({ clockStart: '2027-01-10T17:00:00Z' });
     try {
+      // PA-14 (DEC-064): the tentative answer is a per-organization switch; the journey uses it.
+      await t.enableCapability('tentative_rsvp');
       const lm = await staff(t, ['league_manager']);
       const pitch = await seedPitchWithHalves(t.db, {
         organizationId: t.organizationId,

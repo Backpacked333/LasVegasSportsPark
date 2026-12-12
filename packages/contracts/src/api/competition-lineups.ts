@@ -117,6 +117,11 @@ export const TeamSheetSchema = z
     timezone: z.string().nullable(),
     venueName: z.string().nullable(),
     players: z.array(TeamSheetPlayerSchema),
+    /**
+     * SPK-CAP-006 (PA-15, Proposed): the players the side needs at kickoff for the game to start
+     * (the season's rule set, `forfeit.minimumPlayersToStart`); null while `enough_to_play` is off.
+     */
+    playersNeeded: z.number().int().nullable(),
     /** The side's average minutes per rostered player this season (0 before any game log). */
     teamAverageMinutes: z.number(),
     lineup: LineupSchema.nullable(),

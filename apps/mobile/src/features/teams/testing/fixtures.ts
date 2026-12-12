@@ -456,6 +456,7 @@ export function fixtureDetail(
     responses: [],
     rosterStatus: null,
     venue: null,
+    playersNeeded: null,
     ...overrides,
   };
 }

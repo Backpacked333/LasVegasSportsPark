@@ -2,7 +2,9 @@
  * The game answer control of the redesign (handoff 1b "Is Maya going?", 1i, 3a, 3f; SPK-CAP-003):
  * "Is Maya going?", "8 of 12 answered", and Going / Maybe / Not going as one segmented control
  * (`SegmentedControl` `filled`). Shared by Home's hero and Game day; the write is `useGameAnswer`
- * (optimistic, Undo, revert on failure).
+ * (optimistic, Undo, revert on failure). "Maybe" is offered while the organization's
+ * `tentative_rsvp` capability is on (PA-14, DEC-064; `useTentativeOffered`); off, the control is
+ * Going / Not going, and an answer already recorded as Maybe still shows.
  *
  * Disabled, with the reason on one line, while offline ("Answering needs a connection.", 3f),
  * after kickoff ("Answers closed at kickoff"), when the game no longer takes answers, and for a
@@ -15,8 +17,8 @@ import { SegmentedControl, type Segment } from '../../ui/SegmentedControl';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, spacing } from '../../ui/theme';
 import { fixtureAcceptsRsvp } from '../today/status';
+import { useTentativeOffered } from '../today/tentative';
 import { ANSWER_WORDS, answerCounts, useGameAnswer, type Answer } from './answers';
-import { PROPOSED } from './proposed';
 
 type FixtureDetail = Schema<'FixtureDetail'>;
 type FixtureSide = Schema<'FixtureSide'>;
@@ -51,6 +53,9 @@ export function GameAnswer({
 }: GameAnswerProps) {
   const styles = useStyles();
   const offline = useConnectivity().reachable === false;
+  // PA-14 (DEC-064): "Maybe" only while the organization's switch is on; an answer that already
+  // reads tentative keeps its segment so it is still shown.
+  const maybeOffered = useTentativeOffered();
   const { shown, recorded, answer } = useGameAnswer({
     fixture,
     personId,
@@ -62,7 +67,7 @@ export function GameAnswer({
   const closed = started || !fixtureAcceptsRsvp(fixture.status);
   const counts = side ? answerCounts(side.availability, recorded, shown) : null;
   const segments: Segment<Answer>[] = (['available', 'tentative', 'unavailable'] as const)
-    .filter((state) => state !== 'tentative' || PROPOSED.maybeAnswer)
+    .filter((state) => state !== 'tentative' || maybeOffered || shown === 'tentative')
     .map((state) => ({ value: state, label: ANSWER_WORDS[state] }));
   const value =
     shown === 'available' || shown === 'tentative' || shown === 'unavailable' ? shown : null;

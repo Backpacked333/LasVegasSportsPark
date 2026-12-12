@@ -27,6 +27,11 @@ export interface WeekItem {
   teamName?: string;
   opponentName?: string | null;
   availability?: AvailabilitySummary;
+  /**
+   * SPK-CAP-006 (PA-15, Proposed): the players the game needs to start, as the API states it
+   * while the organization's `enough_to_play` capability is on; null otherwise.
+   */
+  playersNeeded?: number | null;
   fixtureStatus?: FixtureDetail['status'];
   /** A session: the coach's assignment. */
   assignmentId?: string;
@@ -98,6 +103,7 @@ export function weekItems(
       teamName: side.teamName,
       opponentName: other?.teamName ?? null,
       availability: side.availability,
+      playersNeeded: f.playersNeeded ?? null,
       fixtureStatus: f.status,
     });
   }
@@ -134,4 +140,20 @@ export function nextItem(items: readonly WeekItem[], now: Date): WeekItem | null
         new Date(i.end).getTime() > t && (i.kind === 'game' || i.assignmentStatus === 'accepted'),
     ) ?? null
   );
+}
+
+/**
+ * "Enough to play" (SPK-CAP-006, PA-15 Proposed): the Going answers against the players the rule
+ * set needs to start. Null (nothing shown) when the API states no number: the capability is off.
+ * An answer is not attendance (SPK-CAP-003), so this is a plan, never a readiness check.
+ */
+export function enoughToPlay(
+  going: number,
+  playersNeeded: number | null | undefined,
+): { tone: 'success' | 'warning'; label: string } | null {
+  if (playersNeeded === null || playersNeeded === undefined) return null;
+  const short = Math.max(0, playersNeeded - going);
+  return short === 0
+    ? { tone: 'success', label: `Enough to play (${going} going, ${playersNeeded} needed)` }
+    : { tone: 'warning', label: `${short} more needed (${going} going, ${playersNeeded} needed)` };
 }

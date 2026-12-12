@@ -137,6 +137,18 @@ export const CAPABILITY_PRESENTATION: Readonly<Record<CapabilityId, CapabilityPr
     decisions: ['DEC-016', 'DEC-104'],
     owner: PRODUCT_OWNER,
   },
+  tentative_rsvp: {
+    label: 'Tentative game answers',
+    customerLabel: '"Maybe" as a game answer',
+    decisions: ['DEC-016', 'DEC-064'],
+    owner: PRODUCT_OWNER,
+  },
+  enough_to_play: {
+    label: 'Players needed against answers',
+    customerLabel: '"Enough to play"',
+    decisions: ['DEC-016', 'DEC-112'],
+    owner: PRODUCT_OWNER,
+  },
 };
 
 export const CAPABILITY_IDS = Object.keys(CAPABILITY_PRESENTATION) as readonly CapabilityId[];

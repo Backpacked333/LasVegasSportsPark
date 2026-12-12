@@ -4,7 +4,7 @@
  *
  * - `POST /v1/fixtures/{id}/availability` with `personId` (a guardian holding `register` answers
  *   for a child: **Proposed**, DEC-090) and `state` `available` (Going), `tentative` (Maybe:
- *   **Proposed**, DEC-064) or `unavailable` (Not going), from the answer's revision
+ *   **Proposed** PA-14, offered while the `tentative_rsvp` capability is on, DEC-064) or `unavailable` (Not going), from the answer's revision
  *   (`expectedRevision`, CMP-04). One idempotency key per intent (`useApiCommand`).
  * - The new answer shows at once with "Saved: Maya is going. The coach can see it." and Undo for
  *   5 s (`ui/optimistic`); a failure puts the previous answer back and says it did not save, with
