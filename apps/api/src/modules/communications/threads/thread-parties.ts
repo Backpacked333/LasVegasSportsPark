@@ -68,6 +68,20 @@ export class ThreadParties {
     return this.entries.findTeamEntry(organizationId, teamEntryId, trx);
   }
 
+  /**
+   * The facility a team belongs to: its division's facility (competition's own fact), or null
+   * when the team is unknown, has no division, or its division names no facility.
+   */
+  async facilityOfTeam(
+    organizationId: string,
+    entry: TeamEntrySummary | null,
+    trx?: Trx,
+  ): Promise<string | null> {
+    if (!entry?.divisionId) return null;
+    const division = await this.entries.findDivision(organizationId, entry.divisionId, trx);
+    return division?.facilityId ?? null;
+  }
+
   findFixture(
     organizationId: string,
     fixtureId: string,

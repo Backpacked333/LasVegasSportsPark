@@ -1,10 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  errors,
   type MessageThreadReview,
   type Principal,
   type ReviewMessageThreadsInput,
 } from '@sportspark/contracts';
-import { AuditWriter, AuthorizationService, CLOCK, UnitOfWork, type Clock } from '../../../kernel';
+import {
+  AuditWriter,
+  AuthorizationService,
+  CLOCK,
+  UnitOfWork,
+  listFacilityScope,
+  type Clock,
+} from '../../../kernel';
 import { CommunicationsActions } from '../communications.actions';
 import { iso, organizationOf } from '../communications.shared';
 import { ThreadParties } from './thread-parties';
@@ -17,6 +25,14 @@ import { ThreadParties } from './thread-parties';
  * every thread read is one audit record naming the reader, the reason and the thread (never the
  * text), written in the same transaction as the read; a review that finds no thread is audited
  * too. Coaches and families are not told of a review.
+ *
+ * Facility scope (§2.1, §4.3, §4.14): the review is authorized at the facility of the team's
+ * division, so a reviewer whose role is scoped to one facility reads that facility's teams only.
+ * A team with no facility of record (no division, or a division without a facility) and a
+ * `contextId` that names no team are reviewed by an organization-wide reviewer only: there is no
+ * facility to match a scoped role against, and conversations with children are not opened on a
+ * guess. A reviewer out of scope gets NOT_FOUND, the same answer whether or not the team exists
+ * (§4.10); a caller without the role at all gets ACCESS_DENIED as before.
  */
 @Injectable()
 export class MessageThreadReviewsService {
@@ -35,11 +51,26 @@ export class MessageThreadReviewsService {
   ): Promise<MessageThreadReview> {
     const organizationId = organizationOf(principal);
     return this.uow.run(async ({ trx }) => {
+      // The role first, anywhere in the organization: without it the answer is a plain refusal.
       await this.authorization.require(principal, CommunicationsActions.reviewMessageThreads, {
         type: 'message_thread',
         organizationId,
       });
       const entry = await this.parties.findTeam(organizationId, input.contextId, trx);
+      const facilityId = await this.parties.facilityOfTeam(organizationId, entry, trx);
+      if (facilityId) {
+        // The real target: the team's facility. Out of scope reads as not found.
+        await this.authorization.require(principal, CommunicationsActions.reviewMessageThreads, {
+          type: 'message_thread',
+          organizationId,
+          facilityId,
+          protected: true,
+        });
+      } else if (listFacilityScope(principal, CommunicationsActions.reviewMessageThreads)) {
+        // No facility of record: only a reviewer whose role covers the whole organization. The
+        // same answer as for another facility's team, so neither tells the caller what exists.
+        throw errors.protectedNotFound('message_thread');
+      }
       let q = trx
         .selectFrom('message_threads')
         .selectAll()

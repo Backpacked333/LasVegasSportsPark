@@ -841,6 +841,11 @@ idempotency store.
   and 200 a day per writer, 20 new direct conversations a day.
 - A safeguarding review writes one audit record per conversation read (and one when none is
   found), with the reason and never the text.
+- A safeguarding review is authorized at the facility of the team's division (§4.3): a reviewer
+  whose role is scoped to one facility reads that facility's teams only and gets NOT_FOUND for any
+  other team. A team with no facility of record (no division, or a division without a facility)
+  and an id that names no team are reviewed by an organization-wide reviewer only, with the same
+  NOT_FOUND for a scoped one. **Verified**: `__tests__/message-thread-reviews.spec.ts`.
 
 ### Known gaps of messages
 
