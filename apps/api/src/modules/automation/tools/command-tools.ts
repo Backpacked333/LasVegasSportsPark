@@ -5,6 +5,8 @@ import {
   DomainError,
   DraftChangeInputSchema,
   errors,
+  formatMoney,
+  money,
   z,
   type Audience,
   type ComposeNotificationInput,
@@ -625,7 +627,7 @@ export class CommandTools {
         }
         return {
           kind: 'financial_exception_explanation',
-          title: `Refund ${args.amountMinor} ${payment.currency} (minor units) of payment ${payment.id.slice(0, 8)}`,
+          title: `Refund ${formatMoney(money(args.amountMinor, payment.currency))} of payment ${payment.id.slice(0, 8)}`,
           summary: rationale ?? args.reason,
           facilityId: null,
           payload: {

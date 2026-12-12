@@ -179,6 +179,8 @@ describe('transfer financial consequence is recorded and owned (SPK-REG-010, §4
         status: 'open',
         owner_queue: 'finance_operator',
         affected_type: 'enrollment',
+        // SPK-PAY-001 (tour issue 4): the title staff read shows the amount as money.
+        title: 'Transfer accepted with a charge of $50.00 to settle',
         details: expect.objectContaining({
           consequence: expect.objectContaining(charge),
           toEnrollmentId: committed.body.newEnrollment.id,
@@ -261,6 +263,8 @@ describe('transfer financial consequence is recorded and owned (SPK-REG-010, §4
         status: 'open',
         owner_queue: 'finance_operator',
         affected_type: 'enrollment',
+        // SPK-PAY-001 (tour issue 4): the title staff read shows the amount as money.
+        title: 'Cancellation accepted with a refund of $100.00 to settle',
         details: expect.objectContaining({
           consequence: expect.objectContaining({
             kind: 'refund',

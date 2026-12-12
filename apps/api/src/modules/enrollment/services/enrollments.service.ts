@@ -5,6 +5,8 @@ import {
   PUBLIC_PUBLICATION_STATES,
   SessionBookingMachine,
   errors,
+  formatMoney,
+  money,
   newId,
   type AcceptedConsequence,
   type CancelEnrollmentInput,
@@ -119,6 +121,19 @@ export interface CreatePendingEnrollmentInput {
  * through EnrollmentPort inside its own transaction. Cancellation and transfer keep history: the
  * row is never deleted, a transfer links the old and new enrollments both ways (SPK-REG-010).
  */
+/**
+ * An amount in an exception title staff read (SPK-PAY-001: minor units and currency, formatted by
+ * the Money helpers; tour issue 4: never "8000 USD").
+ */
+function consequenceAmount(amountMinor: number, currency: string | null): string {
+  if (!currency) return String(amountMinor);
+  try {
+    return formatMoney(money(amountMinor, currency));
+  } catch {
+    return `${amountMinor} ${currency} (minor units)`;
+  }
+}
+
 @Injectable()
 export class EnrollmentsService implements EnrollmentPort {
   constructor(
@@ -1030,7 +1045,7 @@ export class EnrollmentsService implements EnrollmentPort {
           severity: 'warning',
           title: `Cancellation accepted with a ${consequence.kind}${
             consequence.amountMinor !== null
-              ? ` of ${consequence.amountMinor} ${consequence.currency ?? ''}`.trimEnd()
+              ? ` of ${consequenceAmount(consequence.amountMinor, consequence.currency)}`
               : ''
           } to settle`,
           affectedType: 'enrollment',
@@ -1821,7 +1836,7 @@ export class EnrollmentsService implements EnrollmentPort {
           severity: 'warning',
           title: `Transfer accepted with a ${consequence.kind}${
             consequence.amountMinor !== null
-              ? ` of ${consequence.amountMinor} ${consequence.currency ?? ''}`.trimEnd()
+              ? ` of ${consequenceAmount(consequence.amountMinor, consequence.currency)}`
               : ''
           } to settle`,
           affectedType: 'enrollment',
