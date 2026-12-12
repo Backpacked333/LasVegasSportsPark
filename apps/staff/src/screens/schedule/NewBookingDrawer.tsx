@@ -192,31 +192,43 @@ export function NewBookingDrawer({
       o.bookingTermsPolicyVersionId !== null &&
       all.findIndex((x) => x.id === o.id) === i,
   );
-  // Only offerings that book this space: their booking availability lists it for the day.
+  // Only offerings that book this space: their booking availability lists it for the day. A
+  // rental's availability is asked for a length (the API answers 400 without `durationMinutes`;
+  // a party's length is its own), so the slot's own length is sent: it is fixed for the drawer,
+  // so changing Length below does not ask again (tour issue 1).
   const dayStart = startOfLocalDay(localDateOf(slot.start, tz), tz);
   const dayEnd = new Date(Date.parse(dayStart) + 26 * 60 * MINUTE).toISOString();
+  const slotMinutes = Math.min(1440, Math.max(15, Math.round((slot.end - slot.start) / MINUTE)));
   const spaceFits = useQueries({
-    queries: bookable.map((o) => ({
-      queryKey: apiQueryKey('/offerings/{id}/booking-availability', {
-        path: { id: o.id },
-        query: { from: dayStart, to: dayEnd },
-      }),
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        (
-          await api.request('get', '/offerings/{id}/booking-availability', {
-            path: { id: o.id },
-            query: { from: dayStart, to: dayEnd },
-            signal,
-          })
-        ).data,
-      staleTime: 60_000,
-      retry: false,
-    })),
+    queries: bookable.map((o) => {
+      const query = {
+        from: dayStart,
+        to: dayEnd,
+        ...(o.kind === 'rental' ? { durationMinutes: slotMinutes } : {}),
+      };
+      return {
+        queryKey: apiQueryKey('/offerings/{id}/booking-availability', {
+          path: { id: o.id },
+          query,
+        }),
+        queryFn: async ({ signal }: { signal: AbortSignal }) =>
+          (
+            await api.request('get', '/offerings/{id}/booking-availability', {
+              path: { id: o.id },
+              query,
+              signal,
+            })
+          ).data,
+        staleTime: 60_000,
+        retry: false,
+      };
+    }),
   });
   const offerings = bookable.filter((o, i) =>
     (spaceFits[i]?.data?.resources ?? []).some((r) => r.resourceId === slot.resourceId),
   );
   const checkingOfferings = spaceFits.some((q) => q.isPending);
+  const checkFailed = spaceFits.find((q) => q.isError)?.error;
   const [offeringId, setOfferingId] = useState('');
   useEffect(() => {
     if (!offeringId && offerings.length > 0) {
@@ -571,7 +583,12 @@ export function NewBookingDrawer({
                 ))}
               </select>
               {errors.offering ? <span className="error-text">{errors.offering}</span> : null}
-              {!checkingOfferings && offerings.length === 0 ? (
+              {!checkingOfferings && offerings.length === 0 && checkFailed ? (
+                <span className="caption" role="alert">
+                  What books {resource?.name ?? 'this space'} could not be checked:{' '}
+                  {asApiError(checkFailed).message}
+                </span>
+              ) : !checkingOfferings && offerings.length === 0 ? (
                 <span className="caption">
                   No rental or party is set up for {resource?.name ?? 'this space'}. Spaces are
                   added to an offering in Programs.

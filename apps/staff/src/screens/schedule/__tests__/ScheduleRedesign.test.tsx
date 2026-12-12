@@ -5,7 +5,7 @@
  * blocks published or deleted, Day and Week keeping the date, the week's cells opening their day,
  * "Find a free slot" with Hold, and New booking from a held slot.
  */
-import type { FakeHandler } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -679,7 +679,7 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
     expect(within(drawer).queryByRole('button', { name: 'Release hold' })).not.toBeInTheDocument();
   });
 
-  it('S 5a: Enter picks the top customer; booking sends POST /bookings with the hold it consumes and shows the price the API quotes', async () => {
+  it('S 5a (tour issue 1, SPK-SCHED-011, ENR-13): from a held slot, Use lists the rental (its availability asked with a length), Enter picks the top customer, booking sends POST /bookings with the hold it consumes and shows the price the API quotes', async () => {
     const user = userEvent.setup();
     const OFFERING = {
       id: 'o-rent',
@@ -693,16 +693,24 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
     const app = createTestApp({
       routes: holdRoutes({
         'GET /offerings': page([OFFERING]),
-        'GET /offerings/{id}/booking-availability': {
-          status: 200,
-          body: {
-            offeringId: 'o-rent',
-            timezone: 'America/Los_Angeles',
-            durationMinutes: 60,
-            resourceCount: 1,
-            resources: [{ resourceId: INVENTORY[1]!.id, name: 'Pitch 1 North', freeIntervals: [] }],
-          },
-        },
+        // As the API answers: a rental's availability needs a length (tour issue 1).
+        'GET /offerings/{id}/booking-availability': (request) =>
+          request.query.durationMinutes
+            ? fakeResponse(200, {
+                offeringId: 'o-rent',
+                timezone: 'America/Los_Angeles',
+                durationMinutes: Number(request.query.durationMinutes),
+                resourceCount: 1,
+                resources: [
+                  { resourceId: INVENTORY[1]!.id, name: 'Pitch 1 North', freeIntervals: [] },
+                ],
+              })
+            : fakeResponse(
+                400,
+                apiErrorBody('VALIDATION_FAILED', {
+                  message: 'durationMinutes is required for a rental.',
+                }),
+              ),
         'GET /people': page([
           {
             id: 'p-luis',
@@ -746,6 +754,10 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
     await waitFor(() =>
       expect(within(drawer).getByRole('combobox', { name: 'Use' })).toHaveValue('o-rent'),
     );
+    expect(
+      app.fake.requests.find((r) => r.route === '/offerings/{id}/booking-availability')?.query,
+    ).toMatchObject({ durationMinutes: '90' });
+    expect(drawer).not.toHaveTextContent('No rental or party is set up');
     await user.click(within(drawer).getByRole('button', { name: 'Book and take payment' }));
     await waitFor(() =>
       expect(
