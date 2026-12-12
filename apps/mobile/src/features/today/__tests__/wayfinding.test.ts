@@ -73,6 +73,11 @@ describe('handoff M 1b: the gate a space is reached through', () => {
     expect(gateOf(data, { facilityId: FACILITY, name: 'Field 2 · North side' })?.name).toBe(
       'Gate B',
     );
+    // Letter case and punctuation are not told apart; other words are.
+    expect(gateOf(data, { facilityId: FACILITY, name: 'field 2' })?.name).toBe('Gate B');
+    expect(spaceOf(data, { facilityId: FACILITY, name: 'Indoor court, 1' })?.resourceId).toBe(
+      COURT_1,
+    );
     expect(gateOf(data, { facilityId: FACILITY, name: 'Field 2 (north half)' })).toBeNull();
     expect(gateOf(data, { facilityId: FACILITY, name: 'Field 20' })).toBeNull();
     expect(gateOf(data, { facilityId: FACILITY, name: 'Annex · Field 2' })).toBeNull();

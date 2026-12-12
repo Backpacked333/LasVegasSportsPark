@@ -7,7 +7,8 @@
  * address; a pair of spaces with no recorded walk shows no walk time. Nothing is estimated here.
  * A game names its space by id; a session's calendar item names it by its place label only, so a
  * session matches a space when the label is the space's name at that facility, or begins with it
- * before a " · " qualifier ("Court 2 · Indoor" is Court 2). Any other label matches nothing.
+ * before a " · " qualifier ("Court 2 · Indoor" is Court 2); letter case and punctuation are not
+ * told apart ("Field 1, north half" is "Field 1 north half"). Any other label matches nothing.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
@@ -53,6 +54,14 @@ export function useWayfindings(facilityIds: readonly (string | null | undefined)
   return map;
 }
 
+/** A name as it is compared: its words, whatever the letter case and punctuation between them. */
+function nameKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
 /** The recorded space a reference names, or null (not recorded, or another facility's read). */
 export function spaceOf(wayfinding: Wayfinding | undefined, ref: SpaceRef) {
   if (!wayfinding || !ref.facilityId || wayfinding.facilityId !== ref.facilityId) return null;
@@ -62,8 +71,9 @@ export function spaceOf(wayfinding: Wayfinding | undefined, ref: SpaceRef) {
   const label = ref.name?.trim();
   if (!label) return null;
   // The whole label first, then what stands before its first " · " qualifier.
-  for (const name of new Set([label, (label.split(' · ')[0] ?? label).trim()])) {
-    const named = wayfinding.spaces.filter((space) => space.name === name);
+  for (const name of new Set([nameKey(label), nameKey(label.split(' · ')[0] ?? label)])) {
+    if (!name) continue;
+    const named = wayfinding.spaces.filter((space) => nameKey(space.name) === name);
     // Two spaces of one name cannot be told apart by a label: say nothing rather than guess.
     if (named.length > 1) return null;
     if (named.length === 1) return named[0] ?? null;
