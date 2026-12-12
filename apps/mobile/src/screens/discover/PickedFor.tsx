@@ -17,7 +17,10 @@ import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
-import { formatDateOnly } from '../../features/registration/format';
+import { ageOnDate } from '../../features/registration/format';
+import { useKnownFacilityZone } from '../../features/today/known-zone';
+import { localDayKey } from '../../features/today/time';
+import { useNow } from '../../providers/AppProviders';
 import { useParticipants } from '../../features/registration/participants';
 import { registrationRoutes } from '../../features/registration/routes';
 import { Carousel } from '../../ui/Carousel';
@@ -38,6 +41,7 @@ export function PickedFor() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const tileWidth = Math.min(240, Math.round(width * 0.62));
+  const today = localDayKey(useNow(60_000), useKnownFacilityZone().zone);
   const { participants } = useParticipants();
   // Family members the account may register (the API checks again): never the adult themselves.
   const people = participants.filter((p) => !p.self && p.permissions.includes('register'));
@@ -98,7 +102,7 @@ export function PickedFor() {
           itemWidth={tileWidth}
           keyExtractor={(item) => item.offering.id}
           renderItem={({ item: { offering, reason } }) => {
-            const why = `${person.displayName} is ${reason.ageYears} on ${formatDateOnly(reason.referenceDate)}`;
+            const why = ageOnDate(person.displayName, reason.ageYears, reason.referenceDate, today);
             return (
               <MediaCard
                 form="tile"

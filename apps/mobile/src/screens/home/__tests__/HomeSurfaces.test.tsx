@@ -542,6 +542,30 @@ describe('M 1b Home "Today first"', () => {
     expect(mockPush).toHaveBeenLastCalledWith(`/registration/offering/${OFFERING_TWO}`);
   });
 
+  it('SPK-REG-002 (tour issue 4-6): an age on a date already past is said in the past, and filtered to "Me" Home suggests nothing for a child', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/offering-suggestions': ok({
+          basis: 'age',
+          items: [
+            {
+              offering: offering(OFFERING_TWO, 'Mini Kickers', null),
+              reason: { ageYears: 7, referenceDate: '2026-10-01' },
+            },
+          ],
+        }),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const card = await screen.findByTestId('home-picked-for');
+    expect(
+      within(card).getByText(/Sam was 7 on Oct 1, 2026\. Suggested by age only\./),
+    ).toBeOnTheScreen();
+    const chips = await screen.findByTestId('person-filter');
+    fireEvent.press(await within(chips).findByRole('radio', { name: /^Me\b/ }));
+    await waitFor(() => expect(screen.queryByTestId('home-picked-for')).toBeNull());
+  });
+
   it('Shell row 6: pull to refresh reads the page again and says "Updated just now"', async () => {
     const app = createTestApp({ routes: routes() });
     render(<HomeScreen />, { wrapper: app.wrapper });

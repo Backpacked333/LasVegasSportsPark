@@ -102,7 +102,7 @@ import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { fonts, layout, makeStyles, spacing, type, useTheme } from '../../ui/theme';
 import { FollowUp } from './FollowUp';
-import { HomePickedFor, pickedForPerson } from './HomePickedFor';
+import { HomePickedFor, homePickedFor } from './HomePickedFor';
 import { NoticeRow, RegistrationRow, UrgentLine } from './NeedsYou';
 import { registrationVerb } from './home-layout';
 import { usePendingRegistrations } from './pending-registrations';
@@ -325,7 +325,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
     dismissedCancel,
   );
 
-  const pickedFor = selected && !personOf(selected)?.self ? selected : pickedForPerson(me.data);
+  const pickedFor = homePickedFor(me.data, selected, !!selected && !!personOf(selected)?.self);
   const allRegistrations = [
     ...registrations.recovery,
     ...registrations.pending,
