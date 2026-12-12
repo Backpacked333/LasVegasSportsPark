@@ -13,9 +13,11 @@
  *   then goes to the next family by the queue's own rule.
  * - Offer to next: a passed or lapsed offer's place goes to the next family
  *   (`POST /v1/waitlist-entries/{id}/offer`, the same order and checks as the queue).
- * - Call family: shows the payer's phone (`GET /v1/people/{id}` contact points) and notes "Called
- *   8:52" on the row. **Proposed:** a contact log is not in the API; the note is kept on this
- *   device only.
+ * - Call family: shows the payer's phone (`GET /v1/people/{id}` contact points) and logs the call
+ *   in the staff contact log (`POST /v1/contact-log`, about this offer; **Proposed**, PA-19,
+ *   SPK-SUPPORT-004, behind the `contact_log` switch); the row reads "Called 8:52" from the log
+ *   (`GET /v1/contact-log` by the offers listed), so every colleague sees it. With the switch
+ *   off the note is kept on this device only, and says so.
  * - Extend (+12 h / +24 h): **Proposed** (PA-19, SPK-REG-013, DEC-121), behind the
  *   `waitlist_offer_rules` switch. The steps and limits are the server's
  *   (`GET /v1/waitlist-settings`); a step sends `POST /v1/waitlist-offers/{id}/extend` with the
@@ -28,6 +30,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useMemo, useState } from 'react';
+import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { asApiError, useIntentSend } from '../../api/useIntentSend';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -47,7 +50,11 @@ import { runningOut, shareLeft, shortDate, timeLeftLabel } from './triage-model'
 
 type Item = Schema<'WaitlistQueueItem'>;
 
-const OFFERS_INVALIDATE = [...QUEUE_INVALIDATE, ['api', '/waitlist-settings']];
+const OFFERS_INVALIDATE = [
+  ...QUEUE_INVALIDATE,
+  ['api', '/waitlist-settings'],
+  ['api', '/contact-log'],
+];
 
 const CALLS_KEY = 'sportspark.waitlist.calls';
 
@@ -126,6 +133,8 @@ export function WaitlistOffersTab() {
   const rules = settings.data;
   const [settingTo, setSettingTo] = useState<boolean | null>(null);
   const [settingReason, setSettingReason] = useState('');
+  // PA-19 (SPK-SUPPORT-004): calls are kept in the staff contact log when the switch is on.
+  const contactLogOn = usePermissions().isCapabilityEnabled('contact_log') === true;
   const [calls, setCalls] = useState<Record<string, string>>(readCalls);
   const [calling, setCalling] = useState<Item | null>(null);
   const [withdrawing, setWithdrawing] = useState<Item | null>(null);
@@ -157,6 +166,21 @@ export function WaitlistOffersTab() {
     (lapsed.data ?? [])
       .filter((w) => w.offeringId === item.offeringId && w.id !== item.id && w.position !== null)
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
+
+  const liveOfferIds = rows.filter((r) => r.state === 'offered').map((r) => r.offer.id);
+  const logged = useApiQuery({
+    path: '/contact-log',
+    request: {
+      query: { subjectType: 'waitlist_offer', subjectIds: liveOfferIds.slice(0, 100).join(',') },
+    },
+    enabled: contactLogOn && liveOfferIds.length > 0,
+  });
+  /** The latest call about an offer that was not taken back (the log is newest first). */
+  const calledAt = (row: Row): string | undefined =>
+    contactLogOn
+      ? logged.data?.items.find((e) => e.subject?.id === row.offer.id && e.retractedAt === null)
+          ?.contactedAt
+      : calls[row.item.id];
 
   const people = usePeople([
     ...rows.map((r) => r.item.participantPersonId),
@@ -277,7 +301,34 @@ export function WaitlistOffersTab() {
     }
   };
 
-  const logCall = (item: Item) => {
+  const logCall = async (item: Item, outcome: 'reached' | 'no_answer' | 'left_message' | null) => {
+    if (contactLogOn) {
+      const offer = item.offers.find((o) => o.status === 'offered') ?? lastOffer(item);
+      setBusy(`call:${item.id}`);
+      try {
+        await send(
+          `call:${offer?.id ?? item.id}:${now.toISOString()}:${outcome ?? 'none'}`,
+          'post',
+          '/contact-log',
+          {
+            body: {
+              personId: item.payerPersonId ?? item.participantPersonId,
+              channel: 'phone',
+              ...(outcome ? { outcome } : {}),
+              ...(offer ? { subject: { type: 'waitlist_offer', id: offer.id } } : {}),
+              ...(item.offering ? { facilityId: item.offering.facilityId } : {}),
+            },
+          },
+        );
+        setCalling(null);
+        toast.show({ tone: 'success', message: 'Call logged.' });
+      } catch (cause) {
+        toast.show({ tone: 'error', message: `Not logged: ${asApiError(cause).message}` });
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
     const next = { ...calls, [item.id]: now.toISOString() };
     setCalls(next);
     try {
@@ -334,7 +385,7 @@ export function WaitlistOffersTab() {
                       : state === 'passed'
                         ? { tone: 'neutral', text: 'Passed' }
                         : { tone: 'neutral', text: 'Ran out' };
-                const called = calls[item.id];
+                const called = calledAt(row);
                 return (
                   <tr key={`${item.id}-${offer.id}`} data-late={late || undefined}>
                     <td>
@@ -562,7 +613,9 @@ export function WaitlistOffersTab() {
           item={calling}
           name={nameOf(calling.participantPersonId)}
           onClose={() => setCalling(null)}
-          onLogged={() => logCall(calling)}
+          onLogged={(outcome) => void logCall(calling, outcome)}
+          server={contactLogOn}
+          busy={busy === `call:${calling.id}`}
         />
       ) : null}
       {settingTo !== null ? (
@@ -645,11 +698,16 @@ function CallDialog({
   name,
   onClose,
   onLogged,
+  server,
+  busy,
 }: {
   item: Item;
   name: string;
   onClose: () => void;
-  onLogged: () => void;
+  onLogged: (outcome: 'reached' | 'no_answer' | 'left_message' | null) => void;
+  /** The staff contact log keeps the call (PA-19); otherwise this device does. */
+  server: boolean;
+  busy: boolean;
 }) {
   const who = item.payerPersonId ?? item.participantPersonId;
   const read = useApiQuery({ path: '/people/{id}', request: { path: { id: who } } });
@@ -661,15 +719,33 @@ function CallDialog({
     <Dialog
       labelledBy="call-title"
       onClose={onClose}
-      width={420}
+      locked={busy}
+      width={server ? 480 : 420}
       header={<h3 id="call-title">Call about {name}’s place</h3>}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-          <Button onClick={onLogged}>Log the call</Button>
-        </>
+        server ? (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => onLogged('no_answer')}>
+              No answer
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => onLogged('left_message')}>
+              Left a message
+            </Button>
+            <Button busy={busy} onClick={() => onLogged('reached')}>
+              Reached them
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            <Button onClick={() => onLogged(null)}>Log the call</Button>
+          </>
+        )
       }
     >
       {read.error ? (
@@ -683,7 +759,14 @@ function CallDialog({
       ) : (
         <p>No phone number is on record for {person.givenName}.</p>
       )}
-      <span className="proposed-tag">◷ Proposed: the call note is kept on this device only</span>
+      {server ? (
+        <p className="caption">
+          Logging keeps who called, when and how it went, for your colleagues and the family’s
+          record. Nothing that was said is kept.
+        </p>
+      ) : (
+        <span className="proposed-tag">◷ Proposed: the call note is kept on this device only</span>
+      )}
     </Dialog>
   );
 }

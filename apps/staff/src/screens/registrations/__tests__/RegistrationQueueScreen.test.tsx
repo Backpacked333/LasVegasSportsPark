@@ -659,6 +659,59 @@ describe('S 2c waitlist offers', () => {
     expect(screen.getByText(/a freed place waits for staff/)).toBeVisible();
   });
 
+  it('SPK-SUPPORT-004 (PA-19): with the contact log on, Call family logs the call about the offer and the row reads it from the log', async () => {
+    const calls: unknown[] = [];
+    const { user, app } = await open(
+      {
+        'GET /me/permissions': mePermissions({ enabled: ['contact_log'] }),
+        'GET /waitlist-queue': offersQueue(),
+        'GET /contact-log': () => fakeResponse(200, { items: calls }),
+        'POST /contact-log': (request) => {
+          const body = request.body as { personId: string; outcome?: string };
+          const logged = {
+            id: 'call-1',
+            personId: body.personId,
+            channel: 'phone',
+            outcome: body.outcome ?? null,
+            subject: { type: 'waitlist_offer', id: 'offer-1' },
+            facilityId: 'f',
+            contactedAt: iso(NOW),
+            recordedByPersonId: 'staff-1',
+            mine: true,
+            retractedAt: null,
+          };
+          calls.push(logged);
+          return fakeResponse(201, logged);
+        },
+      },
+      '/registrations?tab=offers',
+    );
+    await screen.findByText(/Running out/);
+    const row = screen.getAllByRole('row').find((r) => r.textContent?.includes('Running out'))!;
+    expect(row).not.toHaveTextContent(/Called/);
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.method === 'GET' && r.route === '/contact-log')?.query,
+      ).toMatchObject({ subjectType: 'waitlist_offer', subjectIds: 'offer-1' }),
+    );
+    await user.click(within(row).getByRole('button', { name: 'Call family' }));
+    const dialog = await screen.findByRole('dialog', { name: /Call about Noah Birch/ });
+    expect(dialog).toHaveTextContent('Nothing that was said is kept.');
+    expect(dialog).not.toHaveTextContent('kept on this device only');
+    await user.click(within(dialog).getByRole('button', { name: 'No answer' }));
+    await waitFor(() =>
+      expect(posts(app, '/contact-log')[0]?.body).toEqual({
+        personId: ADULT_ID,
+        channel: 'phone',
+        outcome: 'no_answer',
+        subject: { type: 'waitlist_offer', id: 'offer-1' },
+        facilityId: 'f',
+      }),
+    );
+    await waitFor(() => expect(row).toHaveTextContent(/Called/));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('Withdraw asks first, then ends the offer through the staff removal with a reason', async () => {
     const far = entry({ offers: [offer({ expiresAt: iso(NOW + 20 * 3_600_000) })] });
     const { user, app } = await open(

@@ -461,6 +461,10 @@ function ActivityLog({ person }: { person: Person | null }) {
                   <span>
                     {e.title}
                     {e.amount ? ` · ${formatMoney(e.amount.amountMinor, e.amount.currency)}` : ''}
+                    {/* PA-19 (SPK-SUPPORT-004): a contact logged in error stays, marked. */}
+                    {e.record.type === 'contact_log_entry' && e.status === 'retracted'
+                      ? ' · taken back'
+                      : ''}
                   </span>
                 </li>
               );
