@@ -7,8 +7,9 @@
  *   (initials discs, the viewer's side in floodlight) with each one's place and record from the
  *   division's table ("2nd · 5-1-1", won-drawn-lost); the kickoff time on the venue's clock with
  *   the live countdown ("in 2 h 15 min", "Now"), or the score once there is a result; and a night
- *   card with the field and facility and "Map" (the device's maps app at the facility address; no
- *   gate pins and no arrival time exist in the API: "arrive by" is POL-046, pending).
+ *   card with the field, the facility and the gate the field is reached through when one is
+ *   recorded, and "Map" (the device's maps app at that gate's pin, else at the facility address).
+ *   No arrival time exists in the API: "arrive by" is POL-046, pending.
  * - "Who's playing": the side's answers as one bar and in words (going, maybe, not going, no
  *   answer: `FixtureSide.availability`), then the household person's answer as one line ("Maya is
  *   going" with Change); Change, or no answer yet, shows the answer control (`GameAnswer`, the same
@@ -26,7 +27,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
 import { useContext, useState } from 'react';
-import { Linking, Platform, Pressable, Share, View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useApiQuery } from '../../api/useApiQuery';
 import { answerSentence, recordedAnswer, type Answer } from '../../features/home/answers';
@@ -37,6 +38,7 @@ import { countdown } from '../../features/home/when';
 import { teamRoutes } from '../../features/teams/routes';
 import { venueOf } from '../../features/today/fixture-model';
 import { useFacility } from '../../features/today/queries';
+import { mapsHint, mapsTarget, openMaps, useGate } from '../../features/today/wayfinding';
 import { formatTime, formatWhen } from '../../features/today/time';
 import { useNow } from '../../providers/AppProviders';
 import { Avatar, initialsFor } from '../../ui/Avatar';
@@ -198,7 +200,15 @@ export function GameDay({
   const person = answeringPerson(fixture, workspace, people);
   const [changing, setChanging] = useState(false);
   const field = venue?.resources[0]?.name ?? 'Field not set yet';
-  const query = mapsQuery(facility.data, venue?.facilityName ?? null);
+  const gate = useGate({
+    facilityId: venue?.facilityId ?? null,
+    resourceId: venue?.resources[0]?.id ?? null,
+  });
+  const maps = mapsTarget(
+    gate,
+    venue?.facilityName ?? null,
+    mapsQuery(facility.data, venue?.facilityName ?? null),
+  );
   const c =
     fixture.scheduledStart && fixture.scheduledEnd
       ? countdown(fixture.scheduledStart, fixture.scheduledEnd, now, zone)
@@ -309,23 +319,14 @@ export function GameDay({
           <Text style={styles.fieldText}>
             <Text style={styles.fieldStrong}>{field}</Text>
             {venue ? `, ${venue.facilityName}` : ''}
+            {gate ? ` · ${gate.name}` : ''}
           </Text>
           <Pressable
-            onPress={() => {
-              if (!query) return;
-              const q = encodeURIComponent(query);
-              void Linking.openURL(
-                Platform.select({
-                  ios: `maps:0,0?q=${q}`,
-                  android: `geo:0,0?q=${q}`,
-                  default: `https://maps.apple.com/?q=${q}`,
-                }),
-              ).catch(() => undefined);
-            }}
-            disabled={!query}
+            onPress={() => maps && openMaps(maps)}
+            disabled={!maps}
             accessibilityRole="button"
             accessibilityLabel="Map"
-            accessibilityHint="Opens your maps app at the facility"
+            accessibilityHint={mapsHint(maps)}
             style={styles.map}
             hitSlop={8}
           >

@@ -6,7 +6,7 @@
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Linking, Share } from 'react-native';
 import { standings } from '../../../features/teams/testing/fixtures';
 import {
   AWAY_ENTRY,
@@ -125,6 +125,51 @@ describe('handoff M 1i Game day', () => {
     // Kickoff on the venue's clock (10:00 AM in Los Angeles).
     expect(within(band).getByLabelText(/^Kickoff 10:00 AM/)).toBeOnTheScreen();
     expect(within(band).getByRole('button', { name: 'Map' })).toBeOnTheScreen();
+  });
+
+  it('handoff M 1b, INTERACTIONS 1b row 4: with a gate recorded for the field the card names it and Map opens its pin', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const game = fixtureDetail();
+    const field = game.venue!.resources[0]!;
+    renderGame({
+      'GET /facilities/{id}/wayfinding': ok({
+        facilityId: game.venue!.facilityId,
+        gates: [
+          {
+            id: 'gate-b',
+            facilityId: game.venue!.facilityId,
+            name: 'Gate B',
+            latitude: 36.1146,
+            longitude: -115.1728,
+            revision: 1,
+          },
+        ],
+        spaces: [{ resourceId: field.id, name: field.name, gateId: 'gate-b', gateRevision: 1 }],
+        walkTimes: [],
+        availableActions: [],
+      }),
+    });
+    const band = await screen.findByTestId('game-day');
+    expect(await within(band).findByText('Pitch 3, Main Park · Gate B')).toBeOnTheScreen();
+    const map = within(band).getByRole('button', { name: 'Map' });
+    expect(map.props.accessibilityHint).toBe('Opens your maps app at Gate B, Main Park');
+    fireEvent.press(map);
+    expect(openURL).toHaveBeenCalledWith(
+      'maps:0,0?ll=36.1146,-115.1728&q=Gate%20B%2C%20Main%20Park',
+    );
+    openURL.mockRestore();
+  });
+
+  it('with no gate recorded the card names the field and facility only and Map opens the facility', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    renderGame();
+    const band = await screen.findByTestId('game-day');
+    expect(within(band).getByText('Pitch 3, Main Park')).toBeOnTheScreen();
+    const map = within(band).getByRole('button', { name: 'Map' });
+    expect(map.props.accessibilityHint).toBe('Opens your maps app at the facility');
+    fireEvent.press(map);
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^maps:0,0\?q=/));
+    openURL.mockRestore();
   });
 
   it("INTERACTIONS 1i row 2: who is playing, in a bar and in words, with the child's answer and Change", async () => {

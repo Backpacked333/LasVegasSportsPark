@@ -797,6 +797,58 @@ describe('SCR-C-19 family calendar in Calendar: pickup sessions, team fixtures a
     expect(screen.queryByLabelText(/Back to back/)).toBeNull();
   });
 
+  it('handoff M 1h row 2: the sentence ends with the walk the facility has recorded between the two spaces', async () => {
+    const skills = calendarItem({ place: 'Field 2' });
+    const swim = calendarItem({
+      id: 'enrollment:swim',
+      title: 'Swim club',
+      place: 'Indoor court 1',
+      personId: SELF,
+      start: '2026-10-24T18:20:00.000Z',
+      end: '2026-10-24T19:00:00.000Z',
+    });
+    const facilityId = skills.facilityId as string;
+    const app = createTestApp({
+      routes: familyRoutes({
+        'GET /me/family-calendar': ok(calendar([skills, swim])),
+        'GET /facilities/{id}/wayfinding': ok({
+          facilityId,
+          gates: [],
+          spaces: [
+            { resourceId: 'space-field-2', name: 'Field 2', gateId: null, gateRevision: null },
+            {
+              resourceId: 'space-court-1',
+              name: 'Indoor court 1',
+              gateId: null,
+              gateRevision: null,
+            },
+          ],
+          walkTimes: [
+            {
+              id: 'walk-1',
+              facilityId,
+              fromGateId: null,
+              fromResourceId: 'space-court-1',
+              toResourceId: 'space-field-2',
+              minutes: 4,
+              revision: 1,
+            },
+          ],
+          availableActions: [],
+        }),
+      }),
+    });
+    render(<ScheduleScreen />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText(
+        '▲ Back to back: Sam finishes at 11:00 on Field 2. You start at 11:20 on Indoor court 1, a 4 min walk.',
+      ),
+    ).toBeOnTheScreen();
+    // One read for the facility, by its id only.
+    const reads = app.fake.requests.filter((r) => r.route === '/facilities/{id}/wayfinding');
+    expect(reads.map((r) => r.params.id)).toEqual([facilityId]);
+  });
+
   it('handoff M 1h: a session shows "Waiver needed" while the person has a form to sign', async () => {
     const app = createTestApp({
       routes: familyRoutes({

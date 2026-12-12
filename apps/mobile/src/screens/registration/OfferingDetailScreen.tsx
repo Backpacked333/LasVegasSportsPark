@@ -103,6 +103,7 @@ import {
 import { useWho } from '../../features/register/useWho';
 import { qualifiesLine } from '../../features/register/who';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
+import { useGate } from '../../features/today/wayfinding';
 import { usePersonFilter } from '../../ui/PersonFilter';
 import { shortDates } from '../discover/offering-look';
 
@@ -786,6 +787,8 @@ function OfferingPage({
   const zone = o.facility.timezone;
   const pattern = sessions ? meetingPattern(sessions, zone, { range: true }) : null;
   const length = sessions ? lengthWords(sessions, zone) : null;
+  // "North Complex, Gate A" when the activity's place is a space with a gate recorded (M 3d).
+  const gate = useGate({ facilityId: o.facilityId, name: o.locationLabel });
   const share = () => {
     Share.share({
       message: `${o.name} · ${shortRange(o.startsOn, o.endsOn)}\n${buildAppLink({ to: 'activity', id: o.id })}`,
@@ -837,7 +840,9 @@ function OfferingPage({
           <FactRow
             icon="location_on"
             title={o.locationLabel ?? o.facility.name}
-            detail={o.locationLabel ? o.facility.name : null}
+            detail={
+              o.locationLabel ? (gate ? `${o.facility.name}, ${gate.name}` : o.facility.name) : null
+            }
           />
           {coach ? <CoachRow title={coach.title} detail={coach.detail} /> : null}
           <FactRow

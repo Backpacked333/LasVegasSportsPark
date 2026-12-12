@@ -10,16 +10,17 @@
  *   (old and new, SPK-COMMS-005) and the required action; for a game, "Is Maya going?" with the
  *   answer control (`GameAnswer`); for a class whose participant has a waiver to sign, "▲ Leo
  *   can't check in yet" with Sign.
- * - Directions opens the device's maps app at the facility's address (no gate pins exist in the
- *   API yet: the facility address is the handoff's stated fallback). Show pass opens the pass for
- *   that person.
+ * - Where: the space, then the facility and the gate the space is reached through when one is
+ *   recorded ("North Complex · Gate B"). Directions opens the device's maps app at that gate's
+ *   pin; with no gate recorded it opens the facility's address (the handoff's stated fallback).
+ *   Show pass opens the pass for that person.
  * - "Arrive by" (handoff) is arrival guidance, **Pending decision** POL-046: not shown.
  * - `CancelledHero` (3g): a game of today the league cancelled: a red header, the game struck
  *   through, the reason from its notice, what happens next, and "See what's next".
  */
 import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { artworkFor } from '../../artwork/artworkFor';
 import { GameAnswer } from '../../features/home/GameAnswer';
 import { holds, type HouseholdPerson } from '../../features/home/household';
@@ -39,6 +40,14 @@ import { latestChangeForEvent, openAvailabilityRequest } from '../../features/to
 import { useFacility } from '../../features/today/queries';
 import { sessionHref, useSessionActivity } from '../../features/today/session-activity';
 import { formatTime, zoneNotice } from '../../features/today/time';
+import {
+  mapsHint,
+  mapsTarget,
+  openMaps,
+  siteWithGate,
+  useGate,
+  type SpaceRef,
+} from '../../features/today/wayfinding';
 import { Artwork, type ArtworkSource } from '../../ui/Artwork';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -110,16 +119,6 @@ export function mapsQuery(
   return text ? text : null;
 }
 
-function openMaps(query: string) {
-  const q = encodeURIComponent(query);
-  const url = Platform.select({
-    ios: `maps:0,0?q=${q}`,
-    android: `geo:0,0?q=${q}`,
-    default: `https://maps.apple.com/?q=${q}`,
-  });
-  void Linking.openURL(url).catch(() => undefined);
-}
-
 interface HeroShellProps {
   source: ArtworkSource;
   pill: string | null;
@@ -183,15 +182,18 @@ function Facts({
   end,
   zone,
   location,
+  space,
 }: {
   timeLabel: string;
   start: string | null;
   end: string | null;
   zone: string;
   location: string | null;
+  space: SpaceRef;
 }) {
   const styles = useStyles();
   const place = splitPlace(location);
+  const site = siteWithGate(place.site, useGate(space));
   return (
     <View style={styles.facts}>
       <View style={styles.fact}>
@@ -202,26 +204,34 @@ function Facts({
       <View style={styles.fact}>
         <Text style={styles.factLabel}>Where</Text>
         <Text style={styles.factValue}>{place.field}</Text>
-        {place.site ? <Text style={styles.factSub}>{place.site}</Text> : null}
+        {site ? (
+          <Text style={styles.factSub} testID="hero-site">
+            {site}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
 }
 
 function Actions({
-  facilityId,
+  space,
   location,
   passLabel,
   onPass,
 }: {
-  facilityId: string | null;
+  space: SpaceRef;
   location: string | null;
   passLabel: string;
   onPass: () => void;
 }) {
   const styles = useStyles();
-  const facility = useFacility(facilityId);
-  const query = mapsQuery(facility.data, location);
+  const facility = useFacility(space.facilityId);
+  const target = mapsTarget(
+    useGate(space),
+    facility.data?.name ?? splitPlace(location).site,
+    mapsQuery(facility.data, location),
+  );
   return (
     <View style={styles.actions}>
       <View style={styles.action}>
@@ -230,9 +240,9 @@ function Actions({
           icon="directions"
           variant="secondary"
           block
-          disabled={!query}
-          onPress={() => query && openMaps(query)}
-          accessibilityHint="Opens your maps app at the facility"
+          disabled={!target}
+          onPress={() => target && openMaps(target)}
+          accessibilityHint={mapsHint(target)}
           testID="hero-directions"
         />
       </View>
@@ -309,6 +319,11 @@ function FixtureHero({
     .filter(Boolean)
     .join(' · ');
   const art = artworkFor({ kind: 'game', title: model.title }, 'wide');
+  const venue = venueOf(fixture);
+  const space: SpaceRef = {
+    facilityId: venue?.facilityId ?? null,
+    resourceId: venue?.resources[0]?.id ?? null,
+  };
   return (
     <HeroShell
       source={art.source}
@@ -326,6 +341,7 @@ function FixtureHero({
         end={model.end}
         zone={zone}
         location={model.location ?? null}
+        space={space}
       />
       {notice ? (
         <Text variant="footnote" tone="muted">
@@ -359,7 +375,7 @@ function FixtureHero({
         <StatusBadge {...model.status} />
       )}
       <Actions
-        facilityId={venueOf(fixture)?.facilityId ?? null}
+        space={space}
         location={model.location ?? null}
         passLabel="Show pass"
         onPass={() => onPass(player?.id ?? null)}
@@ -390,6 +406,11 @@ function SessionHero({
   const art = artworkFor(offering ?? { title: model.title }, 'wide');
   const blocked = needsWaiver.has(item.personId);
   const name = person?.self ? 'You' : (person?.givenName ?? participant);
+  // A session names its space by its place label only: the gate shows when that label is a space.
+  const space: SpaceRef = {
+    facilityId: item.facilityId ?? offering?.facilityId ?? null,
+    name: item.place,
+  };
   return (
     <HeroShell
       source={art.source}
@@ -407,6 +428,7 @@ function SessionHero({
         end={model.end}
         zone={zone}
         location={model.location ?? null}
+        space={space}
       />
       {notice ? (
         <Text variant="footnote" tone="muted">
@@ -442,7 +464,7 @@ function SessionHero({
         </View>
       ) : null}
       <Actions
-        facilityId={item.facilityId}
+        space={space}
         location={model.location ?? null}
         passLabel={person && !person.self ? `Show ${person.givenName}'s pass` : 'Show pass'}
         onPass={() => onPass(item.personId)}

@@ -440,6 +440,43 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(coachLine([], () => null)).toBeNull();
   });
 
+  it('handoff 3d: the place row names the gate recorded for the space, and only the facility without one', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /facilities/{id}/wayfinding': {
+          status: 200,
+          body: {
+            facilityId: IDS.facility,
+            gates: [
+              {
+                id: 'gate-a',
+                facilityId: IDS.facility,
+                name: 'Gate A',
+                latitude: 36.1151,
+                longitude: -115.1702,
+                revision: 1,
+              },
+            ],
+            spaces: [{ resourceId: 'space-1', name: 'Field 2', gateId: 'gate-a', gateRevision: 1 }],
+            walkTimes: [],
+            availableActions: [],
+          },
+        },
+      }),
+    });
+    const first = render(<OfferingDetailScreen offeringId={IDS.offering} />, {
+      wrapper: app.wrapper,
+    });
+    const facts = await screen.findByTestId('offering-facts');
+    expect(await within(facts).findByLabelText('Field 2. Test complex, Gate A')).toBeOnTheScreen();
+    first.unmount();
+
+    const none = createRegistrationTestApp({ routes: routes() });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: none.wrapper });
+    const plain = await screen.findByTestId('offering-facts');
+    expect(within(plain).getByLabelText('Field 2. Test complex')).toBeOnTheScreen();
+  });
+
   it('handoff 3d: no coach row while the API names nobody, or when the read fails', async () => {
     const app = createRegistrationTestApp({
       routes: routes({

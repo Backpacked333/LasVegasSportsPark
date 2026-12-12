@@ -64,6 +64,7 @@ import {
 } from '../../features/today/queries';
 import { sessionHref } from '../../features/today/session-activity';
 import { calendarItemStatus, fixtureStatus } from '../../features/today/status';
+import { useWayfindings, walkMinutesBetween } from '../../features/today/wayfinding';
 import {
   displayZone,
   formatTime,
@@ -107,6 +108,7 @@ import {
   dayHeading,
   emptyRunLine,
   junctures,
+  spaceRefOf,
   personFor,
   placeOf,
   type DayBlock,
@@ -500,6 +502,15 @@ function CalendarContent() {
     ),
   );
 
+  // Recorded walk times between the week's spaces, per facility (handoff M 1h "a 4 min walk").
+  const wayfindings = useWayfindings(entries.map((e) => spaceRefOf(e).facilityId));
+  const walkOf = (first: TodayEntry, second: TodayEntry) => {
+    const from = spaceRefOf(first);
+    const to = spaceRefOf(second);
+    if (!from.facilityId || from.facilityId !== to.facilityId) return null;
+    return walkMinutesBetween(wayfindings.get(from.facilityId), from, to);
+  };
+
   // One facility clock for the days when every activity shares it, else the device's.
   const dayZone = zoneOf(sharedZone(entries.map((e) => (e.zone.facility ? e.zone.zone : null))));
   const stripZone = dayZone.facility ? dayZone.zone : null;
@@ -687,7 +698,7 @@ function CalendarContent() {
               >
                 {dayHeading(block.day, todayIso, addIsoDays(todayIso, 1))}
               </Text>
-              {junctures(block.entries, whoOf, (e) => e.zone.zone).map((j) => (
+              {junctures(block.entries, whoOf, (e) => e.zone.zone, walkOf).map((j) => (
                 <JunctureBanner key={`${j.first.id}-${j.second.id}`} juncture={j} />
               ))}
               <View style={[elevation(theme, 'card'), styles.card]} accessibilityRole="list">

@@ -506,9 +506,12 @@ export async function seedParentRegister(
     if (!ana) return;
     const assignments = service(ctx, AssignmentsService);
     const nowIso = ctx.clock.now().toISOString();
-    const upcoming = (await sessions.list(manager, futsal.id)).filter(
-      (session) => session.status === 'scheduled' && session.scheduledStart > nowIso,
-    );
+    // The next two sessions are enough for the activity page to name her, and keep the staff
+    // boards' lists of assignments short.
+    const upcoming = (await sessions.list(manager, futsal.id))
+      .filter((session) => session.status === 'scheduled' && session.scheduledStart > nowIso)
+      .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
+      .slice(0, 2);
     for (const session of upcoming) {
       const held = await assignments.list(manager, {
         targetType: 'session',

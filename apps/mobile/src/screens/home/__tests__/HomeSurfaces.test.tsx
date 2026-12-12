@@ -6,7 +6,7 @@
  */
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { RefreshControl } from 'react-native';
+import { Linking, RefreshControl } from 'react-native';
 import { illustrations } from '../../../artwork/manifest';
 import {
   calendar,
@@ -193,6 +193,61 @@ describe('M 1b Home "Today first"', () => {
     expect(await screen.findByText('1 left · about 1 min')).toBeOnTheScreen();
     expect(screen.queryByText('Spring Rec League')).toBeNull();
     expect(app.personFilterStore.read()).toBe(CHILD_TWO);
+  });
+
+  it('handoff M 1b, INTERACTIONS 1b row 4: the hero names the gate recorded for the space and Directions opens its pin', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const item = calendarItem({ place: 'Field 2' });
+    const facilityId = item.facilityId as string;
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/family-calendar': ok(calendar([item], { participants: [SELF, CHILD, CHILD_TWO] })),
+        'GET /facilities/{id}/wayfinding': ok({
+          facilityId,
+          gates: [
+            {
+              id: 'gate-b',
+              facilityId,
+              name: 'Gate B',
+              latitude: 36.1146,
+              longitude: -115.1728,
+              revision: 1,
+            },
+          ],
+          spaces: [{ resourceId: 'space-1', name: 'Field 2', gateId: 'gate-b', gateRevision: 1 }],
+          walkTimes: [],
+          availableActions: [],
+        }),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    await waitFor(() => expect(screen.getByTestId('hero-site')).toHaveTextContent(/ · Gate B$/));
+    const directions = screen.getByTestId('hero-directions');
+    expect(directions.props.accessibilityHint).toMatch(/^Opens your maps app at Gate B, /);
+    fireEvent.press(directions);
+    expect(openURL).toHaveBeenCalledWith(
+      expect.stringMatching(/^maps:0,0\?ll=36\.1146,-115\.1728&q=Gate%20B%2C%20/),
+    );
+    openURL.mockRestore();
+  });
+
+  it('with no gate recorded the hero names the facility alone and Directions opens the facility', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/family-calendar': ok(
+          calendar([calendarItem({ place: 'Field 2' })], {
+            participants: [SELF, CHILD, CHILD_TWO],
+          }),
+        ),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const site = await screen.findByTestId('hero-site');
+    expect(site).not.toHaveTextContent(/Gate/);
+    fireEvent.press(screen.getByTestId('hero-directions'));
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^maps:0,0\?q=/));
+    openURL.mockRestore();
   });
 
   it('Shell row 5: with one person the chips are hidden', async () => {
