@@ -22,6 +22,7 @@ export interface WhoPerson {
   name: string;
   self: boolean;
   age: number | null;
+  dateOfBirth: string | null;
 }
 
 /** The intent this flow registers with: the API's first basket intent for the activity. */
@@ -66,6 +67,7 @@ export function useWho(
         name: p.self ? (me.data?.person?.givenName ?? 'You') : p.displayName,
         self: p.self,
         age: dob ? ageOn(dob, today) : null,
+        dateOfBirth: dob,
       };
     })
     .sort((a, b) => Number(a.self) - Number(b.self));
@@ -76,6 +78,7 @@ export function useWho(
       personId: person.personId,
       name: person.name,
       age: person.age,
+      dateOfBirth: person.dateOfBirth,
       options: options.data,
       intent,
       alreadyIn: held,

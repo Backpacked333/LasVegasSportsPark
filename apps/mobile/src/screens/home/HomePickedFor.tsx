@@ -15,6 +15,7 @@ import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
+import { formatDateOnly } from '../../features/registration/format';
 import { registrationRoutes } from '../../features/registration/routes';
 import { MediaCard } from '../../ui/MediaCard';
 import { layout, makeStyles, spacing } from '../../ui/theme';
@@ -49,7 +50,11 @@ export function HomePickedFor({ personId, name }: { personId: string; name: stri
         source={artworkFor(offering, 'square').source}
         eyebrow={`Picked for ${name}`}
         title={offering.name}
-        meta={[`${name} is ${reason.ageYears}. Suggested by age only.`]}
+        // The age is the one the activity counts, on its reference date, said with that date
+        // as Explore says it (tour issue 3-7): never read as the age today.
+        meta={[
+          `${name} is ${reason.ageYears} on ${formatDateOnly(reason.referenceDate)}. Suggested by age only.`,
+        ]}
         onPress={() => router.push(registrationRoutes.offering(offering.id) as Href)}
         accessibilityHint="Opens the activity details. Whether someone can take part is checked when you register."
         testID={`home-suggestion-${offering.id}`}

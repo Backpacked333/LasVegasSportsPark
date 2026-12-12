@@ -7,6 +7,7 @@
 import type { Schema } from '@sportspark/api-client';
 import type { StatusBadgeProps } from '../../ui/StatusBadge';
 import { ageFromMessage, customerEligibilityLines } from '../registration/eligibility-words';
+import { ageOn } from './fit';
 import type { RegistrationIntent } from '../registration/format';
 import {
   blockingEligibilityReasons,
@@ -59,8 +60,13 @@ function statedAge(result: EligibilityResult): number | null {
 export function whoRow(input: {
   personId: string;
   name: string;
-  /** The person's age when known (date of birth), for "Age 8 · can join". */
+  /** The person's age today when known (date of birth), for "Age 8 · can join". */
   age: number | null;
+  /**
+   * The date of birth, when known: the pill states the age on the activity's reference date,
+   * the one eligibility decided with (tour issue 3-7), not today's.
+   */
+  dateOfBirth?: string | null;
   options: RegistrationOptions | undefined;
   intent: RegistrationIntent | null;
   alreadyIn: boolean;
@@ -122,7 +128,11 @@ export function whoRow(input: {
       reason: lines.reasons.join(' '),
     };
   }
-  const age = input.age ?? statedAge(result);
+  const onReference =
+    input.dateOfBirth && result.referenceDate
+      ? ageOn(input.dateOfBirth, result.referenceDate)
+      : null;
+  const age = onReference ?? input.age ?? statedAge(result);
   const forms = result.reasons.some((r) => r.code === 'acknowledgment_missing');
   return {
     ...base,

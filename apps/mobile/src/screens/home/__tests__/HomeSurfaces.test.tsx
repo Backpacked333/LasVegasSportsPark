@@ -534,6 +534,10 @@ describe('M 1b Home "Today first"', () => {
     });
     render(<HomeScreen />, { wrapper: app.wrapper });
     const card = await screen.findByTestId('home-picked-for');
+    // Tour issue 3-7 (SPK-REG-002): the age is on the activity's reference date, said with it.
+    expect(
+      within(card).getByText(/Sam is 7 on Nov 1, 2026\. Suggested by age only\./),
+    ).toBeOnTheScreen();
     fireEvent.press(within(card).getByTestId(`home-suggestion-${OFFERING_TWO}`));
     expect(mockPush).toHaveBeenLastCalledWith(`/registration/offering/${OFFERING_TWO}`);
   });

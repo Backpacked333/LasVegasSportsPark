@@ -18,6 +18,7 @@ import {
   wholeMoney,
 } from '../fit';
 import { sessionsIcs } from '../ics';
+import { whoRow } from '../who';
 import { lastPlaceModel } from '../last-place';
 import { deadlineWords, offerClock } from '../offer-clock';
 import { line, offeringSession } from '../../registration/testing/fixtures';
@@ -250,3 +251,46 @@ describe('Done (1g) and the draft (1e–1g row 10)', () => {
 });
 
 void busyTimesOf;
+
+describe('tour issue 3-7: the Who pill states the age eligibility decided with (SPK-REG-002)', () => {
+  it('SPK-REG-002: "Age 5 · can join" on the activity\'s reference date, not the age today', () => {
+    const LEO = '0192f1a0-0000-7000-8000-00000000c0de';
+    const options = {
+      participants: [
+        {
+          personId: LEO,
+          intents: [
+            {
+              intent: 'youth',
+              eligibility: {
+                eligible: true,
+                policyVersionId: null,
+                referenceDate: '2026-11-02',
+                evaluatedAt: '2026-12-12T18:30:00.000Z',
+                reasons: [],
+                alternatives: [],
+                overridden: false,
+              },
+            },
+          ],
+        },
+      ],
+    } as never;
+    // Born Dec 1, 2020: 5 on the class's start date (Nov 2), 6 today (Dec 12).
+    const row = whoRow({
+      personId: LEO,
+      name: 'Leo',
+      age: 6,
+      dateOfBirth: '2020-12-01',
+      options,
+      intent: 'youth',
+      alreadyIn: false,
+    });
+    expect(row.badge?.label).toBe('Age 5 · can join');
+    // Without a date of birth the age today stands.
+    expect(
+      whoRow({ personId: LEO, name: 'Leo', age: 6, options, intent: 'youth', alreadyIn: false })
+        .badge?.label,
+    ).toBe('Age 6 · can join');
+  });
+});
