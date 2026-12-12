@@ -84,6 +84,17 @@
   --kind-dropin: #5a6660;
   --kind-dropin-bg: #eef0ee;
   --kind-futsal: #0e7c74;
+  /* Identity colours with no meaning (an avatar by person, a placement column by position). */
+  --identity-1: #0b6b3a;
+  --identity-2: #2d5bd8;
+  --identity-3: #b0306b;
+  --identity-4: #c4541c;
+  --identity-5: #5b3fa8;
+  --identity-6: #0e7c74;
+  --identity-7: #c0392b;
+  --identity-8: #b07a12;
+  --identity-none: #8a948f;
+  --on-identity: #fff;
   /* Week by use (S 2b): five steps of the share of open hours booked. */
   --heat-0: #ecf5ef;
   --heat-1: #d9ecdf;

@@ -75,7 +75,7 @@ const PLACEMENT_KEYS = keys(
 );
 
 /** A team colour band for each column, by position only (no meaning: the name is the label). */
-const TEAM_BANDS = ['#c0392b', '#2d5bd8', '#b07a12', '#0e7c74', '#5b3fa8', '#b0306b', '#c4541c'];
+const TEAM_BANDS = [7, 2, 8, 6, 5, 3, 4].map((n) => `var(--identity-${n})`);
 
 function PlacementInformation({
   request,
@@ -431,7 +431,7 @@ function TeamColumns({
           >
             <TeamColumnHead
               column={column}
-              band={bandOf.get(column.teamEntryId) ?? '#8a948f'}
+              band={bandOf.get(column.teamEntryId) ?? 'var(--identity-none)'}
               profiles={profiles}
             />
             <div className="place-col-body">

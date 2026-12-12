@@ -57,7 +57,8 @@ export function CapacityMeter({
   );
 }
 
-const AVATAR_COLOURS = ['#0b6b3a', '#2d5bd8', '#b0306b', '#c4541c', '#5b3fa8', '#0e7c74'];
+/** The identity tokens of ui/styles.css (no meaning: the initials are the label). */
+const AVATAR_COLOURS = [1, 2, 3, 4, 5, 6].map((n) => `var(--identity-${n})`);
 
 /** Up to two initials of a written name. */
 export function initialsOf(name: string): string {
@@ -92,7 +93,10 @@ export function Avatar({
       style={
         size === 'sm'
           ? undefined
-          : { ['--avatar' as string]: colourOf(seed ?? name), ['--on-avatar' as string]: '#fff' }
+          : {
+              ['--avatar' as string]: colourOf(seed ?? name),
+              ['--on-avatar' as string]: 'var(--on-identity)',
+            }
       }
     >
       {initialsOf(name)}
