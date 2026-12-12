@@ -490,6 +490,21 @@ describe('demo dataset (ADR-007)', () => {
     expect(coached.unreadTotal).toBe(1);
   });
 
+  it('tour issue 14 (§4.10, SPK-RESULT-001): the family can open every game its teams played this season and read its result, since the players joined when the season started', async () => {
+    const parentReads = await as('dev-parent');
+    const now = t.clock.now().getTime();
+    const from = new Date(now - 60 * 86_400_000).toISOString();
+    const to = new Date(now).toISOString();
+    type Game = { id: string; status: string };
+    const games = await parentReads<Game[]>(`/v1/me/fixtures?from=${from}&to=${to}`);
+    expect(games.filter((g) => g.status === 'played').length).toBeGreaterThan(0);
+    for (const game of games) {
+      // Each read answers 200 (`as` asserts it): no game of the family's own teams is refused.
+      await parentReads(`/v1/fixtures/${game.id}`);
+      await parentReads(`/v1/fixtures/${game.id}/results`);
+    }
+  });
+
   it("game answers and game day (M 1b, 1h, 1i, 3d): the family's game has enough to play and a gate, today is back to back with a walk time, and the clinic names its coach", async () => {
     const parentReads = await as('dev-parent');
     const child = first.child.personId;

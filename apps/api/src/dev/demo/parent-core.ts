@@ -340,6 +340,8 @@ export async function seedParentCore(
       { divisionId, expectedRevision: created.entry.revision, policyReferences: [] },
       null,
     );
+    // The players have been on the team since the season started, so the families can open the
+    // games already played and their results (tour issue 14: a roster dated today hid them).
     await roster.changeRoster(
       league,
       approved.id,
@@ -348,8 +350,10 @@ export async function seedParentCore(
           action: 'add' as const,
           personId,
           status: 'active' as const,
+          effectiveFrom: calendar.iso(-21, '00:00'),
           jerseyNumber: slot + 2,
         })),
+        reason: 'Demo data: the team as it has been since the season started.',
         policyReferences: [],
       },
       null,

@@ -239,6 +239,8 @@ export async function seedLeague(
         await ensureAdultBirthDate(ctx, parent.personId, 'dev-parent');
         others.push(parent.personId);
       }
+      // On the team since the season started, so a player can open the nights already played
+      // (tour issue 14: a roster dated today hid them from the player's own app).
       await roster.changeRoster(
         league,
         entry.id,
@@ -247,8 +249,10 @@ export async function seedLeague(
             action: 'add' as const,
             personId,
             status: 'active' as const,
+            effectiveFrom: calendar.iso(firstNight, '00:00'),
             jerseyNumber: slot + 2,
           })),
+          reason: 'Demo data: the team as it has been since the season started.',
           policyReferences: [],
         },
         null,
