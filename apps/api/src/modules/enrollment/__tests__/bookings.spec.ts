@@ -1344,6 +1344,95 @@ describe('rental and party bookings (ENR-13, SPK-COND-003)', () => {
     }
   });
 
+  it("SPK-SCHED-011 (PA-18): a booking made from the desk's slot hold consumes the hold in the same unit of work; a refused booking leaves the hold standing; nobody else books the held range", async () => {
+    await t.enableCapability('slot_holds');
+    const setup = await rental();
+    const customer = await booker(setup);
+    const desk = await staff(t, ['front_desk']);
+    const from = start(203, 15);
+    const range = {
+      start: from.toISOString(),
+      end: new Date(from.getTime() + 90 * 60_000).toISOString(),
+    };
+    const held = await post(t, '/v1/slot-holds', desk.header, {
+      facilityId: t.facilityId,
+      resourceId: fields[1],
+      purpose: 'Garcia rental',
+      ...range,
+    });
+    expect(held.status, JSON.stringify(held.body)).toBe(201);
+    // while the hold is live, a customer booking the same range on their own is refused
+    const blocked = await post(t, '/v1/bookings', customer.header, {
+      offeringId: setup.offeringId,
+      resourceIds: [fields[1]],
+      ...range,
+    });
+    expect(blocked.status, JSON.stringify(blocked.body)).toBe(409);
+    expect(blocked.body.code).toBe('RESOURCE_CONFLICT');
+    // a booking the API refuses for another reason (a booker without the required form) rolls
+    // the consumption back: the hold still stands
+    const unsigned = await adult(t);
+    const before = await counts();
+    const refused = await post(t, '/v1/bookings', desk.header, {
+      offeringId: setup.offeringId,
+      bookerPersonId: unsigned.personId,
+      resourceIds: [fields[1]],
+      slotHoldId: held.body.id,
+      ...range,
+    });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+    expect(refused.body.code).toBe('MISSING_ACKNOWLEDGMENT');
+    expect(await counts()).toEqual(before);
+    const still = await t.http.get(`/v1/slot-holds/${held.body.id as string}`).set(desk.header);
+    expect(still.body.status).toBe('active');
+    // the customer cannot use the desk's hold
+    const notMine = await post(t, '/v1/bookings', customer.header, {
+      offeringId: setup.offeringId,
+      resourceIds: [fields[1]],
+      slotHoldId: held.body.id,
+      ...range,
+    });
+    expect(notMine.status).toBe(403);
+    // the desk books for the customer from the hold: the events take the held units
+    const booked = await post(t, '/v1/bookings', desk.header, {
+      offeringId: setup.offeringId,
+      bookerPersonId: customer.personId,
+      resourceIds: [fields[1]],
+      slotHoldId: held.body.id,
+      ...range,
+    });
+    expect(booked.status, JSON.stringify(booked.body)).toBe(201);
+    expect(booked.body.status).toBe('held');
+    const after = await t.http.get(`/v1/slot-holds/${held.body.id as string}`).set(desk.header);
+    expect(after.body).toMatchObject({
+      status: 'consumed',
+      consumedBy: { type: 'booking', id: booked.body.id },
+    });
+    const units = await t.db
+      .selectFrom('reservation_units')
+      .select(['slot_hold_id', 'event_id', 'status'])
+      .where('conflict_unit_id', 'in', (eb) =>
+        eb
+          .selectFrom('resource_conflict_units')
+          .select('conflict_unit_id')
+          .where('resource_id', '=', fields[1]!),
+      )
+      .where('status', '=', 'active')
+      .execute();
+    expect(units.some((u) => u.slot_hold_id !== null)).toBe(false);
+    expect(units.some((u) => u.event_id !== null)).toBe(true);
+    // a second booking from the same hold gets nothing
+    const again = await post(t, '/v1/bookings', desk.header, {
+      offeringId: setup.offeringId,
+      bookerPersonId: customer.personId,
+      resourceIds: [fields[1]],
+      slotHoldId: held.body.id,
+      ...range,
+    });
+    expect(again.status).toBe(409);
+    expect(again.body.details).toMatchObject({ code: 'HOLD_ENDED' });
+  });
+
   it('DEC-016: creating a rental while rentals is disabled answers CAPABILITY_DISABLED; cancellation still works', async () => {
     const setup = await rental();
     const customer = await booker(setup);

@@ -5,7 +5,7 @@ import { z } from './zod';
  * Conditional capabilities (§1.6, §6.5 Package G; K-12, IF-30). Whether the complex uses each one
  * is pending: DEC-016 decides applicability for all of them, and most have their own Register E
  * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10; DEC-108 for
- * PA-12; DEC-064 and DEC-112 for PA-14 and PA-15). A capability is a per-organization switch that defaults to off; only
+ * PA-12; DEC-064 and DEC-112 for PA-14 and PA-15; DEC-120 to DEC-123 for PA-18 and PA-19). A capability is a per-organization switch that defaults to off; only
  * a system administrator changes it, naming one of its applicability references, and every change
  * is audited and kept in an append-only history (migration 0011).
  *
@@ -45,6 +45,10 @@ export const CAPABILITY_IDS = [
   'coach_messaging',
   'tentative_rsvp',
   'enough_to_play',
+  'slot_holds',
+  'waitlist_offer_rules',
+  'contact_log',
+  'expected_absence',
 ] as const;
 
 export const CapabilityIdSchema = z.enum(CAPABILITY_IDS).openapi('CapabilityId');
@@ -283,6 +287,39 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     owningModules: ['competition'],
     description:
       'Availability answers compared with the players the rule set needs to start a game, shown to the team and its coach; checked on the fixture reads, which carry no number while it is off (SPK-CAP-006, proposed amendment PA-15)',
+  },
+  // The second redesign's desk and schedule rules (ADR-009; PA-18, PA-19). Off until decided.
+  slot_holds: {
+    applicabilityReferences: ['DEC-016', 'DEC-120'],
+    relatedDecisions: ['DEC-076', 'DEC-077'],
+    enforcement: 'commands',
+    owningModules: ['scheduling', 'enrollment'],
+    description:
+      'A staff member holds a space and time for a short, server-kept period while a booking is taken; the hold blocks other bookings and ends by itself (SPK-SCHED-011, proposed amendment PA-18)',
+  },
+  waitlist_offer_rules: {
+    applicabilityReferences: ['DEC-016', 'DEC-121'],
+    relatedDecisions: ['DEC-006'],
+    enforcement: 'commands',
+    owningModules: ['enrollment'],
+    description:
+      'More time on a live waitlist offer, with its notice, and the organization setting that pauses offering a freed place to the next family by itself (SPK-REG-013, proposed amendment PA-19)',
+  },
+  contact_log: {
+    applicabilityReferences: ['DEC-016', 'DEC-122'],
+    relatedDecisions: ['DEC-012'],
+    enforcement: 'commands',
+    owningModules: ['support'],
+    description:
+      'An append-only staff record of a contact with a person or household about a named subject (SPK-SUPPORT-004, proposed amendment PA-19)',
+  },
+  expected_absence: {
+    applicabilityReferences: ['DEC-016', 'DEC-123'],
+    relatedDecisions: ['DEC-005'],
+    enforcement: 'commands',
+    owningModules: ['entry'],
+    description:
+      'A staff-recorded note that an expected participant is not coming to a session, with who said so; distinct from an absence observed at the session (SPK-ENTRY-009, proposed amendment PA-19)',
   },
 };
 

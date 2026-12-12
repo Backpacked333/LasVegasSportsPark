@@ -32,6 +32,7 @@ export * from './migration';
 export * from './operations';
 export * from './reporting';
 export * from './scheduling-public';
+export * from './scheduling-slot-holds';
 export * from './scheduling';
 export * from './support';
 export * from './workforce-offering-coaches';

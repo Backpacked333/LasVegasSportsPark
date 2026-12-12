@@ -517,6 +517,10 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
         .where('status', '=', 'active')
         .where('conflict_unit_id', 'in', unitIds)
         .where(sql<boolean>`occupied && ${tstzrange(searchStart, searchEnd)}`)
+        // SPK-SCHED-011 (PA-18): a live slot hold is busy; one whose time has passed is not.
+        .where((eb) =>
+          eb.or([eb('hold_expires_at', 'is', null), eb('hold_expires_at', '>', this.writer.now())]),
+        )
         .execute();
       for (const r of reserved) {
         busy.push({ start: new Date(r.start).getTime(), end: new Date(r.end).getTime() });
