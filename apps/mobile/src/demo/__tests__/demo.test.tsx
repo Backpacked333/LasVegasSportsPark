@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { readDemoAccounts } from '../../config/app-config';
 import { SignInScreen } from '../../screens/sign-in/SignInScreen';
 import { createTestApp, TEST_SESSION } from '../../testing/test-app';
@@ -133,6 +134,31 @@ describe('demo overlay', () => {
     fireEvent.press(screen.getByRole('button', { name: 'End demo' }));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/sign-in'));
     expect(await app.sessionStore.load()).toBeNull();
+  });
+});
+
+describe('demo bar (tour issue 2)', () => {
+  it('sits in the layout below the app, never over the tab bar or a sticky footer, and folds to one line', async () => {
+    setDemoState({ active: true, step: 0, open: true, collapsed: false });
+    const app = createTestApp({ session: TEST_SESSION, config: { appMode: 'demo' } });
+    const Overlay = DemoOverlay!;
+    render(<Overlay />, { wrapper: app.wrapper });
+
+    const flat = (node: { props: { style?: unknown } }) =>
+      StyleSheet.flatten(node.props.style as never) as { position?: string } | undefined;
+    const bar = await screen.findByTestId('demo-bar');
+    // Not absolutely positioned: the screens end above it instead of under it.
+    expect(flat(bar)?.position).toBeUndefined();
+    expect(flat(bar.parent as never)?.position).toBeUndefined();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Fold the demo bar' }));
+    expect(screen.queryByText('Demo mode · sample data, nothing here is real')).toBeNull();
+    expect(screen.queryByTestId('demo-tour')).toBeNull();
+    expect(screen.getByText('Demo mode')).toBeOnTheScreen();
+    expect(getDemoState()).toMatchObject({ collapsed: true, open: false });
+
+    fireEvent.press(screen.getByRole('button', { name: 'Open the demo bar' }));
+    expect(screen.getByText('Demo mode · sample data, nothing here is real')).toBeOnTheScreen();
   });
 });
 
