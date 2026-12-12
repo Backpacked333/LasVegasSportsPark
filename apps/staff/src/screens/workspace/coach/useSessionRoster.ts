@@ -4,7 +4,8 @@
  *
  * - `GET /v1/attendance` gives each person's current state and history, named (ENT-01), and the
  *   participants the session expects (`expected`, when the read carries it); otherwise confirmed
- *   enrollments and session bookings name who is expected, through `GET /v1/person-names`; and
+ *   enrollments and session bookings name who is expected, for a role that holds those lists
+ *   (`useExpectedFallback`, never the coach), through `GET /v1/person-names`; and
  *   who the desk was told is not coming (`notComing`, PA-19, SPK-ENTRY-009), by name only;
  * - the offering's name and the session's place (`GET /v1/offerings/{id}`,
  *   `GET /v1/offerings/{id}/sessions`), read as the coach may (child-safe view);
@@ -18,6 +19,7 @@ import { useMemo } from 'react';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { attendanceQuery, type ActivityRef } from '../../../features/operations/activity';
 import { usePersonNames } from '../../../features/operations/context';
+import { useExpectedFallback } from '../../../features/operations/expected';
 import { useApi } from '../../../providers/AppProviders';
 import { usePersonColoursFrom } from '../../../ui/person-colours';
 import { byName } from './tile-model';
@@ -53,17 +55,9 @@ export function useSessionRoster(activity: ActivityRef | null) {
   // The colour a family chose comes with the attendance names (SPK-IAM-008, Proposed; PA-21).
   usePersonColoursFrom(attendance.data?.people);
   usePersonColoursFrom(attendance.data?.expected ?? undefined);
-  const fallback = !!activity && attendance.data !== undefined && attendance.data.expected === null;
-  const enrollments = useApiQuery({
-    path: '/enrollments',
-    request: { query: { offeringId: offeringId ?? undefined, status: 'confirmed', limit: 200 } },
-    enabled: isSession && fallback,
-  });
-  const bookings = useApiQuery({
-    path: '/session-bookings',
-    request: { query: { sessionId: sessionId ?? undefined, status: 'confirmed' } },
-    enabled: isSession && fallback,
-  });
+  // Only when the attendance read does not say who is expected, and only for a role that holds
+  // the lists (never the coach): confirmed enrollments and bookings (tour issue 3-2).
+  const fallback = useExpectedFallback(activity, null, attendance.data);
   const offering = useApiQuery({
     path: '/offerings/{id}',
     request: { path: { id: offeringId ?? '' } },
@@ -114,18 +108,13 @@ export function useSessionRoster(activity: ActivityRef | null) {
         name: known?.name ?? n.displayName,
       });
     }
-    for (const e of enrollments.data?.items ?? []) {
-      if (!byId.has(e.participantPersonId)) {
-        byId.set(e.participantPersonId, { record: null, given: null, family: null, name: null });
-      }
-    }
-    for (const b of bookings.data ?? []) {
-      if (b && !byId.has(b.participantPersonId)) {
-        byId.set(b.participantPersonId, { record: null, given: null, family: null, name: null });
+    for (const personId of fallback.personIds) {
+      if (!byId.has(personId)) {
+        byId.set(personId, { record: null, given: null, family: null, name: null });
       }
     }
     return byId;
-  }, [attendance.data, enrollments.data, bookings.data]);
+  }, [attendance.data, fallback.personIds]);
 
   const unnamed = useMemo(
     () => [...base.entries()].filter(([, v]) => !v.name).map(([id]) => id),

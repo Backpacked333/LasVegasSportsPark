@@ -27,7 +27,7 @@ import {
   personNames,
   syncBatch,
 } from '../../../features/operations/testing';
-import { FACILITY_A, TEST_NOW, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 
 const OBS_1 = '0192f1a0-0000-7000-8000-0000000000a1';
 const OBS_2 = '0192f1a0-0000-7000-8000-0000000000a2';
@@ -99,6 +99,12 @@ const ALEX_PRESENT = {
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
     'GET /me': oneFacilityMe(),
+    // The desk holds the whole-session lists the panel falls back to when the attendance read
+    // does not name who is expected (tour issue 3-2).
+    'GET /me/permissions': mePermissions({
+      staffRoles: ['front_desk'],
+      actions: ['enrollment.read_enrollment', 'enrollment.read_capacity'],
+    }),
     'GET /attendance': attendance([ALEX_PRESENT]),
     'GET /enrollments': {
       status: 200,
