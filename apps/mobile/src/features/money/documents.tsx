@@ -32,7 +32,7 @@ export const DOCUMENT_NOT_OPENED =
 export const DOCUMENT_ASK_AGAIN = 'That link can no longer be shown. Ask again for a new one.';
 export const DOCUMENT_OFFLINE = 'A document needs a connection.';
 
-/** The API's origin plus the document path (`/v1/money-documents/<secret>.pdf`). */
+/** The API's origin plus the document path (`/v1/money-documents/<id>.pdf?key=<secret>`). */
 export function documentUrl(apiBaseUrl: string, path: string): string {
   const origin = /^(https?:\/\/[^/]+)/iu.exec(apiBaseUrl)?.[1] ?? '';
   return `${origin}${path}`;

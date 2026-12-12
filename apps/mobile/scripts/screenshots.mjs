@@ -25,8 +25,9 @@
 // (src/features/{registration,money}/dev) where a release build shows the pay-at-desk message and
 // its "Details for support" fold (DEC-019, PA-11). So that the screenshots show what customers get,
 // the harness serves the bundle with those two pickers switched off (`__DEV__` read as false in
-// those two modules only); `--dev-payments` keeps the development pickers. The contact sheets say
-// which was used.
+// those two modules only, which also takes the Pay sheet's development methods and the stand-in for
+// the provider's card fields with it); `--dev-payments` keeps the development pickers. The contact
+// sheets say which was used.
 //
 // Options: --label <name> (default "current"), --base <url> (default http://localhost:8081),
 // --api <url> (default http://localhost:3000/v1, read for the ids of the demo records),
@@ -199,6 +200,35 @@ const ROUTES = [
     path: (ids) => `/payments/${ids.obligation}`,
     pages: 2,
   },
+  // Money at the point of paying (handoff M 2b, M 3b, M 4a, M 4b; PA-16, PA-17). The Pay sheet
+  // shows the saved card in a development build and the pay-at-desk notice in a release build.
+  { name: 'pay-sheet', path: '/payments', act: (page) => tapIfThere(page, 'Pay now') },
+  {
+    name: 'pay-sheet-plan',
+    path: '/payments',
+    act: async (page) => {
+      await tapIfThere(page, 'Pay now');
+      try {
+        await page
+          .getByRole('radiogroup', { name: 'How to pay' })
+          .getByRole('radio')
+          .nth(1)
+          .click({ timeout: 5_000 });
+      } catch {
+        // A release build offers no plan: the sheet as it is.
+      }
+      await settle(page);
+    },
+  },
+  { name: 'manage-plan', path: '/payments', act: (page) => tapIfThere(page, 'Manage plan') },
+  { name: 'tax-summary', path: '/payments', act: (page) => tapIfThere(page, 'Tax summary') },
+  { name: 'saved-cards', path: '/payments/methods' },
+  {
+    name: 'receipt',
+    needs: 'payment',
+    path: (ids) => `/payments/receipt/${ids.payment}`,
+    pages: 2,
+  },
   { name: 'credits', path: '/credits' },
   { name: 'forms', path: '/forms' },
   { name: 'family', path: '/family' },
@@ -227,6 +257,16 @@ const ROUTES = [
 /** Taps the button named `name` (the first one). */
 async function tap(page, name) {
   await page.getByRole('button', { name, exact: true }).first().click({ timeout: 15_000 });
+  await settle(page);
+}
+
+/** Taps the button named `name` when the screen has one (a capability may be off). */
+async function tapIfThere(page, name) {
+  try {
+    await page.getByRole('button', { name, exact: true }).first().click({ timeout: 8_000 });
+  } catch {
+    // Captured as it is.
+  }
   await settle(page);
 }
 
@@ -375,6 +415,7 @@ async function readIds(page) {
       baskets: await read('/me/baskets?limit=20'),
       obligations: await read(`/obligations?debtorPersonId=${personId}`),
       checkouts: await read('/me/registration-checkouts?limit=20'),
+      payments: await read('/me/payments?status=succeeded&limit=5'),
     };
   }, api);
   const open = (o) => o.publicationState === 'registration_open';
@@ -402,6 +443,7 @@ async function readIds(page) {
     basketStatus: basket?.status ?? null,
     obligation: firstId(answers.obligations, undefined, (o) => o.totals?.remainingMinor > 0),
     checkout: firstId(answers.checkouts, undefined, (c) => c.status === 'completed'),
+    payment: firstId(answers.payments),
   };
 }
 
@@ -501,6 +543,12 @@ async function signIn(page) {
  * the patched bundle is kept for the run. `patched` says whether both modules were found.
  */
 const DEV_PICKER = 'const DevPaymentMethodPicker = __DEV__ ?';
+/**
+ * The other development-only payment exports of `src/features/money/dev` (the Pay sheet's method
+ * list and its captions, and the stand-in for the provider's card fields): null in a release
+ * build, so the Pay sheet, Manage plan and Saved cards show what a release build shows.
+ */
+const DEV_MONEY = ['DEV_PAYMENT_METHODS', 'DEV_PAYMENT_CAPTIONS', 'DEV_CARD_SETUPS'];
 let bundleCache = null;
 const paymentPatch = { patched: null };
 async function servePatchedBundle(route) {
@@ -508,11 +556,15 @@ async function servePatchedBundle(route) {
     const response = await route.fetch();
     const text = await response.text();
     const count = text.split(DEV_PICKER).length - 1;
-    paymentPatch.patched = count === 2;
-    bundleCache = {
-      headers: response.headers(),
-      body: text.replaceAll(DEV_PICKER, 'const DevPaymentMethodPicker = false ?'),
-    };
+    let body = text.replaceAll(DEV_PICKER, 'const DevPaymentMethodPicker = false ?');
+    let found = count === 2;
+    for (const name of DEV_MONEY) {
+      const marker = `const ${name} = __DEV__ ?`;
+      found = found && body.split(marker).length - 1 === 1;
+      body = body.replaceAll(marker, `const ${name} = false ?`);
+    }
+    paymentPatch.patched = found;
+    bundleCache = { headers: response.headers(), body };
   }
   await route.fulfill({ status: 200, headers: bundleCache.headers, body: bundleCache.body });
 }

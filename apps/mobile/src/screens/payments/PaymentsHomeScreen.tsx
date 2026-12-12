@@ -49,6 +49,7 @@ import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
+import { useToast } from '../../ui/Toast';
 import {
   elevation,
   fonts,
@@ -239,6 +240,7 @@ function PaymentsHome() {
   const permissions = usePermissions();
   const savedCardsOn = permissions.isCapabilityEnabled('saved_payment_methods') === true;
   const documentsOn = useMoneyDocuments();
+  const toast = useToast();
   const plansOn = permissions.isCapabilityEnabled('pay_time_installments') === true;
   const [managing, setManaging] = useState(false);
   const [paying, setPaying] = useState<Obligation | null>(null);
@@ -352,9 +354,14 @@ function PaymentsHome() {
         onClose={() => setPaying(null)}
         obligation={paying}
         subtitle={paying ? paying.description : ''}
-        onPaid={() => {
+        onPaid={(outcome) => {
+          // The fee is paid (or replaced by its plan): the sheet has nothing left to pay.
+          setPaying(null);
+          const amount = formatMoney(outcome.payment.amountMinor, outcome.payment.currency);
+          toast.show({ message: `Paid ${amount.replace(/\.00$/u, '')}. Your receipt is below.` });
           reads.refetch();
           void payments.refetch();
+          void summary.refetch();
         }}
         returnFocusTo={payRef}
       />

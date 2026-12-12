@@ -18,6 +18,7 @@ import {
   obligation,
   order,
   paymentAttempt,
+  receipt,
 } from '../../../features/money/testing/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { PaymentsHomeScreen } from '../PaymentsHomeScreen';
@@ -193,6 +194,36 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(await screen.findByText('No payment plan')).toBeOnTheScreen();
   });
 
+  it('SPK-PAY-004: a payment that went through closes the Pay sheet and says so, so the fee cannot be paid again from it', async () => {
+    const app = createTestApp({
+      toasts: true,
+      routes: routes({
+        'POST /obligations/{id}/payments': (req: { params: Record<string, string> }) =>
+          fakeResponse(201, {
+            payment: paymentAttempt({
+              status: 'succeeded',
+              amountMinor: 4000,
+              obligationId: req.params.id,
+            }),
+            receipt: receipt({ amountMinor: 4000, allocatedMinor: 4000 }),
+            obligation: obligation({ id: req.params.id, status: 'settled' }),
+            overpaymentCreditId: null,
+          }),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const next = await screen.findByTestId('payments-next');
+    fireEvent.press(within(next).getByRole('button', { name: 'Pay now' }));
+    const sheet = await screen.findByTestId('pay-sheet');
+    // The first development method ("Succeeds at once") is picked already.
+    fireEvent.press(await within(sheet).findByRole('button', { name: /^Pay \$/u }));
+    expect(await screen.findByText('Paid $40. Your receipt is below.')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByTestId('pay-sheet')).toBeNull());
+    expect(app.fake.requests.filter((r) => r.route === '/obligations/{id}/payments')).toHaveLength(
+      1,
+    );
+  });
+
   it('history names what each payment was for and who; refunds are green with a +; a row opens its receipt', async () => {
     const app = createTestApp({ routes: routes() as never });
     render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
@@ -320,7 +351,7 @@ describe('money documents: Download PDF and the tax summary (SPK-PAY-019 Propose
     body: {
       id: IDS.policy,
       kind,
-      path: '/v1/money-documents/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.pdf',
+      path: '/v1/money-documents/01a26842-06c1-7df2-9a2f-4c1cfe4ce887.pdf?key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
       fileName,
       expiresAt: '2026-10-24T12:10:00.000Z',
     },
@@ -328,11 +359,11 @@ describe('money documents: Download PDF and the tax summary (SPK-PAY-019 Propose
   afterEach(() => jest.restoreAllMocks());
 
   it('the link is the API origin plus the path it returned', () => {
-    expect(documentUrl('http://api.test/v1', '/v1/money-documents/abc.pdf')).toBe(
-      'http://api.test/v1/money-documents/abc.pdf',
+    expect(documentUrl('http://api.test/v1', '/v1/money-documents/abc.pdf?key=k')).toBe(
+      'http://api.test/v1/money-documents/abc.pdf?key=k',
     );
-    expect(documentUrl('https://park.example/v1', '/v1/money-documents/abc.pdf')).toBe(
-      'https://park.example/v1/money-documents/abc.pdf',
+    expect(documentUrl('https://park.example/v1', '/v1/money-documents/abc.pdf?key=k')).toBe(
+      'https://park.example/v1/money-documents/abc.pdf?key=k',
     );
   });
 
@@ -352,7 +383,7 @@ describe('money documents: Download PDF and the tax summary (SPK-PAY-019 Propose
     fireEvent.press(button);
     await waitFor(() =>
       expect(openURL).toHaveBeenCalledWith(
-        'http://api.test/v1/money-documents/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.pdf',
+        'http://api.test/v1/money-documents/01a26842-06c1-7df2-9a2f-4c1cfe4ce887.pdf?key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
       ),
     );
     const note = await screen.findByTestId('receipt-pdf-note');

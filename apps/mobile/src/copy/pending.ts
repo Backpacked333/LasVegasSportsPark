@@ -80,6 +80,9 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   'DEC-101': 'Ask the front desk about uniforms.',
   'DEC-103': 'Ask the front desk to add players to your rental.',
   'DEC-108': 'Write to the front desk and they will pass your message to the coach.',
+  'DEC-116': 'Pay with a card at the front desk for now.',
+  'DEC-117': 'Ask the front desk about paying in parts.',
+  'DEC-118': 'Ask the front desk for a printed receipt or a summary of the year.',
 };
 
 /** What the customer can do while `decision` (a DEC-### or POL-### id) is open. */
