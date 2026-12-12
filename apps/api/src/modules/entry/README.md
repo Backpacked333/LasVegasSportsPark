@@ -448,8 +448,9 @@ that day. An enrollment without a day selection behaves exactly as before.
 **Proposed.** Not part of the master specification until accepted
 (`docs/package-a/proposed-specification-amendments.md` PA-19 part 3, DEC-123). Built ahead of the
 decision and off until a system administrator turns the capability `expected_absence` on; reads
-stay open with it off. What the code does is **Verified** by `__tests__/expected-absences.spec.ts`
-(PGlite and `TEST_DATABASE_URL`, including eight concurrent notes of one participant).
+and taking a note back stay open with it off (the capability catalogue's rule: a correction is
+never gated). What the code does is **Verified** by `__tests__/expected-absences.spec.ts` (PGlite
+and `TEST_DATABASE_URL`, including eight concurrent notes of one participant).
 `services/expected-absences.service.ts`, `controllers/expected-absences.controller.ts`; table
 `expected_absences` (migration `0881_entry_expected_absences.sql`); contract
 `packages/contracts/src/api/entry-expected-absences.ts`.
@@ -470,9 +471,17 @@ stay open with it off. What the code does is **Verified** by `__tests__/expected
   record or read notes. `GET /v1/attendance` carries `notComing` (person, name, note id, time; no
   reason, not who told staff) for a staff read and for the assigned coach's read; it is null for
   a customer's read of one person.
-- **Refusals.** Switch off (ACCESS_DENIED `CAPABILITY_DISABLED`); activity canceled or over
-  (RESOURCE_CONFLICT `activity_canceled`, `activity_over`); the participant is already recorded
-  present, late or left early (RESOURCE_CONFLICT `already_here`).
+- **Only for someone the activity expects.** The person must take part in the activity:
+  a confirmed registration that attends the session or a confirmed booking of it, or, for an
+  event, a commitment on it or a place on a roster playing in it
+  (`ArrivalChecks.participationBasis`: enrollment's, scheduling's and competition's ports, the
+  facts "Still expected" and the attendance read's `expected` are made of). Anyone else is
+  refused RESOURCE_CONFLICT `not_expected`, the same answer as for a person who does not exist,
+  so the note never puts the name of someone outside the activity on the coach's tiles.
+- **Refusals of a new note.** Switch off (ACCESS_DENIED `CAPABILITY_DISABLED`); activity canceled
+  or over (RESOURCE_CONFLICT `activity_canceled`, `activity_over`); not expected (`not_expected`);
+  the participant is already recorded present, late or left early (RESOURCE_CONFLICT
+  `already_here`). Taking a note back is refused by none of these.
 - **Corrections.** Append-only (`forbid_mutation`). A `withdrawn` row follows the note it takes
   back, and a later note follows that withdrawal (`corrects_id` is "the row this one follows").
   One row per person and activity has no `corrects_id` and each row is followed at most once

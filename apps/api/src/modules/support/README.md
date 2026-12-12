@@ -395,9 +395,10 @@ DEC-015 (support coverage, service objectives) and the §6.6 support/operations 
 
 **Proposed.** Not part of the master specification until accepted
 (`docs/package-a/proposed-specification-amendments.md` PA-19 part 2, DEC-122). Built ahead of the
-decision and off until a system administrator turns the capability `contact_log` on; reads stay
-open with it off. What the code does is **Verified** by `__tests__/contact-log.spec.ts` (PGlite
-and `TEST_DATABASE_URL`). `services/contact-log.service.ts`, `controllers/contact-log.controller.ts`;
+decision and off until a system administrator turns the capability `contact_log` on; reads and
+retracting an entry stay open with it off (the capability catalogue's rule: a correction is never
+gated). What the code does is **Verified** by `__tests__/contact-log.spec.ts` (PGlite and
+`TEST_DATABASE_URL`). `services/contact-log.service.ts`, `controllers/contact-log.controller.ts`;
 table `contact_log_entries` (migration `1181_support_contact_log.sql`); contract
 `packages/contracts/src/api/support-contact-log.ts`.
 

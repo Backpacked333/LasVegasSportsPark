@@ -254,24 +254,53 @@ describe('contact log (PA-19, SPK-SUPPORT-004)', () => {
     expect(childId).not.toBe(parent.personId);
   });
 
-  it('SPK-SUPPORT-004: with the switch off nothing new is logged or taken back; what was logged stays readable', async () => {
+  it('SPK-SUPPORT-004: with the switch off nothing new is logged, what was logged stays readable, and an entry logged earlier can still be retracted (a correction is never gated)', async () => {
     const before = await logCall(desk);
     expect(before.status).toBe(201);
+    const id = before.body.id as string;
     await t.disableCapability('contact_log');
     try {
+      // Logging is a new commitment of the capability: refused, and nothing is written.
+      const rowsBefore = await t.db.selectFrom('contact_log_entries').select('id').execute();
       const refused = await logCall(desk);
       expect(refused.status).toBe(403);
       expect(refused.body.details).toMatchObject({
         code: 'CAPABILITY_DISABLED',
         capability: 'contact_log',
       });
-      const retract = await post(t, `/v1/contact-log/${before.body.id as string}/retract`, desk, {
-        reason: 'x',
-      });
-      expect(retract.status).toBe(403);
+      expect(await t.db.selectFrom('contact_log_entries').select('id').execute()).toEqual(
+        rowsBefore,
+      );
       const read = await get(t, `/v1/contact-log?personId=${parent.personId}`, desk);
       expect(read.status).toBe(200);
-      expect(read.body.items.length).toBeGreaterThan(0);
+      expect((read.body.items as ContactLogEntry[]).find((e) => e.id === id)?.retractedAt).toBe(
+        null,
+      );
+      // The correction succeeds with the switch off, with its reason and its audit record.
+      const retract = await post(t, `/v1/contact-log/${id}/retract`, desk, {
+        reason: 'Logged on the wrong family',
+      });
+      expect(retract.status, JSON.stringify(retract.body)).toBe(200);
+      expect(retract.body).toMatchObject({ id, retractedAt: t.clock.now().toISOString() });
+      const rows = await t.db
+        .selectFrom('contact_log_entries')
+        .select(['kind', 'reason'])
+        .where('corrects_id', '=', id)
+        .execute();
+      expect(rows).toEqual([{ kind: 'retraction', reason: 'Logged on the wrong family' }]);
+      const audit = await t.db
+        .selectFrom('audit_records')
+        .select('reason')
+        .where('action', '=', 'support.retract_contact')
+        .where('target_id', '=', id)
+        .execute();
+      expect(audit).toEqual([{ reason: 'Logged on the wrong family' }]);
+      const after = await get(t, `/v1/contact-log?personId=${parent.personId}`, desk);
+      expect(
+        (after.body.items as ContactLogEntry[]).find((e) => e.id === id)?.retractedAt,
+      ).not.toBeNull();
+      // Still nothing new while the switch is off.
+      expect((await logCall(desk)).status).toBe(403);
     } finally {
       await t.enableCapability('contact_log');
     }
