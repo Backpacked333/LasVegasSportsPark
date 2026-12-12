@@ -13,8 +13,9 @@
  *   payment category naming the place and the payment (`POST /v1/me/support-requests`, one
  *   idempotency key, the sheet locked while it runs). Money only moves when staff approve it, so
  *   nothing here is optimistic. A place already asked about shows "Request sent".
- * - "Ask the desk" opens Support. "Download PDF" is **Proposed**: there is no receipt PDF in the
- *   API, so it is disabled with the tag.
+ * - "Ask the desk" opens Support. "Download PDF" (SPK-PAY-019 **Proposed**, PA-17; capability
+ *   `money_documents`) asks for the receipt as a PDF and hands it to the browser or PDF viewer
+ *   (`features/money/documents`); with the capability off it is disabled with the "Proposed" tag.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,6 +24,7 @@ import { Pressable, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
+import { ReceiptDocumentButton, useMoneyDocuments } from '../../features/money/documents';
 import { formatMoney } from '../../features/money/format';
 import { useApiRecords } from '../../features/money/records';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
@@ -189,6 +191,7 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
   const router = useRouter();
   const zone = useKnownFacilityZone().zone;
   const { names } = useHousehold();
+  const documentsOn = useMoneyDocuments();
   const order = useApiQuery({
     path: '/orders/{id}',
     request: { path: { id: payment.orderId ?? '' } },
@@ -331,17 +334,23 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
         </View>
       ) : null}
 
-      <View style={styles.pdf}>
-        <Button
-          label="Download PDF"
-          icon="download"
-          variant="tonal"
-          block
-          disabled
-          onPress={() => undefined}
-        />
-        <StatusBadge tone="pending" label="Proposed" />
-      </View>
+      {documentsOn ? (
+        <View style={styles.pdfOn}>
+          <ReceiptDocumentButton paymentId={payment.id} />
+        </View>
+      ) : (
+        <View style={styles.pdf}>
+          <Button
+            label="Download PDF"
+            icon="download"
+            variant="tonal"
+            block
+            disabled
+            onPress={() => undefined}
+          />
+          <StatusBadge tone="pending" label="Proposed" />
+        </View>
+      )}
 
       <CancelSheet
         open={cancelling}
@@ -420,6 +429,7 @@ const useStyles = makeStyles(({ colors }) => ({
     gap: spacing.xs,
     alignItems: 'center',
   },
+  pdfOn: { marginHorizontal: layout.gutter, marginTop: spacing.xl },
   sheet: { gap: spacing.md },
   week: {
     flexDirection: 'row',

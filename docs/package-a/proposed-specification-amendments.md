@@ -12,6 +12,8 @@ PA-11 has a different origin: the product owner asked for it on 2026-11-16, in t
 
 PA-12 comes from the redesign handoff received on 2026-12-12 (its open decision 8: team threads and one-to-one messages through the park with phone numbers private). It adds one requirement to §3.18; it does not come from the legacy review and has no questionnaire row.
 
+PA-16 and PA-17 come from the same handoff (parent app M 2b, M 3b, M 4a, M 4b; staff S 5a; its open decision 2 on instalments). They add requirements to §3.15; they do not come from the legacy review and have no questionnaire row.
+
 "Observed" below means seen in the facility's current system during that review and recorded in the third column of the questionnaire. It is evidence of how the facility works today, not of what it wants; the facility confirms or corrects it by answering.
 
 ## 2. How to accept one
@@ -24,22 +26,24 @@ PA-12 comes from the redesign handoff received on 2026-12-12 (its open decision 
 
 ## 3. Summary
 
-| Id    | Proposed requirement   | Section    | Need                                                     | Today (**Verified**)                                                                                | Questionnaire rows             | Decision                  |
-| ----- | ---------------------- | ---------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------- |
-| PA-01 | SPK-REG-011            | §3.3       | Liability waiver                                         | Versioned forms and acknowledgements; no waiver, no paper date                                      | J1 to J5                       | DEC-095                   |
-| PA-02 | SPK-PAY-013            | §3.15      | Class price by sessions remaining                        | Full term price always (`facility-class.spec.ts`)                                                   | G2                             | DEC-096                   |
-| PA-03 | SPK-PAY-014            | §3.15      | Camp price tiers and add-ons                             | Absent                                                                                              | G3                             | DEC-097                   |
-| PA-04 | SPK-PAY-015            | §3.15      | Member and non-member price on one offering              | Absent                                                                                              | G3, G8                         | DEC-098                   |
-| PA-05 | SPK-COMMS-009          | §3.18      | Season email templates and sequences                     | Staff-composed messages only; no template, no sequence                                              | K1 to K3                       | DEC-099                   |
-| PA-06 | SPK-SCHED-010          | §3.7       | Lobby and public schedule views                          | Absent; standings refuse anonymous readers (`facility-league.spec.ts`)                              | N1 to N4, F14                  | DEC-100                   |
-| PA-07 | SPK-REG-012            | §3.3       | Uniform purchase during registration                     | Jersey numbers on rosters only                                                                      | H5, H6                         | DEC-101                   |
-| PA-08 | SPK-PAY-016            | §3.16      | Open-amount register line                                | Refused (`facility-register.spec.ts`)                                                               | H2, H9, G12                    | DEC-102                   |
-| PA-09 | SPK-COND-005           | §3.16      | Rental-group rosters with waivers                        | Absent                                                                                              | D18, J1, I2                    | DEC-103                   |
-| PA-10 | SPK-COMP-006           | §3.4       | Team waiting list                                        | Absent; a full division refuses the team (`facility-league.spec.ts`)                                | D10                            | DEC-104                   |
-| PA-11 | SPK-UX-002, SPK-UX-011 | §2.2, §2.5 | Customer destinations and plain pending states           | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`) | none (owner request)           | DEC-107                   |
-| PA-12 | SPK-COMMS-010          | §3.18      | Messages between a family and a coach, and a team thread | Built behind capability `coach_messaging`, off by default (`message-threads.spec.ts`)               | none (handoff open decision 8) | DEC-108, DEC-109, DEC-110 |
-| PA-14 | SPK-CAP-003            | §3.5       | Whether "maybe" is an answer                             | All three answers always accepted (`fixtures.spec.ts`, before migration 0022)                       | none (redesign)                | DEC-064                   |
-| PA-15 | SPK-CAP-006            | §3.5       | "Enough to play" against a game's answers                | Answers counted; never compared with a number                                                       | none (redesign)                | DEC-112                   |
+| Id    | Proposed requirement     | Section    | Need                                                     | Today (**Verified**)                                                                                                                                | Questionnaire rows              | Decision                  |
+| ----- | ------------------------ | ---------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------- |
+| PA-01 | SPK-REG-011              | §3.3       | Liability waiver                                         | Versioned forms and acknowledgements; no waiver, no paper date                                                                                      | J1 to J5                        | DEC-095                   |
+| PA-02 | SPK-PAY-013              | §3.15      | Class price by sessions remaining                        | Full term price always (`facility-class.spec.ts`)                                                                                                   | G2                              | DEC-096                   |
+| PA-03 | SPK-PAY-014              | §3.15      | Camp price tiers and add-ons                             | Absent                                                                                                                                              | G3                              | DEC-097                   |
+| PA-04 | SPK-PAY-015              | §3.15      | Member and non-member price on one offering              | Absent                                                                                                                                              | G3, G8                          | DEC-098                   |
+| PA-05 | SPK-COMMS-009            | §3.18      | Season email templates and sequences                     | Staff-composed messages only; no template, no sequence                                                                                              | K1 to K3                        | DEC-099                   |
+| PA-06 | SPK-SCHED-010            | §3.7       | Lobby and public schedule views                          | Absent; standings refuse anonymous readers (`facility-league.spec.ts`)                                                                              | N1 to N4, F14                   | DEC-100                   |
+| PA-07 | SPK-REG-012              | §3.3       | Uniform purchase during registration                     | Jersey numbers on rosters only                                                                                                                      | H5, H6                          | DEC-101                   |
+| PA-08 | SPK-PAY-016              | §3.16      | Open-amount register line                                | Refused (`facility-register.spec.ts`)                                                                                                               | H2, H9, G12                     | DEC-102                   |
+| PA-09 | SPK-COND-005             | §3.16      | Rental-group rosters with waivers                        | Absent                                                                                                                                              | D18, J1, I2                     | DEC-103                   |
+| PA-10 | SPK-COMP-006             | §3.4       | Team waiting list                                        | Absent; a full division refuses the team (`facility-league.spec.ts`)                                                                                | D10                             | DEC-104                   |
+| PA-11 | SPK-UX-002, SPK-UX-011   | §2.2, §2.5 | Customer destinations and plain pending states           | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`)                                                 | none (owner request)            | DEC-107                   |
+| PA-12 | SPK-COMMS-010            | §3.18      | Messages between a family and a coach, and a team thread | Built behind capability `coach_messaging`, off by default (`message-threads.spec.ts`)                                                               | none (handoff open decision 8)  | DEC-108, DEC-109, DEC-110 |
+| PA-14 | SPK-CAP-003              | §3.5       | Whether "maybe" is an answer                             | All three answers always accepted (`fixtures.spec.ts`, before migration 0022)                                                                       | none (redesign)                 | DEC-064                   |
+| PA-15 | SPK-CAP-006              | §3.5       | "Enough to play" against a game's answers                | Answers counted; never compared with a number                                                                                                       | none (redesign)                 | DEC-112                   |
+| PA-16 | SPK-PAY-017, SPK-PAY-018 | §3.15      | Saved payment methods; installments chosen when paying   | Built behind capabilities `saved_payment_methods` and `pay_time_installments`, off by default (`payment-methods.spec.ts`, `pay-time-plans.spec.ts`) | none (handoff M 2b, M 3b, M 4a) | DEC-116, DEC-117          |
+| PA-17 | SPK-PAY-019              | §3.15      | Receipts and a yearly payment summary as documents       | Built behind capability `money_documents`, off by default (`money-documents.spec.ts`)                                                               | none (handoff M 4a, M 4b)       | DEC-118                   |
 
 ## 4. Amendments
 
@@ -273,6 +277,102 @@ Where a game's rule set says how many players a team needs to start, the team's 
 Open values (**Pending decision**, DEC-112): whether the number is the rule set's players needed to start (as built), a number a coach or league manager sets per game, or another; who sees the shortfall; whether a shortfall should prompt anyone.
 
 Today (**Verified**, same spec: "PA-15 / SPK-CAP-006: playersNeeded is null while enough_to_play is off, on the fixture and on the team sheet", "PA-15 / SPK-CAP-006, SPK-COMP-002: turned on, both reads carry the players the season’s rule-set version needs to start; another season reads its own"): behind the switch `enough_to_play` (off by default; on in the demo dataset), `GET /v1/fixtures/{id}`, `GET /v1/me/fixtures` and `GET /v1/fixtures/{id}/lineup` carry `playersNeeded` from the season's rule set (`forfeit.minimumPlayersToStart`, edited by the league manager as a new rule-set version); the parent app's game day and the staff coach week and lineup show the line. No number is stored per game: the design asked for one "on the fixture specification", and the rule set already holds it with its own authority and history; a per-game number is one of the open values.
+
+### PA-16. Saved payment methods, and instalments chosen when paying
+
+From the redesign handoff (parent app M 2b "Visa ending 4242 · Change" and M 3b, the declined card), received on 2026-12-12. **Proposed**; nothing in this section is accepted. Each requirement is built behind its own conditional capability, which starts off for every organization (DEC-016).
+
+**SPK-PAY-017** (new, **Proposed**): saved payment methods
+
+The system must let a customer keep payment methods with the payment provider and pay with one of them:
+
+- **What is kept.** A saved method is the provider's reference to it and the facts needed to tell it apart: the network, the last four digits and the expiry. The card number, security code and any other card data are entered on the provider's own fields and never reach this system (§4.14). The reference is never returned to a client.
+- **Setting one up.** The provider's hosted fields return a one-time set-up token; the system hands it to the provider and records the answer as a fact: saved, refused, or no answer yet. A set-up with no answer is asked about again and cannot be charged meanwhile.
+- **Whose it is.** A method belongs to the person who saved it. Only that person, acting for themselves as the payer, may list, remove, make default or pay with it; anyone else is told it does not exist (§4.10). Staff do not charge a customer's saved method.
+- **Paying.** A payment names the saved method by its identifier and is otherwise an ordinary payment attempt: one idempotency key per intent, never optimistic, a decline recorded on the attempt with no money moved, an unknown outcome kept explicit until reconciled (SPK-PAY-004, SPK-PAY-007).
+- **Removing.** A removed method cannot be charged again and is removed at the provider; a method that an active instalment plan charges cannot be removed until the plan names another.
+- **Limits.** A person may keep a limited number of methods and make a limited number of set-ups per period.
+
+Built as proposed defaults (**Verified** by the tests named, 2026-12-12; each is a default awaiting its decision):
+
+| Rule            | Built                                                                                                                                                                                               | Test                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Stored          | Provider name, provider reference, brand, last four, expiry month and year, status, default flag; a database check refuses any run of 12 to 19 digits in those columns                              | `payment-methods-schema.spec.ts`                            |
+| Owner only      | The attempt's payer and the method's owner are the same person by a composite foreign key; another person's method id answers NOT_FOUND                                                             | `payment-methods.spec.ts`, `payment-methods-schema.spec.ts` |
+| Set-up outcomes | active, failed (reason), unknown (swept by the finance worker after the reconciliation delay; a set-up the provider never received becomes failed)                                                  | `payment-methods.spec.ts`                                   |
+| Paying          | `paymentMethodId` on `POST /v1/obligations/{id}/payments`, on a contribution, and `{ method: 'saved' }` at checkout; exactly one of a token or a saved method                                       | `payment-methods.spec.ts`                                   |
+| Removing        | Refused while an active plan charges it (`PAYMENT_METHOD_IN_USE`) or a payment with it is in flight; removal at the provider is confirmed from the provider's own list and repeated until confirmed | `payment-methods.spec.ts`                                   |
+| Limits          | 5 methods a person; 5 set-ups an hour                                                                                                                                                               | `payment-methods.spec.ts`                                   |
+| Off             | Saving a method and paying with one are refused with `CAPABILITY_DISABLED`; listing and removing stay possible                                                                                      | `payment-methods.spec.ts`                                   |
+
+Open values (**Pending decision**): DEC-116 (accept, edit or reject; the limits; whether another guardian or staff may ever pay with a person's method, which this build refuses; how long a removed method's display facts are kept). The provider, its vault and its hosted fields are DEC-019: the build runs against the port's fake adapter only, and a release build of the customer app offers no payment in the app, saved method or not, until DEC-019.
+
+**SPK-PAY-018** (new, **Proposed**): an installment plan chosen when paying
+
+Where the installment policy allows a plan (SPK-PAY-002, SPK-PAY-006), the system must let the person paying a fee choose it at the moment of paying:
+
+- **The offer is the system's.** The number of installments, their amounts and their dates come from the installment policy in force; a client sends none of them. No plan is offered for a team fee, a fee that belongs to an order (its checkout decides its plan), an installment, a fee partly paid or being paid, or one too small to split.
+- **What choosing does.** The fee is replaced by one obligation per installment, for the same debtor; the first is due and charged at once, the others on their dates. The payer names one of their own saved payment methods (SPK-PAY-017) and explicitly authorizes the later charges. Choosing twice, or replaying the request, never makes a second plan or a second charge.
+- **The first charge is an ordinary payment.** If it is declined no money moved; the plan stands, the first installment is an open balance the payer pays with another method, and nothing later is collected until it is paid.
+- **Later installments** are collected from the plan's method on their dates; a failure follows SPK-PAY-006 (retries, the payer's notice, a finance operator's action) and is never silent.
+- **Managing.** The payer sees their plans, may move a plan to another of their saved methods, and may pay any installment early. Staff do not choose a plan for a customer or move it.
+
+Built as proposed defaults (**Verified** by the tests named, 2026-12-12):
+
+| Rule             | Built                                                                                                                                                                                | Test                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| Where offered    | An open individual fee of a person, outside an order, nothing allocated, no live charge; installment policy enabled; each installment at least 10.00                                 | `pay-time-plans.spec.ts` |
+| The plan         | The policy's count and interval (default 3, 30 days); equal parts, the remainder cent on one part; the plan total equals the fee (database trigger)                                  | `pay-time-plans.spec.ts` |
+| One plan per fee | The fee is canceled with its posting reversed in the same transaction; a unique index on the replaced fee; the command's idempotency key                                             | `pay-time-plans.spec.ts` |
+| First charge     | An ordinary `obligation` payment attempt with the saved method; a decline is not an installment failure                                                                              | `pay-time-plans.spec.ts` |
+| Collection       | The existing worker, only once the first installment is paid; never by staff for the first installment                                                                               | `pay-time-plans.spec.ts` |
+| Managing         | `GET /v1/me/installment-plans`; `POST /v1/installment-plans/{id}/payment-method` (payer only, revision checked); paying early is the ordinary pay command, one installment at a time | `pay-time-plans.spec.ts` |
+| Off              | No plan is offered or chosen; existing plans keep collecting                                                                                                                         | `pay-time-plans.spec.ts` |
+
+Open values (**Pending decision**): DEC-117 (accept, edit or reject; which fees may be split; the minimum installment; whether a plan whose first charge was declined should be undone after a time, which this build does not do; the authorization wording, and whether it needs a separate tick). The count, interval, retries and notice days are the installment policy's (POL-016, DEC-008). The existing `installments` capability is recorded only (DEC-016) and is not checked: this rule is gated by `pay_time_installments` and by the installment policy being enabled.
+
+Known limits (**Verified** by inspection): paying a plan off early is one payment per installment, not one charge; the instalments still to come are listed among the family's open fees in the customer app, where they can be paid early.
+
+Before acceptance: with the capabilities off (the default) no customer screen offers a saved card or a plan, and the API refuses the commands.
+
+Today (**Verified**, `apps/api/src/modules/finance/__tests__/payment-methods.spec.ts`, `payment-methods-schema.spec.ts`, `pay-time-plans.spec.ts`; `apps/mobile/src/features/money/__tests__/PaySheet.saved.test.tsx`, `PaySheet.plan.test.tsx`, `PaySheet.release.test.tsx`; `apps/mobile/src/screens/payments/__tests__/SavedCards.test.tsx`, `ManagePlan.test.tsx`): the behaviour above, in tests against the in-process database, the fake provider and rendered screens. Not verified: any real provider, behaviour on a phone, and use by a facility (§6.2, §6.3).
+
+### PA-17. Receipts and a yearly payment summary as documents
+
+From the redesign handoff (parent app M 4b "Download PDF" and M 4a "Tax summary"), received on 2026-12-12. **Proposed**; nothing in this section is accepted. Built behind the conditional capability `money_documents`, which starts off for every organization (DEC-016).
+
+**SPK-PAY-019** (new, **Proposed**): money documents
+
+The system must give a customer the receipt of a payment, and their payments of a calendar year, as a document they can keep:
+
+- **Made from recorded facts.** A document is produced by the system from the recorded payment, its order lines or fee, and its refunds, each time it is opened. Nothing is typed into it by a person and no copy is stored, so it cannot disagree with the record.
+- **Who may have it.** Exactly who may read the record it is made from: the receipt, whoever may read the payment; the yearly summary, whoever may read the person's money summary. Anyone else is told nothing exists (§4.10).
+- **What it states.** The receipt: when the payment was received, its reference, what it paid for as recorded, the amount, the saved card's network and last four digits where one was used, and every refund of the payment with its state. Only a refund that went through is called refunded. The yearly summary: each payment the person made in the calendar year on the facility's clock, each refund returned in it, and the totals, per currency.
+- **What it never states.** No person's name or contact details, no provider reference, no account identifier and no card data beyond the network and last four digits.
+- **Handing it over.** A signed-in person asks for the document and receives a link that works for a short time. The link's secret is unguessable, is returned once, and is stored only as a hash (§4.14). Opening the link needs no sign-in, so a browser or a PDF viewer can show, save and share the file.
+- **A receipt exists only for a payment that went through.**
+
+Built as proposed defaults (**Verified** by the tests named, 2026-12-12):
+
+| Rule          | Built                                                                                                                                                                                                                                            | Test                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| The file      | A PDF written by a small writer in the finance module (text and rules, the two standard fonts, no dependency, no compression); the same facts give the same bytes                                                                                | `pdf-writer.spec.ts`, `money-documents.spec.ts`   |
+| Authorization | `POST /v1/payments/{id}/receipt-document` passes `GET /v1/payments/{id}`'s own check; `POST /v1/people/{id}/payment-summary-document` passes `GET /v1/people/{id}/money-summary`'s own check                                                     | `__tests__/money-documents.spec.ts`               |
+| The link      | 32 random bytes; SHA-256 stored (a database check refuses anything that is not a hash); works 10 minutes, more than once; a replayed request answers `IDEMPOTENCY_SECRET_WITHHELD`                                                               | `__tests__/money-documents.spec.ts`               |
+| Link rows     | Never changed or removed (database trigger); the target matches the kind (database checks); the asking is audited without the secret                                                                                                             | `__tests__/money-documents.spec.ts`               |
+| Opening       | `GET /v1/money-documents/{id}.pdf?key=<secret>`: `application/pdf`, never cacheable, not sniffed, not indexed; the secret is in the query string, which the access log never records; unknown and expired links and a wrong secret are NOT_FOUND | `__tests__/money-documents.spec.ts`               |
+| The year      | Payments received and refunds returned from 1 January to 31 December on the facility's clock (UTC when facilities differ), by payer; the current year is stated "to" the day it was made                                                         | `__tests__/money-documents.spec.ts`               |
+| Issuer        | The facility's name when the organization has one facility; otherwise none                                                                                                                                                                       | `__tests__/money-documents.spec.ts`               |
+| Off           | No link is made (`CAPABILITY_DISABLED`); the reads are unchanged                                                                                                                                                                                 | `__tests__/money-documents.spec.ts`               |
+| Customer app  | "Download PDF" on a receipt; "Tax summary" offers the year so far and last year; the link is opened by the device and shown nowhere; available in release builds, since it is not a payment                                                      | `apps/mobile/.../__tests__/PaymentsHome.test.tsx` |
+
+Open values (**Pending decision**): DEC-118 (accept, edit or reject; what a receipt must state to serve as a tax document where the facility operates: a legal name, an address, a tax identifier, none of which the system holds today; how long a link works; whether a link should work once only, which this build does not do because a viewer may fetch a file twice). The summary says it is a record of payments and not tax advice.
+
+Known limits (**Verified** by inspection): the summary is by payer, so a payment a parent made for a child is on the parent's summary and not on the child's; register (point-of-sale) purchases appear as "Purchase at the park" without their lines; text outside Latin-1 is written as "?"; a link is authorized when it is made and is not re-checked when opened within its ten minutes; opening a link is not rate-limited beyond the service's general limits; staff can make the same links through the API, and no staff screen offers them yet.
+
+Before acceptance: with the capability off (the default) the customer app shows "Download PDF" disabled and the tax summary as "Proposed", and the API refuses the commands.
+
+Today (**Verified**, `apps/api/src/modules/finance/documents/pdf-writer.spec.ts`, `documents/money-documents.spec.ts`, `__tests__/money-documents.spec.ts`; `apps/mobile/src/screens/payments/__tests__/PaymentsHome.test.tsx`): the behaviour above, in tests against the in-process database and rendered screens; a sample of each document was also opened with two independent PDF readers on 2026-12-12 (not a recorded check). Not verified: how a phone's own viewer shows the file, printing, and use by a facility (§6.2, §6.3).
 
 ## 5. Found in the same review, not drafted
 

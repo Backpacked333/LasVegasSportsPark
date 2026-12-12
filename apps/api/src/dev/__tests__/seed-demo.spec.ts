@@ -16,7 +16,8 @@ import { MessageScheduleService } from '../../modules/communications';
 import { SeasonsService, StandingsService } from '../../modules/competition';
 import { TeamWaitlistService } from '../../modules/competition/services/team-waitlist.service';
 import { BookingRostersService } from '../../modules/enrollment/services/booking-rosters.service';
-import { PosOpenAmountService } from '../../modules/finance';
+import { MoneyDocumentsService, PosOpenAmountService } from '../../modules/finance';
+import { pdfShownText } from '../../modules/finance/testing/pdf-text';
 import { PrincipalResolver } from '../../modules/identity';
 import { localDateOf } from '../../modules/scheduling';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -685,6 +686,48 @@ describe('demo dataset (ADR-007)', () => {
     expect(owed.items.map((o) => o.totals.remainingMinor).sort((a, b) => a - b)).toEqual([
       2_200, 4_000, 4_000,
     ]);
+    // Money at the point of paying (money-at-paying.ts): two saved cards, the Visa the default,
+    // and Maya's league fee can be split into the installment policy's plan.
+    const cards = await parentReads<{
+      items: Array<{ brand: string; last4: string; isDefault: boolean; status: string }>;
+    }>('/v1/me/payment-methods');
+    expect(cards.items.map((c) => [c.brand, c.last4, c.isDefault, c.status])).toEqual([
+      ['visa', '4242', true, 'active'],
+      ['mastercard', '8810', false, 'active'],
+    ]);
+    const childFees = await parentReads<{
+      items: Array<{ id: string; description: string }>;
+    }>(`/v1/obligations?debtorPersonId=${child}&status=open`);
+    const leagueFee = childFees.items.find((o) => o.description === 'Spring Rec League');
+    expect(leagueFee).toBeDefined();
+    const plan = await parentReads<{
+      available: boolean;
+      option: { count: number; schedule: Array<{ amountMinor: number }> } | null;
+    }>(`/v1/obligations/${leagueFee?.id}/installment-options`);
+    expect(plan.available).toBe(true);
+    expect(plan.option?.schedule.map((s) => s.amountMinor)).toEqual([4_000, 4_000, 4_000]);
+    // A past payment of hers opens as a receipt, and the year as a summary (SPK-PAY-019, PA-17):
+    // both are made from the recorded payment and name nobody.
+    const paidOnes = await parentReads<{ items: Array<{ id: string }> }>(
+      '/v1/me/payments?status=succeeded',
+    );
+    expect(paidOnes.items.length).toBeGreaterThan(0);
+    const pastPayment = paidOnes.items[0]?.id as string;
+    const documents = t.app.get(MoneyDocumentsService, { strict: false });
+    const dana = await principal('dev-parent');
+    const keyOf = (path: string) => path.replace(/^.*\?key=/u, '');
+    const receiptLink = await documents.receiptLink(dana, pastPayment, {}, null);
+    const receipt = pdfShownText(
+      (await documents.open(receiptLink.id, keyOf(receiptLink.path))).body,
+    );
+    expect(receipt).toContain('Receipt');
+    expect(receipt).toContain(`Reference ${pastPayment}`);
+    const year = Number(localDateOf(DEMO_TIMEZONE, t.clock.now()).slice(0, 4));
+    const yearLink = await documents.yearSummaryLink(dana, dana.personId as string, { year }, null);
+    const yearText = pdfShownText((await documents.open(yearLink.id, keyOf(yearLink.path))).body);
+    expect(yearText).toContain(`Payment summary ${year}`);
+    expect(yearText).toContain(`Reference ${pastPayment}`);
+    expect([...receipt, ...yearText].join('\n')).not.toContain('Ortiz');
     const waivers = await parentReads<{ waivers: Array<{ status: string }> }>(
       `/v1/people/${child}/waivers`,
     );

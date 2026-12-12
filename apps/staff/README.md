@@ -179,10 +179,12 @@ The one-by-one selection (visitor categories, held check-ins, adults without a s
 still-expected row (no staff attendance intent for sessions); the "+10%" bonus on a family credit
 (no policy; the credit is issued without it); "Over $200 needs a manager" (a constant,
 `MANAGER_REFUND_THRESHOLD_MINOR`, not an approved policy); a saved card on file at the desk
-(no payment-method read in the API); a staff note on a household.
+(a customer's saved cards exist in the API for the customer's own payments only, SPK-PAY-017
+**Proposed**; charging one from the staff side is not built and is part of DEC-116); a staff note on a household.
 
-**Pending decisions and limits:** instalment plans (open decision 2: the demo's "instalment" fees
-are plain obligations); auto-offering a freed place (open decision 4: staff tick "the place goes to
+**Pending decisions and limits:** instalment plans (a customer can choose one when paying in the
+parent app, SPK-PAY-018 **Proposed**, DEC-117; staff do not create or move one, and the demo's
+"instalment" fees at the desk are plain obligations); auto-offering a freed place (open decision 4: staff tick "the place goes to
 the waitlist" and the offer is their command); card tenders in release builds (DEC-019); a sibling
 whose waiver is current but ends soon cannot be signed for again (the API renews only a lapsed
 acceptance); offline, a new pass cannot be opened (no encrypted roster on the device, DEC-032), a
@@ -434,8 +436,8 @@ Status words follow §6.7 (Verified = asserted by a jsdom test here; Proposed; P
   kept on the screen only (countdown, amber "Keep holding" at 2:00, released at 0); the server
   holds nothing. No price is shown before booking; the price shown after is the API's quote.
   Add-ons on a booking are not in the API (shown as proposed). "Text a pay link" is proposed
-  (no payment links in the API). A card on file does not exist in the API (DEC-019 provider
-  behaviour pending): "Charge card" opens the checkout.
+  (no payment links in the API). A card on file cannot be charged by staff: saved cards are the customer's
+  own (SPK-PAY-017 **Proposed**, DEC-116; provider DEC-019), so "Charge card" opens the checkout.
 - Not built: dragging on Today's field board (INTERACTIONS 1a row 4). The board's mini timeline
   is a decorative strip; moves happen on the day timeline with the same rules.
 

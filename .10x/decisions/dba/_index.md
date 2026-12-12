@@ -7,6 +7,7 @@
 - `park-redesign-2`, lane B: `park-redesign-2-lane-B.md` (core 0022, facilities 0976). Each
   core capability migration of this feature lists every earlier id as well (0022 carries 0021's
   `coach_messaging`).
+- `park-redesign-2`, lane C: `park-redesign-2-lane-C.md` (core 0023, finance 0698, 0699).
 
 ## Principles (from `CLAUDE.md`)
 

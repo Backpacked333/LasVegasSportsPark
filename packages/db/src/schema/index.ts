@@ -19,6 +19,8 @@ import type { FacilitiesFieldPrepTables } from './facilities-field-prep';
 import type { FacilitiesWayfindingTables } from './facilities-wayfinding';
 import type { FacilitiesTables } from './facilities';
 import type { FinanceAccountingTables } from './finance-accounting';
+import type { FinanceMoneyDocumentsTables } from './finance-money-documents';
+import type { FinancePaymentMethodsTables } from './finance-payment-methods';
 import type { FinancePosTables } from './finance-pos';
 import type { FinanceTables } from './finance';
 import type { IdentityTables } from './identity';
@@ -49,6 +51,8 @@ export * from './facilities-field-prep';
 export * from './facilities-wayfinding';
 export * from './facilities';
 export * from './finance-accounting';
+export * from './finance-money-documents';
+export * from './finance-payment-methods';
 export * from './finance-pos';
 export * from './finance';
 export * from './identity';
@@ -85,6 +89,8 @@ export interface Database
     FacilitiesWayfindingTables,
     FacilitiesTables,
     FinanceAccountingTables,
+    FinanceMoneyDocumentsTables,
+    FinancePaymentMethodsTables,
     FinancePosTables,
     FinanceTables,
     IdentityTables,

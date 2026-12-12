@@ -578,7 +578,11 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
         onClose={() => setPaying(null)}
         obligation={paying}
         subtitle={paying ? paying.description : ''}
-        onPaid={() => reads.refetch()}
+        onPaid={() => {
+          // The fee is paid (or replaced by its plan): the sheet has nothing left to pay.
+          setPaying(null);
+          reads.refetch();
+        }}
         returnFocusTo={payTrigger}
       />
       <SignSheet

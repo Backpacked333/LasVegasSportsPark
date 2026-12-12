@@ -244,7 +244,8 @@ export const InstallmentFailed = defineEvent(
     installmentId: z.uuid(),
     planId: z.uuid(),
     obligationId: z.uuid(),
-    orderId: z.uuid(),
+    /** Null for a plan chosen at pay time (SPK-PAY-018): it has no order. */
+    orderId: z.uuid().nullable(),
     payerPersonId: z.uuid(),
     attemptCount: z.number().int(),
     finalAttempt: z.boolean(),
@@ -353,6 +354,38 @@ export const PaymentReminderRequested = defineEvent(
   }),
 );
 
+/**
+ * SPK-PAY-017 (proposed amendment PA-16): a payment method was saved for, or removed by, its
+ * owner. Identifiers only: never a provider reference, a brand or digits.
+ */
+export const PaymentMethodSaved = defineEvent(
+  'finance.payment_method_saved',
+  z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
+);
+export const PaymentMethodRemoved = defineEvent(
+  'finance.payment_method_removed',
+  z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
+);
+
+/**
+ * SPK-PAY-018 (proposed amendment PA-16): a payer replaced an open fee by an installment plan when
+ * paying it, or moved a plan to another of their saved methods. Identifiers only.
+ */
+export const InstallmentPlanChosen = defineEvent(
+  'finance.installment_plan_chosen',
+  z.object({
+    ...Org,
+    planId: z.uuid(),
+    sourceObligationId: z.uuid(),
+    payerPersonId: z.uuid(),
+    installmentCount: z.number().int(),
+  }),
+);
+export const InstallmentPlanMethodChanged = defineEvent(
+  'finance.installment_plan_method_changed',
+  z.object({ ...Org, planId: z.uuid(), payerPersonId: z.uuid(), paymentMethodId: z.uuid() }),
+);
+
 export const FinanceEvents = {
   quoteCreated: QuoteCreated,
   checkoutStarted: CheckoutStarted,
@@ -386,4 +419,8 @@ export const FinanceEvents = {
   accountingBatchChanged: AccountingBatchChanged,
   posSaleChanged: PosSaleChanged,
   posRegisterSessionClosed: PosRegisterSessionClosed,
+  paymentMethodSaved: PaymentMethodSaved,
+  paymentMethodRemoved: PaymentMethodRemoved,
+  installmentPlanChosen: InstallmentPlanChosen,
+  installmentPlanMethodChanged: InstallmentPlanMethodChanged,
 } as const;

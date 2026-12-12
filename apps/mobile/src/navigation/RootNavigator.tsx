@@ -105,6 +105,7 @@ export function RootNavigator() {
           <Stack.Screen name="messages/thread/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="payments/receipt/[paymentId]" options={{ title: '' }} />
           <Stack.Screen name="payments/all" options={{ title: 'All payments' }} />
+          <Stack.Screen name="payments/methods" options={{ title: '' }} />
           <Stack.Screen name="+not-found" options={{ title: 'Not available' }} />
         </Stack>
         {DemoOverlay ? <DemoOverlay /> : null}
