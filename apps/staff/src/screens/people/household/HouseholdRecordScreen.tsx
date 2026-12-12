@@ -18,7 +18,7 @@
  *   chosen. "Add a staff note" needs a staff note on a household, which the API does not have:
  *   shown as proposed.
  */
-import { apiQueryKey, type Schema } from '@sportspark/api-client';
+import { apiQueryKey, type ApiError, type Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { Link, Navigate, useParams } from 'react-router';
 import { usePermissions } from '../../../api/permissions';
@@ -192,7 +192,7 @@ function Household({ household }: { household: Schema<'Household'> }) {
         </span>
       </header>
       <div className="hh-tiles">
-        <MoneyTiles adults={adults} />
+        <MoneyTiles adults={adults} members={loaded} />
         <FormsTile children={children} />
         <VisitsTile people={loaded} />
       </div>
@@ -206,13 +206,52 @@ function Household({ household }: { household: Schema<'Household'> }) {
   );
 }
 
-function MoneyTiles({ adults }: { adults: Person[] }) {
+type MoneySummary = Schema<'PersonMoneySummary'>;
+
+/**
+ * The household's money: every member's summary added up per currency (a child's league fee is
+ * the family's to pay, as the family's app counts it; tour issue 6), never one adult's alone.
+ * Undefined until every summary has answered; an error when one could not be read.
+ */
+export function householdMoney(
+  summaries: readonly (MoneySummary | undefined)[],
+):
+  | Pick<
+      MoneySummary,
+      'accountBalance' | 'creditsAvailable' | 'openObligations' | 'pastDueObligations'
+    >
+  | undefined {
+  if (summaries.length === 0 || summaries.some((m) => m === undefined)) return undefined;
+  const add = (lists: readonly { currency: string; amountMinor: number }[][]) => {
+    const totals = new Map<string, number>();
+    for (const list of lists)
+      for (const m of list) totals.set(m.currency, (totals.get(m.currency) ?? 0) + m.amountMinor);
+    return [...totals].map(([currency, amountMinor]) => ({ currency, amountMinor }));
+  };
+  const all = summaries as MoneySummary[];
+  return {
+    accountBalance: add(all.map((m) => m.accountBalance)),
+    creditsAvailable: add(all.map((m) => m.creditsAvailable)),
+    openObligations: all.reduce((n, m) => n + m.openObligations, 0),
+    pastDueObligations: all.reduce((n, m) => n + m.pastDueObligations, 0),
+  };
+}
+
+function MoneyTiles({ adults, members }: { adults: Person[]; members: Person[] }) {
   const lead = adults[0];
-  const money = useApiQuery({
-    path: '/people/{id}/money-summary',
-    request: { path: { id: lead?.id ?? '' } },
-    enabled: lead !== undefined,
+  const api = useApi();
+  const reads = useQueries({
+    queries: members.map((m) => ({
+      queryKey: apiQueryKey('/people/{id}/money-summary', { path: { id: m.id } }),
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (await api.request('get', '/people/{id}/money-summary', { path: { id: m.id }, signal }))
+          .data,
+    })),
   });
+  const money = {
+    data: householdMoney(reads.map((r) => r.data)),
+    error: (reads.find((r) => r.error)?.error ?? null) as ApiError | null,
+  };
   const credits = useApiQuery({
     path: '/credits',
     request: { query: { ownerPersonId: lead?.id ?? '', limit: 10 } },

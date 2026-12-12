@@ -4,7 +4,7 @@
  * `?household=<id>` with a family chosen.
  *
  * - With a family chosen, "Owed by this family" comes first: their open fees and instalments
- *   (`GET /v1/obligations?debtorPersonId=`, each adult of the household), each with the child it
+ *   (`GET /v1/obligations?debtorPersonId=`, each member of the household), each with the child it
  *   names. Tapping a tile adds it; tapping again removes it. Products follow by kind: Drop-in
  *   (services), Snack bar (concessions), Gear (merchandise), priced by the API (`GET /v1/pos-products`).
  * - The family's credit is applied by itself against the fees and shown as a line
@@ -20,7 +20,8 @@
  *   API: proposed.
  * - "Custom amount" is the register's open-amount line on the full sale page.
  */
-import { ApiError, type Schema } from '@sportspark/api-client';
+import { ApiError, apiQueryKey, type Schema } from '@sportspark/api-client';
+import { useQueries } from '@tanstack/react-query';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useHomeTimeZone } from '../../../api/facility-directory';
@@ -90,11 +91,33 @@ export function DeskSalePage() {
   const children = (members ?? []).filter((p) => p.kind === 'child');
   const payer = adults[0] ?? null;
 
-  const obligations = useApiQuery({
-    path: '/obligations',
-    request: { query: { debtorPersonId: payer?.id ?? '', limit: 50 } },
-    enabled: payer !== null,
+  // Owed by this family: every member's open fees, a child's league fee included, as the family's
+  // own app counts them (tour issue 6), not the first adult's alone.
+  const debtorIds = (members ?? []).map((p) => p.id);
+  const obligationReads = useQueries({
+    queries: debtorIds.map((id) => ({
+      queryKey: apiQueryKey('/obligations', { query: { debtorPersonId: id, limit: 50 } }),
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (
+          await api.request('get', '/obligations', {
+            query: { debtorPersonId: id, limit: 50 },
+            signal,
+          })
+        ).data,
+    })),
   });
+  const obligations = {
+    data:
+      debtorIds.length > 0 && obligationReads.every((r) => r.data !== undefined)
+        ? {
+            items: [
+              ...new Map(
+                obligationReads.flatMap((r) => r.data?.items ?? []).map((o) => [o.id, o]),
+              ).values(),
+            ],
+          }
+        : undefined,
+  };
   const credits = useApiQuery({
     path: '/credits',
     request: { query: { ownerPersonId: payer?.id ?? '', limit: 20 } },
@@ -160,7 +183,9 @@ export function DeskSalePage() {
   })();
 
   const childOf = (o: Obligation): Person | null =>
-    children.find((c) => new RegExp(`\\b${c.givenName}\\b`).test(o.description)) ?? null;
+    children.find((c) => o.debtor.kind === 'person' && o.debtor.personId === c.id) ??
+    children.find((c) => new RegExp(`\\b${c.givenName}\\b`).test(o.description)) ??
+    null;
 
   const pay = async (how: 'cash' | 'terminal' | 'card') => {
     if (totalMinor <= 0 && feesMinor === 0) return;

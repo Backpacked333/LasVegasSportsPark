@@ -70,6 +70,24 @@ function obligation(id: string, description: string, dueAt: string) {
   };
 }
 
+/** `GET /v1/people/{id}/money-summary` for one member: Dana $80 in two fees and $25 credit, Maya $120. */
+function moneySummary(personId: string) {
+  const dana = personId === DANA;
+  return {
+    personId,
+    accountBalance: [{ currency: 'USD', amountMinor: dana ? 8_000 : 12_000 }],
+    openObligations: dana ? 2 : 1,
+    pastDueObligations: 0,
+    creditsAvailable: dana ? [{ currency: 'USD', amountMinor: 2_500 }] : [],
+    creditsPendingApproval: [],
+    paidThisYear: [],
+    refundedThisYear: [],
+    paidSince: '2026-01-01T00:00:00.000Z',
+    yearTimeZone: 'America/Los_Angeles',
+    asOf: '2026-10-24T12:00:00.000Z',
+  };
+}
+
 function routes() {
   const me = staffMe([FACILITY_A]);
   return {
@@ -97,22 +115,9 @@ function routes() {
         ),
         { status: 200 },
       ),
-    'GET /people/{id}/money-summary': {
-      status: 200,
-      body: {
-        personId: DANA,
-        accountBalance: [{ currency: 'USD', amountMinor: 8_000 }],
-        openObligations: 2,
-        pastDueObligations: 0,
-        creditsAvailable: [{ currency: 'USD', amountMinor: 2_500 }],
-        creditsPendingApproval: [],
-        paidThisYear: [],
-        refundedThisYear: [],
-        paidSince: '2026-01-01T00:00:00.000Z',
-        yearTimeZone: 'America/Los_Angeles',
-        asOf: '2026-10-24T12:00:00.000Z',
-      },
-    },
+    // Each member's own summary: Dana owes two fees, Maya's league fee is hers (tour issue 6).
+    'GET /people/{id}/money-summary': (request: { params: Record<string, string> }) =>
+      new Response(JSON.stringify(moneySummary(request.params['id'] ?? '')), { status: 200 }),
     'GET /credits': {
       status: 200,
       body: {
@@ -302,13 +307,15 @@ function routes() {
 }
 
 describe('S 4c household record', () => {
-  it('S 4c: money, forms, each child with activities, flags and who may pick up, and the family timeline; Take payment opens the sale for this family', async () => {
+  it('S 4c (tour issue 6): money of the whole household, forms, each child with activities, flags and who may pick up, and the family timeline; Take payment opens the sale for this family', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at(`/people/households/${HOUSEHOLD}`));
     expect(await screen.findByRole('heading', { name: 'Ortiz household' })).toBeVisible();
     expect(await screen.findByText(/\(702\) 555-0148/)).toBeInTheDocument();
-    expect(await screen.findByText('$80.00')).toBeInTheDocument();
-    expect(screen.getByText('2 open fees')).toBeInTheDocument();
+    // Tour issue 6: the household's balance is every member's, Maya's league fee included, as the
+    // family's app counts it.
+    expect(await screen.findByText('$200.00')).toBeInTheDocument();
+    expect(screen.getByText('3 open fees')).toBeInTheDocument();
     expect(screen.getByText('$25.00')).toBeInTheDocument();
     expect(await screen.findByText('Make-up class, Oct')).toBeInTheDocument();
     expect(await screen.findByText("Maya's waiver ends Nov 3")).toBeInTheDocument();
@@ -367,5 +374,46 @@ describe('S 4a front desk sale', () => {
       }),
     );
     await waitFor(() => expect(posts[1]?.headers['idempotency-key']).toBeTruthy());
+  });
+
+  it("S 4a (tour issue 6, SPK-PAY-009): a child's own fee is owed by the family too, with the child named", async () => {
+    const LEAGUE_FEE = '0192f1a0-0000-7000-8000-00000000f004';
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /obligations': (request: { query: Record<string, string> }) =>
+          new Response(
+            JSON.stringify({
+              items:
+                request.query['debtorPersonId'] === MAYA
+                  ? [
+                      {
+                        ...obligation(LEAGUE_FEE, 'Spring league fee', '2026-10-30T01:00:00.000Z'),
+                        debtor: { kind: 'person', personId: MAYA },
+                      },
+                    ]
+                  : [
+                      obligation(
+                        FEE_2,
+                        'Spring Rec League · instalment 2 of 3 · Maya',
+                        '2026-10-27T01:00:00.000Z',
+                      ),
+                    ],
+              nextCursor: null,
+            }),
+            { status: 200 },
+          ),
+      },
+    });
+    render(app.at(`/finance/point-of-sale/desk?household=${HOUSEHOLD}`));
+    const league = await screen.findByRole('button', { name: /Spring league fee/ });
+    expect(league).toHaveTextContent('Maya');
+    expect(screen.getByRole('button', { name: /instalment 2 of 3/ })).toBeInTheDocument();
+    expect(
+      app.fake.requests
+        .filter((r) => r.route === '/obligations')
+        .map((r) => r.query['debtorPersonId'])
+        .sort(),
+    ).toEqual([DANA, MAYA].sort());
   });
 });
