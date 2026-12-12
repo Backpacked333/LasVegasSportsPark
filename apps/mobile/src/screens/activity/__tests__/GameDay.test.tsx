@@ -6,7 +6,7 @@
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Linking, Share } from 'react-native';
 import { standings } from '../../../features/teams/testing/fixtures';
 import {
   AWAY_ENTRY,
@@ -24,7 +24,7 @@ import {
 } from '../../../features/today/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { FixtureDetailScreen } from '../FixtureDetailScreen';
-import { ordinal, recordLine, shortTeamName, teamInitials } from '../GameDay';
+import { enoughToPlay, ordinal, recordLine, shortTeamName, teamInitials } from '../GameDay';
 
 jest.mock('../../../features/today/device-time-zone', () => ({
   deviceTimeZone: () => 'America/Los_Angeles',
@@ -127,18 +127,130 @@ describe('handoff M 1i Game day', () => {
     expect(within(band).getByRole('button', { name: 'Map' })).toBeOnTheScreen();
   });
 
+  it('handoff M 1b, INTERACTIONS 1b row 4: with a gate recorded for the field the card names it and Map opens its pin', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const game = fixtureDetail();
+    const field = game.venue!.resources[0]!;
+    renderGame({
+      'GET /facilities/{id}/wayfinding': ok({
+        facilityId: game.venue!.facilityId,
+        gates: [
+          {
+            id: 'gate-b',
+            facilityId: game.venue!.facilityId,
+            name: 'Gate B',
+            latitude: 36.1146,
+            longitude: -115.1728,
+            revision: 1,
+          },
+        ],
+        spaces: [{ resourceId: field.id, name: field.name, gateId: 'gate-b', gateRevision: 1 }],
+        walkTimes: [],
+        availableActions: [],
+      }),
+    });
+    const band = await screen.findByTestId('game-day');
+    expect(await within(band).findByText('Pitch 3, Main Park · Gate B')).toBeOnTheScreen();
+    const map = within(band).getByRole('button', { name: 'Map' });
+    expect(map.props.accessibilityHint).toBe('Opens your maps app at Gate B, Main Park');
+    fireEvent.press(map);
+    expect(openURL).toHaveBeenCalledWith(
+      'maps:0,0?ll=36.1146,-115.1728&q=Gate%20B%2C%20Main%20Park',
+    );
+    openURL.mockRestore();
+  });
+
+  it('with no gate recorded the card names the field and facility only and Map opens the facility', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    renderGame();
+    const band = await screen.findByTestId('game-day');
+    expect(within(band).getByText('Pitch 3, Main Park')).toBeOnTheScreen();
+    const map = within(band).getByRole('button', { name: 'Map' });
+    expect(map.props.accessibilityHint).toBe('Opens your maps app at the facility');
+    fireEvent.press(map);
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^maps:0,0\?q=/));
+    openURL.mockRestore();
+  });
+
   it("INTERACTIONS 1i row 2: who is playing, in a bar and in words, with the child's answer and Change", async () => {
     renderGame();
     const card = await screen.findByTestId('game-day-playing');
     expect(
       within(card).getByLabelText('5 going, 0 maybe, 1 not going, 4 no answer'),
     ).toBeOnTheScreen();
-    // "Enough to play" needs players needed per game: hidden until that decision (PROPOSED).
-    expect(within(card).queryByText(/Enough to play/)).toBeNull();
+    // The API states no players-needed number while `enough_to_play` is off: nothing is shown.
+    expect(within(card).queryByTestId('game-day-enough')).toBeNull();
     expect(await within(card).findByText('Maya is going')).toBeOnTheScreen();
     fireEvent.press(within(card).getByRole('button', { name: "Change Maya's answer" }));
     // The shared answer control (the same as Home's).
     expect(await within(card).findByTestId('game-day-answer')).toBeOnTheScreen();
+  });
+
+  it('SPK-CAP-006 (PA-15): "Enough to play" once the going answers reach the players the API says a game needs', async () => {
+    renderGame({
+      'GET /fixtures/{id}': ok(fixtureDetail({ round: 7, playersNeeded: 5 })),
+    });
+    const card = await screen.findByTestId('game-day-playing');
+    const enough = within(card).getByTestId('game-day-enough');
+    expect(enough).toHaveTextContent('✓ Enough to play');
+    expect(within(card).getByLabelText('Enough to play: 5 going, 5 needed')).toBeOnTheScreen();
+  });
+
+  it('SPK-CAP-006 (PA-15): the plain shortfall while too few are going; nothing once the game has started', async () => {
+    renderGame({
+      'GET /fixtures/{id}': ok(fixtureDetail({ round: 7, playersNeeded: 7 })),
+    });
+    const card = await screen.findByTestId('game-day-playing');
+    expect(within(card).getByTestId('game-day-enough')).toHaveTextContent('▲ 2 more needed');
+    expect(
+      within(card).getByLabelText('2 more players needed: 5 going, 7 needed'),
+    ).toBeOnTheScreen();
+    expect(enoughToPlay(4, 5, false)).toMatchObject({ short: 1, words: '▲ 1 more needed' });
+    expect(enoughToPlay(4, 5, false)?.label).toBe('1 more player needed: 4 going, 5 needed');
+    // An answer is not attendance (SPK-CAP-003): after kickoff the line leaves.
+    expect(enoughToPlay(9, 5, true)).toBeNull();
+    expect(enoughToPlay(9, null, false)).toBeNull();
+  });
+
+  it('PA-14 (DEC-064): "Maybe" is offered only while the organization has the tentative answer turned on', async () => {
+    const unanswered = ok(fixtureDetail({ round: 7, responses: [] }));
+    const off = renderGame({ 'GET /fixtures/{id}': unanswered });
+    const control = await screen.findByTestId('game-day-answer');
+    expect(within(control).getByRole('radio', { name: 'Going' })).toBeOnTheScreen();
+    expect(within(control).getByRole('radio', { name: 'Not going' })).toBeOnTheScreen();
+    expect(within(control).queryByRole('radio', { name: 'Maybe' })).toBeNull();
+    expect(off.fake.requests.some((r) => r.path === '/me/permissions')).toBe(true);
+    screen.unmount();
+
+    renderGame({
+      'GET /fixtures/{id}': unanswered,
+      'GET /me/permissions': mePermissions({ enabled: ['tentative_rsvp'] }),
+    });
+    const on = await screen.findByTestId('game-day-answer');
+    expect(await within(on).findByRole('radio', { name: 'Maybe' })).toBeOnTheScreen();
+  });
+
+  it('PA-14: an answer already recorded as Maybe still reads while the switch is off', async () => {
+    renderGame({
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          round: 7,
+          responses: [
+            {
+              personId: CHILD,
+              state: 'tentative',
+              revision: 2,
+              respondedAt: '2026-10-23T12:00:00Z',
+            },
+          ],
+        }),
+      ),
+    });
+    const card = await screen.findByTestId('game-day-playing');
+    expect(await within(card).findByText('Maya is a maybe')).toBeOnTheScreen();
+    fireEvent.press(within(card).getByRole('button', { name: "Change Maya's answer" }));
+    const control = await within(card).findByTestId('game-day-answer');
+    expect(within(control).getByRole('radio', { name: 'Maybe', checked: true })).toBeOnTheScreen();
   });
 
   it('INTERACTIONS 1i row 4: check in opens the pass on the child; team chat is not offered while messages with the coach are turned off; the coach is a message away', async () => {

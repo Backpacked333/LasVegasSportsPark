@@ -1,6 +1,6 @@
 /**
- * The sessions of a new registration as an iCalendar file (redesign handoff 1g "Add to phone",
- * INTERACTIONS "1e–1g" row 8: local, `.ics`). Pure: the events are the API's sessions, written in
+ * The sessions of a new registration as an iCalendar file (redesign handoff 1g; INTERACTIONS
+ * "1e–1g" row 8: local, `.ics`): the web's "Download calendar file" on Done. Pure: the events are the API's sessions, written in
  * UTC so every calendar shows them on its own clock; the name of the activity and its place only
  * (no child's name leaves the app this way, §4.14).
  */

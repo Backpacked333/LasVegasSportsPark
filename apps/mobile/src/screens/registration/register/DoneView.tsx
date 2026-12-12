@@ -12,19 +12,22 @@
  *   nothing is left to sign);
  * - one sibling suggestion: another child's activity by age (`GET /v1/me/offering-suggestions`),
  *   the same day of the week first ("Same Saturdays, for Leo");
- * - "Add to phone": the sessions as a calendar file (`ics.ts`): opened as a file on the web and
- *   shared on a phone (no calendar module is installed: adding straight to the device calendar is
- *   **Proposed**); "Done" goes Home.
+ * - "Add to calendar" opens a sheet that connects the device calendar to the family's private
+ *   calendar feed (`features/register/AddToCalendar.tsx`: no calendar module is installed, so the
+ *   feed's link is opened in the calendar app, which then follows the schedule). While the
+ *   account or its feeds cannot be read, the sheet still offers the feed; the sessions as a
+ *   calendar file (`ics.ts`) remain the web's "Download calendar file". "Done" goes Home.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, Share, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
 import { useInsets } from '../../../ui/insets';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { artworkFor } from '../../../artwork/artworkFor';
 import { illustrations } from '../../../artwork/manifest';
 import { lengthWords, meetingPattern, weekLabel } from '../../../features/register/fit';
+import { AddToCalendar } from '../../../features/register/AddToCalendar';
 import { sessionsIcs } from '../../../features/register/ics';
 import { useFormsStatus } from '../../../features/registration/forms';
 import { useApiRecords } from '../../../features/registration/queries';
@@ -180,18 +183,18 @@ export function DoneView({
       ? meetingPattern(suggestedSessions[pick.id]?.data ?? [], pick.facility.timezone)
       : null;
 
-  const addToPhone = () => {
+  const [adding, setAdding] = useState(false);
+  // The web can open a calendar file directly; a phone has no way to without a calendar module.
+  const downloadFile = () => {
     const ics = sessionsIcs({
       title: activityName ?? 'Activity',
       location: first?.locationLabel ?? first?.facility.name ?? null,
       sessions: allSessions,
       now,
     });
-    if (Platform.OS === 'web') {
-      void Linking.openURL(`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`);
-      return;
-    }
-    Share.share({ title: activityName ?? 'Activity', message: ics }).catch(() => undefined);
+    void Linking.openURL(`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`).catch(
+      () => undefined,
+    );
   };
   const headline = inHeadline(people.map(names));
   const sub = [activityName, checkout.receipt ? 'Your receipt is under You › Payments.' : null]
@@ -300,13 +303,12 @@ export function DoneView({
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
         <View style={styles.half}>
           <Button
-            label="Add to phone"
+            label="Add to calendar"
             variant="secondary"
             size="lg"
             block
-            onPress={addToPhone}
-            disabled={allSessions.length === 0}
-            testID="done-add-to-phone"
+            onPress={() => setAdding(true)}
+            testID="done-add-to-calendar"
           />
         </View>
         <View style={styles.half}>
@@ -329,12 +331,27 @@ export function DoneView({
       >
         <FormsContent source={{ basketId: checkout.basketId }} embedded />
       </Sheet>
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Add to calendar">
+        {adding ? <AddToCalendar people={people} onClose={() => setAdding(false)} /> : null}
+        {Platform.OS === 'web' && allSessions.length > 0 ? (
+          <View style={styles.file}>
+            <Button
+              label="Download calendar file"
+              variant="secondary"
+              onPress={downloadFile}
+              accessibilityHint="A one-time copy of these sessions; it does not follow changes"
+              testID="done-calendar-file"
+            />
+          </View>
+        ) : null}
+      </Sheet>
     </View>
   );
 }
 
 const useStyles = makeStyles(({ colors }) => ({
   root: { flex: 1, backgroundColor: colors.page },
+  file: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   content: { paddingHorizontal: layout.gutter, paddingTop: spacing.md, gap: spacing.lg },
   head: { gap: 6 },
   headline: { fontSize: 30, lineHeight: 36 },

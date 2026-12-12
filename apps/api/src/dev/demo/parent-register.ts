@@ -21,6 +21,7 @@ import { EventSeriesService, EventsService, ResourcesService } from '../../modul
 import { WAIVER_KEY } from './catalog';
 import {
   calendarOf,
+  optional,
   requirePrincipal,
   service,
   settle,
@@ -30,7 +31,8 @@ import {
   type DemoContext,
 } from './context';
 import { gameStart } from './parent-core';
-import type { DemoFamily, DemoStaff } from './people';
+import { AssignmentsService } from '../../modules/workforce';
+import { seedAdults, type DemoFamily, type DemoStaff } from './people';
 
 /**
  * Explore and registration as the parent-app redesign draws them (handoff M 1d, 3d, 1e, 2a, 1f,
@@ -492,8 +494,57 @@ export async function seedParentRegister(
       resourceId: field5,
     },
   });
-  void futsal;
   void hoops;
+
+  // M 3d "Coach Ana Ruiz · Coaches Maya's team": the Desert Foxes' coach also takes the clinic.
+  await optional(ctx, "the futsal clinic's coach", async () => {
+    const ana = (
+      await seedAdults(ctx, [
+        { key: 'youth-coach-foxes', givenName: 'Ana', familyName: 'Sample-Ruiz' },
+      ])
+    ).get('youth-coach-foxes');
+    if (!ana) return;
+    const assignments = service(ctx, AssignmentsService);
+    const nowIso = ctx.clock.now().toISOString();
+    // The next two sessions are enough for the activity page to name her, and keep the staff
+    // boards' lists of assignments short.
+    const upcoming = (await sessions.list(manager, futsal.id))
+      .filter((session) => session.status === 'scheduled' && session.scheduledStart > nowIso)
+      .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
+      .slice(0, 2);
+    for (const session of upcoming) {
+      const held = await assignments.list(manager, {
+        targetType: 'session',
+        targetId: session.id,
+        personId: ana.personId,
+        limit: 5,
+        order: 'asc',
+      });
+      if (held.items.length > 0) continue;
+      const created = await assignments.create(
+        manager,
+        {
+          personId: ana.personId,
+          kind: 'coach',
+          role: 'coach',
+          engagement: 'regular',
+          offer: true,
+          targetType: 'session',
+          targetId: session.id,
+          offeringId: futsal.id,
+          policyReferences: [],
+        },
+        null,
+      );
+      await assignments.accept(
+        ana.principal,
+        created.assignment.id,
+        { policyReferences: [] },
+        null,
+      );
+    }
+    await settle(ctx);
+  });
 
   // Discounts: the camp's multi-week discount, the league's early bird and its promo code.
   const existing = (await discounts.list(manager, { limit: 100 })).items;

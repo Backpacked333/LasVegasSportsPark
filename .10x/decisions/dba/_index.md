@@ -3,6 +3,10 @@
 ## Features
 
 - `glass-demo-amendments`: `glass-demo-amendments.md`.
+- `park-redesign-2`, lane A: `park-redesign-2-lane-A.md` (core 0021, communications 1073, 1074).
+- `park-redesign-2`, lane B: `park-redesign-2-lane-B.md` (core 0022, facilities 0976). Each
+  core capability migration of this feature lists every earlier id as well (0022 carries 0021's
+  `coach_messaging`).
 
 ## Principles (from `CLAUDE.md`)
 

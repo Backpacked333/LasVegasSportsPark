@@ -158,3 +158,17 @@ export const FieldMarkedReady = defineEvent(
     date: z.string(),
   }),
 );
+
+/**
+ * A gate, the gate of a space or a walk time changed (migration 0976). Readers that keep a copy
+ * of how a space is reached refresh it; nothing is notified to customers.
+ */
+export const WayfindingChanged = defineEvent(
+  'facilities.wayfinding_changed',
+  z.object({
+    facilityId: z.uuid(),
+    subject: z.enum(['gate', 'space_gate', 'walk_time']),
+    subjectId: z.uuid(),
+    change: z.enum(['recorded', 'changed', 'removed']),
+  }),
+);

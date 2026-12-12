@@ -7,13 +7,15 @@
  * - Back to back (row 2): one family event ends less than 45 minutes before another starts at a
  *   different space: one sentence naming who, both places and both times, ▲ amber. Two events
  *   that overlap in time are a clash: ✕ red instead. A pair whose spaces the API does not name, or
- *   that are in the same space, is not called out as back to back (nothing to walk). Walk times
- *   between spaces are not in the API, so the sentence names the places without one.
+ *   that are in the same space, is not called out as back to back (nothing to walk). When the
+ *   facility has the walk between the two spaces recorded, the sentence ends with it ("a 4 min
+ *   walk"); with none recorded it names the places without one (nothing is estimated).
  */
 import type { Schema } from '@sportspark/api-client';
 import { shortTime } from '../../features/home/when';
 import { entryPersonIds, type TodayEntry } from '../../features/today/entries';
 import { venueOf } from '../../features/today/fixture-model';
+import type { SpaceRef } from '../../features/today/wayfinding';
 import { isoWeekday, WEEKDAYS } from '../../ui/DateField';
 
 type MyTeamEntry = Schema<'MyTeamEntry'>;
@@ -84,12 +86,26 @@ export function placeOf(entry: TodayEntry): string | null {
   return venue?.resources[0]?.name ?? venue?.facilityName ?? null;
 }
 
+/**
+ * The space an entry is in, as the facility's wayfinding can match it: a game's field by id, a
+ * session by its place label (the calendar item carries no space id).
+ */
+export function spaceRefOf(entry: TodayEntry): SpaceRef {
+  if (entry.type === 'session') {
+    return { facilityId: entry.item.facilityId, name: entry.item.place };
+  }
+  const venue = venueOf(entry.fixture);
+  return { facilityId: venue?.facilityId ?? null, resourceId: venue?.resources[0]?.id ?? null };
+}
+
 export interface Juncture {
   kind: 'back-to-back' | 'clash';
   first: TodayEntry;
   second: TodayEntry;
   /** The one sentence shown (without the glyph). */
   sentence: string;
+  /** Recorded walking minutes between the two spaces; null when none is recorded. */
+  walkMinutes: number | null;
 }
 
 /** Who an entry is for, as the sentence names them: "You" for the account holder. */
@@ -106,12 +122,14 @@ function verb(who: Who, base: 'finish' | 'start'): string {
 /**
  * Back-to-back and clashing pairs among one day's entries (sorted by start), each named once. A
  * clash is any two entries whose times overlap; back to back is a gap under 45 minutes between two
- * named, different spaces.
+ * named, different spaces. `walkOf` gives the recorded walking minutes between two entries' spaces
+ * (null when none is recorded).
  */
 export function junctures(
   entries: readonly TodayEntry[],
   whoOf: (entry: TodayEntry) => Who,
   zone: (entry: TodayEntry) => string,
+  walkOf: (first: TodayEntry, second: TodayEntry) => number | null = () => null,
 ): Juncture[] {
   const sorted = [...entries].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const out: Juncture[] = [];
@@ -133,17 +151,20 @@ export function junctures(
           first: a,
           second: b,
           sentence: `${whoA.name} ${whoA.self ? 'are' : 'is'} ${placeA ? `on ${placeA}` : 'busy'} until ${shortTime(a.end, zone(a))}, but ${verb(whoB, 'start')} at ${shortTime(b.start, zone(b))}${placeB ? ` on ${placeB}` : ''}.`,
+          walkMinutes: null,
         });
         continue;
       }
       const gap = bStart - aEnd;
       if (gap < 0 || gap >= BACK_TO_BACK_MINUTES * 60_000) continue;
       if (!placeA || !placeB || placeA === placeB) continue;
+      const walk = walkOf(a, b);
       out.push({
         kind: 'back-to-back',
         first: a,
         second: b,
-        sentence: `${verb(whoA, 'finish')} at ${shortTime(a.end, zone(a))} on ${placeA}. ${verb(whoB, 'start')} at ${shortTime(b.start, zone(b))} on ${placeB}.`,
+        sentence: `${verb(whoA, 'finish')} at ${shortTime(a.end, zone(a))} on ${placeA}. ${verb(whoB, 'start')} at ${shortTime(b.start, zone(b))} on ${placeB}${walk !== null ? `, a ${walk} min walk` : ''}.`,
+        walkMinutes: walk,
       });
     }
   }

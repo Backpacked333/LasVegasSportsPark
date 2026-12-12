@@ -20,6 +20,7 @@ import { seedFrontDesk } from './demo/front-desk';
 import { seedParentAccount } from './demo/parent-account';
 import { nameParentHousehold, seedParentCore } from './demo/parent-core';
 import { seedParentRegister } from './demo/parent-register';
+import { seedWayfinding } from './demo/wayfinding';
 import { seedFamilies, seedStaff } from './demo/people';
 import { seedRegister } from './demo/register';
 import { seedRegistrations } from './demo/registrations';
@@ -156,6 +157,8 @@ export async function seedDemo(
   await seedParentCore(ctx, staff, spaces, base.child.personId);
   await seedParentAccount(ctx, staff, spaces, base.child.personId);
   await seedParentRegister(ctx, staff, families, base.child.personId);
+  // After every stage that makes spaces: the gates and walk times between them.
+  await seedWayfinding(ctx, staff);
   // Last: it fills the free time it finds and skips anything that would clash.
   await seedStaffSchedule(ctx, staff, spaces, catalog, families);
   await seedStaffCoach(ctx, staff);

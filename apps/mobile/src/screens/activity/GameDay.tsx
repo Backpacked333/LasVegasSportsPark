@@ -7,13 +7,16 @@
  *   (initials discs, the viewer's side in floodlight) with each one's place and record from the
  *   division's table ("2nd · 5-1-1", won-drawn-lost); the kickoff time on the venue's clock with
  *   the live countdown ("in 2 h 15 min", "Now"), or the score once there is a result; and a night
- *   card with the field and facility and "Map" (the device's maps app at the facility address; no
- *   gate pins and no arrival time exist in the API: "arrive by" is POL-046, pending).
+ *   card with the field, the facility and the gate the field is reached through when one is
+ *   recorded, and "Map" (the device's maps app at that gate's pin, else at the facility address).
+ *   No arrival time exists in the API: "arrive by" is POL-046, pending.
  * - "Who's playing": the side's answers as one bar and in words (going, maybe, not going, no
  *   answer: `FixtureSide.availability`), then the household person's answer as one line ("Maya is
  *   going" with Change); Change, or no answer yet, shows the answer control (`GameAnswer`, the same
- *   as Home: one shared answer). "Enough to play" needs a players-needed figure per game:
- *   **Pending decision** (`PROPOSED.playersNeeded`), hidden.
+ *   as Home: one shared answer). "✓ Enough to play" or the shortfall ("▲ 2 more needed") compares
+ *   the side's Going count with `FixtureDetail.playersNeeded` (the season's rule set, SPK-CAP-006,
+ *   PA-15 **Proposed**): the API sends it only while the organization's `enough_to_play` capability
+ *   is on, so with the switch off the card is as before; it leaves once the game has started.
  * - "Check in" opens the pass on that person (row 4). "Team chat" opens the team's thread
  *   (`/messages/team`, SPK-COMMS-010 **Proposed**, PA-12) while the organization has messages with
  *   the coach turned on, and is not shown while it is off. "Message the coach" opens M 4d, which
@@ -25,7 +28,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
 import { useContext, useState } from 'react';
-import { Linking, Platform, Pressable, Share, View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -37,6 +40,7 @@ import { countdown } from '../../features/home/when';
 import { teamRoutes } from '../../features/teams/routes';
 import { venueOf } from '../../features/today/fixture-model';
 import { useFacility } from '../../features/today/queries';
+import { mapsHint, mapsTarget, openMaps, useGate } from '../../features/today/wayfinding';
 import { formatTime, formatWhen } from '../../features/today/time';
 import { useNow } from '../../providers/AppProviders';
 import { Avatar, initialsFor } from '../../ui/Avatar';
@@ -199,7 +203,15 @@ export function GameDay({
   const teamChat = usePermissions().isCapabilityEnabled('coach_messaging') === true;
   const [changing, setChanging] = useState(false);
   const field = venue?.resources[0]?.name ?? 'Field not set yet';
-  const query = mapsQuery(facility.data, venue?.facilityName ?? null);
+  const gate = useGate({
+    facilityId: venue?.facilityId ?? null,
+    resourceId: venue?.resources[0]?.id ?? null,
+  });
+  const maps = mapsTarget(
+    gate,
+    venue?.facilityName ?? null,
+    mapsQuery(facility.data, venue?.facilityName ?? null),
+  );
   const c =
     fixture.scheduledStart && fixture.scheduledEnd
       ? countdown(fixture.scheduledStart, fixture.scheduledEnd, now, zone)
@@ -218,6 +230,8 @@ export function GameDay({
     result && result.homeScore !== null && result.awayScore !== null
       ? `${result.homeScore} – ${result.awayScore}`
       : null;
+  const started = !!fixture.scheduledStart && now.getTime() >= Date.parse(fixture.scheduledStart);
+  const enough = a && !scored ? enoughToPlay(a.available, fixture.playersNeeded, started) : null;
   const kickoff = fixture.scheduledStart ? formatTime(fixture.scheduledStart, zone) : null;
   const share = () => {
     const words = [
@@ -308,23 +322,14 @@ export function GameDay({
           <Text style={styles.fieldText}>
             <Text style={styles.fieldStrong}>{field}</Text>
             {venue ? `, ${venue.facilityName}` : ''}
+            {gate ? ` · ${gate.name}` : ''}
           </Text>
           <Pressable
-            onPress={() => {
-              if (!query) return;
-              const q = encodeURIComponent(query);
-              void Linking.openURL(
-                Platform.select({
-                  ios: `maps:0,0?q=${q}`,
-                  android: `geo:0,0?q=${q}`,
-                  default: `https://maps.apple.com/?q=${q}`,
-                }),
-              ).catch(() => undefined);
-            }}
-            disabled={!query}
+            onPress={() => maps && openMaps(maps)}
+            disabled={!maps}
             accessibilityRole="button"
             accessibilityLabel="Map"
-            accessibilityHint="Opens your maps app at the facility"
+            accessibilityHint={mapsHint(maps)}
             style={styles.map}
             hitSlop={8}
           >
@@ -339,6 +344,18 @@ export function GameDay({
             <Text variant="title3" accessibilityRole="header">
               Who&apos;s playing
             </Text>
+            {enough ? (
+              <Text
+                style={[
+                  styles.enough,
+                  { color: enough.short === 0 ? theme.colors.success : theme.colors.warning },
+                ]}
+                accessibilityLabel={enough.label}
+                testID="game-day-enough"
+              >
+                {enough.words}
+              </Text>
+            ) : null}
           </View>
           <View
             style={styles.track}
@@ -499,6 +516,31 @@ function StandingsCard({ workspace }: { workspace: Workspace }) {
   );
 }
 
+/**
+ * "Enough to play" (SPK-CAP-006, PA-15 Proposed): the side's Going answers against the players
+ * the rule set needs to start. Null (nothing shown) when the API states no number (the
+ * capability is off) or the game has started: an answer is not attendance (SPK-CAP-003).
+ */
+export function enoughToPlay(
+  going: number,
+  playersNeeded: number | null | undefined,
+  started: boolean,
+): { short: number; words: string; label: string } | null {
+  if (playersNeeded === null || playersNeeded === undefined || started) return null;
+  const short = Math.max(0, playersNeeded - going);
+  return short === 0
+    ? {
+        short,
+        words: '✓ Enough to play',
+        label: `Enough to play: ${going} going, ${playersNeeded} needed`,
+      }
+    : {
+        short,
+        words: `▲ ${short} more needed`,
+        label: `${short} more ${short === 1 ? 'player' : 'players'} needed: ${going} going, ${playersNeeded} needed`,
+      };
+}
+
 const useStyles = makeStyles(({ colors }) => ({
   band: {
     backgroundColor: colors.pitch,
@@ -574,6 +616,7 @@ const useStyles = makeStyles(({ colors }) => ({
     borderRadius: radius.lg,
   },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  enough: { ...fonts.semibold, fontSize: 13, flexShrink: 0 },
   track: {
     flexDirection: 'row',
     height: 10,

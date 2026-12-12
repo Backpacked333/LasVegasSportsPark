@@ -62,6 +62,7 @@ function fixture(id: string, start: string, end: string, availability = zero) {
     },
     rosterStatus: null,
     responses: [],
+    playersNeeded: null,
   };
 }
 
@@ -98,6 +99,7 @@ function sheet(id: string, over: Record<string, unknown> = {}) {
     lineup: null,
     gameLog: null,
     officialResult: null,
+    playersNeeded: null,
     availableActions: ['save_lineup', 'record_game_log'],
     ...over,
   };
@@ -219,6 +221,53 @@ describe('Phase 8 item 1: Coach · My week', () => {
         .getAllByRole('link')
         .map((l) => l.textContent),
     ).toEqual(['Week', 'Teams', 'Now', 'Messages', 'More']);
+  });
+});
+
+describe('SPK-CAP-006 (PA-15): "Enough to play" where the coach sees who is coming', () => {
+  it('says nothing while the API states no players-needed number (the capability is off)', async () => {
+    const app = createTestApp({ routes: coachRoutes() });
+    render(app.at('/workspace/week'));
+    await screen.findByRole('heading', { name: 'Hawks U10 vs Sun Devils U10' });
+    expect(screen.queryByTestId('enough-to-play')).not.toBeInTheDocument();
+  });
+
+  it('My week: "Enough to play" when the Going answers reach the number, the shortfall when they do not', async () => {
+    const enoughApp = createTestApp({
+      routes: coachRoutes({
+        'GET /me/fixtures': { status: 200, body: [PAST, { ...NEXT, playersNeeded: 3 }] },
+      }),
+    });
+    const first = render(enoughApp.at('/workspace/week'));
+    expect(await screen.findByTestId('enough-to-play')).toHaveTextContent(
+      'Enough to play (3 going, 3 needed)',
+    );
+    first.unmount();
+
+    const shortApp = createTestApp({
+      routes: coachRoutes({
+        'GET /me/fixtures': { status: 200, body: [PAST, { ...NEXT, playersNeeded: 5 }] },
+      }),
+    });
+    render(shortApp.at('/workspace/week'));
+    expect(await screen.findByTestId('enough-to-play')).toHaveTextContent(
+      '2 more needed (3 going, 5 needed)',
+    );
+  });
+
+  it('Lineup: the same answer from the team sheet', async () => {
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /fixtures/{id}/lineup': {
+          status: 200,
+          body: sheet('fx-next', { playersNeeded: 4 }),
+        },
+      }),
+    });
+    render(app.at('/workspace/fixtures/fx-next/lineup?team=te-hawks'));
+    expect(await screen.findByTestId('enough-to-play')).toHaveTextContent(
+      '1 more needed (3 going, 4 needed)',
+    );
   });
 });
 

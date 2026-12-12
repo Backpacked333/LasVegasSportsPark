@@ -64,6 +64,37 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
     ]);
   });
 
+  it('handoff M 1h: a recorded walk between the two spaces ends the sentence; none recorded adds nothing', () => {
+    const asked: string[][] = [];
+    const walkOf = (first: TodayEntry, second: TodayEntry) => {
+      asked.push([first.id, second.id]);
+      return 4;
+    };
+    expect(junctures([skills, game], whoOf, zone, walkOf)).toEqual([
+      expect.objectContaining({
+        kind: 'back-to-back',
+        sentence:
+          'Maya finishes at 10:00 on Field 2. Leo starts at 10:30 on Indoor court 1, a 4 min walk.',
+        walkMinutes: 4,
+      }),
+    ]);
+    // Asked once, in the order of the day: from the earlier space to the later one.
+    expect(asked).toEqual([['a', 'b']]);
+    expect(junctures([skills, game], whoOf, zone, () => null)[0]).toEqual(
+      expect.objectContaining({
+        sentence: 'Maya finishes at 10:00 on Field 2. Leo starts at 10:30 on Indoor court 1.',
+        walkMinutes: null,
+      }),
+    );
+  });
+
+  it('a clash never carries a walk time', () => {
+    const overlap = entry('g', '2026-11-21T17:30:00Z', '2026-11-21T18:30:00Z', 'Court', 'p2');
+    expect(junctures([game, overlap], whoOf, zone, () => 4)[0]).toEqual(
+      expect.objectContaining({ kind: 'clash', walkMinutes: null }),
+    );
+  });
+
   it('the account holder reads in the second person', () => {
     const mine = entry('c', '2026-11-21T18:30:00Z', '2026-11-21T19:00:00Z', 'Court', 'me');
     expect(junctures([game, mine], whoOf, zone)[0]?.sentence).toBe(

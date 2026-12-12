@@ -592,6 +592,30 @@ language of the drawn phone screens (S 1d, S 2d, S 3g, S 4d, S 5c): a night head
 - Tests: `src/screens/crew/__tests__/*` and the Phase 8 block of
   `src/screens/today/__tests__/TodayScreen.test.tsx`.
 
+## Second pass: game answers and game day at the staff screens
+
+State per rule: `docs/design/park-redesign-2.md`, lane B. Nothing here was run on a facility
+workstation or a phone (§6.2, §6.3).
+
+- **"Enough to play"** on the coach's week (`crew/CoachWeekScreen.tsx`, the next game card) and on
+  the lineup (`crew/LineupScreen.tsx`): "Enough to play (7 going, 7 needed)" or "2 more needed
+  (5 going, 7 needed)" as a status badge with its words, when the game's read carries
+  `playersNeeded`. **Proposed** (PA-15, **Pending decision** DEC-112): the API sends the number
+  only while the organization's switch `enough_to_play` is on, and it is the rule set's "Players
+  needed to start" (Leagues > rule sets, a new version to change it). Without a number nothing is
+  shown. **Verified**: `crew/__tests__/CrewScreens.test.tsx` ("My week: \"Enough to play\" ...").
+- **"Maybe"**: the staff screens only read answers (the fixture's counts, the session drawer), so
+  nothing is offered or hidden here; a recorded tentative answer always reads (PA-14, DEC-064).
+- **Facilities > Gates and walk times** (`screens/facilities/WayfindingScreen.tsx`, route
+  `/facilities/wayfinding`; `GET /v1/facilities/{id}/wayfinding`). Per facility: the gates (a name
+  and a map pin as latitude and longitude; add, change, remove with what the removal takes with
+  it), the gate each space is reached through, and walking minutes between two spaces or from a
+  gate to a space. These are the facts the parent app shows; nothing is estimated. The read says
+  whether the viewer may maintain them (`facilities.manage_wayfinding`: facilities operator,
+  general manager, system administrator); everyone else reads only. Each change sends the revision
+  read (§4.9). **Verified**: `facilities/__tests__/WayfindingScreen.test.tsx` (8 tests). A pin is typed as coordinates: choosing it on a map needs a map provider, which is
+  not selected (§5.2).
+
 ## Conventions for screen builders
 
 - **Layout.** One directory per screen under `src/screens/<area>/`, the screen in

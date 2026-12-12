@@ -44,6 +44,8 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
 
   beforeAll(async () => {
     t = await competitionTestApp();
+    // PA-14 (DEC-064): the tentative answer is a per-organization switch; these tests use it.
+    await t.enableCapability('tentative_rsvp');
     leagueManager = await staffMember(t, ['league_manager']);
     frontDesk = await staffMember(t, ['front_desk']);
     pitch = await seedPitchWithHalves(t.db, {

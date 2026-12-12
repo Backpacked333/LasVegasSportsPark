@@ -17,6 +17,7 @@ import {
   upcomingFixtureDetail,
   workspace,
 } from '../../../features/teams/testing/fixtures';
+import { mePermissions } from '../../../testing/test-app';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 import { createTeamsTestApp } from '../../../features/teams/testing/teams-test-app';
 import { AvailabilityScreen } from '../AvailabilityScreen';
@@ -118,6 +119,21 @@ describe('SCR-C-24 AvailabilityScreen', () => {
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText('Decision: DEC-064')).toBeOnTheScreen();
+  });
+
+  it('PA-14 (DEC-064): with the tentative answer turned on, Tentative is offered and recorded; the pending note is gone', async () => {
+    const app = renderAvailability({
+      'GET /me/permissions': mePermissions({ enabled: ['tentative_rsvp'] }),
+      'POST /fixtures/{id}/availability': { status: 200, body: answer('tentative', IDS.me, 1) },
+    });
+    fireEvent.press((await screen.findAllByRole('button', { name: 'Tentative' }))[0]!);
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.method === 'POST' && r.path.endsWith('/availability'))
+          ?.body,
+      ).toMatchObject({ state: 'tentative' }),
+    );
+    expect(screen.queryByText(/"Tentative" isn't offered yet/)).toBeNull();
   });
 
   it('SPK-IAM-003: a guardian answers for their child with the child’s current answer shown', async () => {

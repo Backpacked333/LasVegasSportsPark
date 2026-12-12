@@ -4,7 +4,8 @@ import { z } from './zod';
 /**
  * Conditional capabilities (§1.6, §6.5 Package G; K-12, IF-30). Whether the complex uses each one
  * is pending: DEC-016 decides applicability for all of them, and most have their own Register E
- * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10; DEC-108 for PA-12). A capability is a per-organization switch that defaults to off; only
+ * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10; DEC-108 for
+ * PA-12; DEC-064 and DEC-112 for PA-14 and PA-15). A capability is a per-organization switch that defaults to off; only
  * a system administrator changes it, naming one of its applicability references, and every change
  * is audited and kept in an append-only history (migration 0011).
  *
@@ -42,6 +43,8 @@ export const CAPABILITY_IDS = [
   'rental_rosters',
   'team_waitlist',
   'coach_messaging',
+  'tentative_rsvp',
+  'enough_to_play',
 ] as const;
 
 export const CapabilityIdSchema = z.enum(CAPABILITY_IDS).openapi('CapabilityId');
@@ -263,6 +266,23 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     owningModules: ['communications'],
     description:
       'Messages between a family and the coach of their team through the park, and the team thread (SPK-COMMS-010, proposed amendment PA-12)',
+  },
+  // The second redesign's game-answer rules (ADR-009; PA-14, PA-15). Off until decided.
+  tentative_rsvp: {
+    applicabilityReferences: ['DEC-016', 'DEC-064'],
+    relatedDecisions: ['DEC-090'],
+    enforcement: 'commands',
+    owningModules: ['competition'],
+    description:
+      'The tentative ("Maybe") availability answer; off, a new answer is available or unavailable only (SPK-CAP-003 "Tentative, if enabled", proposed amendment PA-14)',
+  },
+  enough_to_play: {
+    applicabilityReferences: ['DEC-016', 'DEC-112'],
+    relatedDecisions: ['DEC-002'],
+    enforcement: 'commands',
+    owningModules: ['competition'],
+    description:
+      'Availability answers compared with the players the rule set needs to start a game, shown to the team and its coach; checked on the fixture reads, which carry no number while it is off (SPK-CAP-006, proposed amendment PA-15)',
   },
 };
 

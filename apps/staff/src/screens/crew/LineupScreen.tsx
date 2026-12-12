@@ -53,6 +53,7 @@ import {
   type Spot,
   type TeamSheetPlayer,
 } from './lineup-model';
+import { enoughToPlay } from './coach-model';
 import './crew.css';
 
 type TeamSheet = Schema<'TeamSheet'>;
@@ -292,6 +293,8 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
   const average = sheet.teamAverageMinutes;
   const filled = slotsOf(placement, formation).length;
   const busy = save.isProcessing || share.isProcessing;
+  // SPK-CAP-006 (PA-15, Proposed): the Going answers against the players the game needs to start.
+  const enough = enoughToPlay(going.length, sheet.playersNeeded);
   const ghost = drag?.moved ? byId.get(drag.personId) : undefined;
 
   return (
@@ -303,6 +306,11 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
             {filled} of {places} placed · {going.length} going
           </span>
         </div>
+        {enough ? (
+          <p className="crew-meta" data-testid="enough-to-play">
+            <StatusBadge tone={enough.tone} label={enough.label} size="sm" />
+          </p>
+        ) : null}
         <SegmentedControl
           label="Formation"
           segments={FORMATIONS.filter((f) => placesOf(f) <= Math.max(7, going.length)).map((f) => ({

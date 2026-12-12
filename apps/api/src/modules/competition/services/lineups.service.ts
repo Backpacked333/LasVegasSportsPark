@@ -173,6 +173,7 @@ export class LineupsService {
       timezone: venue?.timezone ?? null,
       venueName: venue ? venue.resources.map((r) => r.name).join(', ') || venue.facilityName : null,
       players,
+      playersNeeded: await this.fixtures.playersNeeded(db, fixture),
       teamAverageMinutes: players.length > 0 ? Math.round((total / players.length) * 10) / 10 : 0,
       lineup: lineup ? await this.lineupView(db, lineup) : null,
       gameLog: log ? await this.gameLogView(db, log) : null,

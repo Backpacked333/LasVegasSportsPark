@@ -317,8 +317,8 @@ choices). What a screen builder can rely on, and what each part promises:
   reinstall or a restore from backup. Contrast was checked by calculation, not measured on a
   device.
 - The design's scannable pass symbol and "Add to Wallet" are not built (**Pending decision**
-  DEC-023); choosing whose pass to show, "Maybe" (offered as **Proposed**, DEC-064) and Directions
-  are part of the redesign (section "Parent-app redesign" below); arrival notes stay **Pending
+  DEC-023); choosing whose pass to show, "Maybe" (**Proposed**, behind the switch of DEC-064) and
+  Directions are part of the redesign (section "Parent-app redesign" below); arrival notes stay **Pending
   decision** POL-046.
 
 ### Park UI wiring of the new API reads (verified in jest)
@@ -424,7 +424,7 @@ Route parameters are opaque ids only (§4.14).
 | SCR-C-20 activity detail (program session or booked session): read through the enrollment or booking the person may see; canceled sessions with the reason; payment and placement status.                                                                                                                                                                                                                                                                                                                                           | **Verified** in jest                                                                                         | `src/screens/activity/__tests__/SessionDetailScreen.test.tsx`               |
 | RSVP (SPK-CAP-003): "Available" and "Unavailable" for the signed-in person; a different answer is a new intent, a retry reuses the key; VALIDATION_FAILED (not on a roster), PARTICIPANT_AUTHORITY_REQUIRED and INVALID_TRANSITION (with "Reload") shown as the API answers; disabled offline with nothing queued.                                                                                                                                                                                                                  | **Verified** in jest                                                                                         | `FixtureDetailScreen.test.tsx`                                              |
 | Facility time zone (SPK-SCHED-008): times on the clock of the facility the API names (notice, calendar item, fixture venue, offering, `GET /v1/facilities/{id}`); the device zone only when none is given, with a one-line notice. Midnight and day grouping are daylight-saving safe.                                                                                                                                                                                                                                              | **Verified** in jest                                                                                         | `today-helpers.test.ts`, `HomeScreen.test.tsx`                              |
-| "Tentative" RSVP                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | **Pending decision** DEC-064 (Product and operations): not offered; a recorded tentative answer is displayed |                                                                             |
+| "Tentative" RSVP ("Maybe")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Proposed** (PA-14; **Pending decision** DEC-064): offered while the switch is on; a recorded answer shows. | `AvailabilityScreen.test.tsx`, `GameDay.test.tsx`                           |
 | RSVP for a child by a guardian                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Pending decision** DEC-090 (Product and operations): not offered                                           |                                                                             |
 | Pickup arrangements per supervised session (SCR-C-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** DEC-075 (Product owner), DEC-005 (Operations); no customer command exists               |                                                                             |
 | Arrival guidance (SCR-C-04, SCR-C-20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Pending decision** POL-046 (Operations): none shown on the card; the detail shows the pending state        |                                                                             |
@@ -496,20 +496,22 @@ Screens (Phase 1):
 Not built here, and why: per-tab stacks (every detail route is on the root stack today, a
 navigation change of its own); "Arrive by" (arrival guidance, **Pending decision** POL-046);
 "✓ Checked in" on the countdown pill (no customer read of a desk check-in); screen brightness on the
-pass (no brightness module is installed); gate pins (the API has no gates: the facility address is
-used); a coach's name in "The coach can see it" (not in the reads Home makes). The full-screen night
-pass is built in Phase 2 (below).
+pass (no brightness module is installed); a coach's name in "The coach can see it" (not in the reads
+Home makes). The full-screen night pass is built in Phase 2 (below). Gates are built since the
+second pass ("Parent-app redesign, second pass: game answers and game day" below).
 
 Proposed behaviour and pending decisions (one switch each in `src/features/home/proposed.ts`):
 
-- "Maybe" (`tentative`) is offered as drawn: **Proposed**, **Pending decision** DEC-064 (handoff
-  DEC-021). A parent answering for a child: **Proposed**, **Pending decision** DEC-090 (the API's
-  `register` mapping).
+- "Maybe" (`tentative`): **Proposed** (PA-14), offered only while the organization's switch
+  `tentative_rsvp` is on (`GET /v1/me/permissions`); **Pending decision** DEC-064 (handoff DEC-021).
+  It is no longer a switch in `proposed.ts`. A parent answering for a child: **Proposed**,
+  **Pending decision** DEC-090 (the API's `register` mapping).
 - Instalments ("3 × $40"): hidden, **Pending decision** (no price rule offers them to customers).
 - Paying in the app: the methods are the fake provider's scenarios in development builds only;
   release builds say "Pay at the front desk for now", **Pending decision** DEC-019.
 - Wallet and a scannable code on the pass: hidden, **Pending decision** DEC-023.
-- "Enough to play" (players needed per game): hidden, **Pending decision**.
+- "Enough to play": **Proposed** (PA-15), shown when the game's read carries `playersNeeded` (the
+  organization's switch `enough_to_play`); **Pending decision** DEC-112. No switch in `proposed.ts`.
 - "Team chat" and "Message the coach": **Proposed** (SPK-COMMS-010, PA-12; DEC-108 to DEC-110),
   built behind the organization's `coach_messaging` switch. On: both work against the API
   (**Verified**, `messages/__tests__/MessageCoachScreen.test.tsx`, `TeamChatScreen.test.tsx`).
@@ -545,9 +547,8 @@ label, else the offering's), so the Calendar can name spaces. Demo data:
 `apps/api/src/dev/demo/parent-account.ts` (two more U9 teams and four played rounds with official
 results, next week's game moved from Field 3 to Field 2, Maya's care instruction).
 
-Not built, and why: walk times between spaces (no data: the back-to-back sentence names the
-places only); "Arrive by" and gate on Game day (POL-046); "Enough to play" (players needed per
-game, pending); per-tab stacks; the Calendar's share button and month in the large title (the
+Not built, and why: "Arrive by" (arrival guidance, **Pending decision** POL-046, Operations: no
+approved policy content exists to show); per-tab stacks; the Calendar's share button and month in the large title (the
 shared tab header draws the title; the month is on the week strip).
 
 ## Parent-app redesign: Phase 2, discover and register (handoff M 1d, 3d, 1e, 2a, 1f, 4e, 1g, 2e)
@@ -589,8 +590,9 @@ Junior Hoops at the time of Maya's game, a waitlist place offered to Maya for Go
 - **M 1g Done** (`register/DoneView.tsx` on the outcome route once the checkout is completed): who is
   in, the sessions added to Calendar with the first one, team placement (◷ while the API's placement
   is open, never a date of our own), the uniform to pick up, "Sign forms now" when a form is left, one
-  sibling suggestion (same day first), "Add to phone" (a calendar file) and Done. **Verified**:
-  `CheckoutOutcomeScreen.test.tsx`, `PurchaseReceipt.test.tsx`.
+  sibling suggestion (same day first), "Add to calendar" (the family's calendar feed, second pass
+  below) and Done. **Verified**: `CheckoutOutcomeScreen.test.tsx`, `PurchaseReceipt.test.tsx`,
+  `features/register/__tests__/AddToCalendar.test.tsx`.
 - **M 2e Waitlist offer** (`register/WaitlistOffer.tsx` in `WaitlistScreen.tsx`): the countdown in
   hours and minutes (seconds under an hour) with the deadline on the facility clock, "Take the place ·
   $60" → Review & pay held until the offer ends, "Pass to the next family" with its confirm, the ended
@@ -604,23 +606,61 @@ Junior Hoops at the time of Maya's game, a waitlist place offered to Maya for Go
   time of the oldest data shown, on the facility clock. **Verified**: `ConnectivityBanner.test.tsx`.
 
 **Proposed** (not decided): the extras note when an activity sells no add-ons ("Extras proposed");
-"Add to phone" opens a calendar file on the web and shares it on a phone (no calendar module is
-installed; adding straight to the device calendar needs a dependency decision); the 30-minute draft is
-kept in memory only; the "Looking for" age narrowing uses the published age band (the API's
+the 30-minute draft is kept in memory only; the "Looking for" age narrowing uses the published age band (the API's
 eligibility still decides on Who).
 
 **Pending decision**: paying in the app (DEC-019: release builds show "Pay at the front desk for
 now", the "In-app payment proposed" tag); the scannable code and Wallet on the pass (DEC-023: the code
 area says "Scannable code proposed", no pattern is drawn, Wallet is hidden).
 
-Not built, and why: the coach row on the activity page (no customer read names a session's coach);
-searching by coach (the catalog search does not index coaches); "Receipt sent to dana@…" on Done (no
+Not built, and why: searching by coach (the catalog search does not index coaches); "Receipt sent to dana@…" on Done (no
 read says a receipt e-mail was sent; Done points to You › Payments); screen brightness on the pass (no
-brightness module is installed); "Gate B" (the API has no gates); per-tab stacks: every detail route is
+brightness module is installed); per-tab stacks: every detail route is
 on the root stack (`RootNavigator`), and giving each tab its own stack means moving every route under
 `app/(tabs)/<tab>/` with its own `_layout`, which changes every deep link, the link landing and the
 navigation tests; re-tap to pop and scroll is part of that change. It is left for a navigation change
 of its own.
+
+## Parent-app redesign, second pass: game answers and game day
+
+What the first pass could only draw as proposed, now on the API (plan and state per rule:
+`docs/design/park-redesign-2.md`, lane B). Nothing here was run on a phone (§6.2).
+
+- **"Maybe"** (M 1b, 1i; Teams availability). **Proposed** (PA-14, **Pending decision** DEC-064):
+  the third answer is offered only while the organization's switch `tentative_rsvp` is on
+  (`features/today/tentative.ts` reads `GET /v1/me/permissions`). Off: Going and Not going only;
+  an answer already recorded as Maybe still reads and can be changed. **Verified**:
+  `GameDay.test.tsx` ("PA-14 ..."), `AvailabilityScreen.test.tsx` ("PA-14 (DEC-064) ...").
+- **"Enough to play"** (M 1i "Who's playing"). **Proposed** (PA-15, **Pending decision** DEC-112):
+  "✓ Enough to play" or "▲ 2 more needed" when the game's read carries `playersNeeded` (the switch
+  `enough_to_play`; the number is the rule set's players needed to start). Hidden without a
+  number, after kickoff and once there is a score. **Verified**: `GameDay.test.tsx`
+  ("SPK-CAP-006 (PA-15) ...").
+- **The coach on an activity page** (M 3d). **Verified**: "Coach Ana Ruiz" with "Coaches Maya's
+  team" when the API says the coach leads a team of the reader's own child
+  (`GET /v1/offerings/{id}/coaches`, signed-in only, names only). No row while nobody is named or
+  the read fails. "on Saturdays" is not said (no recorded pattern). `OfferingDetailScreen.test.tsx`
+  ("handoff 3d: the coach ...").
+- **Gates and walk times** (M 1b, 1h, 1i, 3d; `features/today/wayfinding.ts`,
+  `GET /v1/facilities/{id}/wayfinding`). **Verified**: the hero's Where reads "North Complex ·
+  Gate B" and Directions opens the gate's pin (the facility address without a gate); Game day's
+  field card and Map do the same; the activity page's place row names the gate; the Calendar's
+  back-to-back sentence ends with ", a 4 min walk" when the facility recorded the walk between
+  the two spaces. Recorded facts only: nothing is estimated. A game finds its space by id; a
+  session's calendar item carries a place label and no space id, so it matches a space when the
+  label is the space's name (letter case, punctuation and a " · " qualifier aside) and nothing
+  otherwise. `wayfinding.test.ts`, `GameDay.test.tsx`, `HomeSurfaces.test.tsx`,
+  `ScheduleScreen.test.tsx`, `calendar-day.test.ts`, `OfferingDetailScreen.test.tsx`.
+  **Pending decision** POL-046 (Operations): "Arrive by" is not shown.
+- **"Add to calendar" on Done** (M 1g; `features/register/AddToCalendar.tsx`). **Verified** in jest
+  with the device's link handling mocked: the sheet creates one private calendar feed for the
+  person and everyone they may view (SPK-COMMS-008) and opens its link with the calendar scheme
+  (`webcal:`), or the plain link when the device has nothing for that scheme; the calendar app
+  then follows the schedule, changes included. An active feed that already carries the registered
+  people is not created again (its link is shown only once, §4.14); the sheet points to You ›
+  Notifications and calendar. The link is held in memory only. No calendar module and no new
+  dependency. **Not verified**: what each phone's calendar app does with the link. The web also
+  offers "Download calendar file" (a one-time copy, `features/register/ics.ts`).
 
 ## Conventions for screen builders
 

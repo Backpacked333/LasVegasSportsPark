@@ -1,9 +1,9 @@
 /**
  * SCR-C-04 / SCR-C-20 RSVP (SPK-CAP-003, §4.8 `POST /v1/fixtures/{id}/availability`, §4.9).
  *
- * - States: "Available", "Unavailable", "No response". "Tentative" is offered only once DEC-064
- *   (Product and operations) enables it; until then the control says so and shows a recorded
- *   tentative answer without offering it.
+ * - States: "Available", "Unavailable", "No response". "Tentative" is offered while the
+ *   organization's `tentative_rsvp` capability is on (PA-14, DEC-064; `useTentativeOffered`); off,
+ *   the control says so and shows a recorded tentative answer without offering it.
  * - One idempotency key per choice: retrying the same answer reuses it, a different answer is a
  *   new intent (useApiCommand). Nothing is queued offline: the choices are disabled with the
  *   reason (§4.15 "never pretend a queued action is committed").
@@ -40,13 +40,25 @@ import { SupportDetails } from '../../ui/SupportDetails';
 import { fonts, makeStyles, MIN_TOUCH_SIZE, radius, spacing, type } from '../../ui/theme';
 import { CommandError } from '../../ui/CommandError';
 import { fixtureAcceptsRsvp, rsvpStatus, type RsvpState } from './status';
+import { useTentativeOffered } from './tentative';
 
 type FixtureStatus = Schema<'FixtureStatus'>;
 
 type RsvpRequest = CommandRequest<'post', '/fixtures/{id}/availability'>;
 
-/** The answers this build offers; "tentative" waits on DEC-064. */
+/** The answers offered while "tentative" is turned off (PA-14, DEC-064). */
 export const OFFERED_RSVP_STATES: readonly RsvpState[] = ['available', 'unavailable'];
+/** The answers offered while the organization's `tentative_rsvp` capability is on. */
+export const OFFERED_RSVP_STATES_WITH_TENTATIVE: readonly RsvpState[] = [
+  'available',
+  'tentative',
+  'unavailable',
+];
+
+/** The answers to offer now (`useTentativeOffered`). */
+export function useOfferedRsvpStates(): readonly RsvpState[] {
+  return useTentativeOffered() ? OFFERED_RSVP_STATES_WITH_TENTATIVE : OFFERED_RSVP_STATES;
+}
 
 export interface RsvpControlProps {
   fixtureId: string;
@@ -177,6 +189,7 @@ export function RsvpControl({
     responseRevision,
     onRoster,
   });
+  const offered = useOfferedRsvpStates();
   const current = rsvpStatus(recorded);
 
   return (
@@ -191,7 +204,7 @@ export function RsvpControl({
           accessibilityLabel="Your availability for this game"
           style={styles.choices}
         >
-          {OFFERED_RSVP_STATES.map((state) => {
+          {offered.map((state) => {
             const label = rsvpStatus(state).label;
             const selected = recorded === state;
             const disabled = offline || rsvp.isProcessing;
@@ -225,7 +238,7 @@ export function RsvpControl({
       ) : (
         <Text style={styles.caption}>This game no longer takes availability answers.</Text>
       )}
-      {open ? (
+      {open && !offered.includes('tentative') ? (
         <View style={styles.box}>
           <Text style={styles.caption}>
             {`"Tentative" isn't offered yet. ${pendingMessage('DEC-064')}`}

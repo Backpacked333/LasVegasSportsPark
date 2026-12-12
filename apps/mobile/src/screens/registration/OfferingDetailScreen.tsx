@@ -64,6 +64,7 @@ import { param, registrationRoutes } from '../../features/registration/routes';
 import { offeringDates, registrationWindowStatus } from '../../features/registration/status';
 import { useApp, useConnectivity, useNow } from '../../providers/AppProviders';
 import { Artwork } from '../../ui/Artwork';
+import { Avatar } from '../../ui/Avatar';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
 import { FieldValue } from '../../ui/Field';
@@ -102,11 +103,13 @@ import {
 import { useWho } from '../../features/register/useWho';
 import { qualifiesLine } from '../../features/register/who';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
+import { useGate } from '../../features/today/wayfinding';
 import { usePersonFilter } from '../../ui/PersonFilter';
 import { shortDates } from '../discover/offering-look';
 
 type Offering = Schema<'Offering'>;
 type OfferingSession = Schema<'OfferingSession'>;
+type OfferingCoach = Schema<'OfferingCoach'>;
 type ChargeLine = Schema<'ChargeLine'>;
 type Basket = Schema<'Basket'>;
 
@@ -702,6 +705,58 @@ function FactRow({
   );
 }
 
+/**
+ * "Coach Ana Ruiz · Coaches Maya's team" (handoff M 3d): the coaches the API names for the
+ * activity (`GET /v1/offerings/{id}/coaches`: accepted coaches of its sessions, by name only).
+ * The second line is said only when the API says this coach leads a team one of the family's own
+ * people plays on. Nothing is drawn while the read loads, fails or names nobody.
+ */
+export function coachLine(
+  coaches: readonly OfferingCoach[],
+  nameOf: (personId: string) => { name: string; self: boolean } | null,
+): { title: string; detail: string | null } | null {
+  const first = coaches[0];
+  if (!first) return null;
+  const known = first.coachesTeamsOf
+    .map((team) => nameOf(team.personId))
+    .find((person) => person !== null);
+  const more = coaches.length - 1;
+  return {
+    title: `Coach ${first.displayName}`,
+    detail: known
+      ? known.self
+        ? 'Coaches your team'
+        : `Coaches ${known.name}'s team`
+      : more > 0
+        ? `With ${more} more ${more === 1 ? 'coach' : 'coaches'}`
+        : null,
+  };
+}
+
+function CoachRow({ title, detail }: { title: string; detail: string | null }) {
+  const styles = useStyles();
+  return (
+    <View
+      style={[styles.factRow, styles.factDivider]}
+      accessible
+      accessibilityLabel={[title, detail].filter(Boolean).join('. ')}
+      testID="offering-coach"
+    >
+      <Avatar name={title.replace(/^Coach /, '')} size={36} decorative />
+      <View style={styles.factWords}>
+        <Text variant="callout" style={styles.factTitle}>
+          {title}
+        </Text>
+        {detail ? (
+          <Text variant="footnote" tone="muted">
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 function OfferingPage({
   offering: o,
   sessions,
@@ -711,6 +766,7 @@ function OfferingPage({
   options,
   answers,
   agesLine,
+  coach,
 }: {
   offering: Offering;
   sessions: OfferingSession[] | undefined;
@@ -722,6 +778,8 @@ function OfferingPage({
   answers: StatusBadgeProps[];
   /** "Maya qualifies · Leo is too young". */
   agesLine: string | null;
+  /** "Coach Ana Ruiz" and what the family knows them from; null when the API names nobody. */
+  coach: { title: string; detail: string | null } | null;
 }) {
   const styles = useStyles();
   const router = useRouter();
@@ -729,6 +787,8 @@ function OfferingPage({
   const zone = o.facility.timezone;
   const pattern = sessions ? meetingPattern(sessions, zone, { range: true }) : null;
   const length = sessions ? lengthWords(sessions, zone) : null;
+  // "North Complex, Gate A" when the activity's place is a space with a gate recorded (M 3d).
+  const gate = useGate({ facilityId: o.facilityId, name: o.locationLabel });
   const share = () => {
     Share.share({
       message: `${o.name} · ${shortRange(o.startsOn, o.endsOn)}\n${buildAppLink({ to: 'activity', id: o.id })}`,
@@ -780,8 +840,11 @@ function OfferingPage({
           <FactRow
             icon="location_on"
             title={o.locationLabel ?? o.facility.name}
-            detail={o.locationLabel ? o.facility.name : null}
+            detail={
+              o.locationLabel ? (gate ? `${o.facility.name}, ${gate.name}` : o.facility.name) : null
+            }
           />
+          {coach ? <CoachRow title={coach.title} detail={coach.detail} /> : null}
           <FactRow
             icon="cake"
             title={agesShort(o.ageBand)}
@@ -847,6 +910,12 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
     enabled: offering.data !== undefined,
   });
   const o = offering.data;
+  // M 3d: the activity's coaches by name (a signed-in read; absent while it loads or fails).
+  const coaches = useApiQuery({
+    path: '/offerings/{id}/coaches',
+    request: { path: { id: offeringId } },
+    enabled: signedIn && offering.data !== undefined,
+  });
   const zone = useKnownFacilityZone(o?.facility.timezone).zone;
   // Read for the folds and the bar at once, so the reads do not wait for a fold to open.
   const policyIds = o
@@ -888,6 +957,10 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
       ? chosen
       : (who.people.find((p) => p.personId === firstFit?.personId && !p.self) ?? null);
   const busy = useBusyTimes(answerFor?.personId ?? null, zone).busy;
+  const coach = coachLine(coaches.data?.coaches ?? [], (personId) => {
+    const person = who.people.find((p) => p.personId === personId);
+    return person ? { name: person.name, self: person.self } : null;
+  });
   const facts = useExploreFacts([], o ? [o.id] : [], signedIn);
   const availability = o ? facts.availabilityOf(o.id) : undefined;
   const fit = fitAnswer({
@@ -961,6 +1034,7 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
             options={options}
             answers={answers}
             agesLine={agesLine}
+            coach={coach}
           />
         )}
       </QueryBoundary>

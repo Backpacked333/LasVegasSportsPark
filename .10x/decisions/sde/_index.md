@@ -5,6 +5,8 @@
 - `customer-redesign`: `customer-redesign.md` (ADR-008, PA-11; customer app visual system v2).
 - `glass-demo-amendments`: `glass-demo-amendments.md`, with one note per track (`track-a.md` to
   `track-h.md`).
+- `park-redesign-2`, lane A (messages between a family and a coach): `park-redesign-2-lane-A.md`.
+- `park-redesign-2`, lane B (game answers and game day): `park-redesign-2-lane-B.md`.
 
 ## Discovered [DISCOVERED]
 

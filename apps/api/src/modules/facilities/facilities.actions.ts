@@ -77,6 +77,13 @@ export const FacilitiesActions = defineActions({
     staffRoles: ['scheduler', 'facilities_operator'],
     requirements: ['SPK-FAC-005'],
   },
+  manageWayfinding: {
+    id: 'facilities.manage_wayfinding',
+    description:
+      'Record gates, the gate a space is reached through and walking minutes between spaces',
+    staffRoles: ['facilities_operator', 'general_manager', 'system_administrator'],
+    requirements: ['SPK-UX-004', 'SPK-SCHED-008'],
+  },
   viewMaintenance: {
     id: 'facilities.view_maintenance',
     description: 'View assets, maintenance tasks, inspections, restrictions and operating status',

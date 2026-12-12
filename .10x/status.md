@@ -19,40 +19,16 @@ ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per 
 
 | Lane                           | State       |
 | ------------------------------ | ----------- |
-| A Messaging                    | Not started |
-| B Game answers and game day    | Not started |
-| C Money at the point of paying | Not started |
+| A Messaging                    | Merged      |
+| B Game answers and game day    | Merged      |
+| C Money at the point of paying | In progress |
 | D Desk and schedule rules      | Not started |
 | E People and account           | Not started |
 | F Fidelity against the boards  | Not started |
 
-Blockers: none in the code.
-
----------------- | ----------- | ---------------------------------------------------------------- |
-| 0 Brainstorming | Complete | The handoff is the approved design; defaults for its open points |
-| 1 Strategy | Complete | `decisions/cto`, `decisions/product-manager` |
-| 2 Design | Complete | ADR-009; `decisions/architect`, `decisions/staff-engineer` |
-| 3 Planning | Complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
-| 4 Implementation | In progress | Two lanes (parent app, staff app), the handoff's build phases |
-| 5 Verification | Not started | |
-| 6 Delivery | Not started | |
-
-### Build phases (handoff `BUILD_PLAN.md`)
-
-| Build phase                       | Lane   | State       |
-| --------------------------------- | ------ | ----------- |
-| 0 Foundations                     | both   | Not started |
-| 1 Parent core loop                | parent | Not started |
-| 2 Parent discover and register    | parent | Not started |
-| 3 Parent calendar, teams, account | parent | Not started |
-| 4 Staff shell and Today           | staff  | Not started |
-| 5 Front desk                      | staff  | Not started |
-| 6 Schedule and registrations      | staff  | Not started |
-| 7 Coach, manager, team            | staff  | Not started |
-| 8 Specified, not yet drawn        | staff  | Not started |
-
-Blockers: none in the code. The handoff's eight open decisions are built behind switches or left
-hidden (specification, last section).
+Blockers: none in the code. The handoff's open decisions are built behind switches (off by
+default, on in the demo dataset) or left as the first pass decided
+(`docs/design/park-redesign-2.md`, last table).
 
 ---
 

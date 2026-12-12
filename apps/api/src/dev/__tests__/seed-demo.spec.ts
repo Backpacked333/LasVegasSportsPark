@@ -478,6 +478,80 @@ describe('demo dataset (ADR-007)', () => {
     expect(coached.unreadTotal).toBe(1);
   });
 
+  it("game answers and game day (M 1b, 1h, 1i, 3d): the family's game has enough to play and a gate, today is back to back with a walk time, and the clinic names its coach", async () => {
+    const parentReads = await as('dev-parent');
+    const child = first.child.personId;
+    const now = t.clock.now().getTime();
+    const from = new Date(now - 12 * 3_600_000).toISOString();
+    const to = new Date(now + 12 * 3_600_000).toISOString();
+
+    // M 1i: today's game carries the number the rule set asks for, and enough players are going.
+    type Game = {
+      playersNeeded: number | null;
+      home: { teamName: string; availability: { available: number; tentative: number } };
+      venue: { facilityId: string; resources: Array<{ id: string; name: string }> } | null;
+    };
+    const games = await parentReads<Game[]>(`/v1/me/fixtures?from=${from}&to=${to}`);
+    const game = games.find((g) => g.home.teamName === 'Desert Foxes U9');
+    expect(game?.playersNeeded).toEqual(expect.any(Number));
+    expect(game?.home.availability.available).toBeGreaterThanOrEqual(game?.playersNeeded ?? 99);
+    // DEC-064 on in the demo: a teammate's "maybe" is among the answers.
+    expect(game?.home.availability.tentative).toBeGreaterThan(0);
+
+    // M 1b: the game's field is reached through a gate with a map pin.
+    type Wayfinding = {
+      gates: Array<{ id: string; name: string; latitude: number; longitude: number }>;
+      spaces: Array<{ resourceId: string; name: string; gateId: string | null }>;
+      walkTimes: Array<{ fromResourceId: string | null; toResourceId: string; minutes: number }>;
+      availableActions: string[];
+    };
+    const wayfinding = await parentReads<Wayfinding>(
+      `/v1/facilities/${first.facility.id}/wayfinding`,
+    );
+    expect(wayfinding.availableActions).toEqual([]);
+    const field = game?.venue?.resources[0];
+    expect(field?.name).toBe('Field 2');
+    const fieldGate = wayfinding.spaces.find((s) => s.resourceId === field?.id)?.gateId;
+    expect(wayfinding.gates.find((g) => g.id === fieldGate)).toEqual(
+      expect.objectContaining({ name: 'Gate B', latitude: 36.114647, longitude: -115.172813 }),
+    );
+
+    // M 1h: two family sessions today, one ending as the other starts, at two spaces the
+    // facility has a walk recorded between (the calendar names a space by its label).
+    type Item = { place: string | null; start: string; end: string; personId: string };
+    const calendar = await parentReads<{ items: Item[] }>(
+      `/v1/me/family-calendar?from=${from}&to=${to}`,
+    );
+    const training = calendar.items.find((i) => i.place === 'Field 1 north half');
+    const skills = calendar.items.find((i) => i.place === 'Court');
+    expect(training && skills).toBeTruthy();
+    expect(training?.personId).not.toBe(skills?.personId);
+    const gap = Date.parse(skills?.start ?? '') - Date.parse(training?.end ?? '');
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(45 * 60_000);
+    const spaceId = (name: string) => wayfinding.spaces.find((s) => s.name === name)?.resourceId;
+    const ends = [spaceId('Field 1 north half'), spaceId('Court')];
+    expect(
+      wayfinding.walkTimes.find(
+        (w) => ends.includes(w.fromResourceId ?? '') && ends.includes(w.toResourceId),
+      )?.minutes,
+    ).toBe(4);
+
+    // M 3d: the clinic names its coach, who also coaches the child's team; name only.
+    const listed = await parentReads<{ items: Array<{ id: string; name: string }> }>(
+      '/v1/offerings?limit=100',
+    );
+    const clinic = listed.items.find((o) => o.name === 'Futsal Skills Clinic');
+    const coaches = await parentReads<{ coaches: Json[] }>(`/v1/offerings/${clinic?.id}/coaches`);
+    expect(coaches.coaches).toEqual([
+      {
+        displayName: 'Ana Sample-Ruiz',
+        sessionCount: expect.any(Number),
+        coachesTeamsOf: [{ personId: child, teamName: 'Desert Foxes U9' }],
+      },
+    ]);
+  });
+
   it('gives each staff role rows on its main screens and the seeded parent a populated app', async () => {
     const seasonId = idIn(first.demo.tourLinks['season']);
     const facility = first.facility.id;
@@ -639,7 +713,11 @@ describe('demo dataset late on a Sunday evening', () => {
       // decline and the replacement proposed for it (the swap); Little Kickers "now" would cross
       // midnight, so it is skipped at this hour.
       // The coach's next game is tomorrow then, with its referee request (demo/staff-crew.ts).
+      // The futsal clinic's next two sessions are coached by the Desert Foxes' coach, accepted
+      // (demo/parent-register.ts, M 3d).
       expect(assignments.map((a) => a.status).sort()).toEqual([
+        'accepted',
+        'accepted',
         'accepted',
         'accepted',
         'accepted',

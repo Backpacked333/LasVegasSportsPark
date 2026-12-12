@@ -476,8 +476,10 @@ async function ensureOfferings(
         ? await ensure({
             name: 'Desert Foxes U9 training',
             // Field 1's north half: Field 2 and Field 3 hold the busy hour's games (staff-today.ts).
+            // The label is the space's own name, so the walk recorded between the two spaces is
+            // found for the Calendar's back-to-back sentence (demo/wayfinding.ts).
             resourceId: spaces.field1North,
-            label: 'Field 1 north',
+            label: 'Field 1 north half',
             time: first,
             startsOn: calendar.today,
             endsOn: calendar.today,
@@ -489,7 +491,7 @@ async function ensureOfferings(
         ? await ensure({
             name: 'Junior Skills',
             resourceId: spaces.court,
-            label: 'Court 1',
+            label: 'Court',
             time: second,
             startsOn: calendar.today,
             endsOn: calendar.today,
