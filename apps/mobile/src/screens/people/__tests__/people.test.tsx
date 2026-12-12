@@ -6,10 +6,10 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { obligation } from '../../../features/money/testing/fixtures';
 import { CHILD, CHILD_TWO, me, ok, SELF } from '../../../features/today/__tests__/fixtures';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { pickDate } from '../../../testing/ui';
 import { YouHub } from '../../account/YouHub';
-import { AddChildScreen, addLabel } from '../AddChildScreen';
+import { AddChildScreen, addLabel, coloursInUse, nextFreeColour } from '../AddChildScreen';
 import { CareNotesEditorScreen } from '../CareNotesEditorScreen';
 import { careChanges, careSummary, draftOf, whoSees } from '../care-notes-model';
 import { ageOn, ChildProfileScreen, formToShow } from '../ChildProfileScreen';
@@ -45,26 +45,31 @@ const FAMILY = [
 const HOUSEHOLD = '0192f1a0-0000-7000-8000-00000000a0f1';
 const AT = '2026-10-20T10:00:00.000Z';
 
-const familyNames: FakeHandler = (req) => {
-  const known: Record<string, string> = { [CHILD]: 'Maya', [CHILD_TWO]: 'Leo' };
-  const ids = req.queryAll?.ids ?? (req.query.ids ?? '').split(',');
-  return fakeResponse(200, {
-    items: ids.flatMap((id) =>
-      known[id]
-        ? [
-            {
-              personId: id,
-              canonicalPersonId: id,
-              givenName: known[id],
-              familyName: 'Ortiz',
-              displayName: `${known[id]} Ortiz`,
-              kind: 'child',
-            },
-          ]
-        : [],
-    ),
-  });
-};
+/** `GET /person-names` for the family; `colours` are the ones the family chose. */
+function namesWith(colours: Record<string, string> = {}): FakeHandler {
+  return (req) => {
+    const known: Record<string, string> = { [CHILD]: 'Maya', [CHILD_TWO]: 'Leo' };
+    const ids = req.queryAll?.ids ?? (req.query.ids ?? '').split(',');
+    return fakeResponse(200, {
+      items: ids.flatMap((id) =>
+        known[id]
+          ? [
+              {
+                personId: id,
+                canonicalPersonId: id,
+                givenName: known[id],
+                familyName: 'Ortiz',
+                displayName: `${known[id]} Ortiz`,
+                kind: 'child',
+                colour: colours[id] ?? null,
+              },
+            ]
+          : [],
+      ),
+    });
+  };
+}
+const familyNames = namesWith();
 
 const version = {
   policyVersionId: '0192f1a0-0000-7000-8000-00000000e501',
@@ -115,6 +120,7 @@ function note(id: string, kind: 'allergy' | 'care_instruction', body: string, at
     recordedAt: at,
     retiredAt: null,
     revision: 2,
+    flagAtCheckIn: true,
   };
 }
 const NOTES = {
@@ -279,6 +285,7 @@ describe('handoff M 3e Child profile', () => {
     createdAt: AT,
     updatedAt: AT,
     contactPoints: [],
+    colour: null,
   };
 
   it('shows the name, age and colour in words, the care notes summary and who can pick up', async () => {
@@ -317,6 +324,89 @@ describe('handoff M 3e Child profile', () => {
     expect(await screen.findByLabelText('Who can pick up: Dana')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Add a photo' }));
     expect(await screen.findByTestId('child-photo-proposed')).toBeOnTheScreen();
+  });
+
+  it('SPK-IAM-008 (Proposed): with person colours on, Edit offers the five colours and saves the choice with the revision', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ enabled: ['person_colours'] }),
+        // Maya's family already chose teal; Leo keeps the first free colour (pink).
+        'GET /person-names': namesWith({ [CHILD]: 'teal' }),
+        'GET /people/{id}': ok({ ...maya, colour: 'teal' }),
+        'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+        'GET /people/{id}/authority': ok({
+          personId: CHILD,
+          relationships: [],
+          grants: [],
+          households: [],
+          pendingInvitations: [],
+          accountLinked: false,
+          claims: [],
+        }),
+        'PATCH /people/{id}': ok({ ...maya, colour: 'purple', revision: 4 }),
+      }),
+    });
+    render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
+    expect(await screen.findByRole('header', { name: 'Maya Ortiz' })).toBeOnTheScreen();
+    // The stored colour, in words beside its dot.
+    expect(await screen.findByText('teal', { exact: false })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: "Edit Maya's details" }));
+    const picker = await screen.findByTestId('child-colour');
+    expect(within(picker).getByRole('radio', { name: 'Teal' })).toBeChecked();
+    // Leo's colour is named, not only faded.
+    expect(within(picker).getByRole('radio', { name: 'Pink, used by Leo' })).not.toBeChecked();
+    fireEvent.press(within(picker).getByRole('radio', { name: 'Purple' }));
+    expect(within(picker).getByRole('radio', { name: 'Purple' })).toBeChecked();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    });
+    await waitFor(() =>
+      expect(
+        app.fake.requests.some((r) => r.method === 'PATCH' && r.route === '/people/{id}'),
+      ).toBe(true),
+    );
+    const patch = app.fake.requests.find((r) => r.method === 'PATCH');
+    expect(patch?.body).toEqual({
+      givenName: 'Maya',
+      familyName: 'Ortiz',
+      dateOfBirth: '2018-03-14',
+      colour: 'purple',
+      expectedRevision: 3,
+    });
+  });
+
+  it('with person colours off, Edit offers no colour and sends none', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /people/{id}': ok(maya),
+        'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+        'GET /people/{id}/authority': ok({
+          personId: CHILD,
+          relationships: [],
+          grants: [],
+          households: [],
+          pendingInvitations: [],
+          accountLinked: false,
+          claims: [],
+        }),
+        'PATCH /people/{id}': ok({ ...maya, revision: 4 }),
+      }),
+    });
+    render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
+    await screen.findByRole('header', { name: 'Maya Ortiz' });
+    fireEvent.press(screen.getByRole('button', { name: "Edit Maya's details" }));
+    await screen.findByText('Edit Maya');
+    expect(screen.queryByTestId('child-colour')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    });
+    await waitFor(() => expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(true));
+    expect(app.fake.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
+      givenName: 'Maya',
+      familyName: 'Ortiz',
+      dateOfBirth: '2018-03-14',
+      expectedRevision: 3,
+    });
   });
 
   it('pure parts: age on a day, the form to show', () => {
@@ -386,6 +476,96 @@ describe('handoff M 5c Care notes', () => {
     expect(record?.body).toEqual({ kind: 'care_instruction', body: 'Inhaler in the bag.' });
   });
 
+  it('SPK-IAM-009 (Proposed) model: a flag changed on a kept note is changed in place; a new note is recorded with its flag', () => {
+    const draft = draftOf(NOTES.notes as never);
+    expect(draft.allergies[0]?.flag).toBe(true);
+    expect(draft.ifItHappensFlag).toBe(true);
+    const changed = {
+      ...draft,
+      ifItHappensFlag: false,
+      other: 'Asthma when it is very hot.',
+      otherFlag: false,
+    };
+    expect(careChanges(NOTES.notes as never, changed, { flags: true })).toEqual([
+      {
+        kind: 'record',
+        noteKind: 'care_instruction',
+        body: 'Asthma when it is very hot.',
+        flagAtCheckIn: false,
+      },
+      { kind: 'flag', note: NOTES.notes[1], flagAtCheckIn: false },
+    ]);
+    // With the choice off nothing about flags is sent.
+    expect(careChanges(NOTES.notes as never, changed)).toEqual([
+      { kind: 'record', noteKind: 'care_instruction', body: 'Asthma when it is very hot.' },
+    ]);
+  });
+
+  it('SPK-IAM-009 (Proposed): with care note flags on, each note has its switch and saving sends the choice with the revision', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ enabled: ['care_note_flags'] }),
+        'POST /care-notes/{id}/check-in-flag': ok({ ...NOTES.notes[1], flagAtCheckIn: false }),
+        'POST /people/{id}/care-notes': (req) =>
+          fakeResponse(
+            201,
+            note(
+              '0192f1a0-0000-7000-8000-00000000c199',
+              'care_instruction',
+              String((req.body as { body: string }).body),
+              AT,
+            ),
+          ),
+      }),
+      toasts: true,
+    });
+    render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
+    const flags = await screen.findByTestId('care-flags');
+    // No "Proposed" box once the organization has turned the choice on.
+    expect(screen.queryByText('Show a red allergy flag at check-in')).toBeNull();
+    expect(within(flags).getByRole('switch', { name: 'Flag Peanuts at check-in' })).toBeChecked();
+    const instruction = within(flags).getByRole('switch', {
+      name: 'Flag “If it happens” at check-in',
+    });
+    expect(instruction).toBeChecked();
+    // A note that is not written has nothing to flag.
+    expect(
+      within(flags).queryByRole('switch', { name: 'Flag “Other notes for coaches” at check-in' }),
+    ).toBeNull();
+    fireEvent.press(instruction);
+    expect(instruction).not.toBeChecked();
+    fireEvent.changeText(screen.getByLabelText('Other notes for coaches'), 'Inhaler in the bag.');
+    fireEvent.press(
+      within(flags).getByRole('switch', { name: 'Flag “Other notes for coaches” at check-in' }),
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    const record = app.fake.requests.find(
+      (r) => r.route === '/people/{id}/care-notes' && r.method === 'POST',
+    );
+    expect(record?.body).toEqual({
+      kind: 'care_instruction',
+      body: 'Inhaler in the bag.',
+      flagAtCheckIn: false,
+    });
+    const flag = app.fake.requests.find((r) => r.route === '/care-notes/{id}/check-in-flag');
+    expect(flag?.params.id).toBe(NOTES.notes[1]?.id);
+    expect(flag?.body).toEqual({
+      flagAtCheckIn: false,
+      expectedRevision: 2,
+      reason: 'Changed by the family in the app',
+    });
+    expect(app.fake.requests.some((r) => r.route === '/care-notes/{id}/retire')).toBe(false);
+  });
+
+  it('with care note flags off, the box stays fixed and "Proposed" and no flag is sent', async () => {
+    const app = createTestApp({ routes: routes() });
+    render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
+    await screen.findByText('✕ Peanuts · severe');
+    expect(screen.getByText('Show a red allergy flag at check-in')).toBeOnTheScreen();
+    expect(screen.queryByTestId('care-flags')).toBeNull();
+  });
+
   it('closing with unsaved changes asks "Save changes?" first; Discard leaves without saving', async () => {
     const app = createTestApp({ routes: routes() });
     render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
@@ -451,6 +631,70 @@ describe('handoff M 3h Add a child', () => {
     expect(join?.body).toEqual({ personId: created.id });
     // The account is read again, so the new chip appears everywhere.
     expect(app.fake.requests.filter((r) => r.route === '/me').length).toBeGreaterThan(1);
+  });
+
+  it('SPK-IAM-008 (Proposed): with person colours on, the next free colour is chosen, another can be picked, and it is stored with the child', async () => {
+    const created = {
+      id: '0192f1a0-0000-7000-8000-00000000b003',
+      kind: 'child',
+      givenName: 'Sofia',
+      familyName: 'Ortiz',
+      dateOfBirth: '2019-05-02',
+      status: 'active',
+      mergedIntoPersonId: null,
+      revision: 1,
+      createdAt: AT,
+      updatedAt: AT,
+      contactPoints: [],
+      colour: 'teal',
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ enabled: ['person_colours'] }),
+        'POST /people': { status: 201, body: created },
+        'POST /households/{id}/members': { status: 201, body: {} },
+      }),
+      toasts: true,
+    });
+    render(<AddChildScreen />, { wrapper: app.wrapper });
+    const picker = await screen.findByTestId('add-child-colour');
+    // "Choosing another colour · Proposed" is gone: the choice works.
+    expect(screen.queryByText('Choosing another colour')).toBeNull();
+    // Maya is pink and Leo blue, so orange is the next free one; theirs are named.
+    await waitFor(() =>
+      expect(within(picker).getByRole('radio', { name: 'Pink, used by Maya' })).toBeOnTheScreen(),
+    );
+    expect(within(picker).getByRole('radio', { name: 'Blue, used by Leo' })).toBeOnTheScreen();
+    expect(within(picker).getByRole('radio', { name: 'Orange' })).toBeChecked();
+    fireEvent.press(within(picker).getByRole('radio', { name: 'Teal' }));
+    expect(within(picker).getByRole('radio', { name: 'Teal' })).toBeChecked();
+    expect(within(picker).getByText(/^Teal\./)).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Sofia');
+    pickDate(screen, 'Birth date', '2019-05-02');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeEnabled());
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
+    });
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    const create = app.fake.requests.find((r) => r.route === '/people' && r.method === 'POST');
+    expect(create?.body).toEqual({
+      kind: 'child',
+      givenName: 'Sofia',
+      familyName: 'Ortiz',
+      dateOfBirth: '2019-05-02',
+      colour: 'teal',
+    });
+  });
+
+  it('pure parts: who has each colour, and the next free one', () => {
+    const used = coloursInUse([
+      { givenName: 'Dana', self: true, slot: 'self' },
+      { givenName: 'Maya', self: false, slot: 0 },
+      { givenName: 'Leo', self: false, slot: 0 },
+    ]);
+    expect(used).toEqual({ pink: ['Maya', 'Leo'] });
+    expect(nextFreeColour(used)).toBe('blue');
+    expect(nextFreeColour({ pink: 1, blue: 1, orange: 1, teal: 1, purple: 1 })).toBe('pink');
   });
 
   it('labels the button with the typed name', () => {

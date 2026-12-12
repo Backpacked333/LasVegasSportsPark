@@ -5,10 +5,13 @@
  * - First name, last name (prefilled with the account holder's) and birth date ("Used for age
  *   groups only"). The button stays grey until first name and birth date are filled, and its label
  *   uses the typed name ("Add Sofia").
- * - The child's colour in the calendar: person colours are given in the order children are added
- *   (`src/ui/person-colors.ts`), so the next free one is shown as theirs and the colours already
- *   used are faded. Choosing another colour needs it stored with the person, which the API does
- *   not do: **Proposed**. A photo is **Proposed** too (the API stores no photos).
+ * - The child's colour in the calendar. With the organization's `person_colours` capability on
+ *   (SPK-IAM-008 **Proposed**, amendment PA-21, DEC-125) the family picks one of the five person
+ *   colours; the next free one is preselected, the colours already used are faded (and can still
+ *   be picked), and the choice is stored with the child. With the capability off the colour is
+ *   the next one in the order children are added (`src/ui/person-colors.ts`), shown as theirs
+ *   with "Choosing another colour" **Proposed**, as before. A photo is **Proposed** (the API
+ *   stores no photos).
  * - Adding creates the child record (`POST /v1/people`, kind `child`: a self-service adult may
  *   create a child record and becomes their guardian) and adds them to the household
  *   (`POST /v1/households/{id}/members`), each with its own idempotency key; then the account and
@@ -21,9 +24,11 @@ import { useRouter, type Href } from 'expo-router';
 import { useContext, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
+import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
 import { useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
@@ -31,6 +36,8 @@ import { CommandError } from '../../ui/CommandError';
 import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
+import { colourOfSlot, PERSON_COLOUR_KEYS, type PersonColourKey } from '../../ui/person-colors';
+import { PersonColourPicker } from '../../ui/PersonColourPicker';
 import { Screen } from '../../ui/Screen';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
@@ -45,6 +52,23 @@ import {
   useTheme,
 } from '../../ui/theme';
 import { peopleRoutes } from '../account/YouHub';
+
+/** Who in the family has each colour (by given name), for the picker's faded swatches. */
+export function coloursInUse(
+  people: readonly { givenName: string; self: boolean; slot: 'self' | number }[],
+): Partial<Record<PersonColourKey, string[]>> {
+  const used: Partial<Record<PersonColourKey, string[]>> = {};
+  for (const person of people) {
+    const colour = person.self ? null : colourOfSlot(person.slot);
+    if (colour) used[colour] = [...(used[colour] ?? []), person.givenName];
+  }
+  return used;
+}
+
+/** The first colour nobody in the family has; the first of all once every one is used. */
+export function nextFreeColour(used: Partial<Record<PersonColourKey, unknown>>): PersonColourKey {
+  return PERSON_COLOUR_KEYS.find((key) => !used[key]) ?? PERSON_COLOUR_KEYS[0];
+}
 
 /** The add button's words: "Add Sofia" once a first name is typed, "Add" before. */
 export function addLabel(givenName: string): string {
@@ -70,6 +94,10 @@ function AddChild() {
   const join = useApiCommand('post', '/households/{id}/members');
   const children = people.filter((p) => !p.self);
   const nextSlot = children.length;
+  const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
+  const used = coloursInUse(people);
+  const [picked, setPicked] = useState<PersonColourKey | null>(null);
+  const colour = picked ?? nextFreeColour(used);
   const ready =
     given.trim() !== '' && birth !== null && (family.trim() !== '' || !!me.data?.person);
   const busy = create.isProcessing || join.isProcessing;
@@ -82,6 +110,8 @@ function AddChild() {
           givenName: given.trim(),
           familyName: (family.trim() || me.data?.person?.familyName) ?? '',
           dateOfBirth: birth ?? undefined,
+          // Stored with the child only while the organization has person colours turned on.
+          ...(coloursOn ? { colour } : {}),
         },
       });
       const householdId = households.data?.items[0]?.id;
@@ -160,41 +190,52 @@ function AddChild() {
           onChange={setBirth}
           testID="add-child-birth"
         />
-        <View style={styles.colours} testID="add-child-colours">
-          <Text style={styles.label}>Their colour in your calendar</Text>
-          <View style={styles.swatches}>
-            {theme.personColors.map((color, index) => {
-              const used = index < nextSlot;
-              const theirs = index === nextSlot % theme.personColors.length;
-              return (
-                <View
-                  key={color.accent}
-                  style={[
-                    styles.swatch,
-                    { backgroundColor: color.accent },
-                    used ? styles.swatchUsed : null,
-                    theirs ? styles.swatchTheirs : null,
-                  ]}
-                  accessible
-                  accessibilityLabel={
-                    theirs ? 'Their colour' : used ? 'Already used' : 'Another colour'
-                  }
-                />
-              );
-            })}
-          </View>
-          <Text variant="footnote" tone="muted">
-            {children.length > 0
-              ? `Faded colours are already used by ${children.map((c) => c.givenName).join(' and ')}.`
-              : 'Each child keeps their colour everywhere in the app.'}
-          </Text>
-          <View style={styles.proposedLine}>
-            <StatusBadge tone="pending" label="Proposed" />
-            <Text variant="footnote" tone="muted" style={styles.flex}>
-              Choosing another colour
+        {coloursOn ? (
+          <PersonColourPicker
+            label="Their colour in your calendar"
+            value={colour}
+            onChange={setPicked}
+            usedBy={used}
+            disabled={busy}
+            testID="add-child-colour"
+          />
+        ) : (
+          <View style={styles.colours} testID="add-child-colours">
+            <Text style={styles.label}>Their colour in your calendar</Text>
+            <View style={styles.swatches}>
+              {theme.personColors.map((color, index) => {
+                const used = index < nextSlot;
+                const theirs = index === nextSlot % theme.personColors.length;
+                return (
+                  <View
+                    key={color.accent}
+                    style={[
+                      styles.swatch,
+                      { backgroundColor: color.accent },
+                      used ? styles.swatchUsed : null,
+                      theirs ? styles.swatchTheirs : null,
+                    ]}
+                    accessible
+                    accessibilityLabel={
+                      theirs ? 'Their colour' : used ? 'Already used' : 'Another colour'
+                    }
+                  />
+                );
+              })}
+            </View>
+            <Text variant="footnote" tone="muted">
+              {children.length > 0
+                ? `Faded colours are already used by ${children.map((c) => c.givenName).join(' and ')}.`
+                : 'Each child keeps their colour everywhere in the app.'}
             </Text>
+            <View style={styles.proposedLine}>
+              <StatusBadge tone="pending" label="Proposed" />
+              <Text variant="footnote" tone="muted" style={styles.flex}>
+                Choosing another colour
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
         <Pressable
           onPress={() => setThenCare((v) => !v)}
           accessibilityRole="checkbox"

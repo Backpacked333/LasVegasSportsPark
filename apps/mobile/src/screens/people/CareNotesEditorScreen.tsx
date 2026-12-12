@@ -8,8 +8,12 @@
  * - "If it happens": the instruction a coach reads in an emergency; "Other notes for coaches".
  * - The blue box says who can read the notes, from the roles the API names (`visibleToRoles`),
  *   and that every read is logged (`readAudited`).
- * - "Show a red allergy flag at check-in": the desk shows allergy notes as a flag already; turning
- *   it off is not in the API, so the box is shown checked and fixed: **Proposed**.
+ * - "Flag at check-in": with the organization's `care_note_flags` capability on (SPK-IAM-009
+ *   **Proposed**, amendment PA-21, DEC-126) every note has its own switch: a flagged note shows at
+ *   the desk and on the coach's list as a flag, an unflagged one is there only when staff open the
+ *   notes (an audited read). The choice is saved with the rest (a new note is recorded with it, a
+ *   kept note is changed with its revision). With the capability off every note flags, and the
+ *   box is shown checked and fixed with "Proposed", as before.
  * - Save sends the changes the way the API corrects notes (`care-notes-model.ts`: a changed or
  *   removed note is retired with its revision and a reason, the new text recorded). Closing with
  *   unsaved changes asks "Save changes?" first (Save, Discard, Keep editing).
@@ -22,6 +26,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useContext, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { useApi, useConnectivity } from '../../providers/AppProviders';
@@ -37,6 +42,7 @@ import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { Sheet } from '../../ui/Sheet';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { SwitchRow } from '../../ui/SwitchRow';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import {
@@ -63,6 +69,10 @@ import {
 type PersonCareNotes = Schema<'PersonCareNotes'>;
 
 const RETIRE_REASON = 'Changed by the family in the app';
+const FLAG_REASON = 'Changed by the family in the app';
+
+/** The organization lets families choose which notes flag at check-in (PA-21, DEC-126). */
+export const CARE_NOTE_FLAGS_CAPABILITY = 'care_note_flags';
 
 function Editor({
   personId,
@@ -91,6 +101,7 @@ function Editor({
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const flagsOn = usePermissions().isCapabilityEnabled(CARE_NOTE_FLAGS_CAPABILITY) === true;
   const dirty = !sameDraft(original, draft);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/account'));
@@ -100,17 +111,33 @@ function Editor({
     setSaving(true);
     setFailed(false);
     try {
-      for (const change of careChanges(notes.notes, draft)) {
+      for (const change of careChanges(notes.notes, draft, { flags: flagsOn })) {
         if (change.kind === 'retire') {
           await api.post('/care-notes/{id}/retire', {
             path: { id: change.note.id },
             body: { expectedRevision: change.note.revision, reason: RETIRE_REASON },
             intent: api.newIntent(),
           });
+        } else if (change.kind === 'flag') {
+          await api.post('/care-notes/{id}/check-in-flag', {
+            path: { id: change.note.id },
+            body: {
+              flagAtCheckIn: change.flagAtCheckIn,
+              expectedRevision: change.note.revision,
+              reason: FLAG_REASON,
+            },
+            intent: api.newIntent(),
+          });
         } else {
           await api.post('/people/{id}/care-notes', {
             path: { id: personId },
-            body: { kind: change.noteKind, body: change.body },
+            body: {
+              kind: change.noteKind,
+              body: change.body,
+              ...(change.flagAtCheckIn === undefined
+                ? {}
+                : { flagAtCheckIn: change.flagAtCheckIn }),
+            },
             intent: api.newIntent(),
           });
         }
@@ -138,6 +165,7 @@ function Editor({
           name: newName.trim(),
           severity: newSeverity,
           text: allergyText(newName, newSeverity),
+          flag: true,
         },
       ],
     }));
@@ -270,19 +298,75 @@ function Editor({
           </Text>
         </View>
 
-        <View
-          style={styles.flagRow}
-          accessible
-          accessibilityLabel="Show a red allergy flag at check-in, on. Choosing this is proposed."
-        >
-          <View style={[styles.check, { backgroundColor: theme.colors.primary }]}>
-            <Icon name="check" size={16} color={theme.colors.primaryText} />
+        {flagsOn ? (
+          <View style={styles.flags} testID="care-flags">
+            <Text style={styles.label} accessibilityRole="header">
+              Flag at check-in
+            </Text>
+            <Text variant="footnote" tone="muted">
+              A flagged note shows at the desk and on the coach&apos;s list. The others are there
+              when staff open the notes.
+            </Text>
+            {draft.allergies.map((a, index) => (
+              <SwitchRow
+                key={`${a.noteId ?? 'new'}-${index}`}
+                label={`${a.name}${a.severity ? ` · ${a.severity}` : ''}`}
+                accessibilityLabel={`Flag ${a.name} at check-in`}
+                onLabel="Shows as a flag"
+                offLabel="No flag"
+                value={a.flag}
+                disabled={saving}
+                onChange={(flag) =>
+                  setDraft((d) => ({
+                    ...d,
+                    allergies: d.allergies.map((x, i) => (i === index ? { ...x, flag } : x)),
+                  }))
+                }
+              />
+            ))}
+            {draft.ifItHappens.trim() ? (
+              <SwitchRow
+                label="If it happens"
+                accessibilityLabel="Flag “If it happens” at check-in"
+                onLabel="Shows as a flag"
+                offLabel="No flag"
+                value={draft.ifItHappensFlag}
+                disabled={saving}
+                onChange={(flag) => setDraft((d) => ({ ...d, ifItHappensFlag: flag }))}
+              />
+            ) : null}
+            {draft.other.trim() ? (
+              <SwitchRow
+                label="Other notes for coaches"
+                accessibilityLabel="Flag “Other notes for coaches” at check-in"
+                onLabel="Shows as a flag"
+                offLabel="No flag"
+                value={draft.otherFlag}
+                disabled={saving}
+                onChange={(flag) => setDraft((d) => ({ ...d, otherFlag: flag }))}
+              />
+            ) : null}
+            {draft.allergies.length === 0 && !draft.ifItHappens.trim() && !draft.other.trim() ? (
+              <Text variant="footnote" tone="muted">
+                Add a note to choose.
+              </Text>
+            ) : null}
           </View>
-          <Text variant="callout" style={styles.flex}>
-            Show a red allergy flag at check-in
-          </Text>
-          <StatusBadge tone="pending" label="Proposed" />
-        </View>
+        ) : (
+          <View
+            style={styles.flagRow}
+            accessible
+            accessibilityLabel="Show a red allergy flag at check-in, on. Choosing this is proposed."
+          >
+            <View style={[styles.check, { backgroundColor: theme.colors.primary }]}>
+              <Icon name="check" size={16} color={theme.colors.primaryText} />
+            </View>
+            <Text variant="callout" style={styles.flex}>
+              Show a red allergy flag at check-in
+            </Text>
+            <StatusBadge tone="pending" label="Proposed" />
+          </View>
+        )}
 
         {offline ? (
           <Text variant="footnote" tone="muted">
@@ -420,6 +504,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   infoText: { flex: 1, ...type.callout },
   bold: { ...fonts.bold },
+  flags: { gap: spacing.xs },
   flagRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
   check: {
     width: 24,

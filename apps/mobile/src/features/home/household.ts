@@ -10,9 +10,20 @@
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import type { FilterPerson } from '../../ui/PersonFilter';
-import { personColorOf, personColorSlots, type PersonColorSlot } from '../../ui/person-colors';
+import {
+  personColorOf,
+  personColorSlots,
+  type PersonColorSlot,
+  type PersonColourKey,
+} from '../../ui/person-colors';
 import { useTheme } from '../../ui/theme';
-import { nameOf, useMe, usePersonNames, viewablePersonIds } from '../today/queries';
+import {
+  nameOf,
+  useMe,
+  usePersonColourChoices,
+  usePersonNames,
+  viewablePersonIds,
+} from '../today/queries';
 
 type Me = Schema<'Me'>;
 export type GrantPermission = Schema<'GrantPermission'>;
@@ -25,6 +36,8 @@ export interface HouseholdPerson {
   label: string;
   self: boolean;
   slot: PersonColorSlot;
+  /** The colour the family chose (SPK-IAM-008, Proposed); null when the app derived `slot`. */
+  chosenColour: PersonColourKey | null;
   /** What `GET /v1/me` says this account holds over the person; null for oneself. */
   permissions: readonly GrantPermission[] | null;
 }
@@ -39,12 +52,19 @@ function order(slot: PersonColorSlot | undefined): number {
   return slot === 'self' || slot === undefined ? Number.MAX_SAFE_INTEGER : slot;
 }
 
-/** The household from `GET /v1/me` and the names read for it (pure, for tests). */
-export function householdOf(me: Me | undefined, names: Map<string, string>): HouseholdPerson[] {
+/**
+ * The household from `GET /v1/me`, the names read for it and the colours families chose (pure,
+ * for tests). `chosen` is empty while person colours are turned off.
+ */
+export function householdOf(
+  me: Me | undefined,
+  names: Map<string, string>,
+  chosen: ReadonlyMap<string, PersonColourKey> = new Map(),
+): HouseholdPerson[] {
   if (!me) return [];
   const selfId = me.principal.personId;
   const ids = viewablePersonIds(me);
-  const slots = personColorSlots(ids, selfId);
+  const slots = personColorSlots(ids, selfId, chosen);
   // Children in their colour order first, the account holder ("Me") last, as the chips show them.
   const ordered = [...ids].sort((a, b) => order(slots.get(a)) - order(slots.get(b)));
   return ordered.map((id) => {
@@ -56,6 +76,7 @@ export function householdOf(me: Me | undefined, names: Map<string, string>): Hou
       label: self ? 'Me' : givenName,
       self,
       slot: slots.get(id) ?? 0,
+      chosenColour: chosen.get(id) ?? null,
       permissions: self
         ? null
         : (me.authorities.find((a) => a.subjectPersonId === id)?.permissions ?? []),
@@ -68,9 +89,10 @@ export function useHousehold() {
   const ids = useMemo(() => viewablePersonIds(me.data), [me.data]);
   const names = usePersonNames(ids, me.data);
   // One array per distinct household, so the reads keyed on it are not rebuilt every render.
-  const nameKey = ids.map((id) => `${id}=${names.get(id) ?? ''}`).join(',');
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `nameKey` stands for `names`
-  const people = useMemo(() => householdOf(me.data, names), [me.data, nameKey]);
+  const chosen = usePersonColourChoices(ids, me.data);
+  const nameKey = ids.map((id) => `${id}=${names.get(id) ?? ''}=${chosen.get(id) ?? ''}`).join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `nameKey` stands for `names` and `chosen`
+  const people = useMemo(() => householdOf(me.data, names, chosen), [me.data, nameKey]);
   const selfId = me.data?.principal.personId ?? null;
   return { me, people, selfId, names };
 }

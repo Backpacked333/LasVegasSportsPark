@@ -332,6 +332,7 @@ export function me(overrides: Partial<Schema<'Me'>> = {}): Schema<'Me'> {
       givenName: 'Casey',
       familyName: 'Captain',
       dateOfBirth: null,
+      colour: null,
       status: 'active',
       mergedIntoPersonId: null,
       revision: 1,
