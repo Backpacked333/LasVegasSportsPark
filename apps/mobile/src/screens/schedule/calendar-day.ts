@@ -6,7 +6,8 @@
  *   runs of empty days collapse into one line ("Mon 23 – Tue 24 · nothing scheduled").
  * - Back to back (row 2): one family event ends less than 45 minutes before another starts at a
  *   different space: one sentence naming who, both places and both times, ▲ amber. Two events
- *   that overlap in time are a clash: ✕ red instead. A pair whose spaces the API does not name, or
+ *   that overlap in time are a clash: ✕ red instead; two children in the same session are one
+ *   occurrence, neither (tour issue 2-1). A pair whose spaces the API does not name, or
  *   that are in the same space, is not called out as back to back (nothing to walk). When the
  *   facility has the walk between the two spaces recorded, the sentence ends with it ("a 4 min
  *   walk"); with none recorded it names the places without one (nothing is estimated).
@@ -119,6 +120,21 @@ export interface Who {
   self: boolean;
 }
 
+/**
+ * Two calendar items of one occurrence: the same session of the same offering at the same times,
+ * e.g. two children in one class (tour issue 2-1, SPK-YOUTH-007). The family is in one place
+ * then, so the pair is neither a clash nor back to back.
+ */
+export function sameOccurrence(a: TodayEntry, b: TodayEntry): boolean {
+  if (a.type !== 'session' || b.type !== 'session') return a.id === b.id;
+  return (
+    a.item.offeringId === b.item.offeringId &&
+    (a.item.sessionId ?? null) === (b.item.sessionId ?? null) &&
+    Date.parse(a.start) === Date.parse(b.start) &&
+    Date.parse(a.end) === Date.parse(b.end)
+  );
+}
+
 function verb(who: Who, base: 'finish' | 'start'): string {
   const third = base === 'finish' ? 'finishes' : 'starts';
   return `${who.name} ${who.self ? base : third}`;
@@ -142,6 +158,7 @@ export function junctures(
     const a = sorted[i] as TodayEntry;
     for (let j = i + 1; j < sorted.length; j += 1) {
       const b = sorted[j] as TodayEntry;
+      if (sameOccurrence(a, b)) continue;
       const aStart = Date.parse(a.start);
       const aEnd = Date.parse(a.end);
       const bStart = Date.parse(b.start);

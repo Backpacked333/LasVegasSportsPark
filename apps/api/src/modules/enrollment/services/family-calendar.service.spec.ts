@@ -2,7 +2,13 @@ import type { FamilyCalendarItem } from '@sportspark/contracts';
 import { describe, expect, it } from 'vitest';
 import { overlapsOf } from './family-calendar.service';
 
-const item = (id: string, personId: string, start: string, end: string): FamilyCalendarItem => ({
+const item = (
+  id: string,
+  personId: string,
+  start: string,
+  end: string,
+  sessionId: string | null = null,
+): FamilyCalendarItem => ({
   id,
   personId,
   kind: 'session_booking',
@@ -10,7 +16,7 @@ const item = (id: string, personId: string, start: string, end: string): FamilyC
   sessionBookingId: id,
   bookingKind: 'session',
   offeringId: '01a16c09-0000-7000-8000-0000000000aa',
-  sessionId: null,
+  sessionId,
   title: 'Activity',
   place: null,
   start,
@@ -51,5 +57,23 @@ describe('SPK-YOUTH-007 overlap highlighting', () => {
         item('b', 'p1', '2026-11-10T18:00:00.000Z', '2026-11-10T19:00:00.000Z'),
       ]),
     ).toEqual([]);
+  });
+
+  it('SPK-YOUTH-007 (tour issue 2-1): two children in the same session are one commitment, not an overlap', () => {
+    const session = '01a16c09-0000-7000-8000-0000000000bb';
+    const other = '01a16c09-0000-7000-8000-0000000000cc';
+    expect(
+      overlapsOf([
+        item('maya', 'p1', '2026-11-10T17:00:00.000Z', '2026-11-10T17:45:00.000Z', session),
+        item('leo', 'p2', '2026-11-10T17:00:00.000Z', '2026-11-10T17:45:00.000Z', session),
+      ]),
+    ).toEqual([]);
+    // Another session at the same time is still highlighted.
+    expect(
+      overlapsOf([
+        item('maya', 'p1', '2026-11-10T17:00:00.000Z', '2026-11-10T17:45:00.000Z', session),
+        item('leo', 'p2', '2026-11-10T17:00:00.000Z', '2026-11-10T17:45:00.000Z', other),
+      ]),
+    ).toHaveLength(1);
   });
 });

@@ -229,7 +229,23 @@ export class FamilyCalendarService {
   }
 }
 
-/** Every pair of commitments whose time ranges intersect (half-open), across the whole family. */
+/**
+ * Two items of one occurrence: the same session of the same offering at the same times (two
+ * children in one class). The family is in one place then: not an overlap (tour issue 2-1).
+ */
+function sameOccurrence(a: FamilyCalendarItem, b: FamilyCalendarItem): boolean {
+  return (
+    a.offeringId === b.offeringId &&
+    a.sessionId === b.sessionId &&
+    Date.parse(a.start) === Date.parse(b.start) &&
+    Date.parse(a.end) === Date.parse(b.end)
+  );
+}
+
+/**
+ * Every pair of commitments whose time ranges intersect (half-open), across the whole family
+ * (SPK-YOUTH-007); two items of the same occurrence are one commitment, not an overlap.
+ */
 export function overlapsOf(items: readonly FamilyCalendarItem[]): FamilyCalendar['overlaps'] {
   const out: FamilyCalendar['overlaps'] = [];
   for (let i = 0; i < items.length; i += 1) {
@@ -237,6 +253,7 @@ export function overlapsOf(items: readonly FamilyCalendarItem[]): FamilyCalendar
     for (let j = i + 1; j < items.length; j += 1) {
       const b = items[j] as FamilyCalendarItem;
       if (b.start >= a.end) break; // sorted by start: nothing later can overlap a
+      if (sameOccurrence(a, b)) continue;
       if (a.start < b.end && b.start < a.end) {
         out.push({
           itemIds: [a.id, b.id],

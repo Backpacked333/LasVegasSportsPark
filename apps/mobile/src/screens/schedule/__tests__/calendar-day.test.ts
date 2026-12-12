@@ -111,6 +111,32 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
     expect(junctures([game, unnamed], whoOf, zone)).toEqual([]);
   });
 
+  it('SPK-YOUTH-007 (tour issue 2-1): two children in the same session are not a clash; another class at the same time still is', () => {
+    // Leo and Maya in one Little Kickers session on Court 1: the calendar has an item for each.
+    const maya = entry('enrollment:m:s', '2026-11-21T17:00:00Z', '2026-11-21T17:45:00Z', 'Court 1');
+    const leo = sessionEntry(
+      calendarItem({
+        id: 'enrollment:l:s',
+        start: '2026-11-21T17:00:00.000Z',
+        end: '2026-11-21T17:45:00.000Z',
+        place: 'Court 1',
+        personId: 'p2',
+      }) as Item,
+    );
+    expect(junctures([maya, leo], whoOf, zone)).toEqual([]);
+    const other = sessionEntry(
+      calendarItem({
+        id: 'enrollment:o:t',
+        sessionId: '01a26982-0000-7000-8000-00000000c0de',
+        start: '2026-11-21T17:00:00.000Z',
+        end: '2026-11-21T17:45:00.000Z',
+        place: 'Court 2',
+        personId: 'p2',
+      }) as Item,
+    );
+    expect(junctures([maya, other], whoOf, zone).map((j) => j.kind)).toEqual(['clash']);
+  });
+
   it('an overlap is a clash, whatever the spaces', () => {
     const overlap = entry('g', '2026-11-21T17:30:00Z', '2026-11-21T18:30:00Z', 'Court', 'p2');
     expect(junctures([game, overlap], whoOf, zone)).toEqual([
