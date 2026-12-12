@@ -12,7 +12,7 @@ import {
   order,
   paymentAttempt,
 } from '../../../features/money/testing/fixtures';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { PaymentsHomeScreen } from '../PaymentsHomeScreen';
 import { ReceiptScreen } from '../ReceiptScreen';
 import { historyRows, refundWords, rowAmount } from '../receipts-model';
@@ -163,6 +163,27 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(await screen.findByText('$1,284')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Tax summary, proposed' }));
     expect(await screen.findByTestId('payments-tax-proposed')).toBeOnTheScreen();
+  });
+
+  it('SPK-PAY-018 (Proposed): with instalment plans on, Manage plan opens the plans; saved cards has its row', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          enabled: ['saved_payment_methods', 'pay_time_installments'],
+        }),
+        'GET /me/installment-plans': ok({ items: [] }),
+        'GET /me/payment-methods': ok({ items: [] }),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const next = await screen.findByTestId('payments-next');
+    await waitFor(() =>
+      expect(within(next).getByRole('button', { name: 'Manage plan' })).toBeEnabled(),
+    );
+    expect(within(next).queryByText('Proposed')).toBeNull();
+    expect(screen.getByTestId('payments-saved-cards')).toBeOnTheScreen();
+    fireEvent.press(within(next).getByRole('button', { name: 'Manage plan' }));
+    expect(await screen.findByText('No payment plan')).toBeOnTheScreen();
   });
 
   it('history names what each payment was for and who; refunds are green with a +; a row opens its receipt', async () => {

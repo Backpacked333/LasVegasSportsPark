@@ -69,6 +69,11 @@ export interface PayMethods {
   savedOn: boolean;
   /** The methods to offer, the one to pick first at the top. */
   methods: readonly PayMethod[];
+  /**
+   * A fee may be split into instalments when paying it (SPK-PAY-018 **Proposed**, PA-16;
+   * capability `pay_time_installments`): a plan always charges a saved card, so only with `savedOn`.
+   */
+  plansOn: boolean;
   /** The saved-cards read (only made while `savedOn` and `active`). */
   query: ApiQueryResult<'/me/payment-methods'>;
 }
@@ -78,11 +83,12 @@ export function usePayMethods(active: boolean): PayMethods {
   const permissions = usePermissions({ enabled: IN_APP_PAYMENT });
   const savedOn =
     IN_APP_PAYMENT && permissions.isCapabilityEnabled('saved_payment_methods') === true;
+  const plansOn = savedOn && permissions.isCapabilityEnabled('pay_time_installments') === true;
   const query = useApiQuery({ path: '/me/payment-methods', enabled: savedOn && active });
   const items = query.data?.items;
   const methods = useMemo(
     () => (savedOn ? chargeable(items).map(savedPayMethod) : DEV_METHODS),
     [savedOn, items],
   );
-  return { savedOn, methods, query };
+  return { savedOn, plansOn, methods, query };
 }

@@ -4,9 +4,10 @@
  *
  * - What's coming next on top, on the night card: the family's earliest open fee (the same reads
  *   as Home's To do), its amount, due date and description, with Pay now (the Pay sheet: never
- *   optimistic, locked while it runs, one idempotency key) and Manage plan. Instalment plans and
- *   autopay are a **Pending decision** (handoff open decision 2): Manage plan is shown disabled
- *   with the "Proposed" tag and no autopay pill is drawn.
+ *   optimistic, locked while it runs, one idempotency key) and Manage plan. Manage plan opens the
+ *   account's instalment plans (`ManagePlanSheet`: change card, pay off early) while the
+ *   organization has `pay_time_installments` on (SPK-PAY-018 **Proposed**, PA-16, DEC-117);
+ *   otherwise it is shown disabled with the "Proposed" tag. No autopay pill is drawn.
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
  *   and Paid this year (`paidThisYear`); "Tax summary" for the year is **Proposed** (no PDF in the
  *   API): it opens a sheet that says so.
@@ -58,6 +59,7 @@ import {
   type,
   useTheme,
 } from '../../ui/theme';
+import { ManagePlanSheet } from './ManagePlanSheet';
 import { historyRows, rowAmount, type HistoryRow } from './receipts-model';
 
 type Obligation = Schema<'Obligation'>;
@@ -66,7 +68,16 @@ type Obligation = Schema<'Obligation'>;
 export const receiptRoute = (paymentId: string) =>
   ({ pathname: '/payments/receipt/[paymentId]', params: { paymentId } }) as Href;
 
-function NextPayment({ fee, onPay }: { fee: Obligation; onPay: () => void }) {
+function NextPayment({
+  fee,
+  onPay,
+  onManage,
+}: {
+  fee: Obligation;
+  onPay: () => void;
+  /** Opens "Manage plan"; null while the organization does not offer plans (**Proposed**, DEC-117). */
+  onManage: (() => void) | null;
+}) {
   const styles = useStyles();
   const zone = useKnownFacilityZone().zone;
   const offline = useConnectivity().reachable === false;
@@ -101,11 +112,11 @@ function NextPayment({ fee, onPay }: { fee: Obligation; onPay: () => void }) {
             label="Manage plan"
             variant="secondary"
             block
-            disabled
-            onPress={() => undefined}
+            disabled={onManage === null}
+            onPress={() => onManage?.()}
             testID="payments-manage-plan"
           />
-          <StatusBadge tone="pending" label="Proposed" />
+          {onManage === null ? <StatusBadge tone="pending" label="Proposed" /> : null}
         </View>
       </View>
       {offline ? <Text style={styles.nextLine}>Paying needs a connection.</Text> : null}
@@ -223,7 +234,10 @@ function PaymentsHome() {
   const next = [...reads.obligations]
     .filter((o) => o.status === 'open' && o.totals.remainingMinor > 0)
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
-  const savedCardsOn = usePermissions().isCapabilityEnabled('saved_payment_methods') === true;
+  const permissions = usePermissions();
+  const savedCardsOn = permissions.isCapabilityEnabled('saved_payment_methods') === true;
+  const plansOn = permissions.isCapabilityEnabled('pay_time_installments') === true;
+  const [managing, setManaging] = useState(false);
   const [paying, setPaying] = useState<Obligation | null>(null);
   const [tax, setTax] = useState(false);
   const payRef = useRef<View>(null);
@@ -234,7 +248,11 @@ function PaymentsHome() {
     <View testID="payments-home">
       {next ? (
         <View ref={payRef} collapsable={false}>
-          <NextPayment fee={next} onPay={() => setPaying(next)} />
+          <NextPayment
+            fee={next}
+            onPay={() => setPaying(next)}
+            onManage={plansOn ? () => setManaging(true) : null}
+          />
         </View>
       ) : (
         <View style={[elevation(theme, 'card'), styles.allPaid]} testID="payments-all-paid">
@@ -284,6 +302,15 @@ function PaymentsHome() {
             onPress={() => router.push('/payments/methods' as Href)}
             testID="payments-saved-cards"
           />
+          {plansOn && !next ? (
+            <ListRow
+              title="Payment plans"
+              subtitle="Change the card or pay early"
+              icon="event_repeat"
+              onPress={() => setManaging(true)}
+              testID="payments-plans"
+            />
+          ) : null}
         </View>
       ) : null}
       <View style={styles.historyHead}>
@@ -317,6 +344,13 @@ function PaymentsHome() {
           void payments.refetch();
         }}
         returnFocusTo={payRef}
+      />
+      <ManagePlanSheet
+        open={managing}
+        onClose={() => {
+          setManaging(false);
+          reads.refetch();
+        }}
       />
       <Sheet open={tax} onClose={() => setTax(false)} title="Tax summary">
         <View style={styles.sheet} testID="payments-tax-proposed">

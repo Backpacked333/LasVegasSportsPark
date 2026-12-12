@@ -11,19 +11,18 @@
  * - `guardianAnswers`: a parent answering for a child ("Is Maya going?"). The API lets a guardian
  *   holding `register` answer (the engineering mapping recorded under DEC-090): **Proposed
  *   behaviour**, **Pending decision** DEC-090.
- * - `instalments`: "3 × $40" on the Pay sheet (handoff open decision 2). No price rule states an
- *   instalment option to a customer, so the control is hidden: **Pending decision**.
  * - `wallet`: "Add to Wallet" on the pass (DEC-023): hidden, **Pending decision**.
  * - `playersNeeded`: "Enough to play" on Game day needs a players-needed figure per game (handoff
  *   open decision 6): hidden, **Pending decision**.
  *
- * "Team chat" on Game day is no longer a switch here: it is the `coach_messaging` capability of the
+ * "3 × $40" on the Pay sheet is no longer a switch here: it is the `pay_time_installments`
+ * capability of the organization (SPK-PAY-018 **Proposed**, PA-16, DEC-117), and it is offered only
+ * for a fee the API offers a plan for. "Team chat" on Game day is no longer a switch here: it is the `coach_messaging` capability of the
  * organization (SPK-COMMS-010 **Proposed**, PA-12, DEC-108), read from `GET /v1/me/permissions`.
  */
 export const PROPOSED = {
   maybeAnswer: true,
   guardianAnswers: true,
-  instalments: false,
   wallet: false,
   playersNeeded: false,
 } as const;
