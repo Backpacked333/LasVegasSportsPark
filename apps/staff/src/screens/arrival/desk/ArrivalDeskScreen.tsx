@@ -59,6 +59,8 @@ import {
   rememberNames,
   signableWaiver,
   verdictOf,
+  startsLater,
+  deskClockWithPeriod,
   activitiesNowOrNextHour,
   type ArrivalLookup,
   type DeskOpening,
@@ -469,10 +471,16 @@ function Household({
   const verdicts = opening.people.map((person) => ({ person, verdict: verdictOf(person, now) }));
   const withActivity = verdicts.filter((v) => v.verdict.kind !== 'no_activity');
   const others = verdicts.filter((v) => v.verdict.kind === 'no_activity');
+  // A session more than an hour away is later today: left out unless the desk includes it (tour
+  // issue 2-4). A choice the desk made wins over that default.
+  const laterToday = (v: { verdict: Verdict }) =>
+    v.verdict.kind === 'cleared' && startsLater(v.verdict.activity, now);
+  const isLeftOut = (v: { person: ScanPerson; verdict: Verdict }) =>
+    excluded[v.person.personId] ?? laterToday(v);
   const toCheckIn = withActivity.filter(
     (v): v is { person: ScanPerson; verdict: Extract<Verdict, { kind: 'cleared' }> } =>
       v.verdict.kind === 'cleared' &&
-      !excluded[v.person.personId] &&
+      !isLeftOut(v) &&
       commands.outcome(`checkin|${v.person.personId}`).status !== 'success',
   );
   const notCleared = withActivity.filter((v) => v.verdict.kind === 'not_cleared');
@@ -648,7 +656,8 @@ function Household({
                 ? null
                 : (placeOf.get(verdict.activity.activity.sessionId ?? '') ?? null)
             }
-            excluded={!!excluded[person.personId]}
+            excluded={isLeftOut({ person, verdict })}
+            later={laterToday({ verdict })}
             onExclude={(value) => setExcluded((prev) => ({ ...prev, [person.personId]: value }))}
             outcomeError={commands.outcome(`checkin|${person.personId}`).error ?? null}
             onSign={onSign}
@@ -711,6 +720,7 @@ function PersonCard({
   timezone,
   place,
   excluded,
+  later,
   onExclude,
   outcomeError,
   onSign,
@@ -721,6 +731,8 @@ function PersonCard({
   timezone: string | null;
   place: string | null;
   excluded: boolean;
+  /** The session starts more than an hour from now (later today). */
+  later: boolean;
   onExclude: (value: boolean) => void;
   outcomeError: ApiError | null;
   onSign: (request: SignRequest) => void;
@@ -736,9 +748,14 @@ function PersonCard({
       : verdict.kind === 'not_cleared'
         ? '✕ Not cleared'
         : excluded
-          ? '● Not today'
+          ? later
+            ? '◷ Later today'
+            : '● Not today'
           : '✓ Cleared';
-  const when = `${deskClock(activity.scheduledStart, timezone)}${place ? ` · ${place}` : ''}`;
+  const clock = later
+    ? deskClockWithPeriod(activity.scheduledStart, timezone)
+    : deskClock(activity.scheduledStart, timezone);
+  const when = `${clock}${place ? ` · ${place}` : ''}`;
   return (
     <article className="desk-person" data-tone={tone} aria-label={`${name}: ${heading.slice(2)}`}>
       <header className="desk-person-head">
@@ -773,7 +790,11 @@ function PersonCard({
             aria-pressed={excluded}
             onClick={() => onExclude(!excluded)}
           >
-            {excluded ? `Include ${person.givenName}` : `Not today for ${person.givenName}`}
+            {excluded
+              ? later
+                ? `Check ${person.givenName} in early`
+                : `Include ${person.givenName}`
+              : `Not today for ${person.givenName}`}
           </button>
         ) : null}
         {outcomeError ? (

@@ -44,6 +44,12 @@
   font-size: 18px;
   font-weight: 650;
 }
+.desk .desk-side-card .desk-later-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
 .desk-more {
   font-size: 13px;
   font-weight: 600;

@@ -29,6 +29,11 @@ import {
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
+/**
+ * 8:30 AM at the facility (Los Angeles): the children's 9:00 sessions start within the hour, so
+ * the desk acts on them now (tour issue 2-4: a session later in the day is left out by default).
+ */
+const DESK_NOW = () => new Date('2026-10-24T15:30:00.000Z');
 const POLICY_VERSION = '0192f1a0-0000-7000-8000-0000000000b9';
 
 const waiverIssue = {
@@ -170,7 +175,7 @@ describe('S 2a arrival desk', () => {
 
   it('S 2a SPK-ENTRY-004: a scan answers one verdict per person with its session, and the blocking check in desk words', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: routes() });
+    const app = createTestApp({ now: DESK_NOW, routes: routes() });
     render(app.at('/arrival'));
     const household = await scan(user);
 
@@ -201,6 +206,7 @@ describe('S 2a arrival desk', () => {
   it('S 2a: an unknown pass says "Pass not recognised. Search by name instead." with its code', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'POST /passes/scan': { status: 404, body: apiErrorBody('NOT_FOUND') },
       }),
@@ -217,6 +223,7 @@ describe('S 2a arrival desk', () => {
     const user = userEvent.setup();
     const { pass: _pass, ...lookup } = deskScan();
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'GET /people': {
           status: 200,
@@ -261,6 +268,7 @@ describe('S 2a arrival desk', () => {
   it('S 2a SPK-ENTRY-001 / SPK-AT-015: "Check in" records the arrival, the check-in and the attendance of the cleared only, then one big green answer', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'POST /visits': { status: 201, body: { visits: [visit(VISIT_1, CHILD_1)] } },
         'POST /session-checkins': {
@@ -318,6 +326,7 @@ describe('S 2a arrival desk', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const app = createTestApp({
+        now: DESK_NOW,
         routes: routes({
           'POST /visits': { status: 201, body: { visits: [visit(VISIT_1, CHILD_1)] } },
           'POST /session-checkins': {
@@ -340,9 +349,60 @@ describe('S 2a arrival desk', () => {
     });
   });
 
+  it('SPK-ENTRY-003 (tour issue 2-4): a session later in the day is shown as later today with AM or PM and left out of "Check in" until the desk includes it', async () => {
+    const user = userEvent.setup();
+    // 5:00 AM at the facility, four hours before the 9:00 sessions.
+    const app = createTestApp({
+      now: () => new Date('2026-10-24T12:00:00.000Z'),
+      routes: routes({
+        'POST /passes/scan': { status: 200, body: deskScan({ blakeBlocked: false }) },
+        'GET /sessions': {
+          status: 200,
+          body: {
+            items: [
+              {
+                sessionId: SESSION_1,
+                offeringId: OFFERING,
+                offeringName: 'Junior skills',
+                sequence: 1,
+                title: null,
+                scheduledStart: '2026-10-24T16:00:00.000Z',
+                scheduledEnd: '2026-10-24T17:00:00.000Z',
+                status: 'scheduled',
+                schedulingEventId: null,
+                facilityId: FACILITY_A,
+                timezone: 'America/Los_Angeles',
+                location: { source: 'session', label: 'Court', resources: [] },
+                capacity: { source: 'offering', units: [{ unit: 'seats', limit: 12 }] },
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+      }),
+    });
+    render(app.at('/arrival'));
+    // "Sessions now" holds nothing at 5 AM; the 9:00 class is later today, with its AM.
+    expect(
+      await screen.findByText('Nothing running now or starting in the next hour.'),
+    ).toBeInTheDocument();
+    const later = await screen.findByRole('list', { name: 'Later today' });
+    expect(within(later).getByText(/9:00 AM/)).toBeInTheDocument();
+
+    await scan(user);
+    expect(alexCard()).toHaveAccessibleName('Alex Rivera: Later today');
+    expect(within(alexCard()).getByText(/^9:00 AM/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nobody to check in' })).toBeDisabled();
+    await user.click(within(alexCard()).getByRole('button', { name: 'Check Alex in early' }));
+    expect(alexCard()).toHaveAccessibleName('Alex Rivera: Cleared');
+    // Blake's session is later too and stays out until the desk includes him as well.
+    expect(within(blakeCard()).getByText('◷ Later today')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check in Alex' })).toBeEnabled();
+  });
+
   it('SPK-AT-015: a cleared child left out with "Not today" is not checked in', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: routes() });
+    const app = createTestApp({ now: DESK_NOW, routes: routes() });
     render(app.at('/arrival'));
     await scan(user);
     await user.click(screen.getByRole('button', { name: 'Not today for Alex' }));
@@ -353,6 +413,7 @@ describe('S 2a arrival desk', () => {
   it('S 2a §4.14: tapping the care-note pill reads the note again (an audited read)', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'GET /people/{id}/care-notes': {
           status: 200,
@@ -417,6 +478,7 @@ describe('S 3c the tablet handed to the parent', () => {
     const user = userEvent.setup();
     let scans = 0;
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'POST /passes/scan': () => {
           scans += 1;
@@ -486,6 +548,7 @@ describe('S 3c the tablet handed to the parent', () => {
       reference: { type: 'policy_version', id: POLICY_VERSION },
     };
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'POST /passes/scan': { status: 200, body: deskScan({ blocker: form }) },
         'GET /policy-versions/{id}': {
@@ -534,6 +597,7 @@ describe('S 3c the tablet handed to the parent', () => {
   it('SPK-REG-011: handing back without signing returns with the verdict unchanged and records nothing', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'GET /policy-versions/{id}': policy,
         'GET /people/{id}/waivers': {
@@ -558,6 +622,7 @@ describe('S 3d checked in with the Wi-Fi down (§4.15, SPK-AT-018)', () => {
   it('S 3d acceptance: with the network cut two check-ins queue, show on the rail badge, and replay in order once it is back', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      now: DESK_NOW,
       routes: routes({
         'POST /passes/scan': { status: 200, body: deskScan({ blakeBlocked: false }) },
         'POST /offline-sync': (request: FakeRequest) => {
@@ -675,8 +740,9 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
               offeringName: 'Junior skills',
               sequence: 2,
               title: null,
-              scheduledStart: '2026-10-24T12:30:00.000Z',
-              scheduledEnd: '2026-10-24T13:30:00.000Z',
+              // 9:00 to 10:00 AM, within the hour of the desk's clock (DESK_NOW, 8:30 AM).
+              scheduledStart: '2026-10-24T16:00:00.000Z',
+              scheduledEnd: '2026-10-24T17:00:00.000Z',
               status: 'scheduled',
               facilityId: FACILITY_A,
               timezone: 'America/Los_Angeles',
@@ -761,7 +827,7 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
 
   it('Mark not coming asks for a reason and who told the desk, the row leaves "Still expected", and it can be taken back', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: expectedRoutes() });
+    const app = createTestApp({ now: DESK_NOW, routes: expectedRoutes() });
     render(app.at('/arrival'));
     const list = await screen.findByRole('list', { name: 'Still expected' });
     await within(list).findByText('Alex Rivera');
@@ -809,7 +875,7 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
   });
 
   it('tour issue 8 (SPK-ENTRY-009): a child the coach recorded absent is not still expected, so the desk offers no "Not coming" for them', async () => {
-    const app = createTestApp({ routes: expectedRoutes({ blakeAbsent: true }) });
+    const app = createTestApp({ now: DESK_NOW, routes: expectedRoutes({ blakeAbsent: true }) });
     render(app.at('/arrival'));
     const list = await screen.findByRole('list', { name: 'Still expected' });
     expect(await within(list).findByText('Alex Rivera')).toBeInTheDocument();
@@ -819,7 +885,7 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
 
   it('with the switch off "Mark not coming" stays proposed and disabled', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: expectedRoutes({ enabled: false }) });
+    const app = createTestApp({ now: DESK_NOW, routes: expectedRoutes({ enabled: false }) });
     render(app.at('/arrival'));
     const list = await screen.findByRole('list', { name: 'Still expected' });
     await within(list).findByText('Alex Rivera');
@@ -832,7 +898,10 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
 
   it('with the switch turned off after a note exists, "Coming after all" still takes it back (a correction is never gated)', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: expectedRoutes({ enabled: false, alreadyAway: true }) });
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: expectedRoutes({ enabled: false, alreadyAway: true }),
+    });
     render(app.at('/arrival'));
     const awayList = await screen.findByRole('list', { name: 'Not coming' });
     await user.click(within(awayList).getByRole('button', { name: 'Coming after all' }));

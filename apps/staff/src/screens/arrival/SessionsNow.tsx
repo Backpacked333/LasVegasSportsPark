@@ -1,8 +1,10 @@
 /**
  * The desk's side rail on SCR-S-28 (SPK-ENTRY-005, SPK-ENTRY-007, SPK-ENTRY-008, SPK-SCHED-008):
  *
- * - "Sessions now": today's program sessions at the facility that have not ended
- *   (`GET /v1/sessions`, facility zone), each with its observed fill: people recorded present or
+ * - "Sessions now": today's program sessions at the facility running now or starting within the
+ *   hour, then "Later today" with the rest that have not ended (tour issue 2-4: at 1:09 AM a
+ *   9:00 AM class is not "now") (`GET /v1/sessions`, facility zone), each with its observed
+ *   fill: people recorded present or
  *   late of the expected participants (confirmed enrollments and session bookings, plus anyone
  *   with an observation), from the same reads as the attendance screen. Observed attendance, never
  *   verified occupancy; a read the viewer may not make shows "not available", never a guess.
@@ -24,6 +26,7 @@ import {
 } from '../../features/operations/sessions';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Icon } from '../../ui/Icon';
+import { nowAndLater } from './desk/deskModel';
 import { StateView } from '../../ui/StateView';
 
 const SHOWN = 6;
@@ -58,9 +61,8 @@ export function SessionsNow({
   const now = useNow(60_000);
   const { online } = useApp();
   const sessions = useTodaySessions({ facilityId, window });
-  const remaining = (sessions.data ?? [])
-    .filter((s) => new Date(s.scheduledEnd).getTime() > now.getTime())
-    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
+  const split = nowAndLater(sessions.data ?? [], now);
+  const remaining = [...split.now, ...split.later];
   const endingNext = [...remaining]
     .sort((a, b) => a.scheduledEnd.localeCompare(b.scheduledEnd))
     .slice(0, 4);
@@ -108,18 +110,40 @@ export function SessionsNow({
         </div>
         <div className="card-body">
           {body(
-            (items) => (
-              <ul className="ops-link-list" aria-label="Sessions now and next">
-                {items.slice(0, SHOWN).map((s) => (
-                  <SessionFillRow
-                    key={s.sessionId}
-                    session={s}
-                    timezone={timezone}
-                    now={now}
-                    staff={staffBySession.get(s.sessionId) ?? []}
-                  />
-                ))}
-              </ul>
+            () => (
+              <>
+                {split.now.length === 0 ? (
+                  <p className="caption">Nothing running now or starting in the next hour.</p>
+                ) : (
+                  <ul className="ops-link-list" aria-label="Sessions now and in the next hour">
+                    {split.now.slice(0, SHOWN).map((s) => (
+                      <SessionFillRow
+                        key={s.sessionId}
+                        session={s}
+                        timezone={timezone}
+                        now={now}
+                        staff={staffBySession.get(s.sessionId) ?? []}
+                      />
+                    ))}
+                  </ul>
+                )}
+                {split.later.length > 0 && split.now.length < SHOWN ? (
+                  <>
+                    <h4 className="sessions-later-title">Later today</h4>
+                    <ul className="ops-link-list" aria-label="Later today">
+                      {split.later.slice(0, SHOWN - split.now.length).map((s) => (
+                        <SessionFillRow
+                          key={s.sessionId}
+                          session={s}
+                          timezone={timezone}
+                          now={now}
+                          staff={staffBySession.get(s.sessionId) ?? []}
+                        />
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </>
             ),
             'No more program sessions at this facility today.',
           )}

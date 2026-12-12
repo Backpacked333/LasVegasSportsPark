@@ -91,6 +91,33 @@ export function activitiesNowOrNextHour(people: readonly ScanPerson[], now: Date
   ).size;
 }
 
+/**
+ * How far ahead the desk checks someone in for a session without being asked (tour issue 2-4): a
+ * session running now or starting within the hour. A later one today ("4:00 PM" at 1:43 AM) is
+ * shown as later today and left out of "Check in everyone" unless the desk includes it; the API
+ * still allows it on the activity's day (R4-OPS-MODULES-06), so including it stays possible.
+ */
+export const CHECK_IN_AHEAD_MS = 3_600_000;
+
+/** Whether a session starts more than an hour from now (later today). */
+export function startsLater(activity: Pick<ScanActivity, 'scheduledStart'>, now: Date): boolean {
+  return new Date(activity.scheduledStart).getTime() - now.getTime() > CHECK_IN_AHEAD_MS;
+}
+
+/** Sessions running now or starting within the hour, and the rest still to come today. */
+export function nowAndLater<T extends { scheduledStart: string; scheduledEnd: string }>(
+  sessions: readonly T[],
+  now: Date,
+): { now: T[]; later: T[] } {
+  const remaining = sessions
+    .filter((s) => new Date(s.scheduledEnd).getTime() > now.getTime())
+    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
+  return {
+    now: remaining.filter((s) => !startsLater(s, now)),
+    later: remaining.filter((s) => startsLater(s, now)),
+  };
+}
+
 export function verdictOf(person: ScanPerson, now: Date): Verdict {
   const activity = nextActivity(person, now);
   if (!activity) return { kind: 'no_activity' };
@@ -167,6 +194,18 @@ export function deskClock(iso: string, timeZone?: string | null, seconds = false
     .map((p) => p.value)
     .join('')
     .trim();
+}
+
+/** "4:00 PM" on the facility's clock: a time later in the day, where "4:00" could be read as night. */
+export function deskClockWithPeriod(iso: string, timeZone?: string | null): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    ...(timeZone ? { timeZone } : {}),
+  }).format(date);
 }
 
 /** A person's age in whole years on a date, from a YYYY-MM-DD birth date. */

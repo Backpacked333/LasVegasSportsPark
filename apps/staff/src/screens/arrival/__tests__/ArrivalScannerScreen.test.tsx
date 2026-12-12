@@ -772,7 +772,8 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
       }),
     });
     render(app.at('/arrival/select'));
-    const rail = await screen.findByRole('list', { name: 'Sessions now and next' });
+    // 9:00 AM at 5:00 AM (the test clock): listed under "Later today" (tour issue 2-4).
+    const rail = await screen.findByRole('list', { name: 'Later today' });
     // One recorded late of two expected; counts are observed attendance, not occupancy.
     await waitFor(() => expect(rail).toHaveTextContent('1 / 2 present of expected'));
     expect(within(rail).getByRole('link', { name: /Junior skills, session 2/ })).toHaveAttribute(

@@ -1,9 +1,10 @@
 /**
  * The arrival desk's right column (staff S 2a, S 3d):
  *
- * - "Sessions now": today's sessions still to run at the facility with their observed fill
- *   (present of expected; `useSessionFill`, the attendance screen's reads). Observed attendance,
- *   never verified occupancy.
+ * - "Sessions now": the sessions running now or starting within the hour, with their observed
+ *   fill (present of expected; `useSessionFill`, the attendance screen's reads), then "Later
+ *   today" with the rest still to come, each time with AM or PM (tour issue 2-4: at 1:09 AM a
+ *   9:00 AM class is not "now"). Observed attendance, never verified occupancy.
  * - "Still expected by 9:00": people expected in the sessions starting within the hour who are not
  *   recorded present yet, by name as the viewer's role may read it (`GET /v1/person-names`). Each
  *   row's menu: "Call parent" opens the family's household record; "Mark not coming" notes what
@@ -38,7 +39,7 @@ import { Icon } from '../../../ui/Icon';
 import { useToast } from '../../../ui/Toast';
 import { sessionPlace, useSessionFill } from '../SessionsNow';
 import { DeskAvatar } from './DeskAvatar';
-import { deskClock, rememberedName } from './deskModel';
+import { deskClock, deskClockWithPeriod, nowAndLater, rememberedName } from './deskModel';
 
 type NotComing = Schema<'NotComing'>;
 type ReasonCode = Schema<'ExpectedAbsenceReason'>;
@@ -70,7 +71,6 @@ const TOLD_BY: ReadonlyArray<{ value: ToldBy; label: string }> = [
 
 const SHOWN_SESSIONS = 4;
 const SHOWN_EXPECTED = 3;
-const HOUR_MS = 3_600_000;
 
 export function DeskSessionsNow({
   facilityId,
@@ -83,12 +83,8 @@ export function DeskSessionsNow({
 }) {
   const now = useNow(60_000);
   const sessions = useTodaySessions({ facilityId, window });
-  const remaining = (sessions.data ?? [])
-    .filter((s) => new Date(s.scheduledEnd).getTime() > now.getTime())
-    .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
-  const soon = remaining.filter(
-    (s) => new Date(s.scheduledStart).getTime() <= now.getTime() + HOUR_MS,
-  );
+  const { now: soon, later } = nowAndLater(sessions.data ?? [], now);
+  const remaining = [...soon, ...later];
   return (
     <>
       <section className="desk-card desk-side-card" aria-labelledby="desk-sessions-title">
@@ -108,11 +104,27 @@ export function DeskSessionsNow({
         ) : remaining.length === 0 ? (
           <p className="caption">No more sessions at this facility today.</p>
         ) : (
-          <ul className="desk-sessions" aria-label="Sessions now and next">
-            {remaining.slice(0, SHOWN_SESSIONS).map((s) => (
-              <SessionFill key={s.sessionId} session={s} timezone={timezone} />
-            ))}
-          </ul>
+          <>
+            {soon.length === 0 ? (
+              <p className="caption">Nothing running now or starting in the next hour.</p>
+            ) : (
+              <ul className="desk-sessions" aria-label="Sessions now and in the next hour">
+                {soon.slice(0, SHOWN_SESSIONS).map((s) => (
+                  <SessionFill key={s.sessionId} session={s} timezone={timezone} />
+                ))}
+              </ul>
+            )}
+            {later.length > 0 ? (
+              <>
+                <h3 className="desk-later-title">Later today</h3>
+                <ul className="desk-sessions" aria-label="Later today">
+                  {later.slice(0, SHOWN_SESSIONS).map((s) => (
+                    <SessionFill key={s.sessionId} session={s} timezone={timezone} later />
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </>
         )}
       </section>
       {soon.length > 0 ? <StillExpected sessions={soon} timezone={timezone} /> : null}
@@ -120,7 +132,15 @@ export function DeskSessionsNow({
   );
 }
 
-function SessionFill({ session, timezone }: { session: FacilitySession; timezone: string | null }) {
+function SessionFill({
+  session,
+  timezone,
+  later = false,
+}: {
+  session: FacilitySession;
+  timezone: string | null;
+  later?: boolean;
+}) {
   const fill = useSessionFill(session);
   const place = sessionPlace(session);
   const zone = session.timezone ?? timezone;
@@ -143,7 +163,9 @@ function SessionFill({ session, timezone }: { session: FacilitySession; timezone
         </span>
       </span>
       <span className="caption">
-        {deskClock(session.scheduledStart, zone)}
+        {later
+          ? deskClockWithPeriod(session.scheduledStart, zone)
+          : deskClock(session.scheduledStart, zone)}
         {place ? ` · ${place}` : ''}
       </span>
       <span className="desk-fill" aria-hidden="true">
