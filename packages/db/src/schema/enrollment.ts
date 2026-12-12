@@ -446,6 +446,19 @@ export interface WaitlistOffersTable {
   accepted_session_booking_id: string | null;
   declined_at: NullableTimestamp;
   expired_at: NullableTimestamp;
+  /** PA-19 (SPK-REG-013): how many times staff gave the offer more time, and how much in all. */
+  extension_count: Generated<number>;
+  extended_minutes: Generated<number>;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+/** PA-19 (SPK-REG-013): one row per organization; no row means offers go out by themselves. */
+export interface WaitlistSettingsTable {
+  organization_id: string;
+  auto_offer_next: Generated<boolean>;
+  changed_at: Timestamp;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -495,5 +508,6 @@ export interface EnrollmentTables {
   allocations: AllocationsTable;
   waitlist_entries: WaitlistEntriesTable;
   waitlist_offers: WaitlistOffersTable;
+  waitlist_settings: WaitlistSettingsTable;
   trial_participations: TrialParticipationsTable;
 }

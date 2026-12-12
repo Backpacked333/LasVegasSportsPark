@@ -160,6 +160,28 @@ export const EnrollmentActions = defineActions({
     staffRoles: PROGRAM_ADMIN,
     requirements: ['SPK-REG-008'],
   },
+  readWaitlistSettings: {
+    id: 'enrollment.read_waitlist_settings',
+    description:
+      'Read how waitlist offers behave: offering the next family by itself, the offer window and the extension limits (staff)',
+    staffRoles: READERS,
+    requirements: ['SPK-REG-013'],
+  },
+  extendWaitlistOffer: {
+    id: 'enrollment.extend_waitlist_offer',
+    description: 'Give a waitlist offer in flight more time, within the policy limits (staff)',
+    staffRoles: PROGRAM_ADMIN,
+    capability: 'waitlist_offer_rules',
+    requirements: ['SPK-REG-013'],
+  },
+  changeWaitlistSettings: {
+    id: 'enrollment.change_waitlist_settings',
+    description:
+      'Turn offering a freed place to the next family by itself on or off for the organization',
+    staffRoles: ['general_manager', 'system_administrator'],
+    capability: 'waitlist_offer_rules',
+    requirements: ['SPK-REG-013'],
+  },
   requestPlacement: {
     id: 'enrollment.request_placement',
     description: 'Record approved placement information for an individual registrant',

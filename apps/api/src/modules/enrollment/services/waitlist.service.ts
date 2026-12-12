@@ -2127,7 +2127,30 @@ export class WaitlistService implements WaitlistPort {
   ): Promise<number> {
     const intents = intentsOfCapability(capability);
     if (intents.length === 0) return 0;
-    const pools = await trx
+    return this.resumeQueues(trx, organizationId, intents, 'capability_enabled', correlationId);
+  }
+
+  /**
+   * PA-19 (SPK-REG-013): every free place someone waits for is offered again, whatever the
+   * intent, after offering by itself was paused. The same handler and order as any freed place.
+   */
+  async resumeAllQueues(
+    trx: Trx,
+    organizationId: string,
+    cause: string,
+    correlationId: string | null,
+  ): Promise<number> {
+    return this.resumeQueues(trx, organizationId, null, cause, correlationId);
+  }
+
+  private async resumeQueues(
+    trx: Trx,
+    organizationId: string,
+    intents: readonly WaitlistEntryRow['intent'][] | null,
+    cause: string,
+    correlationId: string | null,
+  ): Promise<number> {
+    let q = trx
       .selectFrom('waitlist_entries')
       .innerJoin('capacity_pools', (join) =>
         join
@@ -2143,20 +2166,13 @@ export class WaitlistService implements WaitlistPort {
       .distinct()
       .where('waitlist_entries.organization_id', '=', organizationId)
       .where('waitlist_entries.status', '=', 'waiting')
-      .where('waitlist_entries.intent', 'in', intents)
-      .where('capacity_pools.status', '=', 'active')
-      .orderBy('capacity_pools.id')
-      .execute();
+      .where('capacity_pools.status', '=', 'active');
+    if (intents) q = q.where('waitlist_entries.intent', 'in', [...intents]);
+    const pools = await q.orderBy('capacity_pools.id').execute();
     const freed = pools
       .map((p) => ({ poolId: p.id, quantity: p.capacity - p.committed - p.held }))
       .filter((p) => p.quantity > 0);
-    await this.capacity.enqueueCapacityReleased(
-      trx,
-      organizationId,
-      freed,
-      'capability_enabled',
-      correlationId,
-    );
+    await this.capacity.enqueueCapacityReleased(trx, organizationId, freed, cause, correlationId);
     return freed.length;
   }
 }
