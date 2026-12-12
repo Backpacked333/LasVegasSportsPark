@@ -114,6 +114,24 @@ export const CommunicationsActions = defineActions({
     allowSelf: true,
     requirements: ['SPK-COMMS-001', 'SPK-COMMS-007'],
   },
+  // SPK-COMMS-011 (proposed amendment PA-20; capability `notification_topics`, DEC-124).
+  manageNotificationSettings: {
+    id: 'communications.manage_notification_settings',
+    description:
+      'Switch notice topics, mute participants and set quiet hours for oneself; changes and cancellations stay on',
+    staffRoles: [],
+    allowSelf: true,
+    capability: 'notification_topics',
+    requirements: ['SPK-COMMS-011', 'SPK-COMMS-007'],
+  },
+  muteParticipant: {
+    id: 'communications.mute_participant',
+    description: 'Mute the notices about a participant one receives messages for',
+    staffRoles: [],
+    subjectPermission: 'receive_messages',
+    capability: 'notification_topics',
+    requirements: ['SPK-COMMS-011', 'SPK-IAM-003', 'SPK-IAM-006'],
+  },
   manageCalendarFeeds: {
     id: 'communications.manage_calendar_feeds',
     description: 'Create, list and revoke private calendar feeds for oneself',

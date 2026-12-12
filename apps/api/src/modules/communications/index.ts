@@ -18,6 +18,10 @@ export {
   type ImportPreferencesResult,
 } from './services/preferences.service';
 export {
+  NotificationSettingsService,
+  NOTIFICATION_TOPICS_CAPABILITY,
+} from './services/notification-settings.service';
+export {
   PushDevicesService,
   toPushDevice,
   PUSH_REVOKED_ACCOUNT_RELINKED,

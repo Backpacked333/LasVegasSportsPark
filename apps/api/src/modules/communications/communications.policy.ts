@@ -1,7 +1,9 @@
 import type {
   DeliveryChannelValue,
+  LocalTime,
   NotificationCategoryValue,
   NotificationKindValue,
+  NotificationTopicValue,
 } from '@sportspark/contracts';
 
 export const COMMUNICATIONS_POLICY = Symbol('COMMUNICATIONS_POLICY');
@@ -31,6 +33,17 @@ export interface CommunicationsPolicy {
    */
   supersedableKinds: readonly NotificationKindValue[];
   supersedingKinds: readonly NotificationKindValue[];
+  /**
+   * SPK-COMMS-011 (proposed amendment PA-20, DEC-124): the topic an operational notice of each
+   * kind belongs to, or null for a notice outside every topic (always delivered, never muted,
+   * never held). A promotional notice is always `new_programs`, whatever its kind.
+   */
+  topicByKind: Record<
+    NotificationKindValue,
+    Exclude<NotificationTopicValue, 'new_programs'> | null
+  >;
+  /** The quiet hours offered to a person who has not chosen their own, on the facility's clock. */
+  quietHoursDefault: { start: LocalTime; end: LocalTime };
   /** Window of entries a calendar feed returns around "now" (SPK-COMMS-008). */
   feedPastDays: number;
   feedFutureDays: number;
@@ -78,6 +91,36 @@ export const DEFAULT_COMMUNICATIONS_POLICY: CommunicationsPolicy = {
     renewal_opportunity: 'promotional',
     staff_broadcast: 'choose',
   },
+  // Proposed grouping, pending the operator/privacy owner (DEC-124): the two notices about a
+  // moved or canceled activity are `changes` and can never be switched off, muted or held. A
+  // reminder, a request that needs an answer and a published result are the topics a person
+  // switches. Everything else stays outside the topics: money, places and offers with a deadline,
+  // safety (an injury report), feedback about a child and messages in a conversation always
+  // arrive.
+  topicByKind: {
+    schedule_changed: 'changes',
+    cancellation: 'changes',
+    activity_reminder: 'reminders',
+    availability_request: 'coach_requests',
+    result_reminder: 'coach_requests',
+    result_published: 'results',
+    registration_outcome: null,
+    team_invitation: null,
+    placement: null,
+    waitlist_offer: null,
+    schedule_published: null,
+    payment_attention: null,
+    assignment_offer: null,
+    youth_feedback: null,
+    team_place_offer: null,
+    team_waiting_list: null,
+    injury_report: null,
+    thread_message: null,
+    renewal_opportunity: null,
+    staff_broadcast: null,
+  },
+  // The design's "9 PM – 7 AM" (handoff M 4c): a default a person changes, not a rule.
+  quietHoursDefault: { start: '21:00', end: '07:00' },
   deliveryLeaseSeconds: 60,
   deliveryBatchSize: 25,
   // SPK-COMMS-005 "suppress obsolete unsent reminders": an unsent activity reminder about an event
@@ -104,3 +147,26 @@ export const EXTERNAL_CHANNELS: readonly Exclude<DeliveryChannelValue, 'in_app'>
   'sms',
 ];
 export const ALL_CATEGORIES: readonly NotificationCategoryValue[] = ['operational', 'promotional'];
+
+/** SPK-COMMS-011: the topics a person may switch; `changes` is locked on. */
+export const SWITCHABLE_TOPICS = [
+  'reminders',
+  'coach_requests',
+  'results',
+  'new_programs',
+] as const;
+export type SwitchableTopic = (typeof SWITCHABLE_TOPICS)[number];
+export const ALL_TOPICS: readonly NotificationTopicValue[] = ['changes', ...SWITCHABLE_TOPICS];
+
+/**
+ * SPK-COMMS-011: the topic of a notice. A promotional notice is `new_programs` (the promotional
+ * category of SPK-COMMS-007); an operational one follows the policy's binding by kind.
+ */
+export function topicOf(
+  policy: CommunicationsPolicy,
+  kind: NotificationKindValue,
+  category: NotificationCategoryValue,
+): NotificationTopicValue | null {
+  if (category === 'promotional') return 'new_programs';
+  return policy.topicByKind[kind];
+}
