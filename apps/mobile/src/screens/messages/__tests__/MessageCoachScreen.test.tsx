@@ -35,7 +35,8 @@ describe('handoff M 4d Message the coach (SPK-COMMS-010, proposed)', () => {
     const app = createTestApp({ routes: fake.routes });
     render(<MessageCoachScreen fixtureId={FIXTURE} />, { wrapper: app.wrapper });
     expect(await screen.findByRole('header', { name: 'Coach Ana Ruiz' })).toBeOnTheScreen();
-    expect(screen.getByText('Desert Foxes U9 · about Maya')).toBeOnTheScreen();
+    // The child's name comes from the family read, which may land after the thread's.
+    expect(await screen.findByText('Desert Foxes U9 · about Maya')).toBeOnTheScreen();
     expect(screen.getByTestId('message-event-open')).toHaveProp(
       'accessibilityLabel',
       expect.stringMatching(/^Lions vs Tigers, cancelled, /),
