@@ -5,8 +5,11 @@
  *
  * - The pitch lines are drawn with `react-native-svg` (no image file) and are decorative: hidden
  *   from VoiceOver and TalkBack. The words carry the meaning (SPK-UX-009).
- * - No name, family or child detail is printed on the card (SPK-ENTRY-002), and no scannable
- *   symbol is drawn until the desk scanners are decided (the "More" fold of the pass says so).
+ * - No name, family or child detail is printed on the card (SPK-ENTRY-002). The scannable symbol
+ *   is drawn only while the organization has the `pass_symbol` capability on (SPK-ENTRY-010
+ *   **Proposed**, amendment PA-22, DEC-127): a QR Code of the reference and nothing else, made on
+ *   the device (`qr-code.ts`, no network, no library). With it off the area says "Scannable code
+ *   proposed" and draws no pattern, as before. Which desk scanners are bought stays DEC-023.
  * - The reference is one element for screen readers, spelled out character by character so it is
  *   read as written, then "Show this at the front desk." (SPK-UX-009).
  * - On screen it is shown in groups of four (the stored value is unchanged) in a monospaced face
@@ -17,11 +20,12 @@
  * - Fills the height of the screen it sits on (most of the window), so the pass reads at a glance
  *   at a busy desk (SPK-UX-010); with large text it grows instead of clipping.
  */
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Platform, Text as RNText, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Icon } from '../../ui/Icon';
 import { Text } from '../../ui/Text';
+import { qrMatrix, qrPath, type QrMatrix } from './qr-code';
 import {
   continuousCorners,
   fonts,
@@ -128,33 +132,84 @@ export function NightCard({
   );
 }
 
+/** The quiet zone around the symbol, in modules (the standard asks for four). */
+export const SYMBOL_QUIET_ZONE = 4;
+
+/** What a screen reader hears for the symbol: what it is, and that the reference is below it. */
+export const SYMBOL_LABEL =
+  'Scannable code of your pass reference. The front desk can scan it, or read the reference below.';
+
+/** The symbol of a reference; null when it cannot be drawn (the reference is then shown alone). */
+export function symbolOf(reference: string): QrMatrix | null {
+  try {
+    return qrMatrix(reference);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The reference as a QR Code: dark modules in the night colour on the card's light plate, with
+ * the quiet zone inside the plate. One image for screen readers; the reference text under it is
+ * the same value (SPK-UX-009, SPK-ENTRY-002: nothing but the reference is encoded).
+ */
+export function PassSymbol({ matrix }: { matrix: QrMatrix }) {
+  const { colors } = useTheme();
+  const side = matrix.length + 2 * SYMBOL_QUIET_ZONE;
+  const path = useMemo(() => qrPath(matrix, SYMBOL_QUIET_ZONE), [matrix]);
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={SYMBOL_LABEL}
+      testID="pass-symbol"
+    >
+      <Svg width="100%" height="100%" viewBox={`0 0 ${side} ${side}`}>
+        <Path d={path} fill={colors.night} />
+      </Svg>
+    </View>
+  );
+}
+
 /**
  * The pass itself (handoff 1j): who it is shown for (`who`, from `PassPeople`), the code area and
- * the reference in groups of four, monospace, digits in floodlight. The scannable code is
- * **Pending decision** DEC-023: the area says so ("Scannable code proposed") and draws no pattern,
- * so nothing that looks like a working code is shown. Under the card: "Works offline · show at the
+ * the reference in groups of four, monospace, digits in floodlight. With `symbol` (the
+ * organization's `pass_symbol` capability, SPK-ENTRY-010 **Proposed**) the area holds the QR Code
+ * of the reference; without it the area says "Scannable code proposed" and draws no pattern, so
+ * nothing that looks like a working code is shown. Under the card: "Works offline · show at the
  * front desk" and when the pass was issued.
  */
 export function PassCard({
   reference,
   issued,
   who,
+  symbol = false,
 }: {
   reference: string;
   issued: string;
   who?: ReactNode;
+  /** Draw the scannable symbol of the reference (capability `pass_symbol`). */
+  symbol?: boolean;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const matrix = useMemo(() => (symbol ? symbolOf(reference) : null), [symbol, reference]);
   return (
     <View>
       <View style={styles.card} testID="pass-card">
         {who}
         <View style={styles.codeArea} testID="pass-code-area">
-          <Icon name="qr_code_2" size={96} color={colors.skeleton} />
-          <View style={styles.proposed}>
-            <Text style={styles.proposedText}>◷ Scannable code proposed</Text>
-          </View>
+          {matrix ? (
+            <PassSymbol matrix={matrix} />
+          ) : (
+            <>
+              <Icon name="qr_code_2" size={96} color={colors.skeleton} />
+              <View style={styles.proposed}>
+                <Text style={styles.proposedText}>◷ Scannable code proposed</Text>
+              </View>
+            </>
+          )}
         </View>
         <View
           style={styles.reference}
@@ -252,6 +307,7 @@ const useStyles = makeStyles(({ colors, dark, toneBackgrounds }) => ({
     aspectRatio: 1,
     maxWidth: 280,
     borderRadius: radius.lg,
+    overflow: 'hidden',
     backgroundColor: colors.onNight,
     alignItems: 'center',
     justifyContent: 'center',

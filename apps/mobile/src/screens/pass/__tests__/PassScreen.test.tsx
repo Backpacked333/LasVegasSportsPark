@@ -9,7 +9,13 @@ import * as SecureStore from 'expo-secure-store';
 import { AccessibilityInfo, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 import type { ReactNode } from 'react';
 import { me, ok, SELF } from '../../../features/today/__tests__/fixtures';
-import { createTestApp, dropAnswers, TEST_SESSION, waitForAbsent } from '../../../testing/test-app';
+import {
+  createTestApp,
+  dropAnswers,
+  mePermissions,
+  TEST_SESSION,
+  waitForAbsent,
+} from '../../../testing/test-app';
 import {
   MemoryPassStore,
   PassStoreContext,
@@ -26,6 +32,7 @@ import {
   PassScreen,
   REPLACE_REASON,
   SCANNABLE_CODE_MESSAGE,
+  SYMBOL_NOTE,
   WITHDRAW_REASON,
 } from '../PassScreen';
 import {
@@ -35,6 +42,9 @@ import {
   truncatedTexts,
 } from '../../../testing/ui-surfaces';
 import { classicTheme } from '../../../ui/theme';
+import { Path } from 'react-native-svg';
+import { SYMBOL_LABEL } from '../PassCard';
+import { qrMatrix, qrPath } from '../qr-code';
 
 jest.mock('../../../features/today/device-time-zone', () => ({
   deviceTimeZone: () => 'America/Los_Angeles',
@@ -595,6 +605,58 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
       ),
     );
     expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
+  });
+});
+
+describe('handoff M 1j the scannable symbol (SPK-ENTRY-010 Proposed, PA-22, capability pass_symbol)', () => {
+  const on = { 'GET /me/permissions': mePermissions({ enabled: ['pass_symbol'] }) };
+
+  it('with the switch on, the card draws the symbol of the reference and nothing else, named for screen readers; the reference stays under it', async () => {
+    const { app, store } = setup(
+      { 'GET /me': ok(me()), 'GET /me/passes': myPasses(listed(PASS_ONE)), ...on },
+      { stored: STORED },
+    );
+    const symbol = await screen.findByTestId('pass-symbol');
+    expect(symbol).toHaveProp('accessibilityRole', 'image');
+    expect(symbol).toHaveProp('accessibilityLabel', SYMBOL_LABEL);
+    // Exactly the encoder's drawing of the stored reference (the encoder's own test decodes it).
+    expect(within(symbol).UNSAFE_getByType(Path).props.d).toBe(qrPath(qrMatrix(REF_ONE), 4));
+    expect(within(symbol).UNSAFE_getByType(Path).props.fill).toBe(classicTheme.colors.night);
+    const card = screen.getByTestId('pass-card');
+    expect(within(card).queryByText('◷ Scannable code proposed')).toBeNull();
+    expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
+    // The symbol is made on the device: only reads were sent, and the reference left in none.
+    expect(app.fake.requests.every((r) => r.method === 'GET')).toBe(true);
+    expect(JSON.stringify(app.fake.requests)).not.toContain(REF_ONE);
+    // The switch's last known state is kept with the pass, for offline.
+    await waitFor(() => expect(store.values.get(ACCOUNT)).toEqual({ ...STORED, symbol: true }));
+    await openMore();
+    expect(screen.getByTestId('pass-symbol-note')).toHaveTextContent(SYMBOL_NOTE);
+    expect(screen.queryByText(SCANNABLE_CODE_MESSAGE)).toBeNull();
+  });
+
+  it('§4.15: offline, a pass last seen with the switch on still shows its symbol, with no request', async () => {
+    const { app } = setup(
+      { 'GET /me': ok(me()) },
+      { stored: { ...STORED, symbol: true }, reachable: false },
+    );
+    expect(await screen.findByTestId('pass-symbol')).toBeOnTheScreen();
+    expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
+    expect(app.fake.requests).toHaveLength(0);
+  });
+
+  it('with the switch off, the pass is the reference alone, and a remembered "on" is forgotten', async () => {
+    const { store } = setup(
+      { 'GET /me': ok(me()), 'GET /me/passes': myPasses(listed(PASS_ONE)) },
+      { stored: { ...STORED, symbol: true } },
+    );
+    await waitFor(() => expect(store.values.get(ACCOUNT)).toEqual(STORED));
+    expect(screen.queryByTestId('pass-symbol')).toBeNull();
+    expect(
+      within(screen.getByTestId('pass-card')).getByText('◷ Scannable code proposed'),
+    ).toBeOnTheScreen();
+    await openMore();
+    expect(screen.getByText(SCANNABLE_CODE_MESSAGE)).toBeOnTheScreen();
   });
 });
 
