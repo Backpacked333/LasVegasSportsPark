@@ -6,7 +6,7 @@
  * named alternative, over capacity, roles that may not decide, and the waitlist offers tab.
  */
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
@@ -163,6 +163,19 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
     'GET /waitlist-queue': {
       status: 200,
       body: { items: [], nextCursor: null, counts: { waiting: 0, offered: 0 } },
+    },
+    'GET /waitlist-settings': {
+      status: 200,
+      body: {
+        autoOfferNext: true,
+        storedAutoOfferNext: true,
+        rulesEnabled: false,
+        canChange: false,
+        offerHours: 48,
+        extension: { stepsHours: [12, 24], maxExtensions: 2, maxTotalHours: 48 },
+        changedAt: null,
+        revision: 0,
+      },
     },
     'POST /applications/{id}/override-eligibility': (request) =>
       fakeResponse(200, { ...NOAH, id: request.params.id, revision: 4 }),
@@ -398,8 +411,25 @@ describe('S 2c waitlist offers', () => {
     acceptedSessionBookingId: null,
     declinedAt: null,
     expiredAt: null,
+    extensionCount: 0,
+    extendedMinutes: 0,
     revision: 1,
     ...over,
+  });
+  /** `GET /v1/waitlist-settings` (PA-19): the rule, the offer window and the extension limits. */
+  const settings = (over: Record<string, unknown> = {}) => ({
+    status: 200,
+    body: {
+      autoOfferNext: true,
+      storedAutoOfferNext: true,
+      rulesEnabled: true,
+      canChange: false,
+      offerHours: 48,
+      extension: { stepsHours: [12, 24], maxExtensions: 2, maxTotalHours: 48 },
+      changedAt: null,
+      revision: 0,
+      ...over,
+    },
   });
   const entry = (over: Record<string, unknown>) => ({
     id: 'w-1',
@@ -487,10 +517,18 @@ describe('S 2c waitlist offers', () => {
     expect(row).toHaveTextContent(/Called/);
   });
 
-  it('Extend waits on DEC-006; a passed offer goes to the next family with Offer to next', async () => {
+  it('SPK-REG-013 (PA-19): Extend gives the offer one of the policy steps with its revision; a passed offer goes on with Offer to next', async () => {
+    const extended = offer({
+      expiresAt: iso(NOW + 13 * 3_600_000),
+      extensionCount: 1,
+      extendedMinutes: 720,
+      revision: 2,
+    });
     const { user, app } = await open(
       {
         'GET /waitlist-queue': offersQueue(),
+        'GET /waitlist-settings': settings(),
+        'POST /waitlist-offers/{id}/extend': { status: 200, body: extended },
         'POST /waitlist-entries/{id}/offer': { status: 200, body: NEXT },
       },
       '/registrations?tab=offers',
@@ -500,8 +538,20 @@ describe('S 2c waitlist offers', () => {
     )!;
     await user.click(within(live).getByRole('button', { name: 'Extend' }));
     const menu = within(live).getByRole('menu', { name: 'Extend the offer' });
-    expect(within(menu).getByRole('menuitem', { name: '+12 h' })).toBeDisabled();
-    expect(menu).toHaveTextContent('Pending decision DEC-006');
+    await waitFor(() =>
+      expect(within(menu).getByRole('menuitem', { name: '+12 h' })).toBeEnabled(),
+    );
+    expect(within(menu).getByRole('menuitem', { name: '+24 h' })).toBeEnabled();
+    expect(menu).toHaveTextContent('The family is told: More time to decide.');
+    await user.click(within(menu).getByRole('menuitem', { name: '+12 h' }));
+    await waitFor(() =>
+      expect(posts(app, '/waitlist-offers/{id}/extend')[0]?.params).toEqual({ id: 'offer-1' }),
+    );
+    expect(posts(app, '/waitlist-offers/{id}/extend')[0]?.body).toEqual({
+      hours: 12,
+      expectedRevision: 1,
+    });
+    expect(await screen.findByText(/12 more hours for Noah Birch/)).toBeInTheDocument();
     const passed = screen.getAllByRole('row').find((r) => r.textContent?.includes('Passed'))!;
     expect(passed).toHaveTextContent('Ava Cedar');
     await user.click(within(passed).getByRole('button', { name: 'Offer to next' }));
@@ -511,11 +561,102 @@ describe('S 2c waitlist offers', () => {
     expect(posts(app, '/waitlist-entries/{id}/offer')[0]?.body).toMatchObject({
       expectedRevision: 5,
     });
-    // The auto-offer setting is proposed and read-only (pending decision 4).
-    expect(screen.getByRole('switch', { name: 'Offer the next family by itself' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
+    expect(await screen.findByText(/Offered to Ava Cedar for 48 h/)).toBeInTheDocument();
+    // A program manager reads the organization's rule and cannot change it.
+    const toggle = screen.getByRole('switch', { name: 'Offer the next family by itself' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/a general manager or system administrator sets it/)).toBeVisible();
+  });
+
+  it('SPK-REG-013 (PA-19): an offer at its limit and a switched-off rule both leave Extend disabled and say why', async () => {
+    const atLimit = entry({
+      offers: [offer({ extensionCount: 2, extendedMinutes: 2160 })],
+    });
+    const queueOf =
+      (item: unknown): FakeHandler =>
+      (request) =>
+        fakeResponse(200, {
+          items: request.query.status === 'offered' ? [item] : [],
+          nextCursor: null,
+          counts: { waiting: 0, offered: 1 },
+        });
+    const first = await open(
+      { 'GET /waitlist-queue': queueOf(atLimit), 'GET /waitlist-settings': settings() },
+      '/registrations?tab=offers',
     );
+    const row = (await screen.findAllByRole('row')).find((r) =>
+      r.textContent?.includes('Running out'),
+    )!;
+    expect(row).toHaveTextContent('Extended 36 h');
+    await first.user.click(within(row).getByRole('button', { name: 'Extend' }));
+    const menu = within(row).getByRole('menu', { name: 'Extend the offer' });
+    await waitFor(() => expect(menu).toHaveTextContent('all the extra time allowed'));
+    expect(within(menu).getByRole('menuitem', { name: '+12 h' })).toBeDisabled();
+    cleanup();
+
+    const second = await open(
+      {
+        'GET /waitlist-queue': queueOf(entry({})),
+        'GET /waitlist-settings': settings({ rulesEnabled: false }),
+      },
+      '/registrations?tab=offers',
+    );
+    await second.user.click(await screen.findByRole('button', { name: 'Extend' }));
+    const offMenu = screen.getByRole('menu', { name: 'Extend the offer' });
+    await waitFor(() => expect(offMenu).toHaveTextContent('Proposed · switched off'));
+    expect(within(offMenu).getByRole('menuitem', { name: '+24 h' })).toBeDisabled();
+    expect(posts(second.app, '/waitlist-offers/{id}/extend')).toHaveLength(0);
+    expect(screen.getByText(/changing it is switched off/)).toBeVisible();
+  });
+
+  it('SPK-REG-013 (PA-19): a general manager turns offering by itself off with a reason; the switch shows the stored rule', async () => {
+    let auto = true;
+    const { user, app } = await open(
+      {
+        'GET /waitlist-queue': offersQueue(),
+        'GET /waitlist-settings': () =>
+          fakeResponse(
+            200,
+            settings({
+              canChange: true,
+              autoOfferNext: auto,
+              storedAutoOfferNext: auto,
+              revision: auto ? 0 : 1,
+            }).body,
+          ),
+        'POST /waitlist-settings': (request) => {
+          auto = (request.body as { autoOfferNext: boolean }).autoOfferNext;
+          return fakeResponse(
+            200,
+            settings({
+              canChange: true,
+              autoOfferNext: auto,
+              storedAutoOfferNext: auto,
+              revision: 1,
+            }).body,
+          );
+        },
+      },
+      '/registrations?tab=offers',
+    );
+    const toggle = await screen.findByRole('switch', { name: 'Offer the next family by itself' });
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-disabled', 'false'));
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await user.click(toggle);
+    const dialog = await screen.findByRole('dialog', { name: 'Stop offering by itself?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Turn off' });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByRole('textbox'), 'Staff call each family this week');
+    await user.click(confirm);
+    await waitFor(() =>
+      expect(posts(app, '/waitlist-settings')[0]?.body).toEqual({
+        autoOfferNext: false,
+        reason: 'Staff call each family this week',
+      }),
+    );
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+    expect(screen.getByText(/a freed place waits for staff/)).toBeVisible();
   });
 
   it('Withdraw asks first, then ends the offer through the staff removal with a reason', async () => {

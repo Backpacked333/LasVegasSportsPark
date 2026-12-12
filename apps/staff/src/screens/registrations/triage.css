@@ -531,6 +531,14 @@ kbd {
   padding: 0 10px;
   color: var(--faint);
 }
+.wl-menu-list button[data-live]:not(:disabled) {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wl-menu-list button[data-live]:not(:disabled):hover {
+  background: var(--track);
+}
 .wl-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -574,6 +582,21 @@ kbd {
   background: var(--track);
   position: relative;
   opacity: 0.7;
+}
+.wl-switch {
+  border: 0;
+  padding: 0;
+  flex: none;
+}
+.wl-switch[data-on] {
+  background: var(--tone-success);
+}
+.wl-switch[data-on] i {
+  left: 21px;
+}
+.wl-switch[data-live] {
+  opacity: 1;
+  cursor: pointer;
 }
 .wl-switch i {
   position: absolute;

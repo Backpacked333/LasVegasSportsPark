@@ -16,11 +16,15 @@
  * - Call family: shows the payer's phone (`GET /v1/people/{id}` contact points) and notes "Called
  *   8:52" on the row. **Proposed:** a contact log is not in the API; the note is kept on this
  *   device only.
- * - Extend (+12 h / +24 h): **Pending decision DEC-006** (offer expiry and priority); the API has
- *   no command to move an offer's expiry, so the choices are shown and disabled.
- * - "Offer the next family by itself": **Pending decision 4** (auto-offer); a read-only proposed
- *   setting. Today the queue already offers a freed place by itself (capacity release), and a
- *   passed offer is handed on with Offer to next.
+ * - Extend (+12 h / +24 h): **Proposed** (PA-19, SPK-REG-013, DEC-121), behind the
+ *   `waitlist_offer_rules` switch. The steps and limits are the server's
+ *   (`GET /v1/waitlist-settings`); a step sends `POST /v1/waitlist-offers/{id}/extend` with the
+ *   offer's revision and the family gets "More time to decide". With the switch off the choices
+ *   are shown, disabled, and say so.
+ * - "Offer the next family by itself": the organization's setting (same amendment). It is on
+ *   unless a general manager or system administrator turned it off; anyone else sees it read-only.
+ *   On, a freed place is offered to the first family in line by the queue itself; off, each place
+ *   waits for Offer to next.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useMemo, useState } from 'react';
@@ -32,6 +36,7 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
+import { TextAreaField } from '../../ui/FormFields';
 import { Skeleton, SkeletonGroup } from '../../ui/Skeleton';
 import { StateView } from '../../ui/StateView';
 import { STATUS_GLYPHS, type StatusTone } from '../../ui/StatusBadge';
@@ -41,6 +46,8 @@ import { QUEUE_INVALIDATE } from './TriageQueue';
 import { runningOut, shareLeft, shortDate, timeLeftLabel } from './triage-model';
 
 type Item = Schema<'WaitlistQueueItem'>;
+
+const OFFERS_INVALIDATE = [...QUEUE_INVALIDATE, ['api', '/waitlist-settings']];
 
 const CALLS_KEY = 'sportspark.waitlist.calls';
 
@@ -101,7 +108,7 @@ export function WaitlistOffersTab() {
   const { online } = useApp();
   const now = useNow(30_000);
   const toast = useToast();
-  const { send } = useIntentSend(QUEUE_INVALIDATE);
+  const { send } = useIntentSend(OFFERS_INVALIDATE);
   const offered = useApiPages({
     path: '/waitlist-queue',
     request: { query: { status: 'offered', limit: 100 } },
@@ -114,6 +121,11 @@ export function WaitlistOffersTab() {
     path: '/waitlist-queue',
     request: { query: { status: 'waiting', limit: 200 } },
   });
+  // PA-19 (SPK-REG-013): the organization's rule, the offer window and the extension limits.
+  const settings = useApiQuery({ path: '/waitlist-settings' });
+  const rules = settings.data;
+  const [settingTo, setSettingTo] = useState<boolean | null>(null);
+  const [settingReason, setSettingReason] = useState('');
   const [calls, setCalls] = useState<Record<string, string>>(readCalls);
   const [calling, setCalling] = useState<Item | null>(null);
   const [withdrawing, setWithdrawing] = useState<Item | null>(null);
@@ -181,7 +193,7 @@ export function WaitlistOffersTab() {
       });
       toast.show({
         tone: 'success',
-        message: `Offered to ${nameOf(next.participantPersonId)} for 24 h.`,
+        message: `Offered to ${nameOf(next.participantPersonId)}${rules ? ` for ${rules.offerHours} h` : ''}.`,
       });
     } catch (cause) {
       toast.show({ tone: 'error', message: `No offer was sent: ${asApiError(cause).message}` });
@@ -204,6 +216,62 @@ export function WaitlistOffersTab() {
       toast.show({ tone: 'success', message: 'Offer withdrawn. The place returns to the queue.' });
     } catch (cause) {
       toast.show({ tone: 'error', message: `Not withdrawn: ${asApiError(cause).message}` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Whether one more step fits the policy's count and total for this offer. */
+  const stepFits = (offer: Item['offers'][number], hours: number) =>
+    !!rules &&
+    offer.extensionCount < rules.extension.maxExtensions &&
+    offer.extendedMinutes + hours * 60 <= rules.extension.maxTotalHours * 60;
+
+  const extend = async (row: Row, hours: number) => {
+    setBusy(row.item.id);
+    try {
+      await send(
+        `extend:${row.offer.id}:${row.offer.revision}:${hours}`,
+        'post',
+        '/waitlist-offers/{id}/extend',
+        {
+          path: { id: row.offer.id },
+          body: { hours, expectedRevision: row.offer.revision },
+        },
+      );
+      setExtendFor(null);
+      toast.show({
+        tone: 'success',
+        message: `${hours} more hours for ${nameOf(row.item.participantPersonId)}. The family is told: More time to decide.`,
+      });
+    } catch (cause) {
+      toast.show({ tone: 'error', message: `Not extended: ${asApiError(cause).message}` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changeSetting = async () => {
+    if (settingTo === null || !rules) return;
+    setBusy('setting');
+    try {
+      await send(`waitlist-setting:${rules.revision}:${settingTo}`, 'post', '/waitlist-settings', {
+        body: {
+          autoOfferNext: settingTo,
+          reason: settingReason.trim(),
+          ...(rules.revision > 0 ? { expectedRevision: rules.revision } : {}),
+        },
+      });
+      toast.show({
+        tone: 'success',
+        message: settingTo
+          ? 'On. A freed place is offered to the next family by itself.'
+          : 'Off. A freed place now waits for Offer to next.',
+      });
+      setSettingTo(null);
+      setSettingReason('');
+    } catch (cause) {
+      toast.show({ tone: 'error', message: `Not changed: ${asApiError(cause).message}` });
     } finally {
       setBusy(null);
     }
@@ -294,6 +362,9 @@ export function WaitlistOffersTab() {
                             {item.payerPersonId && people.get(item.payerPersonId)
                               ? `by ${nameOf(item.payerPersonId)}`
                               : `${item.offerCount} offer${item.offerCount === 1 ? '' : 's'}`}
+                            {offer.extensionCount > 0
+                              ? ` · Extended ${Math.round(offer.extendedMinutes / 60)} h`
+                              : ''}
                             {called ? ` · Called ${clockOf(called)}` : ''}
                           </span>
                         </span>
@@ -359,15 +430,44 @@ export function WaitlistOffersTab() {
                                 role="menu"
                                 aria-label="Extend the offer"
                               >
-                                <button type="button" role="menuitem" disabled>
-                                  +12 h
-                                </button>
-                                <button type="button" role="menuitem" disabled>
-                                  +24 h
-                                </button>
-                                <span className="proposed-tag">
-                                  ◷ Pending decision DEC-006: offer expiry is not changeable yet
-                                </span>
+                                {(rules?.extension.stepsHours ?? [12, 24]).map((hours) => (
+                                  <button
+                                    key={hours}
+                                    type="button"
+                                    role="menuitem"
+                                    data-live={rules?.rulesEnabled || undefined}
+                                    disabled={
+                                      !rules?.rulesEnabled ||
+                                      !online ||
+                                      busy === item.id ||
+                                      !stepFits(offer, hours)
+                                    }
+                                    onClick={() => void extend(row, hours)}
+                                  >
+                                    +{hours} h
+                                  </button>
+                                ))}
+                                {!rules ? (
+                                  <span className="caption">
+                                    {settings.error
+                                      ? 'The extension rule could not be read.'
+                                      : 'Reading the extension rule…'}
+                                  </span>
+                                ) : !rules.rulesEnabled ? (
+                                  <span className="proposed-tag">
+                                    ◷ Proposed · switched off (waitlist offer rules, DEC-121)
+                                  </span>
+                                ) : !rules.extension.stepsHours.some((h) => stepFits(offer, h)) ? (
+                                  <span className="caption">
+                                    This offer has had all the extra time allowed (
+                                    {rules.extension.maxExtensions} extensions,{' '}
+                                    {rules.extension.maxTotalHours} h in all).
+                                  </span>
+                                ) : (
+                                  <span className="caption">
+                                    The family is told: More time to decide.
+                                  </span>
+                                )}
                               </span>
                             ) : null}
                           </span>
@@ -408,19 +508,37 @@ export function WaitlistOffersTab() {
           <span className="wl-setting-text">
             <b id="auto-offer-title">Offer the next family by itself</b>
             <span className="caption">
-              When an offer is passed or runs out, send it to #2 with the same 24 h window.
+              {rules && !rules.autoOfferNext
+                ? 'Off: a freed place waits for staff. Use Offer to next on the row.'
+                : `When a place frees up (an offer passed or ran out, a cancellation), the first family in line is offered it${rules ? ` for ${rules.offerHours} h` : ''}.`}
             </span>
-            <span className="proposed-tag">◷ Proposed · pending decision 4 · admins set it</span>
+            <span className="caption">
+              {!rules
+                ? settings.error
+                  ? 'The setting could not be read.'
+                  : 'Reading the setting…'
+                : !rules.rulesEnabled
+                  ? '◷ Proposed · changing it is switched off (waitlist offer rules, DEC-121)'
+                  : rules.canChange
+                    ? '◷ Proposed (DEC-121) · you may change it'
+                    : '◷ Proposed (DEC-121) · a general manager or system administrator sets it'}
+            </span>
           </span>
-          <span
+          <button
+            type="button"
             className="wl-switch"
             role="switch"
-            aria-checked="false"
-            aria-disabled="true"
+            aria-checked={rules ? rules.autoOfferNext : true}
+            aria-disabled={!rules?.canChange || !online}
             aria-labelledby="auto-offer-title"
+            data-on={!rules || rules.autoOfferNext || undefined}
+            data-live={(rules?.canChange && online) || undefined}
+            onClick={() => {
+              if (rules?.canChange && online) setSettingTo(!rules.autoOfferNext);
+            }}
           >
             <i />
-          </span>
+          </button>
         </section>
         <section className="card wl-setting" aria-labelledby="median-title">
           <span className="wl-icon" data-tone="info" aria-hidden="true">
@@ -446,6 +564,47 @@ export function WaitlistOffersTab() {
           onClose={() => setCalling(null)}
           onLogged={() => logCall(calling)}
         />
+      ) : null}
+      {settingTo !== null ? (
+        <Dialog
+          labelledBy="auto-offer-change-title"
+          onClose={() => setSettingTo(null)}
+          locked={busy === 'setting'}
+          width={460}
+          header={
+            <h3 id="auto-offer-change-title">
+              {settingTo ? 'Offer the next family by itself?' : 'Stop offering by itself?'}
+            </h3>
+          }
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setSettingTo(null)}>
+                Cancel
+              </Button>
+              <Button
+                busy={busy === 'setting'}
+                disabled={settingReason.trim().length === 0}
+                onClick={() => void changeSetting()}
+              >
+                {settingTo ? 'Turn on' : 'Turn off'}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {settingTo
+              ? 'Every free place with a family waiting is offered now, in the queue’s order, and freed places are offered by themselves from here on.'
+              : 'A freed place will wait until staff use Offer to next. Families already offered a place keep their offer. Nobody who did not queue can take a waiting place.'}
+          </p>
+          <TextAreaField
+            label="Reason (kept with the change)"
+            required
+            rows={2}
+            maxLength={500}
+            value={settingReason}
+            onChange={setSettingReason}
+          />
+        </Dialog>
       ) : null}
       {withdrawing ? (
         <Dialog
