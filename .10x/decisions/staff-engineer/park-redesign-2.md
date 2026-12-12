@@ -13,3 +13,6 @@
   `pnpm api-client:generate`).
 - **Tests move with the code:** a behaviour test is rewritten for the new structure in the same
   commit, never deleted to make a layout pass.
+- **Second pass:** a lane removes a "proposed" presentation only together with the command that
+  makes it real and the capability gate around it; with the switch off the control is absent or
+  shows the plain pending state, never the purple mock.

@@ -20,6 +20,16 @@ candidates for an unassigned slot, event move and cancel, obligations and checko
 incidents, maintenance tasks. The design also shows product rules nobody has decided (its own list
 of eight open decisions, and others such as saved cards and one-time sign-in codes).
 
+The same handoff had already been built once: branch `claude/funny-archimedes-nkunow` (draft pull
+request 30, 2026-11-21) restructured every drawn screen and the eight specified ones on the existing
+reads, added a few reads and three small tables, and left every undecided rule in its drawn
+"proposed" state without backend (its READMEs list them: messaging, the tentative answer, saved
+cards and instalments at pay time, slot holds, offer extension and auto-offer, players needed,
+profile photos, notification categories and quiet hours, walk times and gates, receipts as
+documents, the scannable code). The owner's request of 2026-12-12 comes after that work and asks
+for the improvements to be implemented with the backend they need. This record therefore covers a
+second pass: it starts from that branch (merged here) and builds what it left proposed.
+
 Both apps already have the visual system the design refines (ADR-001, ADR-008): the tokens match to
 within a few values, and every screen is built from `apps/mobile/src/ui` or `apps/staff/src/ui`.
 
@@ -46,9 +56,10 @@ within a few values, and every screen is built from `apps/mobile/src/ui` or `app
    writes with Undo (never for money), the person filter remembered per device, one toast at a
    time, sheets that lock while a payment runs, the offline banner with the time of the last good
    data, and the device queue for check-ins and attendance (the staff app already has one).
-6. **Order.** The build plan's phases, in two lanes that do not share files: the parent app
-   (phases 0 to 3) and the staff app (phases 0 and 4 to 8). Each lane adds the backend its screens
-   need; shared generated files are regenerated when a lane is merged.
+6. **Order.** The first pass's screens stay. The second pass runs as feature lanes, each a vertical
+   slice (module, contracts, both clients, demo data): messaging; game answers and game day; money
+   at the point of paying; desk and schedule rules; people and account. A fidelity pass against the
+   boards follows the lanes. Shared generated files are regenerated when a lane is merged.
 
 ## Alternatives Considered
 
@@ -75,7 +86,7 @@ within a few values, and every screen is built from `apps/mobile/src/ui` or `app
 
 - A layout change could drop a state the old screen had (recovery pinned on Home, "do not pay
   again"). Mitigation: existing behaviour tests stay and are moved to the new structure, not deleted.
-- Two lanes add capability ids and migrations at once. Mitigation: number ranges per lane
+- Several lanes add capability ids and migrations at once. Mitigation: number ranges per lane
   (`decisions/engineering-manager/park-redesign-2.md`); the lists are reconciled at each merge.
 - Nothing here is run on a phone or a facility tablet (§6.2, §6.3); a browser render is not acceptance.
 

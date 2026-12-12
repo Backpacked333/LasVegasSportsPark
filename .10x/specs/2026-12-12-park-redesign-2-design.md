@@ -19,22 +19,25 @@ visual system (ADR-008 classic theme and Legends, ADR-001 glass), not a new bran
 
 ## Scope
 
-All phases of `BUILD_PLAN.md`:
+The first pass (draft pull request 30, merged into this branch) built every screen of
+`BUILD_PLAN.md` phases 0 to 8 on the existing reads; its state per screen is in the two app READMEs.
+This second pass builds what that pass left in the drawn "proposed" state or did not build, in five
+feature lanes, then checks every screen against its board:
 
-| Phase | Lane   | Screens (handoff ids)                                                                                |
-| ----- | ------ | ---------------------------------------------------------------------------------------------------- |
-| 0     | both   | Tokens, shared primitives, offline write queue, cached reads                                         |
-| 1     | parent | M 1b, 3a, 2b, 3b, 2c, 1j, 3f, 3g, 3c; child switcher and tab shell                                   |
-| 2     | parent | M 1d, 3d, 1e, 2a, 1f, 4e, 1g, 2e                                                                     |
-| 3     | parent | M 1h, 1i, 2d, 4d, 2f, 3e, 5c, 3h, 4a, 4b, 4c, 5a, 5b, 5d                                             |
-| 4     | staff  | Shell, S 1a, 3a, 1d, 3h                                                                              |
-| 5     | staff  | S 2a, 3c, 3d, 4a, 4c, 4b                                                                             |
-| 6     | staff  | S 1b, 3e, 2b, 5a, 3b, 1c, 3f, 2c                                                                     |
-| 7     | staff  | S 2d, 3g, 4d, 5c, 5b, 4e                                                                             |
-| 8     | staff  | Coach week, lineup, live game, team messages, referee home and report, field crew, maintenance board |
+| Lane | What it builds                                                                                                                                                                                                                           |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Messaging: a parent and a coach about an event, a team thread with private replies, the staff side (M 4d, M 1i, S 8.4)                                                                                                                   |
+| B    | Game answers and game day: the tentative answer, players needed and "Enough to play", the coach on an activity, gates and walk times, adding to the device calendar (M 1b, 1i, 1h, 3d, 1g)                                               |
+| C    | Money at the point of paying: saved payment methods behind the payments port, instalments chosen by the customer, a pay link, receipts and the yearly summary as documents (M 2b, 3b, 4a, 4b; S 4a, 5a)                                  |
+| D    | Desk and schedule rules: slot holds, extending an offer, offering the next family by itself, the contact log, "not coming" from the desk, dragging on Today's board (S 2b, 5a, 2c, 2a, 1a)                                               |
+| E    | People and account: profile photos, a child's colour, notification categories, per-child mute and quiet hours, the care-note flag choice, the scannable pass code and brightness, per-tab stacks (M 3e, 3h, 4c, 5c, 1j, shell; S 2d, 3g) |
+| F    | Fidelity: each screen beside its board at the board's frame size, differences fixed (both apps)                                                                                                                                          |
 
-Out of scope, as the handoff says: the screens it lists under "Not yet specified", M 1a (today's
-Home, shown for comparison) and M 1c (a variant not recommended).
+Out of scope, as the handoff says: the screens it lists under "Not yet specified", M 1a and M 1c.
+Left as the first pass decided, each for a stated reason: wallet passes (a vendor question,
+DEC-023), one-time sign-in codes outside demo builds (DEC-018), text messages (DEC-020, DEC-062),
+assigning an official without their acceptance (§4.8), the desk tablet PIN kept on the device, the
+weather cancellation's delayed send, voice notes.
 
 ## Rules every screen follows
 
@@ -51,8 +54,7 @@ Home, shown for comparison) and M 1c (a variant not recommended).
 
 ## Architecture in one paragraph
 
-Two lanes change `apps/mobile` and `apps/staff` separately. Shared primitives named in phase 0 are
-added to `apps/mobile/src/ui` and `apps/staff/src/ui`. Backend additions follow the command
+Each lane is a vertical slice in its own checkout. Backend additions follow the command
 pattern in the owning module with contracts in `packages/contracts`, migrations in the module's
 range and the generated client refreshed. The demo dataset gains what the designed screens need to
 be seen (a parent with two children, a game today, a fee due, a form to sign, an offer, issues on
@@ -68,13 +70,16 @@ devices in this repository (§6.2, §6.3).
 
 ## Open questions and the defaults taken
 
-| Handoff question                                    | Default built                                                                                        |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| "Maybe" as an answer (DEC-064)                      | Built behind a capability switch; off, the control shows Going and Not going only                    |
-| Instalment plans on fees                            | The existing `installments` capability; the plan choice shows only when the price rule allows it     |
-| Wallet passes (DEC-023)                             | Hidden, as the handoff says; no vendor SDK                                                           |
-| Offer a waitlist place to the next family by itself | A facility setting behind a capability switch, off by default                                        |
-| Slot holds and prices on the staff side             | Holds behind a capability switch; prices only where the API states them                              |
-| Players needed per game                             | A number on the fixture specification; "Enough to play" is hidden until it is set                    |
-| One icon set for both apps                          | Each app keeps its set for now (**Pending decision**): changing it is a pure asset swap              |
-| A messaging API                                     | Threads behind a capability switch, in-app only; text-message fallback waits for DEC-020 and DEC-062 |
+Every new rule is a **Proposed** amendment behind its own capability switch (off by default, on in
+the demo), with a decision record naming who decides.
+
+| Handoff question                                    | Default built                                                                                     |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| "Maybe" as an answer (DEC-064)                      | Lane B: the tentative answer end to end; with the switch off only Going and Not going are offered |
+| Instalment plans on fees                            | Lane C: the plan choice shows only when the price rule allows it (`installments` capability)      |
+| Wallet passes (DEC-023)                             | Hidden; no vendor SDK                                                                             |
+| Offer a waitlist place to the next family by itself | Lane D: a setting per organization, off by default                                                |
+| Slot holds and prices on the staff side             | Lane D: holds kept by the server; prices only where the API states them                           |
+| Players needed per game                             | Lane B: a number on the division's fixture specification; hidden until it is set                  |
+| One icon set for both apps                          | Each app keeps its set (**Pending decision**)                                                     |
+| A messaging API                                     | Lane A: in-app threads; the text-message fallback waits for DEC-020 and DEC-062                   |

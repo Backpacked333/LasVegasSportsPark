@@ -1,109 +1,84 @@
-# Park redesign 2: what is built from the design handoff
+# Park redesign, second pass: what the first pass left proposed, and its state
 
 Status legend (§6.7): **Verified** = implemented and asserted by tests in this repository (the test
-is named). **Proposed** = built behind a capability switch or as an engineering proposal awaiting
-the operator's decision. **Pending decision** = not built because an answer is missing; the owner
-is named. **Not started** = designed, not yet built. A browser render is not native or facility
+is named). **Proposed** = built behind a capability switch, awaiting the operator's decision (the
+decision record is named). **Pending decision** = not built because an answer is missing; the owner
+is named. **Not started** = planned here, not yet built. A browser render is not native or facility
 acceptance (§6.2, §6.3); nothing here was run on a phone or a facility tablet.
 
-Design: `docs/design/redesign-handoff/` (the owner's handoff of 2026-12-12). Decision record:
-ADR-009. Plan and lanes: `.10x/decisions/engineering-manager/park-redesign-2.md`. Screen ids are the
-handoff's (M = parent app board, S = staff board).
+Design: `docs/design/redesign-handoff/` (the owner's handoff; received again on 2026-12-12 with the
+request to implement it with the backend it needs). The first pass built every screen of the
+handoff's phases 0 to 8 on the existing API; its state per screen is in `apps/mobile/README.md`
+("Parent-app redesign" sections) and `apps/staff/README.md` ("Redesign handoff", "Front desk",
+"Schedule and registrations", "Coach, manager and team", "Phase 8"). This document tracks the
+second pass (ADR-009): the rules the first pass could only draw as "proposed". Plan and number
+ranges: `.10x/decisions/engineering-manager/park-redesign-2.md`. Screen ids are the handoff's
+(M = parent app board, S = staff board).
 
-## Parent app (`apps/mobile`)
+## Lane A: messaging
 
-| Id   | Screen                                                     | Phase | State                                                 | Where, and what it reads | Tests |
-| ---- | ---------------------------------------------------------- | ----- | ----------------------------------------------------- | ------------------------ | ----- |
-| M 1a | Home today on main (recreated, full scroll)                | none  | Out of scope (comparison or variant, per the handoff) |                          |       |
-| M 1b | Home · "Today first" (recommended)                         | 1     | **Not started**                                       |                          |       |
-| M 1c | Home · "One card per child" variant                        | none  | Out of scope (comparison or variant, per the handoff) |                          |       |
-| M 1d | Explore · shop for one child                               | 2     | **Not started**                                       |                          |       |
-| M 1e | Register 1/3 · Who (sheet over the offering)               | 2     | **Not started**                                       |                          |       |
-| M 1f | Register 3/3 · Review and pay on one screen                | 2     | **Not started**                                       |                          |       |
-| M 1g | Register · Confirmation that sets up the season            | 2     | **Not started**                                       |                          |       |
-| M 1h | Calendar · color per child, clashes called out             | 3     | **Not started**                                       |                          |       |
-| M 1i | Teams · Game day                                           | 3     | **Not started**                                       |                          |       |
-| M 1j | Facility pass · switch who's checking in                   | 1     | **Not started**                                       |                          |       |
-| M 2a | Register 2/3 · Options (camp weeks, live total)            | 2     | **Not started**                                       |                          |       |
-| M 2b | Pay from Home · sheet, no page change                      | 1     | **Not started**                                       |                          |       |
-| M 2c | Sign a form · sheet, signed for a child                    | 1     | **Not started**                                       |                          |       |
-| M 2d | Inbox · sorted by what to do                               | 3     | **Not started**                                       |                          |       |
-| M 2e | Waitlist offer · decide before the clock runs out          | 2     | **Not started**                                       |                          |       |
-| M 2f | You · one family hub                                       | 3     | **Not started**                                       |                          |       |
-| M 3a | Home · right after tapping Going and paying                | 1     | **Not started**                                       |                          |       |
-| M 3b | Pay sheet · card declined (from 2b › Pay)                  | 1     | **Not started**                                       |                          |       |
-| M 3c | Join a team · confirm sheet (from To do › Join)            | 1     | **Not started**                                       |                          |       |
-| M 3d | Activity detail (from Explore card 1d)                     | 2     | **Not started**                                       |                          |       |
-| M 3e | Child profile (from You 2f › Maya)                         | 3     | **Not started**                                       |                          |       |
-| M 3f | Home · offline at the field                                | 1     | **Not started**                                       |                          |       |
-| M 3g | Game cancelled · lightning hold → push → Home              | 1     | **Not started**                                       |                          |       |
-| M 3h | Add a child (from You › Add)                               | 3     | **Not started**                                       |                          |       |
-| M 4a | Payments & receipts (from You › Payments)                  | 3     | **Not started**                                       |                          |       |
-| M 4b | Receipt · with refund request (tap a payment)              | 3     | **Not started**                                       |                          |       |
-| M 4c | Notification settings (You › Notifications)                | 3     | **Not started**                                       |                          |       |
-| M 4d | Message the coach (from "Message coach" in 3g or Game day) | 3     | **Not started**                                       |                          |       |
-| M 4e | Register · last place went during payment (from Pay in 1f) | 2     | **Not started**                                       |                          |       |
-| M 5a | Welcome and sign in (first launch)                         | 3     | **Not started**                                       |                          |       |
-| M 5b | Enter the code, then "is this your family?"                | 3     | **Not started**                                       |                          |       |
-| M 5c | Care notes editor (from the child profile 3e)              | 3     | **Not started**                                       |                          |       |
-| M 5d | Home in Legends mode (You › Legends mode)                  | 3     | **Not started**                                       |                          |       |
+| Rule                                                        | Screens     | State                                                                          | Module, routes, switch, decision record | Tests |
+| ----------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------ | --------------------------------------- | ----- |
+| A parent and a coach write about an event, through the park | M 4d        | **Not started**                                                                |                                         |       |
+| A team thread, private replies to the coach, read counts    | M 1i, S 8.4 | **Not started**                                                                |                                         |       |
+| Text-message fallback ("Text them")                         | S 8.4       | **Pending decision** DEC-020, DEC-062 (technical lead; operator/privacy owner) |                                         |       |
 
-## Staff app (`apps/staff`)
+## Lane B: game answers and game day
 
-| Id    | Screen                                                                          | Phase | State           | Where, and what it reads | Tests |
-| ----- | ------------------------------------------------------------------------------- | ----- | --------------- | ------------------------ | ----- |
-| S 1a  | Today · desktop 1440 · readiness strip, a full-day board, issues you can act on | 4     | **Not started** |                          |       |
-| S 1b  | Schedule timeline · front-desk tablet 1180 (rail sidebar)                       | 6     | **Not started** |                          |       |
-| S 1c  | Registrations · triage queue with keyboard and bulk actions                     | 6     | **Not started** |                          |       |
-| S 1d  | Today · phone on the field (issues first)                                       | 4     | **Not started** |                          |       |
-| S 2a  | Arrival desk · tablet 1180 · scan a family, check in everyone at once           | 5     | **Not started** |                          |       |
-| S 2b  | Schedule · week by use, with "Find a free slot" open                            | 6     | **Not started** |                          |       |
-| S 2c  | Registrations · Waitlist offers tab                                             | 6     | **Not started** |                          |       |
-| S 2d  | Coach workspace · take attendance by tapping                                    | 7     | **Not started** |                          |       |
-| S 3a  | Today · session drawer (click a next-hour card in 1a)                           | 4     | **Not started** |                          |       |
-| S 3b  | Cancel for weather · confirm and preview the message (from Cancel game)         | 6     | **Not started** |                          |       |
-| S 3c  | Arrival · tablet handed to the parent (from "Dana signs on this tablet" in 2a)  | 5     | **Not started** |                          |       |
-| S 3d  | Arrival · checked in, Wi-Fi dropped (after Check in)                            | 5     | **Not started** |                          |       |
-| S 3e  | Schedule · dragging a booking, clash and the toast after (from 1b)              | 6     | **Not started** |                          |       |
-| S 3f  | Registrations · decline with a reason (D key or Decline in 1c)                  | 6     | **Not started** |                          |       |
-| S 3g  | Coach · release a child at pickup (from "Pickup at 10:00" in 2d)                | 7     | **Not started** |                          |       |
-| S 3h  | Shared desk tablet · locked after 10 min idle                                   | 4     | **Not started** |                          |       |
-| S 4a  | Front desk sale · tablet (rail › Sell, or "Take payment" on a household)        | 5     | **Not started** |                          |       |
-| S 4b  | Approve a refund request (from the family's "Cancel a week")                    | 5     | **Not started** |                          |       |
-| S 4c  | Household record (rail › People, or click any name)                             | 5     | **Not started** |                          |       |
-| S 4d  | Coach · report an injury (Issues tab in the coach workspace)                    | 7     | **Not started** |                          |       |
-| S 4e  | Manager · this week at a glance (rail › Reports)                                | 7     | **Not started** |                          |       |
-| S 5a  | New booking from a held slot (Hold in 2b)                                       | 6     | **Not started** |                          |       |
-| S 5b  | Staff shifts · week, with a swap request (rail › Team)                          | 7     | **Not started** |                          |       |
-| S 5c  | Coach · skills assessment (Assess tab)                                          | 7     | **Not started** |                          |       |
-| S 8.1 | Coach: my week (specified in words, `BUILD_PLAN.md` phase 8)                    | 8     | **Not started** |                          |       |
-| S 8.2 | Coach: lineup (specified in words, `BUILD_PLAN.md` phase 8)                     | 8     | **Not started** |                          |       |
-| S 8.3 | Coach: live game day (specified in words, `BUILD_PLAN.md` phase 8)              | 8     | **Not started** |                          |       |
-| S 8.4 | Coach: team messages (specified in words, `BUILD_PLAN.md` phase 8)              | 8     | **Not started** |                          |       |
-| S 8.5 | Referee home (specified in words, `BUILD_PLAN.md` phase 8)                      | 8     | **Not started** |                          |       |
-| S 8.6 | Referee match report (specified in words, `BUILD_PLAN.md` phase 8)              | 8     | **Not started** |                          |       |
-| S 8.7 | Field crew: fields (specified in words, `BUILD_PLAN.md` phase 8)                | 8     | **Not started** |                          |       |
-| S 8.8 | Maintenance tasks board (specified in words, `BUILD_PLAN.md` phase 8)           | 8     | **Not started** |                          |       |
+| Rule                                            | Screens      | State           | Module, routes, switch, decision record | Tests |
+| ----------------------------------------------- | ------------ | --------------- | --------------------------------------- | ----- |
+| "Maybe" as an answer (DEC-064)                  | M 1b, 1i, 1h | **Not started** |                                         |       |
+| Players needed per game and "Enough to play"    | M 1i         | **Not started** |                                         |       |
+| The coach on an activity page                   | M 3d         | **Not started** |                                         |       |
+| Gates for directions; walk times between spaces | M 1b, 1h, 1i | **Not started** |                                         |       |
+| Add the sessions to the device calendar         | M 1g         | **Not started** |                                         |       |
 
-## Foundations (phase 0)
+## Lane C: money at the point of paying
 
-| Part | App | State | Where | Tests |
-| ---- | --- | ----- | ----- | ----- |
+| Rule                                              | Screens            | State           | Module, routes, switch, decision record | Tests |
+| ------------------------------------------------- | ------------------ | --------------- | --------------------------------------- | ----- |
+| Saved payment methods behind the payments port    | M 2b, 3b; S 4a, 5a | **Not started** |                                         |       |
+| Instalments chosen by the customer; manage a plan | M 2b, 4a           | **Not started** |                                         |       |
+| A pay link for a phone booking                    | S 5a               | **Not started** |                                         |       |
+| A receipt and the yearly summary as documents     | M 4a, 4b           | **Not started** |                                         |       |
 
-## Backend added for the redesign
+## Lane D: desk and schedule rules
 
-| What | Module, routes, migration | Switch and decision record | State | Tests |
-| ---- | ------------------------- | -------------------------- | ----- | ----- |
+| Rule                                  | Screens  | State           | Module, routes, switch, decision record | Tests |
+| ------------------------------------- | -------- | --------------- | --------------------------------------- | ----- |
+| Slot holds kept by the server         | S 2b, 5a | **Not started** |                                         |       |
+| Extend a waitlist offer               | S 2c     | **Not started** |                                         |       |
+| Offer the next family by itself       | S 2c, 4b | **Not started** |                                         |       |
+| Contact log ("Called 8:52")           | S 2c     | **Not started** |                                         |       |
+| "Not coming" recorded by the desk     | S 2a     | **Not started** |                                         |       |
+| Drag a booking on Today's field board | S 1a     | **Not started** |                                         |       |
 
-## Open decisions of the handoff
+## Lane E: people and account
 
-| Question                                               | Owner                                                               | What is built meanwhile                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| "Maybe" as an attendance answer (DEC-064)              | Product and operations                                              | See the specification's defaults (`.10x/specs/2026-12-12-park-redesign-2-design.md`) |
-| Instalment plans on fees                               | Operator (DEC-019 and the `installments` capability)                | same                                                                                 |
-| Apple and Google Wallet passes (DEC-023)               | Technical lead/account owners                                       | Hidden                                                                               |
-| Offering a waitlist place to the next family by itself | Operator                                                            | same                                                                                 |
-| Slot holds and prices on the staff side                | Operator                                                            | same                                                                                 |
-| Players needed per game                                | League operations                                                   | same                                                                                 |
-| One icon set for both apps                             | Product owner                                                       | Each app keeps its set                                                               |
-| A messaging API (threads, text-message fallback)       | Operator/privacy owner (DEC-012, DEC-062), technical lead (DEC-020) | same                                                                                 |
+| Rule                                                 | Screens                                 | State           | Module, routes, switch, decision record | Tests |
+| ---------------------------------------------------- | --------------------------------------- | --------------- | --------------------------------------- | ----- |
+| Profile photos                                       | M 3e, 3h and every avatar; S 2d, 3g, 2a | **Not started** |                                         |       |
+| A child's colour chosen by the family                | M 3e, 3h                                | **Not started** |                                         |       |
+| Notification categories, per-child mute, quiet hours | M 4c                                    | **Not started** |                                         |       |
+| Which care notes flag at check-in                    | M 5c                                    | **Not started** |                                         |       |
+| The scannable code on the pass; screen brightness    | M 1j                                    | **Not started** |                                         |       |
+| Each tab keeps its own stack and scroll position     | Parent shell                            | **Not started** |                                         |       |
+
+## Lane F: fidelity against the boards
+
+| App        | State           | What was compared, and what was changed |
+| ---------- | --------------- | --------------------------------------- |
+| Parent app | **Not started** |                                         |
+| Staff app  | **Not started** |                                         |
+
+## Left as the first pass decided
+
+| Item                                                           | Why                                                                                                            |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Apple and Google Wallet passes                                 | A vendor question (DEC-023); the handoff says hidden until decided                                             |
+| One-time sign-in codes outside demo builds (M 5a, 5b)          | Identity provider not chosen (DEC-018)                                                                         |
+| Assigning an official without their acceptance (S 1a "Assign") | §4.8: only the assignee accepts; "Assign" sends the offer                                                      |
+| The desk tablet PIN kept on the device (S 3h)                  | The first pass's security reasoning (`apps/staff/README.md`); whether tablets must lock is a facility question |
+| The weather cancellation's Undo as a delayed send (S 3b)       | Games cannot be un-cancelled; the owner picks between Undo and "told within a minute"                          |
+| Voice notes on an injury report (S 4d)                         | Needs audio storage, a hosting question (DEC-021)                                                              |
+| One icon set for both apps                                     | **Pending decision** (product owner)                                                                           |

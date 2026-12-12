@@ -1,20 +1,41 @@
 # Status
 
-## Feature: `park-redesign-2` (the owner's design handoff of 2026-12-12)
+## Feature: `park-redesign-2` (second pass on the owner's design handoff)
 
-Branch: `claude/sweet-cray-b1ffp3`. Decision record: ADR-009 (**Accepted**). Specification:
-`specs/2026-12-12-park-redesign-2-design.md`. Screen-by-screen state:
+Branch: `claude/sweet-cray-b1ffp3`, which contains the first pass (draft pull request 30, branch
+`claude/funny-archimedes-nkunow`: every screen of the handoff's phases 0 to 8). Decision record:
+ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per rule:
 `docs/design/park-redesign-2.md`.
 
-| Phase            | State       | Notes                                                            |
-| ---------------- | ----------- | ---------------------------------------------------------------- |
-| 0 Brainstorming  | Complete    | The handoff is the approved design; defaults for its open points |
-| 1 Strategy       | Complete    | `decisions/cto`, `decisions/product-manager`                     |
-| 2 Design         | Complete    | ADR-009; `decisions/architect`, `decisions/staff-engineer`       |
-| 3 Planning       | Complete    | `decisions/engineering-manager`, `decisions/senior-engineer`     |
-| 4 Implementation | In progress | Two lanes (parent app, staff app), the handoff's build phases    |
-| 5 Verification   | Not started |                                                                  |
-| 6 Delivery       | Not started |                                                                  |
+| Phase            | State       | Notes                                                              |
+| ---------------- | ----------- | ------------------------------------------------------------------ |
+| 0 Brainstorming  | Complete    | The handoff is the approved design; defaults for its open points   |
+| 1 Strategy       | Complete    | `decisions/cto`, `decisions/product-manager`                       |
+| 2 Design         | Complete    | ADR-009; `decisions/architect`, `decisions/staff-engineer`         |
+| 3 Planning       | Complete    | `decisions/engineering-manager`, `decisions/senior-engineer`       |
+| 4 Implementation | In progress | Lanes A to E (rules the first pass left proposed), then fidelity F |
+| 5 Verification   | Not started |                                                                    |
+| 6 Delivery       | Not started |                                                                    |
+
+| Lane                           | State       |
+| ------------------------------ | ----------- |
+| A Messaging                    | Not started |
+| B Game answers and game day    | Not started |
+| C Money at the point of paying | Not started |
+| D Desk and schedule rules      | Not started |
+| E People and account           | Not started |
+| F Fidelity against the boards  | Not started |
+
+Blockers: none in the code.
+
+---------------- | ----------- | ---------------------------------------------------------------- |
+| 0 Brainstorming | Complete | The handoff is the approved design; defaults for its open points |
+| 1 Strategy | Complete | `decisions/cto`, `decisions/product-manager` |
+| 2 Design | Complete | ADR-009; `decisions/architect`, `decisions/staff-engineer` |
+| 3 Planning | Complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
+| 4 Implementation | In progress | Two lanes (parent app, staff app), the handoff's build phases |
+| 5 Verification | Not started | |
+| 6 Delivery | Not started | |
 
 ### Build phases (handoff `BUILD_PLAN.md`)
 

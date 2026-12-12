@@ -11,3 +11,6 @@
   codes in the main text; the handoff's "Code SPK-PAY-003" line goes in the support fold).
 - **New product rules are Proposed amendments** with decision records, never silently on.
 - **Tracking:** `docs/design/park-redesign-2.md` lists every screen id with its state.
+- **What "implement all of these" means after the first pass:** the screens exist; the remaining
+  product is the rules the first pass could only draw as "proposed". Each becomes a working,
+  switchable feature (specification, lanes A to E), then every screen is checked against its board.

@@ -8,3 +8,5 @@
   handoff's phases, each of which ships by itself, so the work can stop after any phase.
 - **Not decided here:** the handoff's eight open decisions; each is built behind a switch or left
   hidden (specification, "Open questions and the defaults taken").
+- **Finding of 2026-12-12:** the handoff had already been built once (draft pull request 30). The
+  work continues from that branch; building it again would have thrown away tested work.

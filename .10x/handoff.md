@@ -9,7 +9,10 @@
 - The rules for building from it: ADR-009; the specification in `specs/`; lanes and number ranges
   in `decisions/engineering-manager/park-redesign-2.md`; approach in
   `decisions/senior-engineer/park-redesign-2.md`.
-- What is built, screen by screen: `docs/design/park-redesign-2.md`. Update its rows with each phase.
+- The first pass (every screen, on the existing API) is draft pull request 30, merged into this
+  branch; its state per screen is in the two app READMEs.
+- What the second pass builds, rule by rule: `docs/design/park-redesign-2.md`. Update its rows
+  with each lane.
 - Two demos can run on one machine: `DEMO_PORT_OFFSET=100 pnpm demo --fresh --web`.
 
 ---

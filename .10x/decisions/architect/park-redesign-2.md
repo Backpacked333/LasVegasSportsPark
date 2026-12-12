@@ -15,3 +15,6 @@ Decision record: ADR-009.
 - **Demo dataset:** extended through module services so the designed states exist (ADR-007).
 - **Failure modes kept from the current screens:** payment recovery pinned first on Home, "do not
   pay again" for unknown outcomes, protected records read as not available.
+- **Second pass:** vertical feature lanes on top of the first pass's screens; the first pass's
+  `proposed.ts` switches (parent app) and purple pending controls (staff) are replaced by capability
+  reads from `GET /v1/me/permissions` as each rule gains its backend.

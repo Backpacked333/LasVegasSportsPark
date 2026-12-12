@@ -15,3 +15,8 @@ Tricky parts: Home keeps the payment-recovery pin and every section state while 
 replaced; the pay sheet must keep the "outcome being confirmed" rules of the obligation and
 checkout screens; the staff Today screen is driven by the exceptions queue and the facility day
 summary, which the readiness strip has to be composed from.
+
+Second pass: per rule, read how the first pass drew it (the app READMEs' "Proposed behaviour"
+lists), find the owning module, add the command behind its capability with tests, wire both
+clients, extend the demo seed, then update the README statements from Proposed to Verified with
+the test named.
