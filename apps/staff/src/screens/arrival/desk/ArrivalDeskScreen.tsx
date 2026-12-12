@@ -53,6 +53,8 @@ import {
   ageOn,
   blockerWords,
   deskClock,
+  formActivityOf,
+  formNotSigned,
   fromLookup,
   fromScan,
   fullName,
@@ -817,7 +819,8 @@ function Blocker({
 }) {
   const waiver = signableWaiver(verdict.blocking);
   const { signers, loaded } = useSigners(person.personId, waiver !== null);
-  // A form or waiver is named by its title ("Liability waiver not signed").
+  // A form or waiver is named by its title, a form with the activity it belongs to ("Liability
+  // waiver (the Junior Skills form) not signed", tour issue 4-1).
   const form = useApiQuery({
     path: '/policy-versions/{id}',
     request: { path: { id: waiver?.reference?.id ?? '' } },
@@ -830,7 +833,7 @@ function Blocker({
     <>
       <span className="desk-blocker">
         {waiver?.code === 'missing_acknowledgment' && form.data
-          ? `${form.data.title} not signed`
+          ? formNotSigned(form.data.title, formActivityOf(waiver.message))
           : blockerWords(verdict.blocking[0]!)}
       </span>
       {waiver ? (

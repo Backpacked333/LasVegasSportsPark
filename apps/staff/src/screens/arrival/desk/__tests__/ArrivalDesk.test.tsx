@@ -594,6 +594,33 @@ describe('S 3c the tablet handed to the parent', () => {
     expect(app.fake.requests.filter((r) => r.route === '/waiver-acceptances')).toHaveLength(0);
   });
 
+  it("SPK-REG-009 (tour issue 4-1): a form is said to be the activity's own, so it is not read as the waiver the family accepted", async () => {
+    const user = userEvent.setup();
+    const form = {
+      code: 'missing_acknowledgment',
+      severity: 'blocking',
+      message:
+        '"Liability waiver", a form Junior Skills requires, has not been signed for this participant.',
+      nextAction: 'complete_acknowledgment',
+      reference: { type: 'policy_version', id: POLICY_VERSION },
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'POST /passes/scan': { status: 200, body: deskScan({ blocker: form }) },
+        'GET /policy-versions/{id}': {
+          ...policy,
+          body: { ...policy.body, kind: 'form', key: 'desk-form', content: { text: 'Risks.' } },
+        },
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    expect(
+      await within(blakeCard()).findByText('Liability waiver (the Junior Skills form) not signed'),
+    ).toBeInTheDocument();
+  });
+
   it('SPK-REG-011: handing back without signing returns with the verdict unchanged and records nothing', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

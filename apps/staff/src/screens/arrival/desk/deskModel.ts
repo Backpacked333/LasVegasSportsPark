@@ -135,6 +135,25 @@ function quotedTitle(message: string): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * The activity a required form belongs to, as the arrival check names it (`"Liability waiver", a
+ * form Junior Skills requires, has not been signed…`). A form is the activity's own (SPK-REG-009),
+ * unlike a waiver accepted once for every activity (SPK-REG-011), so the desk says whose it is
+ * (tour issue 4-1). Null for an older message that names no activity.
+ */
+export function formActivityOf(message: string): string | null {
+  return (
+    /^(?:"[^"]+", a form|A form) (.+?) requires,? has not been signed/u.exec(message)?.[1] ?? null
+  );
+}
+
+/** "Liability waiver (the Junior Skills form) not signed", or without the activity when unknown. */
+export function formNotSigned(title: string | null, activity: string | null): string {
+  if (!title)
+    return activity ? `The ${activity} form is not signed` : 'A required form is not signed';
+  return activity ? `${title} (the ${activity} form) not signed` : `${title} not signed`;
+}
+
 /** A blocking check in desk words (the API's message stays the source of truth for the rest). */
 export function blockerWords(issue: ArrivalIssue): string {
   const title = quotedTitle(issue.message);
@@ -144,7 +163,7 @@ export function blockerWords(issue: ArrivalIssue): string {
     case 'waiver_lapsed':
       return `${title ?? 'Liability waiver'} has expired`;
     case 'missing_acknowledgment':
-      return 'A required form is not signed';
+      return formNotSigned(title, formActivityOf(issue.message));
     case 'no_participation':
       return 'Not registered for this session';
     case 'not_registered_for_session':
