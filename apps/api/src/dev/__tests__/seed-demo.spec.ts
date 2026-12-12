@@ -641,14 +641,16 @@ describe('demo dataset (ADR-007)', () => {
     const pastPayment = paidOnes.items[0]?.id as string;
     const documents = t.app.get(MoneyDocumentsService, { strict: false });
     const dana = await principal('dev-parent');
-    const secretOf = (path: string) => path.replace(/^.*\/([^/]+)\.pdf$/u, '$1');
+    const keyOf = (path: string) => path.replace(/^.*\?key=/u, '');
     const receiptLink = await documents.receiptLink(dana, pastPayment, {}, null);
-    const receipt = pdfShownText((await documents.open(secretOf(receiptLink.path))).body);
+    const receipt = pdfShownText(
+      (await documents.open(receiptLink.id, keyOf(receiptLink.path))).body,
+    );
     expect(receipt).toContain('Receipt');
     expect(receipt).toContain(`Reference ${pastPayment}`);
     const year = Number(localDateOf(DEMO_TIMEZONE, t.clock.now()).slice(0, 4));
     const yearLink = await documents.yearSummaryLink(dana, dana.personId as string, { year }, null);
-    const yearText = pdfShownText((await documents.open(secretOf(yearLink.path))).body);
+    const yearText = pdfShownText((await documents.open(yearLink.id, keyOf(yearLink.path))).body);
     expect(yearText).toContain(`Payment summary ${year}`);
     expect(yearText).toContain(`Reference ${pastPayment}`);
     expect([...receipt, ...yearText].join('\n')).not.toContain('Ortiz');

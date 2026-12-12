@@ -33987,7 +33987,7 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
-    "/money-documents/{token}.pdf": {
+    "/money-documents/{id}.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -33996,17 +33996,19 @@ export type paths = {
         };
         /**
          * Open a money document by its link (PDF)
-         * @description Implements SPK-PAY-019 (Proposed PA-17). Authorized by the link alone; an unknown, malformed or expired link is not found. The document is rendered from the recorded facts as they are now and is never cacheable.
+         * @description Implements SPK-PAY-019 (Proposed PA-17). Authorized by the link alone: the secret is the `key` query parameter, which is never logged. An unknown or expired link and a wrong secret are not found. The document is rendered from the recorded facts as they are now and is never cacheable.
          */
         get: {
             parameters: {
-                query?: never;
+                query: {
+                    key: string;
+                };
                 header?: {
                     /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
                     "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
                 };
                 path: {
-                    token: string;
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -34021,7 +34023,7 @@ export type paths = {
                         "application/pdf": string;
                     };
                 };
-                /** @description Unknown or expired link */
+                /** @description Unknown or expired link, or a wrong secret */
                 404: {
                     headers: {
                         [name: string]: unknown;

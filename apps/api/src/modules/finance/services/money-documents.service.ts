@@ -8,14 +8,17 @@
  *   target, then the capability. A link is recorded with who asked and until when; of
  *   its secret only the SHA-256 is stored (§4.14), so the table cannot open a document.
  * - **Opening the link** needs no session: the secret is the only credential, for a few minutes
- *   (`moneyDocuments.linkMinutes`). The document is rendered then, from the recorded facts as they
- *   are at that moment, by the database-free renderer (`documents/money-documents.ts`); no file is
- *   stored. An unknown or expired link is not found.
+ *   (`moneyDocuments.linkMinutes`). The link names its record in the path and carries the secret
+ *   in the query string (`/v1/money-documents/<id>.pdf?key=<secret>`), because the access log
+ *   records paths and never query strings: the secret reaches no log of this system. The
+ *   document is rendered then, from the recorded facts as they are at that moment, by the
+ *   database-free renderer (`documents/money-documents.ts`); no file is stored. An unknown or
+ *   expired link, and a wrong secret, are not found.
  * - A document discloses what its read discloses and less: amounts, dates, recorded descriptions,
  *   the payment reference, and a saved card's network and last four digits. It names no person
  *   and carries no provider reference.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   errors,
@@ -55,6 +58,7 @@ import { PaymentsService } from './payments.service';
 
 /** A link's secret is 32 random bytes in base64url; anything else is not a link. */
 export const MONEY_DOCUMENT_TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/u;
+const LINK_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 export function hashDocumentToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
@@ -222,7 +226,7 @@ export class MoneyDocumentsService {
     return {
       id,
       kind: link.kind,
-      path: `/${API_PREFIX}/money-documents/${token}.pdf`,
+      path: `/${API_PREFIX}/money-documents/${id}.pdf?key=${token}`,
       fileName: link.fileName,
       expiresAt: iso(expiresAt),
     };
@@ -232,16 +236,30 @@ export class MoneyDocumentsService {
   // Opening a link (no session: the secret is the credential)
   // -------------------------------------------------------------------------------------------
 
-  /** GET /money-documents/{token}.pdf */
-  async open(token: string): Promise<OpenedMoneyDocument> {
-    if (!MONEY_DOCUMENT_TOKEN_SHAPE.test(token)) throw errors.protectedNotFound('money_document');
+  /** GET /money-documents/{id}.pdf?key={secret} */
+  async open(id: string, key: unknown): Promise<OpenedMoneyDocument> {
+    if (
+      !LINK_ID_SHAPE.test(id) ||
+      typeof key !== 'string' ||
+      !MONEY_DOCUMENT_TOKEN_SHAPE.test(key)
+    ) {
+      throw errors.protectedNotFound('money_document');
+    }
     const link = await this.db
       .selectFrom('money_document_links')
       .selectAll()
-      .where('token_hash', '=', hashDocumentToken(token))
+      .where('id', '=', id)
       .executeTakeFirst();
     const now = this.clock.now();
-    if (!link || new Date(link.expires_at).getTime() <= now.getTime()) {
+    // The same answer for no such link, a wrong secret and an expired link (§4.10).
+    if (
+      !link ||
+      !timingSafeEqual(
+        Buffer.from(hashDocumentToken(key), 'hex'),
+        Buffer.from(link.token_hash, 'hex'),
+      ) ||
+      new Date(link.expires_at).getTime() <= now.getTime()
+    ) {
       throw errors.protectedNotFound('money_document');
     }
     if (link.kind === 'receipt' && link.payment_attempt_id) {

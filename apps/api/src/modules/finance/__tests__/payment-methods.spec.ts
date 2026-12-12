@@ -535,4 +535,53 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
     expect(await fake.retrieveSavedMethod(key)).toMatchObject({ status: 'saved' });
     expect(await fake.retrieveSavedMethod('never-seen')).toBeNull();
   });
+
+  it('SPK-PAY-017: a saved method outlives a restart of the fake provider (its vault is not ours), still only for its own customer', async () => {
+    const dana = await adult(t);
+    const visa = await saved(dana);
+    const fake = provider(t);
+    const row = await t.db
+      .selectFrom('payment_methods')
+      .select('provider_method_ref')
+      .where('id', '=', visa.id)
+      .executeTakeFirstOrThrow();
+    const reference = row.provider_method_ref as string;
+    expect(reference).not.toMatch(/\d{12,19}/u);
+    // The process that vaulted the method is gone: the fake remembers nothing (the demo seeds in
+    // one process and serves from another; a development server is restarted).
+    fake.reset();
+    expect(fake.vaultedCount()).toBe(0);
+    const obligationId = await fee(dana);
+    const paid = await post(t, `/v1/obligations/${obligationId}/payments`, dana.header, {
+      paymentMethodId: visa.id,
+    });
+    expect(paid.status).toBe(201);
+    expect(paid.body.payment.status).toBe('succeeded');
+    // The reference is honoured for the customer it was vaulted for and nobody else, a reference
+    // that was altered is not honoured at all, and a removed one never is again.
+    const charge = (idempotencyKey: string, paymentMethodRef: string, customerKey: string) =>
+      fake.createPayment({
+        idempotencyKey,
+        amountMinor: 1_000,
+        currency: 'USD',
+        paymentMethodRef,
+        savedMethod: { customerKey },
+        metadata: { organizationId: t.organizationId, paymentAttemptId: idempotencyKey },
+      });
+    const unavailable = { status: 'failed', failureReason: 'payment_method_unavailable' };
+    expect(await charge('restart-other', reference, 'someone-else')).toMatchObject(unavailable);
+    const altered = reference.replace(/_visa_/u, '_mc_');
+    expect(altered).not.toBe(reference);
+    expect(await charge('restart-altered', altered, dana.personId)).toMatchObject(unavailable);
+    expect(await charge('restart-own', reference, dana.personId)).toMatchObject({
+      status: 'succeeded',
+    });
+    const flipped = `${reference.slice(0, -1)}${reference.endsWith('0') ? '1' : '0'}`;
+    expect(await charge('restart-flipped', flipped, dana.personId)).toMatchObject(unavailable);
+    expect(await charge('restart-unknown', 'pmv_fake_made_up', dana.personId)).toMatchObject(
+      unavailable,
+    );
+    await fake.removeSavedMethod(reference);
+    expect(await charge('restart-removed', reference, dana.personId)).toMatchObject(unavailable);
+  });
 });

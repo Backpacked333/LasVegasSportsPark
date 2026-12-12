@@ -25,7 +25,7 @@ export const MoneyDocumentLinkSchema = z
   .object({
     id: z.uuid(),
     kind: MoneyDocumentKindSchema,
-    /** `/v1/money-documents/<secret>.pdf`, to open against the API's origin. Returned once. */
+    /** `/v1/money-documents/<id>.pdf?key=<secret>`, to open against the API's origin. Returned once. */
     path: z.string(),
     /** A name to save the file under; it names no person. */
     fileName: z.string(),
@@ -102,18 +102,21 @@ openApiRegistry.registerPath({
 });
 openApiRegistry.registerPath({
   method: 'get',
-  path: '/money-documents/{token}.pdf',
+  path: '/money-documents/{id}.pdf',
   summary: 'Open a money document by its link (PDF)',
   description:
-    'Implements SPK-PAY-019 (Proposed PA-17). Authorized by the link alone; an unknown, malformed or expired link is not found. The document is rendered from the recorded facts as they are now and is never cacheable.',
+    'Implements SPK-PAY-019 (Proposed PA-17). Authorized by the link alone: the secret is the `key` query parameter, which is never logged. An unknown or expired link and a wrong secret are not found. The document is rendered from the recorded facts as they are now and is never cacheable.',
   tags: ['Finance'],
   security: [],
-  request: { params: z.object({ token: z.string() }) as never },
+  request: {
+    params: z.object({ id: z.string() }) as never,
+    query: z.object({ key: z.string() }) as never,
+  },
   responses: {
     200: {
       description: 'The document',
       content: { 'application/pdf': { schema: z.string() } },
     },
-    404: err('Unknown or expired link'),
+    404: err('Unknown or expired link, or a wrong secret'),
   },
 });

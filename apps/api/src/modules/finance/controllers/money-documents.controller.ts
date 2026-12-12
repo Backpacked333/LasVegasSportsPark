@@ -6,7 +6,7 @@
  * Neither is refused during recovery: a document moves no money and reads recorded facts, as the
  * reads it is made from stay available.
  */
-import { Controller, Get, Param, Post, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import {
   ReceiptDocumentBody,
   YearSummaryDocumentBody,
@@ -61,16 +61,18 @@ export class MoneyDocumentsController {
   }
 
   /**
-   * Headers are set only on success, so an error keeps the JSON error contract. The response is
-   * never cacheable, is not sniffed, and tells a crawler that finds the address to keep nothing.
+   * The secret is in the query string, which the access log never records. Headers are set only
+   * on success, so an error keeps the JSON error contract. The response is never cacheable, is not
+   * sniffed, sends no referrer, and tells a crawler that finds the address to keep nothing.
    */
   @Public()
-  @Get('money-documents/:token.pdf')
+  @Get('money-documents/:id.pdf')
   async open(
-    @Param('token') token: string,
+    @Param('id') id: string,
+    @Query('key') key: unknown,
     @Res({ passthrough: true }) response: Response,
   ): Promise<StreamableFile> {
-    const document = await this.documents.open(token);
+    const document = await this.documents.open(id, key);
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Robots-Tag', 'noindex, nofollow');

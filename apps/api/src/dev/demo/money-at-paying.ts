@@ -7,19 +7,13 @@
  *   8810" through the same command the app uses, with the fake provider's set-up tokens. No card
  *   number exists: the fake provider's vault holds an invented reference and display facts.
  *
- * The fake provider keeps its vault in memory while the demo database is kept on disk, so a demo
- * started again without `--fresh` would hold saved cards its provider no longer knows. The fake
- * provider answers the same set-up key with the same reference, so the stage repeats the set-up
- * of each card it finds under the card's own id: nothing is written, and the cards can be charged
- * again. (A real provider keeps its vault; this step exists for the fake one only.)
+ * The demo seeds in one process and serves from another, and the fake provider keeps its vault
+ * in memory. Its references say which card they are and which customer they were vaulted for, so
+ * the serving process honours a card saved here (`FakePaymentProvider.heldMethod`); nothing has
+ * to be repeated when the stage runs again.
  */
 import type { Principal } from '@sportspark/contracts';
-import {
-  FakePaymentProvider,
-  FakeSetupTokens,
-  PAYMENT_PROVIDER_PORT,
-  PaymentMethodsService,
-} from '../../modules/finance';
+import { FakeSetupTokens, PaymentMethodsService } from '../../modules/finance';
 import { optional, requirePrincipal, settle, type DemoContext } from './context';
 
 /** The demo parent's cards: the set-up token and the last four the fake provider gives it. */
@@ -39,26 +33,14 @@ export async function seedMoneyAtPaying(ctx: DemoContext): Promise<void> {
 
 async function saveCards(ctx: DemoContext, dana: Principal): Promise<void> {
   const methods = ctx.app.get(PaymentMethodsService, { strict: false });
-  const provider: unknown = ctx.app.get(PAYMENT_PROVIDER_PORT, { strict: false });
   const held = (await methods.list(dana, { include: 'usable' })).items;
   for (const card of CARDS) {
     const existing = held.find((m) => m.status === 'active' && m.last4 === card.last4);
-    if (!existing) {
-      await methods.add(
-        dana,
-        { setupToken: card.token, makeDefault: card.makeDefault, policyReferences: [] },
-        null,
-      );
-      continue;
-    }
-    // The fake vault is in memory: repeat the card's set-up under its own key (see the header).
-    if (provider instanceof FakePaymentProvider && dana.personId) {
-      await provider.saveMethod({
-        idempotencyKey: existing.id,
-        setupToken: card.token,
-        customerKey: dana.personId,
-        metadata: { organizationId: ctx.organizationId, paymentMethodId: existing.id },
-      });
-    }
+    if (existing) continue;
+    await methods.add(
+      dana,
+      { setupToken: card.token, makeDefault: card.makeDefault, policyReferences: [] },
+      null,
+    );
   }
 }

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { newId } from '@sportspark/contracts';
 import { json, pgConstraintName, pgErrorCode, seedOrganization } from '@sportspark/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { requestLogMiddleware } from '../../../kernel/http/request-log.middleware';
 import { setCapability, type TestApp } from '../../../testing';
 import { idempotencyStoreContains } from '../../../testing/idempotency-store';
 import { FakePaymentTokens, FakeSetupTokens } from '../providers/fake-payment.provider';
@@ -32,9 +33,9 @@ async function refusal(promise: Promise<unknown>): Promise<{ code?: string; cons
 }
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
-/** The secret inside a link's path. */
-const secretOf = (path: string): string =>
-  /^\/v1\/money-documents\/([A-Za-z0-9_-]{43})\.pdf$/u.exec(path)?.[1] ?? '';
+const LINK_PATH = /^\/v1\/money-documents\/([0-9a-f-]{36})\.pdf\?key=([A-Za-z0-9_-]{43})$/u;
+/** The secret inside a link's path (its `key`). */
+const secretOf = (path: string): string => LINK_PATH.exec(path)?.[2] ?? '';
 
 /**
  * Receipts and yearly summaries as documents (SPK-PAY-019, proposed amendment PA-17; capability
@@ -283,20 +284,51 @@ describe('money documents (SPK-PAY-019, PA-17)', () => {
       .execute();
     expect(links).toHaveLength(1);
 
+    // The secret is the `key` of the query string, never part of the path: the access log, which
+    // records the path and no query string, holds nothing that opens the document.
+    expect(path).toBe(`/v1/money-documents/${row.id}.pdf?key=${secret}`);
+    const logged: Array<Record<string, unknown>> = [];
+    const finish: Array<() => void> = [];
+    requestLogMiddleware({ log: (line: Record<string, unknown>) => logged.push(line) })(
+      { originalUrl: path, method: 'GET' } as never,
+      { statusCode: 200, on: (_: string, done: () => void) => finish.push(done) } as never,
+      () => undefined,
+    );
+    finish.forEach((done) => done());
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.['path']).toBe('/v1/money-documents/:id.pdf');
+    expect(JSON.stringify(logged)).not.toContain(secret);
+
+    // A wrong secret, no secret, another link's secret, the stored hash and a malformed id are all
+    // not found, in the JSON error contract.
+    const wrong = `${secret.slice(0, 42)}${secret.endsWith('A') ? 'B' : 'A'}`;
+    const other = await receiptLink(dana, paymentAttemptId);
+    const base = `/v1/money-documents/${row.id}.pdf`;
+    for (const attempt of [
+      `${base}?key=${wrong}`,
+      base,
+      `${base}?key=`,
+      `${base}?key=${secretOf(other.body.path as string)}`,
+      `${base}?key=${row.token_hash}`,
+      `${base}?key=${secret}&key=${secret}`,
+      `/v1/money-documents/${newId()}.pdf?key=${secret}`,
+      `/v1/money-documents/not-an-id.pdf?key=${secret}`,
+      `/v1/money-documents/${secret}.pdf`,
+    ]) {
+      const res = await t.http.get(attempt);
+      expect(res.status, attempt.replace(secret, '<secret>')).toBe(404);
+      expect(res.headers['content-type']).toMatch(/json/u);
+    }
+
     // The link works more than once while it lasts (a viewer may fetch a file twice)...
     expect((await open(path)).status).toBe(200);
     t.clock.advance(9 * MINUTE);
     expect((await open(path)).status).toBe(200);
-    // ...and not after: an expired link, an unknown one and a malformed one are all not found.
+    // ...and not after.
     t.clock.advance(MINUTE);
     const expired = await t.http.get(path);
     expect(expired.status).toBe(404);
     expect(expired.headers['content-type']).toMatch(/json/u);
-    const unknown = `${secret.slice(0, 42)}${secret.endsWith('A') ? 'B' : 'A'}`;
-    expect((await t.http.get(`/v1/money-documents/${unknown}.pdf`)).status).toBe(404);
-    expect((await t.http.get('/v1/money-documents/short.pdf')).status).toBe(404);
-    expect((await t.http.get(`/v1/money-documents/${row.token_hash}.pdf`)).status).toBe(404);
-    expect((await t.http.get(`/v1/money-documents/${row.id}.pdf`)).status).toBe(404);
   });
 
   it('SPK-PAY-019: the database refuses a link without a well-formed hash, with the wrong target for its kind, to another organization, and any change to one', async () => {

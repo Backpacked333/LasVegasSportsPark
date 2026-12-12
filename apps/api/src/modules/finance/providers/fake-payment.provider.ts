@@ -67,20 +67,31 @@ export const FakeSetupTokens = {
   unreachable: 'seti_fake_unreachable',
 } as const;
 
-const FAKE_SAVED_CARDS: Record<string, { display: ProviderMethodDisplay; chargeToken: string }> = {
+interface FakeSavedCard {
+  /** The card's word inside a vault reference (letters only). */
+  code: string;
+  display: ProviderMethodDisplay;
+  chargeToken: string;
+}
+
+const FAKE_SAVED_CARDS: Record<string, FakeSavedCard> = {
   [FakeSetupTokens.visa]: {
+    code: 'visa',
     display: { brand: 'visa', last4: '4242', expMonth: 8, expYear: 2028 },
     chargeToken: FakePaymentTokens.succeed,
   },
   [FakeSetupTokens.mastercard]: {
+    code: 'mc',
     display: { brand: 'mastercard', last4: '8810', expMonth: 2, expYear: 2027 },
     chargeToken: FakePaymentTokens.succeed,
   },
   [FakeSetupTokens.declines]: {
+    code: 'dcl',
     display: { brand: 'visa', last4: '0341', expMonth: 11, expYear: 2027 },
     chargeToken: FakePaymentTokens.decline,
   },
   [FakeSetupTokens.timeout]: {
+    code: 'tmo',
     display: { brand: 'visa', last4: '1881', expMonth: 5, expYear: 2029 },
     chargeToken: FakePaymentTokens.succeed,
   },
@@ -162,6 +173,8 @@ export class FakePaymentProvider implements PaymentProviderPort {
   readonly cancelCalls: string[] = [];
   /** The vault: one entry per set-up idempotency key (SPK-PAY-017). */
   private readonly vault = new Map<string, FakeVaultEntry>();
+  /** References removed in this process (a removed method is never honoured again). */
+  private readonly removedReferences = new Set<string>();
   private readonly removeScript: Array<'timeout'> = [];
   /** Every saveMethod call, including deduplicated repeats. */
   readonly saveCalls: SaveMethodRequest[] = [];
@@ -179,6 +192,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
     this.refundCalls.length = 0;
     this.cancelCalls.length = 0;
     this.vault.clear();
+    this.removedReferences.clear();
     this.removeScript.length = 0;
     this.saveCalls.length = 0;
     this.removeCalls.length = 0;
@@ -196,10 +210,42 @@ export class FakePaymentProvider implements PaymentProviderPort {
     ).length;
   }
 
-  /** The reference the fake vault issues for a set-up: stable, and never a run of 12 digits. */
-  static methodReferenceFor(idempotencyKey: string): string {
+  /**
+   * The reference the fake vault issues for a set-up: stable, and never a run of 12 digits. It
+   * says which card it is and is bound to the customer it was vaulted for
+   * (`pmv_fake_<card>_<set-up key hash>_<customer binding>`), so the fake can honour it after its
+   * process was restarted, as a real provider's vault outlives ours (`heldMethod`).
+   */
+  static methodReferenceFor(idempotencyKey: string, card: string, customerKey: string): string {
     const hex = createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 24);
-    return `${FAKE_SAVED_METHOD_PREFIX}${(hex.match(/.{6}/gu) ?? []).join('_')}`;
+    const key = (hex.match(/.{6}/gu) ?? []).join('_');
+    return `${FAKE_SAVED_METHOD_PREFIX}${card}_${key}_${customerBinding(customerKey, `${card}_${key}`)}`;
+  }
+
+  /**
+   * The card behind a vault reference for this customer, or null when the vault does not hold it
+   * for them: never saved, removed, or vaulted under another customer. A reference this process
+   * did not issue itself (the fake's memory was lost with its process) is read from its own text:
+   * the card it names, if its binding is this customer's.
+   */
+  private heldMethod(
+    reference: string,
+    customerKey: string | undefined,
+  ): { chargeToken: string } | null {
+    if (!customerKey || this.removedReferences.has(reference)) return null;
+    const entry = [...this.vault.values()].find((e) => e.saved?.methodReference === reference);
+    if (entry) {
+      return entry.saved && !entry.removed && entry.customerKey === customerKey
+        ? entry.saved
+        : null;
+    }
+    const parsed = /^([a-z]+)_((?:[0-9a-f]{6}_){3}[0-9a-f]{6})_([0-9a-f]{6})$/u.exec(
+      reference.slice(FAKE_SAVED_METHOD_PREFIX.length),
+    );
+    if (!parsed || parsed[3] !== customerBinding(customerKey, `${parsed[1]}_${parsed[2]}`)) {
+      return null;
+    }
+    return Object.values(FAKE_SAVED_CARDS).find((card) => card.code === parsed[1]) ?? null;
   }
 
   /**
@@ -240,19 +286,9 @@ export class FakePaymentProvider implements PaymentProviderPort {
     let unavailable = false;
     let stored = request.paymentMethodRef;
     if (request.paymentMethodRef.startsWith(FAKE_SAVED_METHOD_PREFIX)) {
-      const entry = [...this.vault.values()].find(
-        (e) => e.saved?.methodReference === request.paymentMethodRef,
-      );
-      if (
-        !entry?.saved ||
-        entry.removed ||
-        !request.savedMethod ||
-        entry.customerKey !== request.savedMethod.customerKey
-      ) {
-        unavailable = true;
-      } else {
-        stored = entry.saved.chargeToken;
-      }
+      const held = this.heldMethod(request.paymentMethodRef, request.savedMethod?.customerKey);
+      if (held) stored = held.chargeToken;
+      else unavailable = true;
     }
     const token = this.paymentScript.shift() ?? stored;
     if (token === FakePaymentTokens.unreachable) {
@@ -383,7 +419,11 @@ export class FakePaymentProvider implements PaymentProviderPort {
       customerKey: request.customerKey,
       saved: card
         ? {
-            methodReference: FakePaymentProvider.methodReferenceFor(request.idempotencyKey),
+            methodReference: FakePaymentProvider.methodReferenceFor(
+              request.idempotencyKey,
+              card.code,
+              request.customerKey,
+            ),
             display: { ...card.display },
             chargeToken: card.chargeToken,
           }
@@ -416,6 +456,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
     if (this.removeScript.shift() === 'timeout') {
       throw new PaymentOutcomeUnknownError('fake provider removal timed out (scenario)');
     }
+    this.removedReferences.add(methodReference);
     for (const entry of this.vault.values()) {
       if (entry.saved?.methodReference === methodReference) entry.removed = true;
     }
@@ -550,6 +591,11 @@ export class FakePaymentProvider implements PaymentProviderPort {
       failureReason: refund.failureReason,
     };
   }
+}
+
+/** Six hex characters that tie a vault reference (its card and set-up key) to its customer. */
+function customerBinding(customerKey: string, cardAndKey: string): string {
+  return createHash('sha256').update(`${customerKey}|${cardAndKey}`).digest('hex').slice(0, 6);
 }
 
 function saveResult(entry: FakeVaultEntry): ProviderSaveMethodResult {
