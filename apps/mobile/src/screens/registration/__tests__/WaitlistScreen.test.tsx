@@ -87,7 +87,8 @@ describe('SCR-C-16 WaitlistScreen', () => {
     expect(
       await screen.findByLabelText('Waitlisted for Autumn Youth Program. Position 3.'),
     ).toBeOnTheScreen();
-    expect(screen.getByRole('header', { name: 'Waitlist for Ada' })).toBeOnTheScreen();
+    // The participant's name comes from its own read, which may land after the entry's.
+    expect(await screen.findByRole('header', { name: 'Waitlist for Ada' })).toBeOnTheScreen();
     const leave = screen.getByRole('button', { name: 'Leave the waitlist' });
     await act(async () => {
       fireEvent.press(leave);
