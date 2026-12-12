@@ -287,6 +287,24 @@ export async function seedCatalog(
     { minAgeYears: 5, maxAgeYears: 12 },
     'Weekly classes for children, by age and level.',
   );
+  // A class whose name states an age range is in a program with that age band, so eligibility
+  // (the program's band, SPK-REG-003) holds what the name says: a 6-year-old cannot join a class
+  // "for ages 8 to 12" (tour issue 2-10).
+  const youngest = await ensureProgram(
+    'Youth soccer school · ages 5 to 8',
+    { minAgeYears: 5, maxAgeYears: 8 },
+    'First classes for the youngest players.',
+  );
+  const juniors = await ensureProgram(
+    'Youth soccer school · ages 8 to 12',
+    { minAgeYears: 8, maxAgeYears: 12 },
+    'Skills and position classes for older children.',
+  );
+  const futsal = await ensureProgram(
+    'Youth futsal · ages 7 to 12',
+    { minAgeYears: 7, maxAgeYears: 12 },
+    'Futsal for children from seven.',
+  );
   const camps = await ensureProgram(
     'School holiday camps',
     { minAgeYears: 5, maxAgeYears: 12 },
@@ -436,7 +454,7 @@ export async function seedCatalog(
   };
 
   // 1. A weekly class with a term price, on today's weekday: a session today.
-  const term = await ensureOffering(youth, {
+  const term = await ensureOffering(youngest, {
     name: 'Mini kickers (ages 5 to 8)',
     description: 'First touches, small games and a lot of running. One hour a week.',
     kind: 'term',
@@ -477,7 +495,7 @@ export async function seedCatalog(
   }
 
   // 2. A class priced per session, three sessions into its term (SPK-PAY-013).
-  const perSession = await ensureOffering(youth, {
+  const perSession = await ensureOffering(juniors, {
     name: 'Skills academy (ages 8 to 12)',
     description: 'Ball mastery and one-on-one play. Join any week and pay for the classes left.',
     kind: 'term',
@@ -553,7 +571,7 @@ export async function seedCatalog(
       null,
     );
   }
-  const member = await ensureOffering(youth, {
+  const member = await ensureOffering(futsal, {
     name: 'Futsal club (ages 7 to 12)',
     description: 'Fast five-a-side on the court. Members of the park pay less.',
     kind: 'term',
@@ -596,7 +614,7 @@ export async function seedCatalog(
   }
 
   // 4. A small class that is full, so the waitlist has someone on it.
-  const small = await ensureOffering(youth, {
+  const small = await ensureOffering(juniors, {
     name: 'Goalkeeper clinic (ages 8 to 12)',
     description: 'Two keepers and a coach: handling, footwork and distribution.',
     kind: 'term',

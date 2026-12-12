@@ -869,6 +869,43 @@ describe('demo dataset (ADR-007)', () => {
     expect(admitted).toHaveLength(10);
   });
 
+  it('tour issue 2-10 (SPK-REG-002, SPK-REG-003): a class named for ages 8 to 12 is in a program with that age band, so a 6-year-old is not eligible and an 8-year-old is', async () => {
+    const parentReads = await as('dev-parent');
+    type Listed = { items: Array<{ id: string; name: string }> };
+    const offerings = await parentReads<Listed>('/v1/offerings?limit=100');
+    const named = offerings.items.filter((o) => /\(ages \d+ to \d+\)/.test(o.name));
+    expect(named.map((o) => o.name).sort()).toEqual([
+      'Futsal club (ages 7 to 12)',
+      'Goalkeeper clinic (ages 8 to 12)',
+      'Mini kickers (ages 5 to 8)',
+      'Skills academy (ages 8 to 12)',
+    ]);
+    const clinic = named.find((o) => o.name.startsWith('Goalkeeper clinic'))!;
+    // The parent's two children: Leo (younger than 8) and Maya (8).
+    const me = await parentReads<{ authorities: Array<{ subjectPersonId: string }> }>('/v1/me');
+    const children = me.authorities.map((a) => a.subjectPersonId);
+    const people = await Promise.all(
+      children.map((id) => parentReads<{ id: string; givenName: string }>(`/v1/people/${id}`)),
+    );
+    const leo = people.find((p) => p.givenName === 'Leo')!;
+    const maya = people.find((p) => p.givenName === 'Maya')!;
+    type Options = {
+      participants: Array<{
+        personId: string;
+        intents: Array<{ intent: string; eligibility: { eligible: boolean } }>;
+      }>;
+    };
+    const options = await parentReads<Options>(
+      `/v1/offerings/${clinic.id}/registration-options?participantPersonIds=${leo.id},${maya.id}`,
+    );
+    const youth = (personId: string) =>
+      options.participants
+        .find((p) => p.personId === personId)
+        ?.intents.find((i) => i.intent === 'youth')?.eligibility.eligible;
+    expect(youth(leo.id)).toBe(false);
+    expect(youth(maya.id)).toBe(true);
+  });
+
   it('tour issue 2-12 (SPK-PAY-009): the Ortiz household owes each league fee once, whole or in instalments, never both', async () => {
     const parentReads = await as('dev-parent');
     const me = await parentReads<{
