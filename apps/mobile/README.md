@@ -59,12 +59,21 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 database, starts the demo API with `CORS_ALLOWED_ORIGINS=http://localhost:8081` and serves the app
 in demo mode in a browser on <http://localhost:8081> (Expo web, `web.output: 'single'` in
 `app.config.ts`). Then `pnpm --filter @sportspark/mobile screenshots --label <name>` signs in through
-the demo parent sign-in by role and name (so it is also an end-to-end smoke test), visits the five
-tabs, an activity, a basket, the family calendar, a team, the Account screens, the pass and the
-inbox, in classic and Legends at 390×844 and 375×667 (scale 2, reduced motion), plus one offline
-view, and writes `screenshots/<name>/` with an `index.html` contact sheet (git-ignored). The demo
-banner and tour card are hidden in the screenshots. The script exits 1 if sign-in fails or the page
-reports an error.
+the demo parent sign-in by role and name (so it is also an end-to-end smoke test), captures the
+signed-out welcome and code steps, then every parent-app screen of the redesign handoff the demo
+data reaches, named by its board id (`07-1b-home.png`, `29-2e-waitlist-offer.png`, `37-4d-message-coach.png`),
+drives one registration through Who, Options and Review & pay (a spot saved on the server, then
+released again) and the other screens (the five tabs, activities, a team, the Account and money
+screens, the pass, the inbox, the empty states), in classic and Legends at 390×844 and 375×667
+(scale 2, reduced motion), plus Home offline (3f) and an offline pass over the main screens, and
+writes `screenshots/<name>/` with an `index.html` contact sheet (git-ignored). `--only 1b,5a`
+captures named routes or board ids. Screens the demo data cannot reach are listed as skipped, not
+failed: 3c (no team invitation waiting), 3g (no game cancelled today), 4e (another family taking
+the last place during payment) and 3b (the declined card, `--dev-payments` only). The demo banner
+and tour card are hidden in the screenshots. The script exits 1 if sign-in fails or the page
+reports an error. **Verified** on 2026-12-12 (lane F, `docs/design/park-redesign-2.md`): exit 0
+against `DEMO_PORT_OFFSET=600 pnpm demo --fresh --web`, classic at 390×844 and Legends for 1b, 5a
+and 1g.
 
 - The browser has no secure store: `*.web.ts` stand-ins (theme, session, pass, registration
   progress) keep those values in `localStorage` or `sessionStorage`. Each carries the marker
