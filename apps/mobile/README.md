@@ -72,6 +72,14 @@ reports an error.
   contains it (or `Design system gallery`).
 - Glass is solid on the web, motion follows the browser's reduced-motion setting and haptics are
   silent. A browser render is not native acceptance (§6.2).
+- Money at the point of paying (PA-16, PA-17) has its own targets: `pay-sheet`, `pay-sheet-plan`,
+  `manage-plan`, `tax-summary`, `saved-cards` and `receipt`. By default the harness serves the
+  bundle with every development payment export of `src/features/money/dev` switched off, so these
+  show what a release build shows (the pay-at-desk notice; saved cards listed without "Add a
+  card"); `--dev-payments` shows the saved card, "Pay in full / 3 × $40" and the development card
+  entry. **Verified** on 2026-12-12 by running both against `DEMO_PORT_OFFSET=300 pnpm demo
+--fresh --web` at 390×844 in classic (not a recorded check). The Expo web server does not pick
+  up source edits made after it started here; restart the demo to see a change.
 
 ## What is here and how it is verified
 

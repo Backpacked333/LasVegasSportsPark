@@ -1032,7 +1032,9 @@ tests `__tests__/payment-methods.spec.ts`, `__tests__/payment-methods-schema.spe
   `listSavedMethods`, `removeSavedMethod`, and `createPayment` with `savedMethod.customerKey`.
   `FakePaymentProvider` vaults by set-up scenario (`FakeSetupTokens`: saved, refused, timeout,
   unreachable, and a card whose every charge is declined) and refuses a reference that is unknown,
-  removed or vaulted under another customer.
+  removed or vaulted under another customer. Its references name their card and are bound to
+  their customer, so a card saved by one process (the demo seed) is honoured by another (the demo
+  API, a restarted development server), as a real vault outlives this system's processes.
 - **Commands** (the customer's own; `staffRoles: []`): `POST /v1/me/payment-methods` records the
   row as `pending` in one transaction, calls the provider outside it, and records the answer
   (active, failed, or unknown). `POST /v1/me/payment-methods/{id}/remove` (revision checked;
@@ -1118,8 +1120,9 @@ controller `controllers/money-documents.controller.ts`; the database-free render
   table (a check refuses anything that is not a 64-character hex hash), not in the audit record,
   not in the idempotency store (a replay answers `IDEMPOTENCY_SECRET_WITHHELD`). Rows are facts
   (`forbid_mutation`): a link is never extended, re-pointed or deleted.
-- **Opening** (`GET /v1/money-documents/{secret}.pdf`, `@Public()`): the secret is the only
-  credential. Unknown, malformed and expired links are NOT_FOUND; a link works more than once
+- **Opening** (`GET /v1/money-documents/{id}.pdf?key=<secret>`, `@Public()`): the secret is the
+  only credential, and it is in the query string because the access log records paths and never
+  query strings, so it reaches no log of this system. Unknown, malformed and expired links and a wrong secret are NOT_FOUND; a link works more than once
   while it lasts. The PDF is rendered then from the recorded facts and nothing is stored; the
   response is `application/pdf`, `Cache-Control: private, no-store`, `nosniff`, `noindex`,
   `no-referrer`. Neither route is refused during recovery (no money moves).
