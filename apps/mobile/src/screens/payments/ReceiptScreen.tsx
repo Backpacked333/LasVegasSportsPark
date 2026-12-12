@@ -241,6 +241,12 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
       answered: new Set(placesIn(titles(true)).filter((id) => !waiting.has(id))),
     };
   }, [cases.data, places, sentNow]);
+  // Tour issue 3-8 (SPK-REG-010): a week already asked for, waiting or answered, is not offered
+  // again; once every week on the receipt has been asked for, "Cancel a week" is not offered at
+  // all (the sheet already refused those weeks; offering the button led nowhere).
+  const weeksLeft = places.filter(
+    (l) => l.enrollmentId && !requested.has(l.enrollmentId) && !answered.has(l.enrollmentId),
+  ).length;
   const [cancelling, setCancelling] = useState(false);
   const cancelRef = useRef<View>(null);
   const who = what.personId ? names.get(what.personId) : undefined;
@@ -339,15 +345,17 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
             />
           ) : null}
           <View style={styles.buttons}>
-            <View style={styles.flex}>
-              <Button
-                label="Cancel a week"
-                variant="secondary"
-                block
-                onPress={() => setCancelling(true)}
-                testID="receipt-cancel-week"
-              />
-            </View>
+            {weeksLeft > 0 ? (
+              <View style={styles.flex}>
+                <Button
+                  label="Cancel a week"
+                  variant="secondary"
+                  block
+                  onPress={() => setCancelling(true)}
+                  testID="receipt-cancel-week"
+                />
+              </View>
+            ) : null}
             <View style={styles.flex}>
               <Button
                 label="Ask the desk"
