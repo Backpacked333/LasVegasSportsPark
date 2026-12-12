@@ -43,7 +43,9 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(screen.getByText('Severity: critical')).toBeInTheDocument();
     expect(screen.getByText('Status: open')).toBeInTheDocument();
     const facts = screen.getByLabelText('Exception details');
-    expect(within(facts).getByText('finance')).toBeInTheDocument();
+    // Codes in words (tour issue 4): the queue id "finance" reads as "Finance".
+    expect(within(facts).getByText('Finance')).toBeInTheDocument();
+    expect(within(facts).getByText('Payment outcome unknown')).toBeInTheDocument();
     const affected = screen.getByRole('region', { name: 'Affected record' });
     expect(within(affected).getByText(PAYMENT_ID)).toBeInTheDocument();
     // The payment attempt's state comes from finance, beside the exception.
@@ -52,7 +54,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       within(affected).getByText(/closing or resolving here does not change that/),
     ).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Resolution history' });
-    expect(within(history).getByText(/exceptions.opened by system/)).toBeInTheDocument();
+    expect(within(history).getByText(/Opened by system/)).toBeInTheDocument();
     expect(
       screen.getByText('Closing does not mark the affected payment, booking or delivery resolved.'),
     ).toBeInTheDocument();
@@ -223,6 +225,56 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     ).toBeInTheDocument();
     const resolve = app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve');
     expect(resolve?.body).toEqual({ expectedRevision: 4, reason: 'Provider confirmed the charge' });
+  });
+
+  it('tour issue 4 (SPK-UX-010, SPK-SCHED-008): an organization-wide exception names its category, owner and steps in words, and its times are in the facility zone', async () => {
+    const app = createTestApp({
+      routes: routes({
+        facilityId: null,
+        category: 'enrollment.cancellation_consequence_pending',
+        title: 'Cancellation accepted with a refund of $80.00 to settle',
+        ownerQueue: 'finance_operator',
+        // 06:15 UTC is 23:15 the evening before in Los Angeles (PDT).
+        openedAt: '2026-10-24T06:15:00.000Z',
+        history: [
+          {
+            at: '2026-10-24T06:15:00.000Z',
+            action: 'exceptions.opened',
+            actorLabel: 'system',
+            reason: null,
+          },
+        ],
+        nextActions: [
+          {
+            action: 'finance.reconcile_payment',
+            verb: 'open',
+            label: 'Reconcile the payment with the provider',
+            method: 'POST',
+            href: `/v1/payments/${PAYMENT_ID}/reconcile`,
+          },
+        ],
+      }),
+    });
+    render(app.at(PATH));
+    const facts = await screen.findByLabelText('Exception details');
+    expect(within(facts).getByText('Cancellation money to settle')).toBeInTheDocument();
+    expect(within(facts).getByText('Finance operator')).toBeInTheDocument();
+    expect(within(facts).getByText('Whole organization')).toBeInTheDocument();
+    expect(within(facts).getByText(/Oct 23.*11:15.*PDT/)).toBeInTheDocument();
+    const history = screen.getByRole('list', { name: 'Resolution history' });
+    expect(history).toHaveTextContent(/Oct 23.*11:15.*PDT: Opened by system/);
+    const page = screen
+      .getByRole('region', { name: 'Next permitted actions' })
+      .closest('.exception');
+    for (const code of [
+      'enrollment.cancellation_consequence_pending',
+      'finance_operator',
+      'finance.reconcile_payment',
+      'exceptions.opened',
+      'UTC',
+    ]) {
+      expect(page).not.toHaveTextContent(code);
+    }
   });
 
   it('offers no workflow buttons when the API lists none for the viewer', async () => {
@@ -522,7 +574,8 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/audit-records')).toBe(false);
     await user.click(within(audit).getByRole('button', { name: 'Show audit history' }));
     const list = await within(audit).findByRole('list', { name: 'Audit history' });
-    expect(within(list).getByText('exceptions.manage')).toBeInTheDocument();
+    // The action in words, not its id (tour issue 4).
+    expect(within(list).getByText('Manage exceptions')).toBeInTheDocument();
     expect(within(list).getByText(/Staff GM · revision 3 to 4/)).toBeInTheDocument();
     expect(within(list).getByText('Reason: Called the provider')).toBeInTheDocument();
     // Details (which can carry masked contacts) are not shown.

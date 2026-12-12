@@ -30,7 +30,6 @@ import {
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
 import {
   dateToInstant,
-  formatInstant,
   formatMoney,
   humanize,
   parseMoneyInput,
@@ -53,6 +52,7 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
 type Credit = Schema<'Credit'>;
 type CreditUse = Schema<'CreditUse'>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -174,6 +174,7 @@ function CreditActions({ credit }: { credit: Credit }) {
 }
 
 function CreditCard({ credit }: { credit: Credit }) {
+  const instant = useInstant();
   return (
     <li aria-labelledby={`credit-${credit.id}`}>
       <div className="row-text">
@@ -193,16 +194,14 @@ function CreditCard({ credit }: { credit: Credit }) {
             // Credit expiry rules are pending (SPK-PAY-009): no expiry date makes no policy claim.
             [
               'Expiry',
-              credit.expiresAt
-                ? formatInstant(credit.expiresAt)
-                : 'No date set (expiry rules pending)',
+              credit.expiresAt ? instant(credit.expiresAt) : 'No date set (expiry rules pending)',
             ],
             [
               'Source',
               `${humanize(credit.sourceKind)}${credit.sourceId ? ` (${credit.sourceId.slice(0, 8)})` : ''}`,
             ],
             ['Reason', credit.reason],
-            ['Approved', formatInstant(credit.approvedAt)],
+            ['Approved', instant(credit.approvedAt)],
           ]}
         />
         {credit.redemptions.length > 0 ? (
@@ -210,7 +209,7 @@ function CreditCard({ credit }: { credit: Credit }) {
             {credit.redemptions.map((r) => (
               <li key={r.id}>
                 {r.kind === 'redeem' ? 'Redeemed' : 'Reversal'}{' '}
-                {formatMoney(r.amountMinor, credit.currency)} on {formatInstant(r.redeemedAt)} (
+                {formatMoney(r.amountMinor, credit.currency)} on {instant(r.redeemedAt)} (
                 {humanize(r.referenceType)})
               </li>
             ))}

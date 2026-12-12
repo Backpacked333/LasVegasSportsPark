@@ -65,7 +65,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Point of sale (SCR-S-55)' }));
+    await user.click(within(nav).getByRole('link', { name: 'Point of sale' }));
     const pageEl = await screen.findByTestId('package-g-point-of-sale');
     expect(pageEl).toHaveAccessibleName('Point of sale');
     const notice = await within(pageEl).findByTestId('state-turned-off');
@@ -531,7 +531,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     });
     render(app.at(`${POS}/sessions/${SESSION_ID}`));
     expect(
-      await screen.findByText('Selling needs the permission finance.operate_register.'),
+      await screen.findByText('Selling needs permission to sell at a register.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Start a sale' })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Close the session' })).toBeNull();

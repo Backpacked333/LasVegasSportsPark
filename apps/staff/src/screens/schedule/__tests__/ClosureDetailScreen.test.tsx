@@ -385,9 +385,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     render(app.at('/schedule/closures/c1'));
     await user.click(await screen.findByLabelText(/Cancel them now/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
-    expect(
-      await screen.findByText(/the permission scheduling\.manage_closures/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage closures/)).toBeInTheDocument();
   });
 
   it('SPK-UX-008 stale version: an apply refused as STALE_REVISION offers a Reload button that re-reads the closure', async () => {
@@ -521,7 +519,7 @@ describe('SCR-S-06 closure withdrawal (SPK-FAC-003)', () => {
     await user.click(screen.getByRole('button', { name: 'Withdraw closure' }));
     expect(
       await screen.findByText(
-        /Withdrawing the closure is not available to you\. Your role does not include the permission scheduling\.manage_closures/,
+        /Withdrawing the closure is not available to you\. Your role does not include permission to manage closures\./,
       ),
     ).toBeInTheDocument();
     app.fake.set('POST /closures/{id}/withdraw', () =>
@@ -655,9 +653,7 @@ describe('SCR-S-06 closures list', () => {
       fireEvent.change(within(field).getByLabelText('Time'), { target: { value: time } });
     }
     await user.click(screen.getByRole('button', { name: 'Preview impact' }));
-    expect(
-      await screen.findByText(/the permission scheduling\.manage_closures/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage closures/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create pending closure' })).toBeNull();
   });
 

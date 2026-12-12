@@ -13,9 +13,10 @@ import { useNow } from '../../providers/AppProviders';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatInstant, formatMoney, humanize, shortRef } from './format';
+import { formatMoney, humanize, shortRef } from './format';
 import { PAYMENT_STATUS } from './labels';
 import { PersonName } from './names';
+import { useInstant } from './facilities';
 
 type Attempt = Schema<'PaymentAttempt'>;
 
@@ -28,6 +29,7 @@ export interface PaymentFilter {
 }
 
 function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boolean }) {
+  const instant = useInstant();
   const now = useNow();
   return (
     <li>
@@ -42,12 +44,12 @@ function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boole
               Payer <PersonName id={attempt.payerPersonId} fallback="Payer" /> ·{' '}
             </>
           ) : null}
-          {attempt.provider} · created {formatInstant(attempt.createdAt, 'UTC')}
+          {attempt.provider} · created {instant(attempt.createdAt)}
           {attempt.evidenceSource ? ` · evidence ${humanize(attempt.evidenceSource)}` : ''}
         </span>
         {attempt.status === 'unknown' ? (
           <span>
-            Unknown since {formatInstant(attempt.unknownSince, 'UTC')}
+            Unknown since {instant(attempt.unknownSince)}
             {attempt.unknownSince ? ` (${formatAge(new Date(attempt.unknownSince), now)})` : ''}:
             reconcile before anything else; do not take payment again. Owner: finance operator
             queue.

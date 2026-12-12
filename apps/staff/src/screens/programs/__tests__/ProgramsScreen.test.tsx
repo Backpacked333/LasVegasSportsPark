@@ -247,7 +247,7 @@ describe('SCR-S-14 ProgramsScreen', () => {
     await user.type(screen.getByLabelText(/^Activity type/), 'futsal');
     await user.click(screen.getByRole('button', { name: 'Create program' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/catalog\.manage_programs/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to manage programs/)).toBeInTheDocument();
   });
 
   it('disables creation offline and keeps what was typed', async () => {

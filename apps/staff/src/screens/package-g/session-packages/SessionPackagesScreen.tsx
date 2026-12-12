@@ -77,7 +77,7 @@ function PackageOfferings() {
       <h3 id="package-offerings-title">Package offerings</h3>
       <p className="caption">
         Read-only: credits, eligible sessions and expiry are set with the offering in Programs and
-        camps (SCR-S-14).
+        camps.
       </p>
       <QueryBoundary
         query={pages}

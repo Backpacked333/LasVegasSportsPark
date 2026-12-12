@@ -234,7 +234,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Validate and publish' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/catalog\.publish_offering/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to publish offering/)).toBeInTheDocument();
   });
 
   it('keeps the offering on screen offline with its age and disables the commands', async () => {

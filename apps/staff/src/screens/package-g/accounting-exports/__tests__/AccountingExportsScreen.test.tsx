@@ -70,9 +70,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(
-      within(nav).getByRole('link', { name: 'Accounting export batches (SCR-S-57)' }),
-    );
+    await user.click(within(nav).getByRole('link', { name: 'Accounting export batches' }));
     const pageEl = await screen.findByTestId('package-g-accounting-exports');
     expect(pageEl).toHaveAccessibleName('Accounting export batches');
     const notice = await within(pageEl).findByTestId('state-turned-off');
@@ -476,7 +474,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(BASE));
     expect(
-      await screen.findByText('Preparing batches needs the permission finance.export_accounting.'),
+      await screen.findByText('Preparing batches needs permission to prepare accounting exports.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
   });

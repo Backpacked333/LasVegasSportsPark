@@ -336,7 +336,7 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     const step = await screen.findByTestId('open-amount-approval');
     expect(
       await within(step).findByText(
-        /Approving needs the permission finance.approve_open_amount_line/,
+        /Approving needs permission to approve an open amount, which your role does not/,
       ),
     ).toBeInTheDocument();
     expect(within(step).queryByRole('button', { name: /^Approve/ })).toBeNull();

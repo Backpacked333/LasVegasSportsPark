@@ -37,6 +37,7 @@ import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { MAPPINGS_PREFIX } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Mapping = Schema<'AccountingMapping'>;
 type LedgerAccount = Schema<'LedgerAccount'>;
@@ -252,7 +253,7 @@ function ProposeMapping({ initialAccount }: { initialAccount: LedgerAccount | ''
   if (!offer.allowed(ACCOUNTING_ACTIONS.manageMappings)) {
     return (
       <p className="caption">
-        Proposing mappings needs the permission {ACCOUNTING_ACTIONS.manageMappings}.
+        Proposing mappings needs {permissionPhrase(ACCOUNTING_ACTIONS.manageMappings)}.
       </p>
     );
   }

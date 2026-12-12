@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readZonedInput as sharedReadZonedInput } from '../../schedule-facilities/time';
 import { inputZoneHint as sharedInputZoneHint } from '../../../ui/time';
-import { formatClock, initialsOf, inputZoneHint, readZonedInput } from '../format';
+import { formatClock, formatInstant, initialsOf, inputZoneHint, readZonedInput } from '../format';
 
 describe('operations date-and-time fields (SPK-SCHED-008, SPK-UX-010)', () => {
   it('are read and named by the shared helpers, not a copy with its own rules or words', () => {
@@ -42,6 +42,16 @@ describe('field-side display helpers (SPK-SCHED-008, SPK-UX-007)', () => {
     // 16:00 UTC on 24 Oct 2026 is 09:00 in Los Angeles (PDT).
     expect(formatClock('2026-10-24T16:00:00.000Z', 'America/Los_Angeles')).toBe('09:00');
     expect(formatClock('2026-10-24T16:00:00.000Z', 'UTC')).toBe('16:00');
+  });
+
+  it('tour issue 4 (SPK-SCHED-008): formatInstant names a US facility zone as staff read it, never "GMT-8"', () => {
+    // 03:00 UTC on 12 Dec 2026 is 19:00 the evening before in Los Angeles (PST).
+    expect(formatInstant('2026-12-12T03:00:00.000Z', 'America/Los_Angeles')).toBe(
+      'Fri 11 Dec, 19:00 PST',
+    );
+    expect(formatInstant('2026-10-24T16:00:00.000Z', 'America/Los_Angeles')).toBe(
+      'Sat 24 Oct, 09:00 PDT',
+    );
   });
 
   it('initialsOf takes the first and last name initials, decorative beside the written name', () => {

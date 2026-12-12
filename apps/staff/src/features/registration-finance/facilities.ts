@@ -10,11 +10,11 @@
  * Today screen's read). A facility without a known zone is shown and entered in UTC, and the form
  * says so.
  */
-import { useMemo } from 'react';
-import { hasAnswered, useFacilityDirectory } from '../../api/facility-directory';
+import { useCallback, useMemo } from 'react';
+import { hasAnswered, useFacilityDirectory, useHomeTimeZone } from '../../api/facility-directory';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
-import { shortRef } from './format';
+import { formatInstant, shortRef } from './format';
 
 export interface FacilityInfo {
   id: string;
@@ -61,4 +61,20 @@ export function useFacilities() {
           : 'No facility',
     };
   }, [directory.data, directorySettled, me.data, me.errorUpdatedAt, me.fetchStatus]);
+}
+
+/**
+ * Instants on the finance and registration screens in the viewer's facility zone (SPK-SCHED-008;
+ * tour issues 4 and 5): a payment, refund or obligation belongs to no single facility, so it is
+ * shown in the zone of the facility the viewer works in, or the one zone their facilities share,
+ * with the zone named; never in UTC or the device's zone while a facility zone is known. A due date
+ * at local midnight reads as the facility's day, the day the family's app shows.
+ */
+export function useInstant(): (iso: string | null | undefined, timeZone?: string | null) => string {
+  const home = useHomeTimeZone();
+  return useCallback(
+    (iso: string | null | undefined, timeZone?: string | null) =>
+      formatInstant(iso, timeZone ?? home),
+    [home],
+  );
 }

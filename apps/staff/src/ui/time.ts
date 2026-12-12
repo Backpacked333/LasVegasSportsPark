@@ -93,3 +93,24 @@ export function localInputToIso(value: string): string | null {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
+
+/**
+ * The short name of a zone at an instant as staff read it ("PST", "PDT", "EST"), from US English
+ * names, the dashboard's language: British English data names US zones by offset ("GMT-8"), which
+ * read as a raw value on the referee and workspace screens (tour issue 4). The device's zone when
+ * `timeZone` is not given; empty when the platform names none.
+ */
+export function zoneAbbreviation(at: Date, timeZone?: string | null): string {
+  try {
+    return (
+      new Intl.DateTimeFormat('en-US', {
+        timeZoneName: 'short',
+        ...(timeZone ? { timeZone } : {}),
+      })
+        .formatToParts(at)
+        .find((p) => p.type === 'timeZoneName')?.value ?? ''
+    );
+  } catch {
+    return '';
+  }
+}

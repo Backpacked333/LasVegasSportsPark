@@ -15,7 +15,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
 import { Facts } from '../../features/registration-finance/fields';
-import { formatInstant, formatMoney, humanize } from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import {
   PAYMENT_STATUS,
   paymentUnresolved,
@@ -32,9 +32,11 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
 const PAYMENT_KEY = ['api', '/payments/{id}'] as const;
 
 export function PaymentAttemptScreen() {
+  const instant = useInstant();
   const { paymentId = '' } = useParams();
   const online = useOnline();
   const now = useNow();
@@ -78,10 +80,10 @@ export function PaymentAttemptScreen() {
                   [
                     'Unknown since',
                     data.unknownSince
-                      ? `${formatInstant(data.unknownSince)} (${formatAge(new Date(data.unknownSince), now)})`
+                      ? `${instant(data.unknownSince)} (${formatAge(new Date(data.unknownSince), now)})`
                       : 'Not unknown',
                   ],
-                  ['Resolved', formatInstant(data.resolvedAt)],
+                  ['Resolved', instant(data.resolvedAt)],
                   ['Failure reason', data.failureReason ?? 'None'],
                 ]}
               />
@@ -93,9 +95,7 @@ export function PaymentAttemptScreen() {
                   <Link to={`/finance/obligations/${data.obligationId}`}>Obligation</Link>
                 ) : null}
                 {data.status === 'succeeded' ? (
-                  <Link to={`/finance/payments/${data.id}/refunds`}>
-                    Refund this payment (SCR-S-37)
-                  </Link>
+                  <Link to={`/finance/payments/${data.id}/refunds`}>Refund this payment</Link>
                 ) : null}
               </nav>
               {unresolved ? (
@@ -152,7 +152,7 @@ export function PaymentAttemptScreen() {
                       <li key={r.id}>
                         <Link to={`/finance/refunds/${r.id}`}>
                           {formatMoney(r.amountMinor, r.currency)} requested{' '}
-                          {formatInstant(r.requestedAt, 'UTC')}
+                          {instant(r.requestedAt)}
                         </Link>
                         <StatusBadge {...refundBadge(r.status, r.reversedAt)} />
                       </li>

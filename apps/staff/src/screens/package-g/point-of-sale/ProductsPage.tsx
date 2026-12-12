@@ -39,6 +39,7 @@ import { CheckboxGroup, SelectField, TextField } from '../../../ui/FormFields';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Product = Schema<'PosProduct'>;
 
@@ -365,7 +366,7 @@ function CreateProduct({
   if (!offer.allowed(POS_ACTIONS.manageProducts, target)) {
     return (
       <p className="caption">
-        Creating products needs the permission {POS_ACTIONS.manageProducts}.
+        Creating products needs {permissionPhrase(POS_ACTIONS.manageProducts)}.
       </p>
     );
   }

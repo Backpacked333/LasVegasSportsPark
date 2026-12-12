@@ -473,7 +473,7 @@ describe('SCR-S-52 Parties', () => {
       'Staff coverage is not available to you at this facility',
     );
     expect(within(staffing).getByTestId('state-unavailable')).toHaveTextContent(
-      'workforce.view_assignments',
+      'permission to view assignments',
     );
     expect(app.fake.requests.some((r) => r.route === '/assignment-requirements')).toBe(false);
     first.unmount();

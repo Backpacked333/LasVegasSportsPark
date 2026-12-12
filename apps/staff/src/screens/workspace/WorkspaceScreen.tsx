@@ -36,6 +36,7 @@ import './workspace.css';
 import { GlassCard } from '../../ui/glass/GlassCard';
 import { CoachNow } from './coach/CoachNow';
 import { currentSession } from './coach/tile-model';
+import { zoneAbbreviation } from '../../ui/time';
 
 type WorkspaceAssignment = Schema<'WorkspaceAssignment'>;
 type AssignmentStatus = WorkspaceAssignment['assignment']['status'];
@@ -194,13 +195,6 @@ export function untilText(ms: number): string {
   return `in ${days} day${days === 1 ? '' : 's'}`;
 }
 
-function zoneName(at: Date, timeZone: string): string {
-  const part = new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'short' })
-    .formatToParts(at)
-    .find((p) => p.type === 'timeZoneName');
-  return part?.value ?? '';
-}
-
 /**
  * The night-pitch "now" board at the top of the workspace (SPK-UX-007): the time in the facility
  * zone of the viewer's next activity, how many offers wait for an answer, and the accepted
@@ -238,7 +232,7 @@ function NowBoard({ items }: { items: readonly WorkspaceAssignment[] }) {
       </div>
       <span className="ws-now-clock">
         {formatClock(now.toISOString(), zone)}
-        {zone ? <span className="ws-now-zone"> {zoneName(now, zone)}</span> : null}
+        {zone ? <span className="ws-now-zone"> {zoneAbbreviation(now, zone)}</span> : null}
       </span>
       <div className="ws-now-chips">
         <span className="ws-now-chip" data-attention={offers > 0}>

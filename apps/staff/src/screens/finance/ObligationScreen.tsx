@@ -12,7 +12,7 @@
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { Facts } from '../../features/registration-finance/fields';
-import { formatInstant, formatMoney, shortRef } from '../../features/registration-finance/format';
+import { formatMoney, shortRef } from '../../features/registration-finance/format';
 import {
   INSTALLMENT_STATUS,
   OBLIGATION_MODE,
@@ -28,7 +28,9 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { Debtor } from './ObligationsScreen';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
 export function OrderSection({ orderId }: { orderId: string }) {
+  const instant = useInstant();
   const order = useApiQuery({ path: '/orders/{id}', request: { path: { id: orderId } } });
   return (
     <section className="rf-panel" aria-labelledby="order-title">
@@ -101,7 +103,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
                 ['Total', formatMoney(data.totalMinor, data.currency)],
                 ['Credits applied', formatMoney(data.creditsAppliedMinor, data.currency)],
                 ['Due at checkout', formatMoney(data.dueNowMinor, data.currency)],
-                ['Paid', formatInstant(data.paidAt)],
+                ['Paid', instant(data.paidAt)],
               ]}
             />
             {data.installmentPlanId ? (
@@ -115,6 +117,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
 }
 
 function InstallmentPlanSection({ planId }: { planId: string }) {
+  const instant = useInstant();
   const plan = useApiQuery({ path: '/installment-plans/{id}', request: { path: { id: planId } } });
   return (
     <section aria-labelledby="plan-title">
@@ -134,7 +137,7 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
                   ['Plan status', data.status],
                   ['Total', formatMoney(data.totalMinor, data.currency)],
                   ['Outstanding', formatMoney(data.outstandingMinor, data.currency)],
-                  ['Authorized', formatInstant(data.authorization.authorizedAt)],
+                  ['Authorized', instant(data.authorization.authorizedAt)],
                   [
                     'Retry policy',
                     `${data.retryPolicy.maxAttempts} attempts, every ${data.retryPolicy.retryIntervalHours} hours`,
@@ -166,10 +169,10 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
                         <td>{installment.sequence}</td>
                         <td>{formatMoney(installment.amountMinor, installment.currency)}</td>
                         <td>
-                          {formatInstant(installment.dueAt)}
+                          {instant(installment.dueAt)}
                           {installment.dueAt !== installment.originalDueAt ? (
                             <div className="caption">
-                              Originally {formatInstant(installment.originalDueAt)}
+                              Originally {instant(installment.originalDueAt)}
                             </div>
                           ) : null}
                         </td>
@@ -186,12 +189,12 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
                           extension(s)
                           {installment.nextRetryAt ? (
                             <div className="caption">
-                              Next retry {formatInstant(installment.nextRetryAt)}
+                              Next retry {instant(installment.nextRetryAt)}
                             </div>
                           ) : null}
                           {installment.noticeSentAt ? (
                             <div className="caption">
-                              Notice sent {formatInstant(installment.noticeSentAt)}
+                              Notice sent {instant(installment.noticeSentAt)}
                             </div>
                           ) : null}
                         </td>
@@ -209,6 +212,7 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
 }
 
 export function ObligationScreen() {
+  const instant = useInstant();
   const { obligationId = '' } = useParams();
   const obligation = useApiQuery({
     path: '/obligations/{id}',
@@ -231,7 +235,7 @@ export function ObligationScreen() {
               <StatusBadge {...OBLIGATION_STATUS[data.status]} />{' '}
               <span className="caption">
                 <Debtor obligation={data} /> · {OBLIGATION_MODE[data.mode]} · due{' '}
-                {formatInstant(data.dueAt)}
+                {instant(data.dueAt)}
               </span>
             </p>
             {data.responsiblePayerPersonId ? (
@@ -284,7 +288,7 @@ export function ObligationScreen() {
             </section>
             <p>
               <Link to={`/finance/reconciliation?obligation=${data.id}`}>
-                Record a cash or external tender against this obligation (SCR-S-38)
+                Record a cash or external tender against this obligation
               </Link>
             </p>
           </>

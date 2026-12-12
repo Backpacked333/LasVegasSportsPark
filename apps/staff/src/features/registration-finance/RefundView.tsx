@@ -8,8 +8,9 @@ import type { Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Facts } from './fields';
-import { formatInstant, formatMoney, humanize } from './format';
+import { formatMoney, humanize } from './format';
 import { RESERVATION_STATUS, refundBadge } from './labels';
+import { useInstant } from './facilities';
 
 export function RefundView({
   refund,
@@ -18,6 +19,7 @@ export function RefundView({
   refund: Schema<'Refund'>;
   showPaymentLink?: boolean;
 }) {
+  const instant = useInstant();
   const { refundable } = refund;
   return (
     <div role="group" aria-label="Refund">
@@ -45,10 +47,10 @@ export function RefundView({
           ['Reason', refund.reason],
           ['Provider reference', refund.providerReference ?? 'None recorded'],
           ['Failure reason', refund.failureReason ?? 'None'],
-          ['Unknown since', formatInstant(refund.unknownSince)],
-          ['Resolved', formatInstant(refund.resolvedAt)],
-          ...(refund.reversedAt ? ([['Reversed', formatInstant(refund.reversedAt)]] as const) : []),
-          ['Requested', formatInstant(refund.createdAt)],
+          ['Unknown since', instant(refund.unknownSince)],
+          ['Resolved', instant(refund.resolvedAt)],
+          ...(refund.reversedAt ? ([['Reversed', instant(refund.reversedAt)]] as const) : []),
+          ['Requested', instant(refund.createdAt)],
         ]}
       />
       <Facts

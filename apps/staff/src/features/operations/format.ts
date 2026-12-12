@@ -4,20 +4,25 @@
  * feed gives the facility timezone (SPK-SCHED-008), otherwise the device zone, always labelled so a
  * device time is never presented as facility time. Money is minor units plus currency (SPK-PAY-001).
  */
+import { zoneAbbreviation } from '../../ui/time';
 
-/** "Sat 24 Oct, 10:00 PDT" in the given IANA zone (or the device zone when unknown). */
+/**
+ * "Sat 24 Oct, 10:00 PDT" in the given IANA zone (or the device zone when unknown). The zone is
+ * named in US English ("PST", never "GMT-8", tour issue 4), the 24-hour clock is kept.
+ */
 export function formatInstant(iso: string, timeZone?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat('en-GB', {
+  const text = new Intl.DateTimeFormat('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    timeZoneName: 'short',
     ...(timeZone ? { timeZone } : {}),
   }).format(date);
+  const zone = zoneAbbreviation(date, timeZone);
+  return zone ? `${text} ${zone}` : text;
 }
 
 /** "Sat 24 Oct, 10:00 PDT to 11:00" */

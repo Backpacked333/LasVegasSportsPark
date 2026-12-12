@@ -54,6 +54,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ACCESS_PATHS, DEVICES_QUERY_PREFIX } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Device = Schema<'AccessDevice'>;
 
@@ -286,7 +287,7 @@ function EventIngestion({ zone }: { zone: string | null }) {
   if (!allowed) {
     return (
       <p className="caption">
-        Reading the events devices send needs the permission {CORE_ACTIONS.viewProviderEvents}.
+        Reading the events devices send needs {permissionPhrase(CORE_ACTIONS.viewProviderEvents)}.
       </p>
     );
   }
@@ -379,7 +380,7 @@ function RegisterDevice({
   if (!offer.allowed(ACCESS_ACTIONS.registerDevice, facilityId)) {
     return (
       <p className="caption">
-        Registering devices needs the permission {ACCESS_ACTIONS.registerDevice}.
+        Registering devices needs {permissionPhrase(ACCESS_ACTIONS.registerDevice)}.
       </p>
     );
   }

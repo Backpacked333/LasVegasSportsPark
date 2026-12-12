@@ -424,7 +424,7 @@ describe('SCR-S-51 Rentals', () => {
     });
     render(app.at(DETAIL));
     const denied = await screen.findByText(/Approving rentals is not available to you/);
-    expect(denied).toHaveTextContent('enrollment.decide_booking');
+    expect(denied).toHaveTextContent('permission to decide booking');
     expect(screen.queryByRole('button', { name: 'Decline the request…' })).toBeNull();
   });
 

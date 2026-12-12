@@ -51,19 +51,14 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { EligibilityView } from '../../features/registration-finance/Eligibility';
-import { useFacilities } from '../../features/registration-finance/facilities';
+import { useFacilities, useInstant } from '../../features/registration-finance/facilities';
 import {
   Facts,
   SelectField,
   TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
-import {
-  formatInstant,
-  formatMoney,
-  humanize,
-  shortRef,
-} from '../../features/registration-finance/format';
+import { formatMoney, humanize, shortRef } from '../../features/registration-finance/format';
 import {
   BASKET_STATUS,
   CHECKOUT_STATUS,
@@ -478,6 +473,7 @@ function AddLine({ basket }: { basket: Basket }) {
 }
 
 function QuoteView({ quote }: { quote: Quote }) {
+  const instant = useInstant();
   const now = useNow();
   const expired = quote.status === 'expired' || new Date(quote.expiresAt) <= now;
   return (
@@ -485,7 +481,7 @@ function QuoteView({ quote }: { quote: Quote }) {
       <p>
         <StatusBadge {...QUOTE_STATUS[expired ? 'expired' : quote.status]} />{' '}
         <span className="caption">
-          Quote {shortRef(quote.id)} valid until {formatInstant(quote.expiresAt)} (server-owned)
+          Quote {shortRef(quote.id)} valid until {instant(quote.expiresAt)} (server-owned)
         </span>
       </p>
       <div className="rf-table-wrap">
@@ -556,8 +552,7 @@ function QuoteView({ quote }: { quote: Quote }) {
               ? 'None'
               : quote.futureObligations
                   .map(
-                    (o) =>
-                      `${formatMoney(o.amountMinor, quote.currency)} due ${formatInstant(o.dueAt)}`,
+                    (o) => `${formatMoney(o.amountMinor, quote.currency)} due ${instant(o.dueAt)}`,
                   )
                   .join('; '),
           ],
@@ -617,9 +612,7 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
             Do not take payment again. The attempt must be reconciled from provider evidence first
             (SPK-PAY-007).
           </p>
-          <Link to={`/finance/payments/${checkout.payment.id}`}>
-            Reconcile the payment attempt (SCR-S-36)
-          </Link>
+          <Link to={`/finance/payments/${checkout.payment.id}`}>Reconcile the payment attempt</Link>
         </div>
       ) : null}
       {checkout.status === 'recovery_required' ? (
@@ -959,6 +952,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
 }
 
 function BasketView({ basket }: { basket: Basket }) {
+  const instant = useInstant();
   const online = useOnline();
   const now = useNow();
   const queryClient = useQueryClient();
@@ -992,7 +986,7 @@ function BasketView({ basket }: { basket: Basket }) {
           [
             'Hold expires',
             basket.holdExpiresAt
-              ? `${formatInstant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
+              ? `${instant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
               : 'No hold',
           ],
         ]}
@@ -1020,7 +1014,7 @@ function BasketView({ basket }: { basket: Basket }) {
                   <StatusBadge {...HOLD_STATUS[h.status]} />
                   <span className="caption">
                     Pool {shortRef(h.poolId)} · quantity {h.quantity} · expires{' '}
-                    {formatInstant(h.expiresAt)}
+                    {instant(h.expiresAt)}
                     {h.status === 'active' && new Date(h.expiresAt) <= now
                       ? ' (expiry reached; the server decides)'
                       : ''}

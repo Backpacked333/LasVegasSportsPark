@@ -367,7 +367,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     render(app.at('/schedule/drafts/d1/publish'));
     await user.click(await screen.findByRole('button', { name: 'Publish 1 change' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/the permission scheduling\.publish_schedule/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to publish schedule/)).toBeInTheDocument();
   });
 
   it('offline: publishing is disabled and says it needs a connection', async () => {

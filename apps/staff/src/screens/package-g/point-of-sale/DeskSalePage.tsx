@@ -23,6 +23,7 @@
 import { ApiError, type Schema } from '@sportspark/api-client';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useHomeTimeZone } from '../../../api/facility-directory';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { useKeyedCommands } from '../../../features/operations/commands';
 import { useOperatingFacility } from '../../../features/operations/context';
@@ -68,6 +69,8 @@ export function DeskSalePage() {
   const [params, setParams] = useSearchParams();
   const householdId = params.get('household');
   const facility = useOperatingFacility();
+  const home = useHomeTimeZone();
+  const dueZone = facility.timezone ?? home;
   const api = useApi();
   const now = useNow(60_000);
   const household = useApiQuery({
@@ -373,9 +376,12 @@ export function DeskSalePage() {
                   </b>
                   <span className="ds-tile-meta" data-tone={soon ? 'warning' : undefined}>
                     {soon ? '▲ ' : ''}Due{' '}
-                    {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(
-                      due,
-                    )}
+                    {new Intl.DateTimeFormat('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      // The facility's day, the day the family's app shows (tour issue 5).
+                      ...(dueZone ? { timeZone: dueZone } : {}),
+                    }).format(due)}
                   </span>
                   <b className="ds-tile-price">{formatMoney(owedMinor(o), o.totals.currency)}</b>
                   {chosen ? (

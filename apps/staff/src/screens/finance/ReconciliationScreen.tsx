@@ -683,8 +683,8 @@ export function ReconciliationScreen() {
         owner={PENDING.accounting.owner}
       />
       <p className="caption">
-        Export batches to an accounting system are a conditional screen (SCR-S-57, in the Finance
-        navigation), used only when the organization turns that capability on (DEC-016, DEC-081).
+        Export batches to an accounting system are a conditional screen (in the Finance navigation),
+        used only when the organization turns that capability on.
       </p>
     </section>
   );

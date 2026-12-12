@@ -366,7 +366,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     await chooseFacility(user);
     expect(
       await screen.findByText(
-        'Reading the events devices send needs the permission core.view_provider_events.',
+        'Reading the events devices send needs permission to view the events providers and devices send.',
       ),
     ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/provider-events')).toBe(false);

@@ -136,7 +136,12 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
 }
 
 const notAvailable = (permission: string) =>
-  new RegExp(`Your role does not include the permission ${permission.replace('.', '\\.')}`);
+  // The permission in words, never its action id (tour issue 4).
+  new RegExp(
+    `Your role does not include permission to ${permission
+      .slice(permission.indexOf('.') + 1)
+      .replaceAll('_', ' ')}\\.`,
+  );
 
 describe('schedule and facilities: permission restriction from GET /v1/me/permissions', () => {
   it('SCR-S-04: without scheduling.manage_drafts the draft reads only, naming the permission', async () => {

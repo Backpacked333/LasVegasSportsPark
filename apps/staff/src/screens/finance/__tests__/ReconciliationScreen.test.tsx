@@ -59,7 +59,8 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       screen.getByRole('link', { name: 'Open the refunds with an unknown result' }),
     ).toHaveAttribute('href', '/finance/credits');
     expect(screen.getByText(/depends on DEC-022/)).toBeInTheDocument();
-    expect(screen.getByText(/a conditional screen \(SCR-S-57/)).toBeInTheDocument();
+    // No inventory screen id in the text (tour issue 4).
+    expect(screen.getByText(/a conditional screen \(in the Finance/)).toBeInTheDocument();
     expect(
       app.fake.requests.find((r) => r.route === '/finance/reconciliation-report')?.query,
     ).toEqual({

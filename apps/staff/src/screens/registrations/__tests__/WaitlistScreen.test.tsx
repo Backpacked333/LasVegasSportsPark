@@ -262,6 +262,6 @@ describe('SCR-S-26 WaitlistScreen', () => {
     await user.type(screen.getByLabelText(/^Reason for offering/), 'Seat freed');
     await user.click(screen.getByRole('button', { name: 'Offer the place' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/enrollment\.manage_waitlist/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to manage waitlist/)).toBeInTheDocument();
   });
 });

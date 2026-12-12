@@ -73,7 +73,7 @@ describe('SCR-S-53 Memberships', () => {
     const app = createTestApp({ routes: { ...routes(), 'GET /me/permissions': mePermissions() } });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Memberships (SCR-S-53)' }));
+    await user.click(within(nav).getByRole('link', { name: 'Memberships' }));
     const pageEl = await screen.findByTestId('package-g-memberships');
     expect(pageEl).toHaveAccessibleName('Memberships');
     const off = await within(pageEl).findByTestId('state-turned-off');
@@ -381,7 +381,7 @@ describe('SCR-S-53 Memberships', () => {
     expect(screen.queryByRole('button', { name: 'Book an included session…' })).toBeNull();
     expect(screen.getByRole('form', { name: 'Suspend the membership' })).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'cancel or transfer this membership (SCR-S-27)' }),
+      screen.getByRole('link', { name: 'cancel or transfer this membership' }),
     ).toHaveAttribute('href', `/registrations/enrollments/${MEMBERSHIP_ENROLLMENT_ID}`);
   });
 
@@ -396,7 +396,7 @@ describe('SCR-S-53 Memberships', () => {
     });
     render(app.at(DETAIL));
     const denied = await screen.findByText(/Suspending memberships is not available to you/);
-    expect(denied).toHaveTextContent('enrollment.manage_membership_suspension');
+    expect(denied).toHaveTextContent('permission to manage membership suspension');
     expect(screen.queryByRole('form', { name: 'Suspend the membership' })).toBeNull();
   });
 
@@ -498,7 +498,7 @@ describe('SCR-S-53 Memberships', () => {
     render(noRead.at(DETAIL));
     expect(
       await screen.findByText(/Reading session bookings is not available to you/),
-    ).toHaveTextContent('enrollment.read_session_booking');
+    ).toHaveTextContent('permission to read session booking');
     expect(noRead.fake.requests.some((r) => r.route === '/session-bookings')).toBe(false);
   });
 

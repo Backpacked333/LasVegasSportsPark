@@ -65,7 +65,7 @@ describe('SCR-S-54 Session packages', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Session packages (SCR-S-54)' }));
+    await user.click(within(nav).getByRole('link', { name: 'Session packages' }));
     const pageEl = await screen.findByTestId('package-g-session-packages');
     expect(pageEl).toHaveAccessibleName('Session packages');
     const off = await within(pageEl).findByTestId('state-turned-off');
@@ -320,7 +320,7 @@ describe('SCR-S-54 Session packages', () => {
     render(noRole.at(PATH));
     expect(
       await screen.findByText(/Reading session packages is not available to you/),
-    ).toHaveTextContent('enrollment.read_package_entitlement');
+    ).toHaveTextContent('permission to read package entitlement');
     expect(noRole.fake.requests.some((r) => r.route === '/package-entitlements')).toBe(false);
   });
   it('SPK-SCHED-008: a session redeemed at another facility is shown in that facility’s zone', async () => {

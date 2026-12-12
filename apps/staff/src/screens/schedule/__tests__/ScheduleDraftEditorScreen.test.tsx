@@ -677,7 +677,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     await user.click(screen.getByLabelText('The entire series'));
     await user.click(screen.getByRole('button', { name: 'Preview affected events' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/the permission scheduling\.manage_events/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to manage events/)).toBeInTheDocument();
   });
 
   it('SCR-S-04 offline: a series preview needs a connection and is never sent as an unknown outcome (§4.15)', async () => {

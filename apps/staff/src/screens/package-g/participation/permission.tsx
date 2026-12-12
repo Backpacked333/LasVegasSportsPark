@@ -14,6 +14,7 @@
 import type { CapabilityId } from '@sportspark/api-client';
 import { usePermissions } from '../../../api/permissions';
 import { StateView } from '../../../ui/StateView';
+import { permissionPhrase } from '../../../ui/codes';
 
 /**
  * The actions behind these screens (apps/api enrollment.actions.ts; the staff coverage of a
@@ -50,7 +51,7 @@ export function NotAvailableToYou({ what, action }: { what: string; action: stri
     <StateView
       variant="unavailable"
       title="Not available to you"
-      description={`${what} is not available to you at this facility. Your role does not include the permission ${action}. Ask an administrator if you need it.`}
+      description={`${what} is not available to you at this facility. Your role does not include ${permissionPhrase(action)}. Ask an administrator if you need it.`}
     />
   );
 }

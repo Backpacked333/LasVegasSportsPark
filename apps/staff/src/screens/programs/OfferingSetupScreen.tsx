@@ -820,13 +820,11 @@ export function OfferingSetupScreen() {
               <OfferingHeader offering={data} />
               <nav aria-label="Offering pages" className="rf-actions">
                 <Link to={`/programs/offerings/${data.id}/publication`}>
-                  Publication and registration (SCR-S-15)
+                  Publication and registration
                 </Link>
-                <Link to={`/registrations/waitlists/${data.id}`}>Waitlist (SCR-S-26)</Link>
+                <Link to={`/registrations/waitlists/${data.id}`}>Waitlist</Link>
                 <MessageScheduleLink subject="offering" id={data.id} />
-                <Link to={`/registrations/enrollments?offering=${data.id}`}>
-                  Enrollments (SCR-S-27)
-                </Link>
+                <Link to={`/registrations/enrollments?offering=${data.id}`}>Enrollments</Link>
               </nav>
               <Facts
                 label="Offering summary"

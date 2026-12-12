@@ -31,6 +31,7 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { formatMoney, humanize } from './format';
 import { severityBadge } from './labels';
+import { permissionPhrase } from '../../ui/codes';
 
 export interface FieldIssue {
   path: string;
@@ -152,7 +153,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
           title="Not available to you"
           description={
             action
-              ? `Your account does not have the permission ${action} for this record. Ask an administrator if you need it.`
+              ? `Your account does not have ${permissionPhrase(action)} for this record. Ask an administrator if you need it.`
               : `Your account is not permitted to do this here. ${error.message}`
           }
         />
