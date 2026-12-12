@@ -35029,6 +35029,74 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/offerings/{id}/coaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The coaches assigned to the published sessions of a published offering, by name only (SPK-STAFF-002, §4.14) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfferingCoaches"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/offerings/{id}/copy": {
         parameters: {
             query?: never;
@@ -67814,6 +67882,20 @@ export type components = {
         OfferingAvailabilityList: {
             items: components["schemas"]["OfferingAvailability"][];
             unavailableOfferingIds: string[];
+        };
+        OfferingCoach: {
+            coachesTeamsOf: {
+                /** Format: uuid */
+                personId: string;
+                teamName: string;
+            }[];
+            displayName: string;
+            sessionCount: number;
+        };
+        OfferingCoaches: {
+            coaches: components["schemas"]["OfferingCoach"][];
+            /** Format: uuid */
+            offeringId: string;
         };
         OfferingEnrollmentSummaries: {
             items: components["schemas"]["OfferingEnrollmentSummary"][];

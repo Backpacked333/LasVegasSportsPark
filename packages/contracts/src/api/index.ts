@@ -32,4 +32,5 @@ export * from './reporting';
 export * from './scheduling-public';
 export * from './scheduling';
 export * from './support';
+export * from './workforce-offering-coaches';
 export * from './workforce';

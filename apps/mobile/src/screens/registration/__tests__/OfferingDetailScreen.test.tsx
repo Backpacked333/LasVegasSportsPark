@@ -7,7 +7,7 @@
  * facts as tags, the description with "Read more", the facts in folds, and the bar's one action.
  */
 import { apiErrorBody, fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import {
   IDS,
   basket,
@@ -20,7 +20,12 @@ import {
   registrationOptions,
 } from '../../../features/registration/testing/fixtures';
 import { createRegistrationTestApp } from '../../../features/registration/testing/registration-test-app';
-import { OfferingDetailScreen, detailActionFor, sessionPattern } from '../OfferingDetailScreen';
+import {
+  OfferingDetailScreen,
+  coachLine,
+  detailActionFor,
+  sessionPattern,
+} from '../OfferingDetailScreen';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() };
@@ -380,6 +385,88 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
         'America/Los_Angeles',
       ),
     ).toBe('Mon & Thu · 5:00 PM');
+  });
+
+  it('handoff 3d: the coach the API names is shown by name; "coaches Ada\'s team" only when the API says so', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}/coaches': {
+          status: 200,
+          body: {
+            offeringId: IDS.offering,
+            coaches: [
+              {
+                displayName: 'Ana Ruiz',
+                sessionCount: 8,
+                coachesTeamsOf: [{ personId: IDS.childA, teamName: 'Desert Foxes U9' }],
+              },
+              { displayName: 'Theo Brandt', sessionCount: 2, coachesTeamsOf: [] },
+            ],
+          },
+        },
+      }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
+    const facts = await screen.findByTestId('offering-facts');
+    expect(
+      await within(facts).findByLabelText("Coach Ana Ruiz. Coaches Ada's team"),
+    ).toBeOnTheScreen();
+    // Name only: the read is asked for this activity and nothing else about the coach is shown.
+    expect(app.fake.requests.some((r) => r.path === `/offerings/${IDS.offering}/coaches`)).toBe(
+      true,
+    );
+    expect(
+      coachLine(
+        [
+          { displayName: 'Ana Ruiz', sessionCount: 8, coachesTeamsOf: [] },
+          { displayName: 'Theo Brandt', sessionCount: 2, coachesTeamsOf: [] },
+        ],
+        () => null,
+      ),
+    ).toEqual({ title: 'Coach Ana Ruiz', detail: 'With 1 more coach' });
+    // A team of somebody outside the family (never sent, but never said either).
+    expect(
+      coachLine(
+        [
+          {
+            displayName: 'Ana Ruiz',
+            sessionCount: 1,
+            coachesTeamsOf: [{ personId: 'someone-else', teamName: 'Comets' }],
+          },
+        ],
+        () => null,
+      ),
+    ).toEqual({ title: 'Coach Ana Ruiz', detail: null });
+    expect(coachLine([], () => null)).toBeNull();
+  });
+
+  it('handoff 3d: no coach row while the API names nobody, or when the read fails', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}/coaches': {
+          status: 200,
+          body: { offeringId: IDS.offering, coaches: [] },
+        },
+      }),
+    });
+    const first = render(<OfferingDetailScreen offeringId={IDS.offering} />, {
+      wrapper: app.wrapper,
+    });
+    await screen.findByTestId('offering-facts');
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.path.endsWith('/coaches'))).toBe(true),
+    );
+    expect(screen.queryByTestId('offering-coach')).toBeNull();
+    first.unmount();
+
+    const failing = createRegistrationTestApp({
+      routes: routes({ 'GET /offerings/{id}/coaches': { status: 500, body: {} } }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: failing.wrapper });
+    expect(
+      await within(await screen.findByTestId('offering-facts')).findByLabelText(/^Ages 8–10/),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('offering-coach')).toBeNull();
   });
 
   it('Activity page: a long description is clamped, and "Read more" shows all of it', async () => {
