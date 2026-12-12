@@ -22,7 +22,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { AreaTabs, WORKSPACE_TABS } from '../../features/operations/AreaTabs';
 import { CommandError } from '../../features/operations/feedback';
-import { formatClock, humanize } from '../../features/operations/format';
+import { formatClock, formatRange, humanize } from '../../features/operations/format';
 import {
   OfflineQueueChip,
   OfflineQueueStatus,
@@ -53,24 +53,12 @@ export const ASSIGNMENT_BADGE: Record<AssignmentStatus, { tone: StatusTone; labe
 
 const ASSIGNMENTS_KEY = ['api', '/me/assignments'] as const;
 
-/** The activity's time in its facility's zone (SPK-SCHED-008), the zone named. */
+/**
+ * The activity's time in its facility's zone (SPK-SCHED-008), the zone named: "Sat, Dec 12,
+ * 4:00 PM PST to 5:00 PM", through the operations formatter (tour issue 3-5: never "04:00 PM").
+ */
 export function formatActivityTime(start: string, end: string, timeZone?: string | null): string {
-  const zone = timeZone ? { timeZone } : {};
-  const fmt = new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZoneName: 'short',
-    ...zone,
-  });
-  const endFmt = new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    ...zone,
-  });
-  return `${fmt.format(new Date(start))} to ${endFmt.format(new Date(end))}`;
+  return formatRange(start, end, timeZone);
 }
 
 /** The facility time zone of a workspace activity (WRK-01). */
@@ -176,7 +164,7 @@ export function orderAssignments(items: readonly WorkspaceAssignment[]): Workspa
 
 /** "Sat" in the activity's facility zone (SPK-SCHED-008). */
 function formatDay(iso: string, timeZone?: string | null): string {
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     ...(timeZone ? { timeZone } : {}),
   }).format(new Date(iso));
@@ -196,8 +184,9 @@ export function untilText(ms: number): string {
 }
 
 /**
- * The night-pitch "now" board at the top of the workspace (SPK-UX-007): the time in the facility
- * zone of the viewer's next activity, how many offers wait for an answer, and the accepted
+ * The night-pitch "now" board at the top of the workspace (SPK-UX-007): in the facility zone of the
+ * viewer's next activity, the time it starts ("Next up"), or the time now while it runs ("On now")
+ * or when nothing is ahead; how many offers wait for an answer, and the accepted
  * assignment on now or next, with how far through it is or how long until it starts. Everything
  * is derived from the assignments read; nothing is shown that the list does not hold.
  */
@@ -217,11 +206,12 @@ function NowBoard({ items }: { items: readonly WorkspaceAssignment[] }) {
   const live = next !== undefined && start <= t;
   const progress =
     live && end > start ? Math.min(100, Math.round(((t - start) / (end - start)) * 100)) : 0;
+  const clockAt = next && !live ? new Date(start) : now;
   return (
     <GlassCard tone="night" className="ws-now" aria-labelledby="ws-now-title">
       <div className="ws-now-top">
         <h3 id="ws-now-title" className="ws-now-kicker">
-          {live ? 'On now' : 'Next up'}
+          {live ? 'On now' : next ? 'Next up' : 'Now'}
         </h3>
         {live ? (
           <span className="live-chip">
@@ -230,9 +220,11 @@ function NowBoard({ items }: { items: readonly WorkspaceAssignment[] }) {
           </span>
         ) : null}
       </div>
-      <span className="ws-now-clock">
-        {formatClock(now.toISOString(), zone)}
-        {zone ? <span className="ws-now-zone"> {zoneAbbreviation(now, zone)}</span> : null}
+      {/* Under "Next up" the large time is when the next activity starts, never the current
+          clock (tour issue 3-3); on now, and with nothing ahead, it is the time now. */}
+      <span className="ws-now-clock" data-testid="ws-now-clock">
+        {formatClock(clockAt.toISOString(), zone)}
+        {zone ? <span className="ws-now-zone"> {zoneAbbreviation(clockAt, zone)}</span> : null}
       </span>
       <div className="ws-now-chips">
         <span className="ws-now-chip" data-attention={offers > 0}>

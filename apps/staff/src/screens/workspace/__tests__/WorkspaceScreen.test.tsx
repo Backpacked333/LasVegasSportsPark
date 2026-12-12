@@ -284,7 +284,49 @@ describe('SCR-W-01 WorkspaceScreen', () => {
     });
     render(app.at('/workspace'));
     const list = await screen.findByRole('list', { name: 'Assignments' });
-    // 10:00 UTC is 06:00 in New York (EDT).
-    expect(within(list).getByText(/06:00.*North Park 1/)).toBeInTheDocument();
+    // 10:00 UTC is 6:00 AM in New York (EDT), never "06:00" (tour issue 3-5).
+    expect(within(list).getByText(/6:00 AM EDT to 7:00 AM.*North Park 1/)).toBeInTheDocument();
+  });
+
+  it('SPK-UX-007 (tour issue 3-3): "Next up" shows when the next assignment starts, not the time now', async () => {
+    // The clock is 8:00 AM in New York (12:00 UTC); the accepted assignment starts tomorrow at 6:00 AM.
+    const item = assignment('a4', 'accepted', '2026-10-25T10:00:00.000Z', []);
+    const withFacility = {
+      ...item,
+      activity: {
+        ...item.activity,
+        facility: { id: FACILITY_A, name: 'North Park 1', timezone: 'America/New_York' },
+      },
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/assignments': {
+          status: 200,
+          body: { evaluatedAt: '2026-10-24T12:00:00.000Z', items: [withFacility] },
+        },
+      },
+    });
+    render(app.at('/workspace'));
+    expect(await screen.findByRole('heading', { name: 'Next up' })).toBeInTheDocument();
+    expect(screen.getByTestId('ws-now-clock')).toHaveTextContent('6:00 AM EDT');
+    expect(screen.getByTestId('ws-now-clock')).not.toHaveTextContent('8:00');
+    expect(screen.getByText(/Starts in 22 h/)).toBeInTheDocument();
+  });
+
+  it('SPK-UX-007: with nothing accepted ahead the board says "Now" over the time now', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/assignments': {
+          status: 200,
+          body: {
+            evaluatedAt: '2026-10-24T12:00:00.000Z',
+            items: [assignment('a5', 'offered', '2026-10-25T10:00:00.000Z', ['accept'])],
+          },
+        },
+      },
+    });
+    render(app.at('/workspace'));
+    expect(await screen.findByRole('heading', { name: 'Now' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
   });
 });
