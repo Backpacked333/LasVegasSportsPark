@@ -13,7 +13,6 @@ import {
   CheckoutService,
   CreditsService,
   FakePaymentTokens,
-  MoneyReadsService,
   ObligationsService,
   QuotesService,
 } from '../../modules/finance';
@@ -27,7 +26,6 @@ import {
   RelationshipsService,
 } from '../../modules/identity';
 import { EventSeriesService, EventsService } from '../../modules/scheduling';
-import { CasesService } from '../../modules/support';
 import {
   calendarOf,
   optional,
@@ -148,7 +146,6 @@ export async function seedFrontDesk(
     for (const [personId, offering] of [
       [maya, offerings.training],
       [leo, offerings.skills],
-      [maya, offerings.campWeek],
     ] as const) {
       if (!offering) continue;
       await optional(ctx, `a place in ${offering.name}`, () =>
@@ -178,12 +175,8 @@ export async function seedFrontDesk(
         );
       });
     }
-    if (offerings.campWeek) {
-      const campWeek = offerings.campWeek;
-      await optional(ctx, "Dana's request to cancel a camp week", () =>
-        refundRequest(ctx, manager, dana.principal, maya, campWeek.id),
-      );
-    }
+    // Maya's camp week and Dana's request to cancel it are the camp's own Week 2, made with the
+    // camp (parent-register.ts, tour issue 3-9): one week, one set of dates, everywhere.
   }
 
   await optional(ctx, "the Ortiz family's fees and credit", async () => {
@@ -327,7 +320,6 @@ interface DeskOfferings {
   formVersionId: string;
   training: Offering | null;
   skills: Offering | null;
-  campWeek: Offering | null;
 }
 
 async function ensureOfferings(
@@ -508,15 +500,6 @@ async function ensureOfferings(
             priceMinor: 9_600,
           })
         : null,
-    campWeek: await ensure({
-      name: 'Winter Break Camp · week 2',
-      resourceId: spaces.field3,
-      label: 'Field 3',
-      time: null,
-      startsOn: calendar.day(38),
-      endsOn: calendar.day(42),
-      priceMinor: 11_600,
-    }),
   };
 }
 
@@ -572,47 +555,4 @@ async function register(
     null,
   );
   await settle(ctx);
-}
-
-/** The parent's "Cancel a week" request from the app: a support request naming the place paid. */
-async function refundRequest(
-  ctx: DemoContext,
-  manager: Principal,
-  parent: Principal,
-  participantPersonId: string,
-  offeringId: string,
-): Promise<void> {
-  const cases = service(ctx, CasesService);
-  const mine = await cases.myCases(parent, { limit: 20 });
-  if (mine.items.some((c) => c.category === 'payment')) return;
-  const enrollment = (
-    await service(ctx, EnrollmentsService).list(parent, {
-      participantPersonId,
-      offeringId,
-      limit: 5,
-    })
-  ).items[0];
-  if (!enrollment) throw new Error('the camp week was not registered');
-  const payment = (
-    await service(ctx, MoneyReadsService).listPayments(manager, {
-      payerPersonId: parent.personId as string,
-      status: 'succeeded',
-      limit: 20,
-    })
-  ).items.find((p) => p.amountMinor === 11_600);
-  await cases.requestSupport(
-    parent,
-    {
-      category: 'payment',
-      title: 'Cancel a week: Winter Break Camp · week 2',
-      description: "We're travelling Dec 29 after all — can we drop week 2?",
-      subjectPersonId: participantPersonId,
-      relatedRecords: [
-        { type: 'enrollment', id: enrollment.id },
-        ...(payment ? [{ type: 'payment_attempt', id: payment.id }] : []),
-      ],
-      policyReferences: [],
-    },
-    null,
-  );
 }

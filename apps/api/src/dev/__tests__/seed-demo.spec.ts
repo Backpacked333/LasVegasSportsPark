@@ -940,6 +940,63 @@ describe('demo dataset (ADR-007)', () => {
     expect(total).toBe(12_000 + 8_000 + 2_200);
   });
 
+  it("tour issue 3-9 (SPK-REG-010, SPK-PAY-005): Maya's camp week and Dana's request to cancel it are the camp's own Week 2, dated by that week", async () => {
+    const parentReads = await as('dev-parent');
+    const child = first.child.personId;
+    const camp = (
+      await t.db
+        .selectFrom('offerings')
+        .select(['id', 'name', 'starts_on', 'ends_on'])
+        .where('name', 'like', 'Winter Break Camp%')
+        .orderBy('starts_on')
+        .execute()
+    ).map((o) => ({
+      ...o,
+      starts_on:
+        (o.starts_on as unknown) instanceof Date
+          ? (o.starts_on as unknown as Date).toISOString().slice(0, 10)
+          : String(o.starts_on).slice(0, 10),
+    }));
+    // One camp: its four weeks, and no second "week 2" a day apart.
+    expect(camp.map((o) => o.name)).toEqual([
+      'Winter Break Camp · Week 1',
+      'Winter Break Camp · Week 2',
+      'Winter Break Camp · Week 3',
+      'Winter Break Camp · Week 4',
+    ]);
+    const week2 = camp[1]!;
+    const mine = await parentReads<{ items: Array<{ offeringId: string }> }>(
+      `/v1/enrollments?participantPersonId=${child}&offeringId=${week2.id}`,
+    );
+    expect(mine.items).toHaveLength(1);
+    const requests = await parentReads<{ items: Array<{ title: string; description?: string }> }>(
+      '/v1/me/cases?limit=50',
+    );
+    const request = requests.items.find((c) => c.title.startsWith('Cancel a week:'));
+    expect(request?.title).toBe('Cancel a week: Winter Break Camp · Week 2');
+    const [, m, d] = week2.starts_on.split('-').map(Number) as [number, number, number];
+    const month = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ][m - 1];
+    const stored = await t.db
+      .selectFrom('cases')
+      .select('description')
+      .where('title', '=', 'Cancel a week: Winter Break Camp · Week 2')
+      .executeTakeFirstOrThrow();
+    expect(stored.description).toContain(`the week of ${month} ${d}`);
+  });
+
   it('PA-18, PA-19 (proposed): the desk holds a slot, a call about the open waitlist offer is logged, and a child of the next class is noted not coming', async () => {
     const now = t.clock.now().getTime();
     // SPK-SCHED-011: one live hold, placed by the desk, on a space of the facility.

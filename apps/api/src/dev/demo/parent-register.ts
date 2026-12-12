@@ -16,7 +16,13 @@ import {
   EnrollmentsService,
   WaitlistService,
 } from '../../modules/enrollment';
-import { CheckoutService, FakePaymentTokens, QuotesService } from '../../modules/finance';
+import {
+  CheckoutService,
+  FakePaymentTokens,
+  MoneyReadsService,
+  QuotesService,
+} from '../../modules/finance';
+import { CasesService } from '../../modules/support';
 import { EventSeriesService, EventsService, ResourcesService } from '../../modules/scheduling';
 import { WAIVER_KEY } from './catalog';
 import {
@@ -624,6 +630,73 @@ export async function seedParentRegister(
   // Maya waits for Goalkeeper Basics, then a place opens and is offered to her (2e).
   const parent = await requirePrincipal(ctx, 'dev-parent');
   await offerWaitlistPlace(ctx, manager, parent, devChildPersonId, goalkeeper, calendar);
+
+  // Maya's place in the camp's own Week 2 and Dana's request to cancel it (mobile 4b receipt,
+  // staff 4b refund request): the week the camp lists, with its dates, so the receipt, the request
+  // and Options name one week (tour issue 3-9; it was a separate "week 2" a day later).
+  const week2 = (campWeeks as [Offering, Offering, Offering, Offering])[1];
+  await optional(ctx, "Dana's request to cancel a camp week", async () => {
+    await register(ctx, parent, parent.personId as string, devChildPersonId, week2.id, paid);
+    await settle(ctx);
+    await campWeekRequest(ctx, manager, parent, devChildPersonId, week2);
+  });
+}
+
+/** "Jan 18": a calendar date in the request's words. */
+function shortDay(date: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00.000Z`));
+}
+
+/**
+ * The parent's "Cancel a week" request from the app: a support request naming the place paid,
+ * titled as the receipt titles it (`Cancel a week: <line>`, the offering's name) and dated by the
+ * week itself. Skipped when the parent already has a payment request.
+ */
+async function campWeekRequest(
+  ctx: DemoContext,
+  manager: Principal,
+  parent: Principal,
+  participantPersonId: string,
+  week: Offering,
+): Promise<void> {
+  const cases = service(ctx, CasesService);
+  const mine = await cases.myCases(parent, { limit: 20 });
+  if (mine.items.some((c) => c.category === 'payment')) return;
+  const enrollment = (
+    await service(ctx, EnrollmentsService).list(parent, {
+      participantPersonId,
+      offeringId: week.id,
+      limit: 5,
+    })
+  ).items[0];
+  if (!enrollment) throw new Error(`${week.name} was not registered`);
+  const orderRef = enrollment.orderRef;
+  const payment = (
+    await service(ctx, MoneyReadsService).listPayments(manager, {
+      payerPersonId: parent.personId as string,
+      status: 'succeeded',
+      limit: 50,
+    })
+  ).items.find((p) => orderRef !== null && p.orderId === orderRef);
+  await cases.requestSupport(
+    parent,
+    {
+      category: 'payment',
+      title: `Cancel a week: ${week.name}`,
+      description: `We're away the week of ${shortDay(week.startsOn)} after all. Can we drop that week?`,
+      subjectPersonId: participantPersonId,
+      relatedRecords: [
+        { type: 'enrollment', id: enrollment.id },
+        ...(payment ? [{ type: 'payment_attempt', id: payment.id }] : []),
+      ],
+      policyReferences: [],
+    },
+    null,
+  );
 }
 
 /** A basket, a hold, a quote and a card checkout by the parent; skipped when already placed. */
