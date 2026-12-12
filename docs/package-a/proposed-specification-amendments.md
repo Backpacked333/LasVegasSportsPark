@@ -10,6 +10,8 @@ PA-11 has a different origin: the product owner asked for it on 2026-11-16, in t
 
 PA-12 comes from the redesign handoff received on 2026-12-12 (its open decision 8: team threads and one-to-one messages through the park with phone numbers private). It adds one requirement to §3.18; it does not come from the legacy review and has no questionnaire row.
 
+PA-16 and PA-17 come from the same handoff (parent app M 2b, M 3b, M 4a, M 4b; staff S 5a; its open decision 2 on instalments). They add requirements to §3.15; they do not come from the legacy review and have no questionnaire row.
+
 "Observed" below means seen in the facility's current system during that review and recorded in the third column of the questionnaire. It is evidence of how the facility works today, not of what it wants; the facility confirms or corrects it by answering.
 
 ## 2. How to accept one
@@ -36,6 +38,7 @@ PA-12 comes from the redesign handoff received on 2026-12-12 (its open decision 
 | PA-10 | SPK-COMP-006           | §3.4       | Team waiting list                                        | Absent; a full division refuses the team (`facility-league.spec.ts`)                                | D10                            | DEC-104                   |
 | PA-11 | SPK-UX-002, SPK-UX-011 | §2.2, §2.5 | Customer destinations and plain pending states           | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`) | none (owner request)           | DEC-107                   |
 | PA-12 | SPK-COMMS-010          | §3.18      | Messages between a family and a coach, and a team thread | Built behind capability `coach_messaging`, off by default (`message-threads.spec.ts`)               | none (handoff open decision 8) | DEC-108, DEC-109, DEC-110 |
+| PA-16 | SPK-PAY-017            | §3.15      | Saved payment methods                                    | Built behind capability `saved_payment_methods`, off by default (`payment-methods.spec.ts`)         | none (handoff M 2b, M 3b)      | DEC-116                   |
 
 ## 4. Amendments
 
@@ -245,6 +248,39 @@ Open values (**Pending decision**): DEC-108 (accept, edit or reject; who may wri
 Before acceptance: with the capability off (the default) no customer or staff screen offers a control to write, and the API refuses the commands. The demo dataset turns every capability on and is synthetic.
 
 Today (**Verified**, `apps/api/src/modules/communications/__tests__/message-threads.spec.ts`, `message-threads-schema.spec.ts`; `apps/mobile/src/screens/messages/__tests__/`; `apps/staff/src/screens/crew/__tests__/TeamMessagesScreen.test.tsx`): the behaviour above, in tests against the in-process database and rendered screens. Not verified: delivery outside the app, behaviour on a phone, and use by a facility (§6.2, §6.3).
+
+### PA-16. Saved payment methods, and instalments chosen when paying
+
+From the redesign handoff (parent app M 2b "Visa ending 4242 · Change" and M 3b, the declined card), received on 2026-12-12. **Proposed**; nothing in this section is accepted. Each requirement is built behind its own conditional capability, which starts off for every organization (DEC-016).
+
+**SPK-PAY-017** (new, **Proposed**): saved payment methods
+
+The system must let a customer keep payment methods with the payment provider and pay with one of them:
+
+- **What is kept.** A saved method is the provider's reference to it and the facts needed to tell it apart: the network, the last four digits and the expiry. The card number, security code and any other card data are entered on the provider's own fields and never reach this system (§4.14). The reference is never returned to a client.
+- **Setting one up.** The provider's hosted fields return a one-time set-up token; the system hands it to the provider and records the answer as a fact: saved, refused, or no answer yet. A set-up with no answer is asked about again and cannot be charged meanwhile.
+- **Whose it is.** A method belongs to the person who saved it. Only that person, acting for themselves as the payer, may list, remove, make default or pay with it; anyone else is told it does not exist (§4.10). Staff do not charge a customer's saved method.
+- **Paying.** A payment names the saved method by its identifier and is otherwise an ordinary payment attempt: one idempotency key per intent, never optimistic, a decline recorded on the attempt with no money moved, an unknown outcome kept explicit until reconciled (SPK-PAY-004, SPK-PAY-007).
+- **Removing.** A removed method cannot be charged again and is removed at the provider; a method that an active instalment plan charges cannot be removed until the plan names another.
+- **Limits.** A person may keep a limited number of methods and make a limited number of set-ups per period.
+
+Built as proposed defaults (**Verified** by the tests named, 2026-12-12; each is a default awaiting its decision):
+
+| Rule            | Built                                                                                                                                                                                               | Test                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Stored          | Provider name, provider reference, brand, last four, expiry month and year, status, default flag; a database check refuses any run of 12 to 19 digits in those columns                              | `payment-methods-schema.spec.ts`                            |
+| Owner only      | The attempt's payer and the method's owner are the same person by a composite foreign key; another person's method id answers NOT_FOUND                                                             | `payment-methods.spec.ts`, `payment-methods-schema.spec.ts` |
+| Set-up outcomes | active, failed (reason), unknown (swept by the finance worker after the reconciliation delay; a set-up the provider never received becomes failed)                                                  | `payment-methods.spec.ts`                                   |
+| Paying          | `paymentMethodId` on `POST /v1/obligations/{id}/payments`, on a contribution, and `{ method: 'saved' }` at checkout; exactly one of a token or a saved method                                       | `payment-methods.spec.ts`                                   |
+| Removing        | Refused while an active plan charges it (`PAYMENT_METHOD_IN_USE`) or a payment with it is in flight; removal at the provider is confirmed from the provider's own list and repeated until confirmed | `payment-methods.spec.ts`                                   |
+| Limits          | 5 methods a person; 5 set-ups an hour                                                                                                                                                               | `payment-methods.spec.ts`                                   |
+| Off             | Saving a method and paying with one are refused with `CAPABILITY_DISABLED`; listing and removing stay possible                                                                                      | `payment-methods.spec.ts`                                   |
+
+Open values (**Pending decision**): DEC-116 (accept, edit or reject; the limits; whether another guardian or staff may ever pay with a person's method, which this build refuses; how long a removed method's display facts are kept). The provider, its vault and its hosted fields are DEC-019: the build runs against the port's fake adapter only, and a release build of the customer app offers no payment in the app, saved method or not, until DEC-019.
+
+Before acceptance: with the capability off (the default) no customer screen offers a saved card, and the API refuses the commands.
+
+Today (**Verified**, `apps/api/src/modules/finance/__tests__/payment-methods.spec.ts`, `payment-methods-schema.spec.ts`; `apps/mobile/src/features/money/__tests__/PaySheet.saved.test.tsx`, `PaySheet.release.test.tsx`; `apps/mobile/src/screens/payments/__tests__/SavedCards.test.tsx`): the behaviour above, in tests against the in-process database, the fake provider and rendered screens. Not verified: any real provider, behaviour on a phone, and use by a facility (§6.2, §6.3).
 
 ## 5. Found in the same review, not drafted
 

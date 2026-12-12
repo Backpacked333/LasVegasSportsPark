@@ -1008,3 +1008,55 @@ DEC-101, and DEC-007 for the tax treatment of an add-on or a uniform).
 
 **Pending decision**, not built: whether a uniform is refunded with a canceled registration, and
 what a transfer means for add-ons and a uniform (DEC-009, DEC-101); finance reviews both.
+
+## Money at the point of paying (PA-16, PA-17): implemented behind capability switches
+
+**Proposed** requirements, each behind its own capability (off for every organization until its
+decision); what the code does is **Verified** by the tests named. The payment provider is not
+selected (DEC-019): everything here runs against the port and its fake adapter.
+
+### Saved payment methods (SPK-PAY-017, capability `saved_payment_methods`, DEC-116)
+
+Migration `0698_finance_saved_methods_and_pay_time_plans.sql`; service
+`services/payment-methods.service.ts`; controller `controllers/payment-methods.controller.ts`;
+tests `__tests__/payment-methods.spec.ts`, `__tests__/payment-methods-schema.spec.ts`.
+
+- **Table `payment_methods`**: `owner_person_id`, `provider`, `provider_method_ref`, `brand`,
+  `last4`, `exp_month`, `exp_year`, `status` (`SavedPaymentMethodMachine`: pending → active |
+  failed | unknown; unknown → active | failed; active → removed), `is_default` (one per owner, a
+  partial unique index), `revision`. No card number exists in this system (§4.14): the check
+  `payment_methods_no_card_data` refuses a run of 12 to 19 digits in any text column, and the
+  set-up token schema refuses one in the request. Rows are never deleted.
+- **Port** (`finance.ports.ts`): `saveMethod` (idempotent on the record id; takes the hosted
+  fields' one-time set-up token and an opaque customer key), `retrieveSavedMethod`,
+  `listSavedMethods`, `removeSavedMethod`, and `createPayment` with `savedMethod.customerKey`.
+  `FakePaymentProvider` vaults by set-up scenario (`FakeSetupTokens`: saved, refused, timeout,
+  unreachable, and a card whose every charge is declined) and refuses a reference that is unknown,
+  removed or vaulted under another customer.
+- **Commands** (the customer's own; `staffRoles: []`): `POST /v1/me/payment-methods` records the
+  row as `pending` in one transaction, calls the provider outside it, and records the answer
+  (active, failed, or unknown). `POST /v1/me/payment-methods/{id}/remove` (revision checked;
+  refused with `PAYMENT_METHOD_IN_USE` while an active installment plan charges it, and while a
+  payment with it is in flight) then removes it at the provider, confirmed from the provider's own
+  list and repeated by the worker until confirmed. `POST .../make-default`.
+  `GET /v1/me/payment-methods`.
+- **Paying**: `paymentMethodId` on `POST /v1/obligations/{id}/payments`,
+  `POST /v1/contribution-requests/{id}/payments`, `{ method: 'saved', paymentMethodId }` at
+  checkout and on its payment retry (exactly one of a token or a saved method). The attempt
+  records `payment_method_id`; the foreign key `payment_attempts_saved_method_owner`
+  (`organization_id, payment_method_id, payer_person_id` → `payment_methods (organization_id, id,
+owner_person_id)`) makes a charge of another person's method impossible in the database, and a
+  trigger refuses an attempt whose method is not active or whose reference differs. The service
+  additionally requires the caller to be the payer (a staff principal never reaches a saved
+  method) and answers a method that is not the caller's as NOT_FOUND.
+- **Installment plans** charge `installment_plans.payment_method_id` when set (the same owner
+  foreign key); a plan whose method is no longer active records the installment as not
+  collectable (`payment_method_unavailable`) through the existing failure path.
+- **Worker** (`FinanceWorker.runOnce` → `PaymentMethodsService.sweep`): asks the provider about
+  set-ups left `unknown` or `pending` past the reconciliation delay, and repeats removals the
+  provider has not confirmed.
+- **Limits** (`finance.policy.ts` `savedMethods`, proposed defaults): 5 methods a person, 5 set-ups
+  an hour.
+- **Not built**: a staff charge of a customer's saved method ("card on file" at the desk); moving
+  saved methods when two person records are merged (the methods stay with the record that saved
+  them); any real provider.

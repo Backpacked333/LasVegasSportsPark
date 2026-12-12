@@ -20,10 +20,17 @@
  *   wording: "No answer yet" with "Check again" under the same key, "Not done" for a refusal).
  * - **Instalments** ("Pay in full / 3 × $40") are shown only when a price rule offers them: none
  *   does yet, so the control is hidden (`PROPOSED.instalments`, **Pending decision**).
- * - **Payment methods** (DEC-019, the provider is not selected): development builds list the API's
- *   fake provider scenarios as the methods (`features/money/dev`, no card details exist anywhere);
- *   release builds show "Paying in the app isn't available yet. Pay at the front desk for now."
- *   and no Pay button. "Or pay at the front desk" is always shown.
+ * - **Payment methods** (DEC-019, the provider is not selected; `pay-methods.ts`): release builds
+ *   show "Paying in the app isn't available yet. Pay at the front desk for now." and no Pay
+ *   button. "Or pay at the front desk" is always shown. Development builds pay with:
+ *   - the account's **saved cards** when the organization has `saved_payment_methods` on
+ *     (SPK-PAY-017 **Proposed**, PA-16, DEC-116): the card row "Visa ending 4242 · Saved · expires
+ *     08/28 · Change", the other saved cards under Change, "+ Add a card" (the stand-in for the
+ *     provider's hosted card fields, `features/money/dev`), and with no saved card the row is "Add
+ *     a card" and Pay is disabled. After a decline the next saved card is picked and the button
+ *     names it ("Pay $120.00 with 8810"). A card is named to the API by its id; no card number
+ *     exists in the app or the API (§4.14);
+ *   - otherwise the fake provider's scenarios, as before.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
@@ -43,9 +50,11 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, radius, spacing, tabular, type, useTheme } from '../../ui/theme';
-import { DEV_PAYMENT_CAPTIONS, DEV_PAYMENT_METHODS } from './dev';
+import { DEV_CARD_SETUPS, DEV_PAYMENT_METHODS } from './dev';
 import { formatMoney } from './format';
+import { IN_APP_PAYMENT, usePayMethods, type PayMethod } from './pay-methods';
 import { PAYMENT_EFFECT_KEYS } from './payment-effects';
+import { SAVED_METHOD_KEYS, setupOutcomeText } from './saved-methods';
 import { paymentStatus } from './status';
 import { PAY_AT_DESK_MESSAGE, PAY_AT_DESK_SUPPORT } from './surfaces';
 
@@ -59,6 +68,7 @@ export const NOT_CHARGED = "You weren't charged.";
 export const DECLINED_TEXT =
   'Your bank said no to this card. Try another card, or call the number on the back of your card.';
 export const DESK_LINE = 'Or pay at the front desk.';
+export const ADD_A_CARD = 'Add a card';
 
 export interface PaySheetProps {
   open: boolean;
@@ -86,9 +96,19 @@ export function PaySheet({
   const pay = useApiCommand('post', '/obligations/{id}/payments', {
     invalidate: PAYMENT_EFFECT_KEYS,
   });
-  const [method, setMethod] = useState<string | null>(PAY_METHODS[0]?.token ?? null);
+  const addCard = useApiCommand('post', '/me/payment-methods', { invalidate: SAVED_METHOD_KEYS });
+  const { savedOn, methods, query: savedCards } = usePayMethods(open);
+  // The parent's own choice (or the card picked for them after a decline); the first method until then.
+  const [picked, setPicked] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [declined, setDeclined] = useState<{ token: string; paymentId: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [addNote, setAddNote] = useState<string | null>(null);
+  const [addFailure, setAddFailure] = useState<ApiError | null>(null);
+  const [declined, setDeclined] = useState<{
+    key: string;
+    label: string;
+    paymentId: string;
+  } | null>(null);
   const [pending, setPending] = useState<PaymentOutcome | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
 
@@ -99,15 +119,25 @@ export function PaySheet({
     setPending(null);
     setFailure(null);
     setChoosing(false);
-    setMethod(PAY_METHODS[0]?.token ?? null);
+    setAdding(false);
+    setAddNote(null);
+    setAddFailure(null);
+    setPicked(null);
   }, [open, obligation?.id]);
 
   const amount = obligation
     ? formatMoney(obligation.totals.remainingMinor, obligation.totals.currency)
     : '';
-  const methodLabel = PAY_METHODS.find((m) => m.token === method)?.label ?? null;
+  const offered = useMemo(
+    () => methods.filter((m) => m.key !== declined?.key),
+    [methods, declined],
+  );
+  // After a decline nothing is picked unless there is another method to pick.
+  const method: PayMethod | null =
+    offered.find((m) => m.key === picked) ?? (declined ? null : (offered[0] ?? null));
   const processing = pay.isProcessing;
   const blocked = pending !== null;
+  const loadingCards = savedOn && savedCards.data === undefined && !savedCards.isError;
 
   const submit = async () => {
     if (!obligation || !method) return;
@@ -115,7 +145,7 @@ export function PaySheet({
     try {
       const outcome = (await pay.submit({
         path: { id: obligation.id },
-        body: { paymentMethodToken: method },
+        body: method.body,
       })) as PaymentOutcome;
       const status = outcome.payment.status;
       if (status === 'succeeded') {
@@ -124,11 +154,12 @@ export function PaySheet({
       }
       if (status === 'failed') {
         // 3b: the failed method turns red and the next one is picked for the parent.
-        setDeclined({ token: method, paymentId: outcome.payment.id });
-        const next = PAY_METHODS.find(
-          (m) => m.token !== method && !/decline|timeout|unreachable/u.test(m.token),
+        setDeclined({ key: method.key, label: method.label, paymentId: outcome.payment.id });
+        const next = methods.find(
+          (m) => m.key !== method.key && !/decline|timeout|unreachable/u.test(m.key),
         );
-        setMethod(next?.token ?? null);
+        setPicked(next?.key ?? null);
+        setChoosing(false);
         return;
       }
       setPending(outcome);
@@ -137,17 +168,34 @@ export function PaySheet({
     }
   };
 
+  /** Hands the provider's one-time set-up token to the API; the card is offered once it is saved. */
+  const saveCard = async (setupToken: string) => {
+    setAddFailure(null);
+    setAddNote(null);
+    try {
+      const saved = (await addCard.submit({
+        body: { setupToken, makeDefault: false },
+      })) as Schema<'SavedPaymentMethod'>;
+      const note = setupOutcomeText(saved);
+      setAddNote(note);
+      if (note === null) {
+        setPicked(saved.id);
+        setAdding(false);
+        setChoosing(false);
+      }
+    } catch (error) {
+      setAddFailure(error as ApiError);
+    }
+  };
+
   const payLabel = processing
     ? 'Paying…'
-    : declined && methodLabel
-      ? `Pay ${amount} with ${methodLabel}`
+    : declined && method
+      ? `Pay ${amount} with ${method.short}`
       : `Pay ${amount}`;
   const art = activityArtwork['soccer-league'].square;
-
-  const otherMethods = useMemo(
-    () => PAY_METHODS.filter((m) => m.token !== declined?.token),
-    [declined],
-  );
+  const canPay = IN_APP_PAYMENT;
+  const othersTitle = savedOn ? 'Other saved cards' : 'Other payment methods';
 
   return (
     <Sheet
@@ -184,7 +232,7 @@ export function PaySheet({
             </Text>
           </View>
 
-          {PAY_METHODS.length > 0 ? (
+          {canPay ? (
             <>
               {declined ? (
                 <View style={[styles.method, styles.methodDeclined]} testID="pay-method-declined">
@@ -193,17 +241,59 @@ export function PaySheet({
                   </View>
                   <View style={styles.methodWords}>
                     <Text variant="callout" style={styles.methodTitle}>
-                      {PAY_METHODS.find((m) => m.token === declined.token)?.label ?? 'Card'}
+                      {declined.label}
                     </Text>
                     <StatusBadge tone="danger" label="Declined by your bank" />
                   </View>
                 </View>
-              ) : (
+              ) : loadingCards ? (
+                <View style={styles.method} testID="pay-method-loading">
+                  <Text variant="callout" tone="muted">
+                    Loading your saved cards…
+                  </Text>
+                </View>
+              ) : savedOn && savedCards.isError && savedCards.data === undefined ? (
+                <InfoCard
+                  tone="warning"
+                  icon="credit_card_off"
+                  message="Your saved cards couldn't be loaded."
+                  testID="pay-method-error"
+                >
+                  <Button
+                    label="Try again"
+                    variant="secondary"
+                    onPress={() => void savedCards.refetch()}
+                  />
+                </InfoCard>
+              ) : method ? (
                 <MethodRow
-                  label={methodLabel ?? 'Add a payment method'}
+                  label={method.label}
+                  caption={method.caption}
                   onChange={() => setChoosing((v) => !v)}
                   disabled={processing}
                 />
+              ) : (
+                // INTERACTIONS 2b row 3: no saved card, so the row adds one and Pay is disabled.
+                <Pressable
+                  onPress={() => setAdding((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={ADD_A_CARD}
+                  accessibilityState={{ expanded: adding }}
+                  style={styles.method}
+                  testID="pay-add-card-row"
+                >
+                  <View style={styles.methodIcon}>
+                    <Icon name="add_card" size={20} color={colors.text} />
+                  </View>
+                  <View style={styles.methodWords}>
+                    <Text variant="callout" style={styles.methodTitle}>
+                      {ADD_A_CARD}
+                    </Text>
+                    <Text variant="footnote" tone="muted">
+                      No saved card yet
+                    </Text>
+                  </View>
+                </Pressable>
               )}
               {declined ? (
                 <LiveRegion
@@ -222,42 +312,87 @@ export function PaySheet({
               {choosing || declined ? (
                 <View
                   accessibilityRole="radiogroup"
-                  accessibilityLabel={declined ? 'Other payment methods' : 'Payment method'}
+                  accessibilityLabel={declined ? othersTitle : 'Payment method'}
                   style={styles.choices}
                 >
-                  {declined ? (
+                  {declined && (offered.length > 0 || savedOn) ? (
                     <Text variant="footnote" tone="muted" style={styles.semibold}>
-                      Other payment methods
+                      {othersTitle}
                     </Text>
                   ) : null}
-                  {otherMethods.map((m) => (
+                  {offered.map((m) => (
                     <Pressable
-                      key={m.token}
+                      key={m.key}
                       accessibilityRole="radio"
                       accessibilityLabel={m.label}
-                      accessibilityState={{ checked: method === m.token }}
+                      accessibilityState={{ checked: method?.key === m.key }}
                       onPress={() => {
-                        setMethod(m.token);
+                        setPicked(m.key);
                         if (!declined) setChoosing(false);
                       }}
                       disabled={processing}
                       style={styles.choice}
                     >
-                      <View style={[styles.radio, method === m.token ? styles.radioOn : null]}>
-                        {method === m.token ? <View style={styles.radioDot} /> : null}
+                      <View style={[styles.radio, method?.key === m.key ? styles.radioOn : null]}>
+                        {method?.key === m.key ? <View style={styles.radioDot} /> : null}
                       </View>
                       <View style={styles.methodWords}>
                         <Text variant="callout" style={styles.methodTitle}>
                           {m.label}
                         </Text>
-                        <Text variant="footnote" tone="muted">
-                          {DEV_PAYMENT_CAPTIONS?.method}
-                        </Text>
+                        {m.listCaption ? (
+                          <Text variant="footnote" tone="muted">
+                            {m.listCaption}
+                          </Text>
+                        ) : null}
                       </View>
                     </Pressable>
                   ))}
+                  {savedOn ? (
+                    <Pressable
+                      onPress={() => setAdding((v) => !v)}
+                      disabled={processing}
+                      accessibilityRole="button"
+                      accessibilityLabel={ADD_A_CARD}
+                      accessibilityState={{ expanded: adding }}
+                      style={styles.addCard}
+                      testID="pay-add-card"
+                    >
+                      <Text variant="callout" tone="accent" style={styles.semibold}>
+                        {`+ ${ADD_A_CARD}`}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : null}
+              {savedOn && adding && DEV_CARD_SETUPS ? (
+                <View style={styles.setup} testID="pay-card-entry">
+                  <Text variant="footnote" tone="muted" style={styles.semibold}>
+                    {DEV_CARD_SETUPS.caption}
+                  </Text>
+                  {DEV_CARD_SETUPS.scenarios.map((scenario) => (
+                    <Button
+                      key={scenario.token}
+                      label={scenario.label}
+                      accessibilityLabel={`Save ${scenario.label}`}
+                      variant="secondary"
+                      block
+                      disabled={addCard.isProcessing || processing || offline}
+                      onPress={() => void saveCard(scenario.token)}
+                    />
+                  ))}
+                </View>
+              ) : null}
+              {savedOn && addNote ? (
+                <LiveRegion
+                  announcement={sentences(addNote)}
+                  occurrence={addNote}
+                  testID="pay-card-note"
+                >
+                  <InfoCard tone="warning" icon="credit_card" message={addNote} />
+                </LiveRegion>
+              ) : null}
+              {savedOn ? <CommandError error={addFailure} what="saving the card" /> : null}
             </>
           ) : (
             // DEC-019 (PA-11): no payment method can be collected in this build.
@@ -304,7 +439,7 @@ export function PaySheet({
             onRetry={() => void submit()}
           />
 
-          {PAY_METHODS.length > 0 ? (
+          {canPay ? (
             <Button
               label={payLabel}
               icon="lock"
@@ -333,10 +468,12 @@ export function PaySheet({
 
 function MethodRow({
   label,
+  caption,
   onChange,
   disabled,
 }: {
   label: string;
+  caption: string | null;
   onChange: () => void;
   disabled: boolean;
 }) {
@@ -351,9 +488,11 @@ function MethodRow({
         <Text variant="callout" style={styles.methodTitle}>
           {label}
         </Text>
-        <Text variant="footnote" tone="muted">
-          {DEV_PAYMENT_CAPTIONS?.selected}
-        </Text>
+        {caption ? (
+          <Text variant="footnote" tone="muted">
+            {caption}
+          </Text>
+        ) : null}
       </View>
       <Pressable
         onPress={onChange}
@@ -417,6 +556,15 @@ const useStyles = makeStyles(({ colors, toneBackgrounds }) => ({
   declinedTitle: { ...fonts.bold, color: colors.danger },
   pendingBox: { gap: spacing.sm },
   choices: { gap: spacing.sm },
+  addCard: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
+  setup: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+  },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',

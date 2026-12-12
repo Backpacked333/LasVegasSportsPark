@@ -7,6 +7,7 @@
  * them (scripts/check-release-bundle.mjs looks for its markers).
  */
 import type { ComponentType } from 'react';
+import type * as SetupModule from './DevCardSetup';
 import type * as PickerModule from './DevPaymentMethodPicker';
 
 export interface PaymentMethodPickerProps {
@@ -36,4 +37,21 @@ export const DEV_PAYMENT_METHODS: readonly { token: string; label: string }[] | 
 export const DEV_PAYMENT_CAPTIONS: { method: string; selected: string } | null = __DEV__
   ? // eslint-disable-next-line @typescript-eslint/no-require-imports -- must stay a conditional require so release bundles drop the module
     (require('./DevPaymentMethodPicker') as typeof PickerModule).DEV_PAYMENT_CAPTIONS
+  : null;
+
+/**
+ * The stand-in for the provider's hosted card fields (SPK-PAY-017 **Proposed**, PA-16): the fake
+ * provider's set-up scenarios, each a one-time set-up token. Null in release builds, which cannot
+ * add a card until the provider is selected (DEC-019).
+ */
+export const DEV_CARD_SETUPS: {
+  caption: string;
+  scenarios: readonly { token: string; label: string }[];
+} | null = __DEV__
+  ? {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- must stay a conditional require so release bundles drop the module
+      caption: (require('./DevCardSetup') as typeof SetupModule).DEV_CARD_ENTRY_CAPTION,
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- must stay a conditional require so release bundles drop the module
+      scenarios: (require('./DevCardSetup') as typeof SetupModule).DEV_CARD_SETUP_SCENARIOS,
+    }
   : null;

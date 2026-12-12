@@ -474,6 +474,20 @@ Screens (Phase 1):
   never optimistic (spinner, locked sheet, Idempotency-Key); declined keeps the sheet open, "You
   weren't charged.", the next method picked and named on the button; unknown outcomes never read as
   success or failure (SPK-PAY-007). **Verified** in `HomeSurfaces.test.tsx`.
+  **Saved cards** (SPK-PAY-017 **Proposed**, PA-16, DEC-116; capability `saved_payment_methods`):
+  while the switch is on, a development build pays with the account's saved cards
+  (`GET /v1/me/payment-methods`): the card row "Visa ending 4242 · Saved · expires 08/28 · Change",
+  the other saved cards, "+ Add a card", and with no saved card the row is "Add a card" and Pay is
+  disabled. After a decline the next saved card is picked and the button names it ("Pay $120.00
+  with 8810"). The card entry is a development stand-in for the provider's hosted fields
+  (`src/features/money/dev/DevCardSetup.ts`: the fake provider's set-up tokens; no card details
+  exist). **Release builds are unchanged** (DEC-019): "Pay at the front desk for now." and no Pay
+  button, whatever the switch says. Saved cards are listed, made default and removed under
+  You › Payments & receipts › Saved cards (`/payments/methods`,
+  `src/screens/payments/SavedCardsScreen.tsx`). The older balance screen (`/payments/[obligationId]`)
+  and the registration review step still pay with the development scenarios only. **Verified** in
+  `src/features/money/__tests__/PaySheet.saved.test.tsx`, `PaySheet.release.test.tsx` and
+  `src/screens/payments/__tests__/SavedCards.test.tsx`.
 - **M 2c Sign sheet** (`src/features/waivers/SignSheet.tsx`): summary first (the version's
   `summary`), the full text of the version recorded, typed name prefilled and kept until the app
   closes, "Also sign for Maya" for a sibling's same waiver that is missing or ends within 30 days,

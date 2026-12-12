@@ -10,6 +10,8 @@
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
  *   and Paid this year (`paidThisYear`); "Tax summary" for the year is **Proposed** (no PDF in the
  *   API): it opens a sheet that says so.
+ * - Saved cards (SPK-PAY-017 **Proposed**, PA-16; capability `saved_payment_methods`): a row that
+ *   opens the account's saved cards (`/payments/methods`), shown while the capability is on.
  * - History: payments that went through (`GET /v1/me/payments`), each named by what it paid for
  *   and who it was for, with that person's avatar in their colour (`receipts-model.ts`); refunds
  *   green with a "+". A row opens its receipt (M 4b). "Filter" opens every money view (what's due,
@@ -22,6 +24,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { illustrations } from '../../artwork/manifest';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { useTodoReads } from '../../features/home/todo';
@@ -36,6 +39,7 @@ import { RequireSession } from '../../session/RequireSession';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { ListRow } from '../../ui/ListRow';
 import { personColorOf } from '../../ui/person-colors';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
@@ -219,6 +223,7 @@ function PaymentsHome() {
   const next = [...reads.obligations]
     .filter((o) => o.status === 'open' && o.totals.remainingMinor > 0)
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
+  const savedCardsOn = usePermissions().isCapabilityEnabled('saved_payment_methods') === true;
   const [paying, setPaying] = useState<Obligation | null>(null);
   const [tax, setTax] = useState(false);
   const payRef = useRef<View>(null);
@@ -270,6 +275,17 @@ function PaymentsHome() {
           </Pressable>
         </View>
       </View>
+      {savedCardsOn ? (
+        <View style={styles.links}>
+          <ListRow
+            title="Saved cards"
+            subtitle="The cards you pay with"
+            icon="credit_card"
+            onPress={() => router.push('/payments/methods' as Href)}
+            testID="payments-saved-cards"
+          />
+        </View>
+      ) : null}
       <View style={styles.historyHead}>
         <Text style={styles.heading} accessibilityRole="header">
           History
@@ -367,6 +383,7 @@ const useStyles = makeStyles(({ colors }) => ({
   tileLabel: { ...fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.textMuted },
   tileValue: { ...tabular({}), ...fonts.bold, fontSize: 22, lineHeight: 28, color: colors.text },
   tileLink: { ...fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.primary },
+  links: { marginHorizontal: layout.gutter, marginTop: spacing.md },
   historyHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
