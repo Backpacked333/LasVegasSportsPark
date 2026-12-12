@@ -238,7 +238,11 @@ export class SlotHoldsService implements OnModuleInit {
       // here (a refusal rolls its unit back, so an expiry written first would be undone): reads
       // already show the hold as expired, the next writer on its units releases its rows and the
       // job records the expiry, exactly as when a booking is made from a lapsed hold (`consume`).
-      if (hold.status === 'active' && new Date(hold.expires_at).getTime() <= now.getTime()) {
+      // A hold whose expiry is already recorded gets the same answer, so the caller reads one
+      // refusal whether or not the job has run.
+      const lapsed =
+        hold.status === 'active' && new Date(hold.expires_at).getTime() <= now.getTime();
+      if (lapsed || hold.status === 'expired') {
         throw errors.resourceConflict('This hold has expired.', {
           code: 'HOLD_EXPIRED',
           slotHoldId: id,

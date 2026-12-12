@@ -377,6 +377,11 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
     const [second] = await t.runPeriodicJobs([EXPIRE_SLOT_HOLDS_JOB]);
     expect(second).toMatchObject({ processed: 0 });
     expect(await activeUnits(idle.id)).toBe(0);
+    // once the expiry is recorded, keeping the hold gets the same plain refusal as before
+    const keptAfterJob = await post(deskAuth, `/v1/slot-holds/${idle.id}/extend`, {});
+    expect(keptAfterJob.status).toBe(409);
+    expect(keptAfterJob.body.message).toBe('This hold has expired.');
+    expect(keptAfterJob.body.details).toMatchObject({ code: 'HOLD_EXPIRED', slotHoldId: idle.id });
     const audits = await t.db
       .selectFrom('audit_records')
       .select('action')

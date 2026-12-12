@@ -540,7 +540,8 @@ A hold is a staff member's short claim on one space and time range while a booki
   reserves nothing.
 - **A hold whose time has passed** cannot be kept: `extend` answers RESOURCE_CONFLICT
   `HOLD_EXPIRED` ("This hold has expired.") and writes nothing; the expiry is recorded by the next
-  writer on its units or by the job, as for a booking made from a lapsed hold.
+  writer on its units or by the job, as for a booking made from a lapsed hold. A hold whose expiry
+  the job has already recorded gets the same answer.
 - **Policy** (`scheduling.policy.ts` `slotHold`, engineering placeholders, every value open under
   DEC-120; a facility overrides any of them in `facilities.settings.scheduling.slotHold`): 15
   minutes, kept once for 15 more, a client warning 120 seconds before the end, a range of at most
