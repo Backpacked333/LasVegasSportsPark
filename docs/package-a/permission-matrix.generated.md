@@ -3,7 +3,7 @@
 > Generated from code by `apps/api/scripts/emit-permission-matrix.ts`; do not edit by hand.
 > Regenerate with `pnpm build && pnpm permission-matrix` from the repository root.
 
-Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 370 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
+Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 372 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
 
 Columns: **Staff roles** may perform the action within their organization or facility scope; **Self** means a customer may act on themselves as the subject person; **Subject permission** is the grant a customer must hold over every subject person; **Team role** is the role a customer must hold on the target team entry; **Requirements** are the specification ids the action declares.
 
@@ -15,7 +15,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | ---------------- | ------- |
 | `automation`     | 5       |
 | `catalog`        | 22      |
-| `communications` | 21      |
+| `communications` | 23      |
 | `competition`    | 64      |
 | `core`           | 10      |
 | `enrollment`     | 52      |
@@ -30,7 +30,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `scheduling`     | 11      |
 | `support`        | 8       |
 | `workforce`      | 20      |
-| **Total**        | **370** |
+| **Total**        | **372** |
 
 ## Actions
 
@@ -71,8 +71,10 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `communications.manage_calendar_feeds`        | Create, list and revoke private calendar feeds for oneself                                                                                                                          | —                                                                                                                                                                                             | yes  | —                  | —            | SPK-COMMS-008                                                      |
 | `communications.manage_message_sequences`     | Create and change message sequences and their steps, and produce a schedule from them                                                                                               | `league_manager`, `program_manager`, `general_manager`, `system_administrator`                                                                                                                | no   | —                  | —            | SPK-COMMS-009                                                      |
 | `communications.manage_message_templates`     | Create, change and archive reusable message templates                                                                                                                               | `league_manager`, `program_manager`, `general_manager`, `system_administrator`                                                                                                                | no   | —                  | —            | SPK-COMMS-009, SPK-COMMS-007                                       |
+| `communications.manage_notification_settings` | Switch notice topics, mute participants and set quiet hours for oneself; changes and cancellations stay on                                                                          | —                                                                                                                                                                                             | yes  | —                  | —            | SPK-COMMS-011, SPK-COMMS-007                                       |
 | `communications.manage_preferences`           | Choose delivery channels per category for oneself                                                                                                                                   | —                                                                                                                                                                                             | yes  | —                  | —            | SPK-COMMS-001, SPK-COMMS-007                                       |
 | `communications.message_coach`                | Write to and read the conversation with the coaches of a team, for oneself or for a participant one receives messages for                                                           | —                                                                                                                                                                                             | yes  | `receive_messages` | —            | SPK-COMMS-010, SPK-IAM-003, SPK-IAM-006                            |
+| `communications.mute_participant`             | Mute the notices about a participant one receives messages for                                                                                                                      | —                                                                                                                                                                                             | no   | `receive_messages` | —            | SPK-COMMS-011, SPK-IAM-003, SPK-IAM-006                            |
 | `communications.preview_recipients`           | Preview the recipients a notification resolves to (names and count only)                                                                                                            | `front_desk`, `league_manager`, `program_manager`, `scheduler`, `general_manager`, `system_administrator`, `support_operator`                                                                 | no   | —                  | —            | SPK-COMMS-003, SPK-COMMS-006                                       |
 | `communications.preview_scheduled_message`    | Preview a scheduled message: the text with real details and the recipients it resolves to now (names and count only)                                                                | `league_manager`, `program_manager`, `general_manager`, `system_administrator`                                                                                                                | no   | —                  | —            | SPK-COMMS-009, SPK-COMMS-003, SPK-COMMS-006                        |
 | `communications.read_inbox`                   | Read the in-app notices delivered to oneself                                                                                                                                        | —                                                                                                                                                                                             | yes  | —                  | —            | SPK-COMMS-001, SPK-UX-003                                          |

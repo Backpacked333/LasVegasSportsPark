@@ -48,6 +48,8 @@ describe('person names and staff person search (ID-02; SPK-IAM-002, SPK-IAM-003,
     for (const item of res.body.items) {
       expect(Object.keys(item).sort()).toEqual([
         'canonicalPersonId',
+        // The family's chosen colour travels with the name (SPK-IAM-008, Proposed; PA-21).
+        'colour',
         'displayName',
         'familyName',
         'givenName',
@@ -109,6 +111,7 @@ describe('person names and staff person search (ID-02; SPK-IAM-002, SPK-IAM-003,
         familyName: 'Rec',
         displayName: 'Old Rec',
         kind: 'child',
+        colour: null,
       },
     ]);
   });

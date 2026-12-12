@@ -57,7 +57,11 @@
           "enough_to_play",
           "saved_payment_methods",
           "pay_time_installments",
-          "money_documents"
+          "money_documents",
+          "notification_topics",
+          "person_colours",
+          "care_note_flags",
+          "pass_symbol"
         ]
       },
       "CapabilityEnforcement": {
@@ -11516,6 +11520,75 @@
           "revision"
         ]
       },
+      "DeliveryPreferenceDecision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/DeliveryChannel"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "not_sent",
+              "held"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "topic_off",
+              "participant_muted",
+              "quiet_hours"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "reminders",
+              "coach_requests",
+              "results",
+              "new_programs"
+            ]
+          },
+          "attemptId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "heldUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "recipientId",
+          "channel",
+          "decision",
+          "reason",
+          "topic",
+          "attemptId",
+          "heldUntil",
+          "decidedAt"
+        ]
+      },
       "NotificationDeliveries": {
         "type": "object",
         "properties": {
@@ -11533,12 +11606,19 @@
             "items": {
               "$ref": "#/components/schemas/DeliveryAttempt"
             }
+          },
+          "preferenceDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryPreferenceDecision"
+            }
           }
         },
         "required": [
           "notification",
           "recipients",
-          "attempts"
+          "attempts",
+          "preferenceDecisions"
         ]
       },
       "RetryDeliveryRequest": {
@@ -12357,6 +12437,253 @@
           "inboxEventId",
           "duplicate"
         ]
+      },
+      "NotificationTopic": {
+        "type": "string",
+        "enum": [
+          "changes",
+          "reminders",
+          "coach_requests",
+          "results",
+          "new_programs"
+        ]
+      },
+      "SwitchableNotificationTopic": {
+        "type": "string",
+        "enum": [
+          "reminders",
+          "coach_requests",
+          "results",
+          "new_programs"
+        ]
+      },
+      "NotificationTopicSetting": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/NotificationTopic"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            }
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "topic",
+          "enabled",
+          "locked",
+          "kinds",
+          "updatedAt"
+        ]
+      },
+      "NotificationParticipantSetting": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "canMute": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "personId",
+          "muted",
+          "canMute",
+          "updatedAt"
+        ]
+      },
+      "NotificationQuietHours": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d|24:00)$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d|24:00)$"
+          },
+          "facilityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stored": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "enabled",
+          "start",
+          "end",
+          "facilityId",
+          "timezone",
+          "stored",
+          "updatedAt"
+        ]
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationTopicSetting"
+            }
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationParticipantSetting"
+            }
+          },
+          "quietHours": {
+            "$ref": "#/components/schemas/NotificationQuietHours"
+          }
+        },
+        "required": [
+          "personId",
+          "topics",
+          "participants",
+          "quietHours"
+        ],
+        "description": "What a person chose about the notices they get: topics, muted participants and quiet hours. Changes and cancellations are always on. Delivery follows these only while the organization's `notification_topics` capability is on."
+      },
+      "UpdateNotificationSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "$ref": "#/components/schemas/SwitchableNotificationTopic"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "topic",
+                "enabled"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "personId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "muted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "personId",
+                "muted"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "quietHours": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "start": {
+                "type": "string",
+                "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d|24:00)$"
+              },
+              "end": {
+                "type": "string",
+                "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d|24:00)$"
+              },
+              "facilityId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "enabled"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        }
       },
       "MessageSubjectType": {
         "type": "string",
@@ -13585,6 +13912,16 @@
           "closed"
         ]
       },
+      "PersonColour": {
+        "type": "string",
+        "enum": [
+          "pink",
+          "blue",
+          "orange",
+          "teal",
+          "purple"
+        ]
+      },
       "Person": {
         "type": "object",
         "properties": {
@@ -13607,6 +13944,16 @@
               "null"
             ],
             "format": "date"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonColour"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/PersonStatus"
@@ -13637,6 +13984,7 @@
           "givenName",
           "familyName",
           "dateOfBirth",
+          "colour",
           "status",
           "mergedIntoPersonId",
           "revision",
@@ -13735,6 +14083,9 @@
             },
             "maxItems": 10,
             "default": []
+          },
+          "colour": {
+            "$ref": "#/components/schemas/PersonColour"
           }
         },
         "required": [
@@ -13768,6 +14119,16 @@
             "enum": [
               "active",
               "inactive"
+            ]
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonColour"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "expectedRevision": {
@@ -16060,6 +16421,16 @@
           },
           "kind": {
             "$ref": "#/components/schemas/PersonKind"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonColour"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16068,7 +16439,8 @@
           "givenName",
           "familyName",
           "displayName",
-          "kind"
+          "kind",
+          "colour"
         ]
       },
       "PersonNameList": {
@@ -34796,6 +35168,9 @@
           "status": {
             "$ref": "#/components/schemas/CareNoteStatus"
           },
+          "flagAtCheckIn": {
+            "type": "boolean"
+          },
           "recordedAt": {
             "type": "string",
             "format": "date-time"
@@ -34818,6 +35193,7 @@
           "kind",
           "body",
           "status",
+          "flagAtCheckIn",
           "recordedAt",
           "retiredAt",
           "revision"
@@ -34880,6 +35256,9 @@
             "minLength": 1,
             "maxLength": 500
           },
+          "flagAtCheckIn": {
+            "type": "boolean"
+          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 1
@@ -34902,6 +35281,36 @@
         "required": [
           "kind",
           "body"
+        ]
+      },
+      "SetCareNoteCheckInFlagRequest": {
+        "type": "object",
+        "properties": {
+          "flagAtCheckIn": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "flagAtCheckIn",
+          "expectedRevision"
         ]
       },
       "RetireCareNoteRequest": {
@@ -34943,12 +35352,16 @@
           },
           "body": {
             "type": "string"
+          },
+          "flagAtCheckIn": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "kind",
-          "body"
+          "body",
+          "flagAtCheckIn"
         ]
       },
       "StaffAccessReview": {
@@ -36875,6 +37288,16 @@
               "null"
             ]
           },
+          "colour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonColour"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "effectiveState": {
             "anyOf": [
               {
@@ -36940,6 +37363,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonColour"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "enrollmentId": {
@@ -72172,6 +72605,146 @@
         }
       }
     },
+    "/me/notification-settings": {
+      "get": {
+        "summary": "Notice topics, muted participants and quiet hours of the signed-in person (Proposed)",
+        "description": "Implements SPK-COMMS-011 (proposed amendment PA-20, DEC-124 pending). A read: available whether or not the capability is on; without stored choices it answers the defaults.",
+        "tags": [
+          "Communications"
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Switch a topic, mute or un-mute a participant, or set quiet hours; each choice saves on its own (Proposed)",
+        "description": "Implements SPK-COMMS-011 (proposed amendment PA-20, DEC-124 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned notice topics on. Changes and cancellations cannot be named. Muting needs the permission to receive messages for the participant; un-muting never does.",
+        "tags": [
+          "Communications"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied, or the capability is turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The participant is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (IDEMPOTENCY_*)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/message-placeholders": {
       "get": {
         "summary": "The named placeholders a template may hold and the records that fill them (SPK-COMMS-009, proposed)",
@@ -99504,6 +100077,121 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RetireCareNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareNote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (stale revision, invalid transition, idempotency)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/care-notes/{id}/check-in-flag": {
+      "post": {
+        "summary": "Say whether an active care note shows as a flag at check-in (Proposed; capability care_note_flags)",
+        "description": "Implements SPK-IAM-009, §4.9, §4.14. Requires an Idempotency-Key header (§4.9).",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCareNoteCheckInFlagRequest"
               }
             }
           }

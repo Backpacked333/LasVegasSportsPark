@@ -531,6 +531,9 @@ export class PassesService {
             referenceId: target.id,
           },
           correlationId,
+          // SPK-IAM-009 (proposed amendment PA-21): the scan shows the notes that flag at
+          // check-in; a note the family left off them stays behind the audited care-note read.
+          { flaggedOnly: true },
         );
         for (const person of people) person.careNotes = notes.get(person.personId) ?? [];
       }

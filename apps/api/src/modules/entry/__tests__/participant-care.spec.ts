@@ -122,4 +122,42 @@ describe('care flags and notes for the assigned coach (S 2d)', () => {
     // The desk reads them (its role may read care notes).
     expect((await notes(desk, fam.childA)).status).toBe(200);
   });
+
+  it('SPK-IAM-009 (proposed amendment PA-21): with the rule on, only notes that flag make a flag on the tile; the audited read still shows every note and says which flag', async () => {
+    await t.enableCapability('care_note_flags');
+    const quiet = await post(t, `/v1/people/${fam.childA}/care-notes`, desk, {
+      kind: 'care_instruction',
+      body: 'Keep her inhaler close on hot days.',
+      flagAtCheckIn: false,
+    });
+    expect(quiet.status, JSON.stringify(quiet.body)).toBe(201);
+    const tile = await flags(coach, [fam.childA]);
+    expect(tile.body).toEqual({ items: [{ personId: fam.childA, kinds: ['allergy'] }] });
+
+    const before = await auditCount();
+    const read = await notes(coach, fam.childA);
+    expect(read.status).toBe(200);
+    expect(
+      (read.body.notes as Array<{ kind: string; flagAtCheckIn: boolean }>).map((n) => [
+        n.kind,
+        n.flagAtCheckIn,
+      ]),
+    ).toEqual([
+      ['allergy', true],
+      ['care_instruction', false],
+    ]);
+    expect(await auditCount()).toBe(before + 1);
+
+    // the allergy note taken off the flags: no flag is left on the tile
+    const list = await t.http.get(`/v1/people/${fam.childA}/care-notes`).set(desk.header);
+    const allergy = (list.body.notes as Array<{ id: string; kind: string; revision: number }>).find(
+      (n) => n.kind === 'allergy',
+    )!;
+    const off = await post(t, `/v1/care-notes/${allergy.id}/check-in-flag`, desk, {
+      flagAtCheckIn: false,
+      expectedRevision: allergy.revision,
+    });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    expect((await flags(coach, [fam.childA])).body).toEqual({ items: [] });
+  });
 });

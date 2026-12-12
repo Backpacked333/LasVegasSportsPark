@@ -10579,6 +10579,110 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/care-notes/{id}/check-in-flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether an active care note shows as a flag at check-in (Proposed; capability care_note_flags)
+         * @description Implements SPK-IAM-009, §4.9, §4.14. Requires an Idempotency-Key header (§4.9).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SetCareNoteCheckInFlagRequest"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CareNote"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (stale revision, invalid transition, idempotency) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/care-notes/{id}/retire": {
         parameters: {
             query?: never;
@@ -30523,6 +30627,143 @@ export type paths = {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notice topics, muted participants and quiet hours of the signed-in person (Proposed)
+         * @description Implements SPK-COMMS-011 (proposed amendment PA-20, DEC-124 pending). A read: available whether or not the capability is on; without stored choices it answers the defaults.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationSettings"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Switch a topic, mute or un-mute a participant, or set quiet hours; each choice saves on its own (Proposed)
+         * @description Implements SPK-COMMS-011 (proposed amendment PA-20, DEC-124 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned notice topics on. Changes and cancellations cannot be named. Muting needs the permission to receive messages for the participant; un-muting never does.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNotificationSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description The settings after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationSettings"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The participant is not available */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/me/offering-suggestions": {
@@ -64836,7 +65077,7 @@ export type components = {
         /** @enum {string} */
         CapabilityEnforcement: "commands" | "recorded_only";
         /** @enum {string} */
-        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "coach_messaging" | "tentative_rsvp" | "enough_to_play" | "saved_payment_methods" | "pay_time_installments" | "money_documents";
+        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "coach_messaging" | "tentative_rsvp" | "enough_to_play" | "saved_payment_methods" | "pay_time_installments" | "money_documents" | "notification_topics" | "person_colours" | "care_note_flags" | "pass_symbol";
         CapabilityList: {
             items: components["schemas"]["Capability"][];
         };
@@ -64889,6 +65130,7 @@ export type components = {
         };
         CareNote: {
             body: string;
+            flagAtCheckIn: boolean;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["CareNoteKind"];
@@ -66500,6 +66742,7 @@ export type components = {
             reason?: string;
         };
         CreatePersonRequest: {
+            colour?: components["schemas"]["PersonColour"];
             /** @default [] */
             contactPoints?: {
                 /** @default false */
@@ -67239,6 +67482,25 @@ export type components = {
         DeliveryChannel: "in_app" | "push" | "email" | "sms";
         /** @enum {string} */
         DeliveryFailureCode: "RECIPIENT_REVOKED" | "NO_ADDRESS" | "PROVIDER_REJECTED" | "PROVIDER_ERROR" | "SUPERSEDED" | "CHANNEL_DISABLED";
+        DeliveryPreferenceDecision: {
+            /** Format: uuid */
+            attemptId: string | null;
+            channel: components["schemas"]["DeliveryChannel"];
+            /** Format: date-time */
+            decidedAt: string;
+            /** @enum {string} */
+            decision: "not_sent" | "held";
+            /** Format: date-time */
+            heldUntil: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "topic_off" | "participant_muted" | "quiet_hours";
+            /** Format: uuid */
+            recipientId: string;
+            /** @enum {string} */
+            topic: "reminders" | "coach_requests" | "results" | "new_programs";
+        };
         DeliveryReceipt: {
             /** Format: uuid */
             attemptId: string;
@@ -68048,6 +68310,7 @@ export type components = {
                 code: string;
                 name: string;
             }[];
+            colour?: components["schemas"]["PersonColour"] | null;
             displayName: string | null;
             /** Format: uuid */
             enrollmentId: string;
@@ -70144,6 +70407,7 @@ export type components = {
         NotificationDeliveries: {
             attempts: components["schemas"]["DeliveryAttempt"][];
             notification: components["schemas"]["Notification"];
+            preferenceDecisions: components["schemas"]["DeliveryPreferenceDecision"][];
             recipients: components["schemas"]["NotificationRecipient"][];
         };
         /** @enum {string} */
@@ -70151,6 +70415,25 @@ export type components = {
         NotificationPage: {
             items: components["schemas"]["Notification"][];
             nextCursor: string | null;
+        };
+        NotificationParticipantSetting: {
+            canMute: boolean;
+            muted: boolean;
+            /** Format: uuid */
+            personId: string;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        NotificationQuietHours: {
+            enabled: boolean;
+            end: string;
+            /** Format: uuid */
+            facilityId: string | null;
+            start: string;
+            stored: boolean;
+            timezone: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
         };
         NotificationRecipient: {
             /** Format: date-time */
@@ -70177,11 +70460,29 @@ export type components = {
             /** Format: uuid */
             supersededByNotificationId: string | null;
         };
+        /** @description What a person chose about the notices they get: topics, muted participants and quiet hours. Changes and cancellations are always on. Delivery follows these only while the organization's `notification_topics` capability is on. */
+        NotificationSettings: {
+            participants: components["schemas"]["NotificationParticipantSetting"][];
+            /** Format: uuid */
+            personId: string;
+            quietHours: components["schemas"]["NotificationQuietHours"];
+            topics: components["schemas"]["NotificationTopicSetting"][];
+        };
         /** @enum {string} */
         NotificationStatus: "composed" | "queued" | "dispatched" | "suppressed";
         NotificationSubject: {
             id: string;
             type: string;
+        };
+        /** @enum {string} */
+        NotificationTopic: "changes" | "reminders" | "coach_requests" | "results" | "new_programs";
+        NotificationTopicSetting: {
+            enabled: boolean;
+            kinds: components["schemas"]["NotificationKind"][];
+            locked: boolean;
+            topic: components["schemas"]["NotificationTopic"];
+            /** Format: date-time */
+            updatedAt: string | null;
         };
         Obligation: {
             contributions: components["schemas"]["ContributionSummary"][] | null;
@@ -71166,6 +71467,7 @@ export type components = {
             reason?: string;
         };
         Person: {
+            colour: components["schemas"]["PersonColour"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date */
@@ -71183,6 +71485,7 @@ export type components = {
             updatedAt: string;
         };
         PersonAttendance: {
+            colour?: components["schemas"]["PersonColour"] | null;
             currentObservationIds: string[];
             displayName: string | null;
             effectiveState: components["schemas"]["ObservedState"] | null;
@@ -71219,6 +71522,8 @@ export type components = {
             id: string;
             revision: number;
         };
+        /** @enum {string} */
+        PersonColour: "pink" | "blue" | "orange" | "teal" | "purple";
         PersonDetail: components["schemas"]["Person"] & {
             contactPoints: components["schemas"]["ContactPoint"][];
         };
@@ -71260,6 +71565,7 @@ export type components = {
         PersonName: {
             /** Format: uuid */
             canonicalPersonId: string;
+            colour: components["schemas"]["PersonColour"] | null;
             displayName: string;
             familyName: string;
             givenName: string;
@@ -72910,6 +73216,7 @@ export type components = {
         RecordCareNoteRequest: {
             body: string;
             expectedRevision?: number;
+            flagAtCheckIn?: boolean;
             kind: components["schemas"]["CareNoteKind"];
             policyReferences?: string[];
             reason?: string;
@@ -74350,6 +74657,7 @@ export type components = {
         };
         ScanCareNote: {
             body: string;
+            flagAtCheckIn: boolean;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["CareNoteKind"];
@@ -74727,6 +75035,12 @@ export type components = {
             /** Format: date-time */
             withdrawnAt: string | null;
             withdrawnReason: string | null;
+        };
+        SetCareNoteCheckInFlagRequest: {
+            expectedRevision: number;
+            flagAtCheckIn: boolean;
+            policyReferences?: string[];
+            reason?: string;
         };
         SetDefaultCurrencyRequest: {
             currency: string;
@@ -75197,6 +75511,8 @@ export type components = {
             matchCount?: number;
             scope: components["schemas"]["SuspensionScope"];
         };
+        /** @enum {string} */
+        SwitchableNotificationTopic: "reminders" | "coach_requests" | "results" | "new_programs";
         SyncOfferingPoolsRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -76142,6 +76458,27 @@ export type components = {
             status?: components["schemas"]["MessageTemplateStatus"];
             title?: string;
         };
+        UpdateNotificationSettingsRequest: {
+            expectedRevision?: number;
+            participants?: {
+                muted: boolean;
+                /** Format: uuid */
+                personId: string;
+            }[];
+            policyReferences?: string[];
+            quietHours?: {
+                enabled: boolean;
+                end?: string;
+                /** Format: uuid */
+                facilityId?: string;
+                start?: string;
+            };
+            reason?: string;
+            topics?: {
+                enabled: boolean;
+                topic: components["schemas"]["SwitchableNotificationTopic"];
+            }[];
+        };
         UpdateOfferingRequest: {
             activityType?: string;
             bookingTermsKey?: string | null;
@@ -76174,6 +76511,7 @@ export type components = {
             startsOn?: string;
         };
         UpdatePersonRequest: {
+            colour?: components["schemas"]["PersonColour"] | null;
             /** Format: date */
             dateOfBirth?: string | null;
             expectedRevision: number;
