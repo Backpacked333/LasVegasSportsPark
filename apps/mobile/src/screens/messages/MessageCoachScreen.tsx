@@ -120,6 +120,7 @@ function Conversation({
             title={coachTitle(context.coaches)}
             subtitle={self ? context.contextName : `${context.contextName} · about ${given}`}
             avatarId={first?.personId}
+            avatarName={first?.displayName}
             kind="direct"
             viewerSide="family"
             threadId={context.directThreadId}

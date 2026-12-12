@@ -15,6 +15,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { ThreadView } from '../../features/messages/ThreadView';
+import { useApp } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { CapabilityGate } from '../../ui/CapabilityGate';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -61,9 +62,11 @@ function CoachSide({ threadId }: { threadId: string }) {
 }
 
 function Opened({ threadId }: { threadId: string }) {
+  const { session } = useApp();
   const thread = useApiQuery({
     path: '/message-threads/{id}',
     request: { path: { id: threadId } },
+    enabled: session.status === 'signed_in' && threadId !== '',
   });
   const data = thread.data;
   if (data?.viewerSide === 'family') {

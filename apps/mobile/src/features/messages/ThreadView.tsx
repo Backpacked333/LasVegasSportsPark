@@ -83,6 +83,8 @@ export interface ThreadViewProps {
   subtitle: string;
   /** The person the avatar is of (an id only picks its colour). */
   avatarId?: string;
+  /** The name the avatar's initials come from, when the title adds a word ("Coach Ana Ruiz"). */
+  avatarName?: string;
   kind: 'direct' | 'team';
   viewerSide: 'family' | 'coach';
   /** The conversation whose messages are listed; null before the first message. */
@@ -379,6 +381,7 @@ export function ThreadView({
   title,
   subtitle,
   avatarId,
+  avatarName,
   kind,
   viewerSide,
   threadId,
@@ -526,7 +529,7 @@ export function ThreadView({
         >
           <Icon name="arrow_back" size={24} color={theme.colors.primary} />
         </Pressable>
-        <Avatar name={title} id={avatarId} size={44} decorative />
+        <Avatar name={avatarName ?? title} id={avatarId} size={44} decorative />
         <View style={styles.flex}>
           <Text style={styles.title} accessibilityRole="header">
             {title}

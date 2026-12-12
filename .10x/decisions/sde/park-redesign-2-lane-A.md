@@ -69,4 +69,7 @@ Unused from the lane's ranges: PA-13, DEC-111, migrations 1075 and 1076.
 ## Not verified
 
 Nothing was run on a phone, a tablet or against PostgreSQL in this lane (the suite ran on the
-in-process database). The browser render of the demo was looked at once.
+in-process database). The demo was looked at in a browser at 390×844 (parent M 4d, Team chat,
+Game day; coach Messages list, a family's conversation, the team's thread); a browser render is
+not native or facility acceptance. In demo mode the composer keeps clear of the demo banner by a
+fixed amount (`DEMO_BANNER_ROOM` in `ThreadView.tsx`).
