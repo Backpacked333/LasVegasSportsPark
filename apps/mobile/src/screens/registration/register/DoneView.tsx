@@ -45,6 +45,7 @@ import { Text } from '../../../ui/Text';
 import { elevation, fonts, layout, makeStyles, radius, spacing, useTheme } from '../../../ui/theme';
 import { FormsContent } from '../RequiredFormsScreen';
 import { namesList } from './WhoStep';
+import { LOADING_NAME } from '../../../features/registration/participants';
 
 type Checkout = Schema<'Checkout'>;
 type Basket = Schema<'Basket'>;
@@ -196,7 +197,12 @@ export function DoneView({
       () => undefined,
     );
   };
-  const headline = inHeadline(people.map(names));
+  // Tour issue 12: until every name is read the headline says what is known, never
+  // "Loading name… is in." (shown and announced).
+  const shownNames = people.map(names);
+  const headline = shownNames.some((n) => n === LOADING_NAME)
+    ? 'Registration confirmed.'
+    : inHeadline(shownNames);
   const sub = [activityName, checkout.receipt ? 'Your receipt is under You › Payments.' : null]
     .filter(Boolean)
     .join('. ');

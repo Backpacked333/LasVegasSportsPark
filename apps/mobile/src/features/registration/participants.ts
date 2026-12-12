@@ -90,6 +90,9 @@ export function useParticipants() {
   };
 }
 
+/** What `useParticipantNames` answers while a name is still being read. */
+export const LOADING_NAME = 'Loading name…';
+
 /** Names for the participants of basket lines, quotes and waitlist entries (`GET /v1/person-names`). */
 export function useParticipantNames(personIds: readonly string[]) {
   const me = useMe();
@@ -100,7 +103,7 @@ export function useParticipantNames(personIds: readonly string[]) {
     if (personId === selfId) return 'You';
     const entry = names.get(personId);
     if (entry?.state === 'ready') return entry.name.givenName;
-    if (me.isPending || !entry || entry.state === 'loading') return 'Loading name…';
+    if (me.isPending || !entry || entry.state === 'loading') return LOADING_NAME;
     // Left out by the API (the account may not view them) or not readable now.
     return 'Name not available';
   };

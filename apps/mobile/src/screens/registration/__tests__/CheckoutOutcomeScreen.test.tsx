@@ -113,6 +113,20 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
   });
 
+  it('tour issue 12 (handoff 1g, SPK-UX-009): while the names are still being read, Done never says "Loading name… is in."', async () => {
+    renderOutcome({
+      routes: routes({
+        // The names read has not answered yet.
+        'GET /person-names': () => new Promise<Response>(() => undefined),
+      }),
+    });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Registration confirmed.' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Loading name/)).toBeNull();
+  });
+
   it('handoff 1g: Done shows the success illustration and plays one success haptic, never again on a re-read', async () => {
     const app = renderOutcome({ routes: routes() });
     expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
