@@ -63,6 +63,7 @@
       "enrollment.retire_redundant_waitlist_entries"
     ],
     "enrollment.waitlist_left": ["enrollment.notify_waitlist_retired"],
+    "enrollment.waitlist_offer_extended": ["enrollment.notify_waitlist_offer_extended"],
     "enrollment.waitlist_offer_made": ["enrollment.notify_waitlist_offer"],
     "entry.pass_revoked": ["entry.queue_device_revocations"],
     "facilities.maintenance_task_due_reached": ["facilities.escalate_overdue_task"],
