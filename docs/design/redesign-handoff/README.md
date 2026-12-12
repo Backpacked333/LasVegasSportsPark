@@ -1,12 +1,4 @@
-# Design handoff: Sportspark redesign, parent app and staff app
-
-Received from the product owner on 2026-12-12 as the approved design for the second redesign pass
-(feature `park-redesign-2`, ADR-009). These four files are the designer's text, kept as received (tables reformatted by the repository formatter);
-the HTML boards and the stock placeholder photos they refer to under `designs/` are not committed
-(the boards are a reference, not code, and the photos must not ship). What is built from it, screen
-by screen, is tracked in `../park-redesign-2.md` with the §6.7 status legend. Endpoint names tagged
-◷ here are the designer's proposals; most of that data already exists in the API under other
-routes, and `../park-redesign-2.md` names the route each control really uses.
+# Handoff: Sportspark redesign — parent app + staff app
 
 ## Overview
 
