@@ -341,6 +341,27 @@ export interface ActivityCancellationsTable {
   created_at: GeneratedTimestamp;
 }
 
+/** PA-19 (SPK-ENTRY-009): append-only "not coming" notes; a correction is a following row. */
+export interface ExpectedAbsencesTable {
+  id: string;
+  organization_id: string;
+  facility_id: string;
+  person_id: string;
+  activity_type: 'session' | 'event';
+  activity_id: string;
+  offering_id: string | null;
+  kind: 'not_coming' | 'withdrawn';
+  reason_code: 'illness' | 'family' | 'travel' | 'transport' | 'other' | null;
+  told_by: 'guardian' | 'participant' | 'coach' | 'other' | null;
+  told_by_person_id: string | null;
+  corrects_id: string | null;
+  correction_reason: string | null;
+  recorded_at: Timestamp;
+  recorded_by_person_id: string;
+  recorded_by: Json<Record<string, unknown>>;
+  created_at: GeneratedTimestamp;
+}
+
 export interface EntryTables {
   passes: PassesTable;
   offline_sync_batches: OfflineSyncBatchesTable;
@@ -354,4 +375,5 @@ export interface EntryTables {
   access_policies: AccessPoliciesTable;
   device_commands: DeviceCommandsTable;
   activity_cancellations: ActivityCancellationsTable;
+  expected_absences: ExpectedAbsencesTable;
 }

@@ -12,19 +12,24 @@
  *   all" for the rest. Care notes are not read here: they are protected and every read is
  *   audited, so they are read where they are needed, at check-in (S 2a).
  * - Notes: the fixture's notes.
- * - Footer: Move (the schedule), Cancel game (S 3b), Open check-in (the arrival desk filtered to
- *   this activity: `/arrival?type=…`, the query `activityFromSearch` reads).
+ * - Footer: Move, Cancel game (S 3b), Open check-in (the arrival desk filtered to
+ *   this activity: `/arrival?type=…`, the query `activityFromSearch` reads). Move opens the
+ *   schedule's own "Move" form in the drawer (`DirectChange`: new times, checked and published at
+ *   once) for a viewer who publishes the schedule: the keyboard path of dragging the booking on
+ *   the field board (INTERACTIONS 1a row 4, SPK-UX-009). Anyone else gets the way to the schedule.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useActionAllowed } from '../../features/schedule-facilities/permission';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Drawer } from '../../ui/Drawer';
 import { Icon } from '../../ui/Icon';
 import { SkeletonGroup, SkeletonLines } from '../../ui/Skeleton';
 import { STATUS_GLYPHS } from '../../ui/StatusBadge';
+import { DirectChange } from '../schedule/EventDetailExtras';
 import { RefereeFix, type RefereeTarget } from './RefereeFix';
 import { isFailed, kindLine, useStartChecks, type FixKind, type StartCheck } from './start-checks';
 import { shortTime, startsIn, type ResourceStatus, type ScheduledEvent } from './today-model';
@@ -242,6 +247,9 @@ export function SessionDrawer({
   const field = result.checks.find((c) => c.key === 'field' && isFailed(c));
   const missing = new Set(result.missingWaivers.map((m) => m.personId));
   const canCancel = event.status === 'published' && new Date(event.scheduledEnd) > context.now;
+  const mayPublish = useActionAllowed('scheduling.publish_schedule', event.facilityId);
+  const mayMove = mayPublish && canCancel;
+  const [moving, setMoving] = useState(false);
 
   return (
     <Drawer
@@ -266,10 +274,17 @@ export function SessionDrawer({
       }
       footer={
         <>
-          <Link className="button button-secondary" to="/schedule">
-            <Icon name="edit_calendar" size={18} />
-            Move
-          </Link>
+          {mayMove ? (
+            <Button variant="secondary" aria-expanded={moving} onClick={() => setMoving((v) => !v)}>
+              <Icon name="edit_calendar" size={18} />
+              Move
+            </Button>
+          ) : (
+            <Link className="button button-secondary" to="/schedule">
+              <Icon name="edit_calendar" size={18} />
+              Move
+            </Link>
+          )}
           {canCancel ? (
             <Button
               variant="secondary"
@@ -291,6 +306,16 @@ export function SessionDrawer({
         </>
       }
     >
+      {moving && mayMove ? (
+        <section className="drawer-section drawer-move" aria-label="Move this booking">
+          <DirectChange
+            key={`${event.id}:${event.revision}`}
+            event={event}
+            timezone={context.timeZone}
+            startOpen
+          />
+        </section>
+      ) : null}
       {result.loading ? (
         <SkeletonGroup label="checks">
           <SkeletonLines lines={2} />

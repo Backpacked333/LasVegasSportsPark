@@ -169,18 +169,28 @@ what stays open are in `src/features/people/README.md`; tests live in
 | S 3c Tablet to the parent | overlay on `/arrival`                                   | Full-screen form, rail and staff shortcuts out of reach; finger signature (or the typed name); one digital acceptance per child for a waiver (`POST /waiver-acceptances`) or an acknowledgment for a required form (`POST /acknowledgments`), signer named, staff never sign; "Thanks, Dana. Please hand the tablet back."; the family re-opens so the verdict re-checks                                                                                                             |
 | S 3d Checked in, offline  | `/arrival`                                              | One big green answer with faces, clears in 3 s (a tap holds it). Offline, each check-in is queued as its facility arrival and attendance observation (§4.15) through the existing queue (`features/operations/offline`, `purpose: 'desk_checkin'`), counted on the rail's Arrival badge (`useQueuedCheckinCount`) and listed under "Waiting to sync"; sent in order on reconnection                                                                                                  |
 | S 4a Front desk sale      | `/finance/point-of-sale/desk?household=`                | Owed fees first (each with the child it names), tap to add or remove; family credit applied as a line (`POST /credits/{id}/redeem`); products through a register sale; fees settled by cash or the card terminal (`POST /cash-tenders`); never optimistic                                                                                                                                                                                                                            |
-| S 4b Refund request       | `/finance/refund-requests`, `/:caseId`                  | The family's request (a support request) with the amount worked out by the cancellation preview; Refund cancels, refunds through the case, offers the place to the next family when ticked and resolves the request; Family credit; Change amount and Decline need a note; finance commands only                                                                                                                                                                                     |
+| S 4b Refund request       | `/finance/refund-requests`, `/:caseId`                  | The family's request (a support request) with the amount worked out by the cancellation preview; Refund cancels, refunds through the case and resolves the request; the place goes to the next family by the queue itself (said on the screen) or, when automatic offers are paused, when ticked; Family credit; Change amount and Decline need a note; finance commands only                                                                                                        |
 | S 4c Household record     | `/people/households/:id`, `/people/:personId/household` | Balance, credit, forms, visits; each child's activities, care flag and who may pick up; the family timeline; Take payment opens S 4a for the family                                                                                                                                                                                                                                                                                                                                  |
 
 The one-by-one selection (visitor categories, held check-ins, adults without a session) stays at
 `/arrival/select` ("One by one" tab, "Record arrivals one by one" on the desk).
 
-**Proposed behaviour** (shown in the purple pending tone, never faked): "Mark not coming" on a
-still-expected row (no staff attendance intent for sessions); the "+10%" bonus on a family credit
-(no policy; the credit is issued without it); "Over $200 needs a manager" (a constant,
-`MANAGER_REFUND_THRESHOLD_MINOR`, not an approved policy); a saved card on file at the desk
-(a customer's saved cards exist in the API for the customer's own payments only, SPK-PAY-017
-**Proposed**; charging one from the staff side is not built and is part of DEC-116); a staff note on a household.
+**"Not coming" (Proposed, PA-19 part 3, SPK-ENTRY-009, DEC-123; behind the switch
+`expected_absence`).** With the switch on and the action `entry.record_expected_absence`, a
+still-expected row offers "Mark not coming": a reason and who told the desk, each from a fixed
+list (`POST /expected-absences`), with an Undo toast. Those noted leave "Still expected" and are
+listed under "Not coming" with "Coming after all" (`POST /expected-absences/{id}/withdraw`). The
+names come with the attendance read (`notComing`). It is not attendance: nothing is charged,
+refunded or marked absent. With the switch off, or without the action, the button shows disabled
+in the pending tone. **Verified**: `arrival/desk/__tests__/ArrivalDesk.test.tsx` ("Not coming").
+
+**Proposed behaviour** (shown in the purple pending tone, never faked): the "+10%" bonus on a
+family credit (no policy decides one: DEC-009; the credit is issued without it); "Over $200 needs
+a manager" (a constant, `MANAGER_REFUND_THRESHOLD_MINOR`, not an approved policy: no approved
+refund or approval policy exists, and the refund command does not enforce a threshold); a saved
+card on file at the desk (a customer's saved cards exist in the API for the customer's own
+payments only, SPK-PAY-017 **Proposed**; charging one from the staff side is not built and is
+part of DEC-116); a staff note on a household.
 
 **Pending decisions and limits:** instalment plans (a customer can choose one when paying in the
 parent app, SPK-PAY-018 **Proposed**, DEC-117; staff do not create or move one, and the demo's
@@ -367,8 +377,19 @@ random salt, constant-time compare) in this browser's storage (`layout/lock/pin.
 - "Open check-in" opens `/arrival?type=event&eventId=…` or
   `/arrival?type=session&offeringId=…&sessionId=…` (the query `activityFromSearch` reads).
 - Verified: `src/screens/today/__tests__/TodayScreen.test.tsx`, `today-model.test.ts`.
-- Not built here: dragging a field board block (INTERACTIONS 1a row 4; the schedule screens,
-  S 1b / S 3e) and "Move" in the drawer (it opens the schedule). Care flags on players are not
+- **Dragging a booking on the field board** (INTERACTIONS 1a row 4; `FieldBoard`, with the day
+  timeline's engine `schedule/useBlockDrag` and move control `schedule/useMoveControl`): the same
+  rules as S 3e. A block is dragged to another time or another space's row in 15-minute steps;
+  the old place is marked "was here"; the row says "✓ Free · drop here" or "✕ Clashes with …"
+  (bookings, closures, shared space and slot holds, on the schedule records read for a viewer who
+  may move); a clash snaps back, Escape cancels; a free drop writes and validates a one-change
+  draft and waits, "not told yet", for Notify or Undo. Offered on the full board (not the phone's
+  compact list) to a viewer holding scheduling.manage_drafts and scheduling.publish_schedule, on
+  the row of the booking's own space; resizing stays on the day timeline. Keyboard: the drawer's
+  "Move" opens the schedule's own Move form (`DirectChange`: new times, checked and published at
+  once) for a viewer who publishes; others get the way to the schedule. **Verified**:
+  `TodayScreen.test.tsx` "INTERACTIONS 1a row 4: dragging a booking on the field board".
+- Care flags on players are not
   read in the drawer: care notes are protected and every read is audited, so they stay at
   check-in.
 - **Pending decision**: Assign. Only the assignee accepts an assignment (§4.8), so "Assign" sends
@@ -432,14 +453,24 @@ Status words follow §6.7 (Verified = asserted by a jsdom test here; Proposed; P
   usually book), a people search once typing pauses, Enter picks the top; only the rentals and
   parties whose booking availability lists the space; `POST /bookings`, then the API's quote
   (`POST /registration-quotes`) and checkout in assisted registration. **Verified.**
-- **Proposed / pending decision 5 (slot holds and staff-side prices):** the 15-minute hold is
-  kept on the screen only (countdown, amber "Keep holding" at 2:00, released at 0); the server
-  holds nothing. No price is shown before booking; the price shown after is the API's quote.
+- **Slot holds (Proposed, PA-18, SPK-SCHED-011, DEC-120; behind the switch `slot_holds`).** With
+  the switch on, "Hold" asks what the hold is for and places it on the server
+  (`POST /slot-holds`); the live holds of the day are drawn on their space for every staff user
+  ("Hold · Chen party · expires 2:00 PM", `GET /slot-holds`), and a held range is not free. The
+  holder's block reopens the booking drawer with the server's countdown, amber "Keep holding"
+  near the end (`POST /slot-holds/{id}/extend`, as often as the server allows) and release
+  (`POST /slot-holds/{id}/release`); a booking made from it sends `slotHoldId`, so it takes the
+  slot in the same step. A colleague's hold says what it is for and until when; a role holding
+  scheduling.manage_slot_holds can release it. The expiry is the server's: the screen counts
+  down to it and never decides it. With the switch off "Hold" opens the booking drawer and nothing is held, as before.
+  **Verified**: `ScheduleRedesign.test.tsx`.
+- **Pending decision 5 (staff-side prices):** no price is shown before booking; the price shown
+  after is the API's quote.
   Add-ons on a booking are not in the API (shown as proposed). "Text a pay link" is proposed
   (no payment links in the API). A card on file cannot be charged by staff: saved cards are the customer's
   own (SPK-PAY-017 **Proposed**, DEC-116; provider DEC-019), so "Charge card" opens the checkout.
-- Not built: dragging on Today's field board (INTERACTIONS 1a row 4). The board's mini timeline
-  is a decorative strip; moves happen on the day timeline with the same rules.
+- The drag engine (`useBlockDrag`) and the move control (`useMoveControl`) are shared with
+  Today's field board (INTERACTIONS 1a row 4), which moves bookings by the same rules.
 
 ### Registrations (`src/screens/registrations`, `/registrations`, also `/registrations/queue`)
 
@@ -464,11 +495,24 @@ Status words follow §6.7 (Verified = asserted by a jsdom test here; Proposed; P
   the offer through `POST /waitlist-entries/{id}/remove`; a passed or lapsed offer goes to the
   next family with `POST /waitlist-entries/{id}/offer`. The API does not record whether a family
   opened an offer, so "not opened" is never claimed. **Verified.**
-- **Pending decision DEC-006** (offer expiry): Extend +12 h / +24 h is shown disabled (no
-  command moves an offer's expiry). **Pending decision 4** (auto-offer): "Offer the next family
-  by itself" is a read-only proposed switch. **Proposed:** the call note ("Called 8:52") is kept
-  on this device only (no contact log in the API). The median time to accept is worked out from
-  the settled offers listed.
+- **Extend and "Offer the next family by itself" (Proposed, PA-19 part 1, SPK-REG-013, DEC-121;
+  behind the switch `waitlist_offer_rules`).** Extend offers the steps the server allows
+  (`GET /waitlist-settings`: +12 h, +24 h, with what is left of the limit) and sends
+  `POST /waitlist-offers/{id}/extend` with the offer's revision; the family gets "More time to
+  decide". The switch shows the organization's setting: on unless a general manager or system
+  administrator paused it (`POST /waitlist-settings`, with a reason); everyone else sees it
+  read-only. On, a freed place is offered by the queue itself; off, each place waits for "Offer
+  to next". With the capability off the Extend choices show disabled, with the reason, and the
+  queue offers by itself as it always has.
+- **Call family and "Called 8:52" (Proposed, PA-19 part 2, SPK-SUPPORT-004, DEC-122; behind the
+  switch `contact_log`).** Call family shows the payer's number and logs the call with its outcome
+  (No answer, Left a message, Reached them: `POST /contact-log`, about the offer); the row reads
+  "Called 8:52" from the log (`GET /contact-log`), so every colleague sees it, and the household
+  record's timeline lists it (" · taken back" for a retracted entry). With the switch off the
+  note is kept on this device only, and says so.
+- The median time to accept is worked out from the settled offers listed. **Verified** for the
+  three bullets above: `RegistrationQueueScreen.test.tsx`, `HouseholdRecordScreen.test.tsx`,
+  `finance/refund-requests/__tests__/RefundRequestScreen.test.tsx`.
 - The old area home (`RegistrationsScreen`) is replaced by the triage; its sections are linked
   under "More".
 

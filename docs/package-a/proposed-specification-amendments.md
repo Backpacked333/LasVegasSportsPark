@@ -6,7 +6,7 @@ Status of this document: every requirement text below is **Proposed**. None is p
 
 The facility's current system was reviewed read-only. Ten things the facility depends on are absent from the master specification or only implied by it. Seven are ordinary features of the current system (PA-01 to PA-07). Three exist today only as workarounds, where staff bend a feature to a purpose it was not built for (PA-08 to PA-10); for those the amendment specifies the purpose, not the workaround.
 
-PA-14 and PA-15 come from the second pass of that redesign (ADR-009, 2026-12-12): rules its screens draw that the first pass could only mark as proposed. Other lanes of that pass hold PA-12, PA-13 and PA-16 to PA-22.
+PA-14, PA-15, PA-18 and PA-19 come from the second pass of that redesign (ADR-009, 2026-12-12): rules its screens draw that the first pass could only mark as proposed. PA-18 and PA-19 are the front desk's and the schedule's rules (staff screens S 2a to S 2d, S 5a). Other lanes of that pass hold PA-12, PA-13, PA-16, PA-17 and PA-20 to PA-22.
 
 PA-11 has a different origin: the product owner asked for it on 2026-11-16, in the redesign of the customer app, after finding the app hard to navigate and its wording internal. It changes the wording of SPK-UX-002 and adds a customer-language requirement; it does not come from the legacy review and has no questionnaire row.
 
@@ -44,6 +44,10 @@ PA-16 and PA-17 come from the same handoff (parent app M 2b, M 3b, M 4a, M 4b; s
 | PA-15 | SPK-CAP-006              | §3.5       | "Enough to play" against a game's answers                | Answers counted; never compared with a number                                                                                                       | none (redesign)                 | DEC-112                   |
 | PA-16 | SPK-PAY-017, SPK-PAY-018 | §3.15      | Saved payment methods; installments chosen when paying   | Built behind capabilities `saved_payment_methods` and `pay_time_installments`, off by default (`payment-methods.spec.ts`, `pay-time-plans.spec.ts`) | none (handoff M 2b, M 3b, M 4a) | DEC-116, DEC-117          |
 | PA-17 | SPK-PAY-019              | §3.15      | Receipts and a yearly payment summary as documents       | Built behind capability `money_documents`, off by default (`money-documents.spec.ts`)                                                               | none (handoff M 4a, M 4b)       | DEC-118                   |
+| PA-18 | SPK-SCHED-011            | §3.7       | A slot held while a booking is taken                     | Before migration 0310 "Hold" opened the booking drawer and held nothing                                                                             | none (redesign)                 | DEC-120                   |
+| PA-19 | SPK-REG-013              | §3.3       | More time on a waitlist offer; pausing automatic offers  | Offers lapse at a fixed deadline; the next offer is always automatic (SPK-REG-008)                                                                  | none (redesign)                 | DEC-121                   |
+| PA-19 | SPK-SUPPORT-004          | §3.19      | A staff log of contacts with a family                    | A call was a note kept on one staff member's device                                                                                                 | none (redesign)                 | DEC-122                   |
+| PA-19 | SPK-ENTRY-009            | §3.14      | "Not coming" recorded by the desk                        | A child who will not come read as still expected, then absent                                                                                       | none (redesign)                 | DEC-123                   |
 
 ## 4. Amendments
 
@@ -373,6 +377,58 @@ Known limits (**Verified** by inspection): the summary is by payer, so a payment
 Before acceptance: with the capability off (the default) the customer app shows "Download PDF" disabled and the tax summary as "Proposed", and the API refuses the commands.
 
 Today (**Verified**, `apps/api/src/modules/finance/documents/pdf-writer.spec.ts`, `documents/money-documents.spec.ts`, `__tests__/money-documents.spec.ts`; `apps/mobile/src/screens/payments/__tests__/PaymentsHome.test.tsx`): the behaviour above, in tests against the in-process database and rendered screens; a sample of each document was also opened with two independent PDF readers on 2026-12-12 (not a recorded check). Not verified: how a phone's own viewer shows the file, printing, and use by a facility (§6.2, §6.3).
+
+### PA-18. A slot held while a booking is taken
+
+From the redesign of the staff schedule (handoff S 2b "Find a free slot": "Hold"; S 5a the new-booking drawer; S 1b the hold drawn on the day). **Proposed**.
+
+**SPK-SCHED-011** (new, **Proposed**)
+
+A staff member taking a booking may hold one space for one time range while the customer decides. A hold is a record kept by the system, not by the staff member's screen:
+
+- it is refused when the space, or space it shares ground with, is booked, closed or held by somebody else for any part of that time, and while it lasts nobody else can book or hold that time;
+- it names what it is for, in the staff member's words, and who placed it, and every staff user who reads the schedule sees it there with the time it ends;
+- it ends by itself after an approved length of time, counted by the system's own clock; the staff member is warned shortly before and may keep it for a further approved length, an approved number of times;
+- the staff member who placed it, or a manager, may release it at any time;
+- a booking made from a hold takes the held time in the same step, so the time is never free in between; if the booking fails, the hold stands until it ends;
+- a staff member may have only an approved number of holds at once.
+
+A hold is not a reservation for the customer and creates no charge, no message and no entitlement. The physical guarantee is the one reservations already have (§4.7 invariant 4).
+
+Open values (**Pending decision**, DEC-120): whether the complex holds slots at all; how long a hold lasts, whether and how often it may be kept, and when the warning shows; how long a range one hold may cover; how many holds one staff member may have at once; which roles place a hold and which release a colleague's.
+
+Today (**Verified**, `apps/api/src/modules/scheduling/__tests__/slot-holds.spec.ts`: "SPK-SCHED-011: Hold places a record with a server-owned expiry from the policy; every staff user reads it on the schedule", "SPK-SCHED-011 / §4.7 invariant 4: the database itself rejects a hold row over a reservation or another hold, and a unit row with two owners or none", "SPK-SCHED-011: two staff hold the same slot at once and exactly one wins", "SPK-SCHED-011: a hold expires by itself and frees the slot at once, before any job runs; the job then records the expiry once", "SPK-SCHED-011: a consumed hold releases its range to the consumer inside the same unit of work, and a failed unit leaves the hold standing", "PA-18 / DEC-016: with slot_holds off a new hold is refused as turned off; a hold placed earlier still reads, blocks, is kept, released and expired"): behind the switch `slot_holds` (off by default; on in the demo dataset), `POST /v1/slot-holds`, `POST /v1/slot-holds/{id}/extend`, `POST /v1/slot-holds/{id}/release` and `GET /v1/slot-holds` (migration `0310_scheduling_slot_holds.sql`); a booking names its hold with `slotHoldId`. The engineering placeholders are 15 minutes, kept once for 15 more, a warning two minutes before, a range of at most eight hours and three holds per staff member (`scheduling.policy.ts`, overridable per facility). The staff schedule draws holds, places one from "Hold", and offers "Keep holding" and release. With the switch off "Hold" opens the booking drawer as before and nothing is held. Before migration 0310 there was no hold: two staff could offer the same hour to two customers and the second booking was refused only at the end.
+
+### PA-19. The desk follows up waiting and expected families
+
+From the redesign of the staff front desk and registrations (handoff S 2c "Waitlist offers": "Extend", "Call family", the switch "Offer the next family by itself"; S 2a "Still expected"; S 2d the coach's tiles; S 4b and S 4c). **Proposed**. Three rules that share a purpose, each behind its own switch and with its own decision, so the complex may take one without the others.
+
+**SPK-REG-013** (new, **Proposed**): more time on a waitlist offer, and pausing automatic offers
+
+SPK-REG-008 already offers a freed place to the first family waiting, by itself, with a deadline. This adds two things for the staff who manage a waiting list:
+
+- they may give a family holding an open offer more time, in approved steps and up to an approved total; the place stays held for that family until the new deadline, the family is told, and the change is recorded with who made it. A family cannot extend its own offer, and an offer that has ended cannot be extended;
+- a manager may pause the automatic offer for the organization, with a reason. While it is paused a freed place waits, and staff offer it to the next family by the queue's own order and checks (the existing staff command). Turning it back on offers every waiting place at once. A place is never offered to two families at once, in either mode.
+
+Open values (**Pending decision**, DEC-121): whether offers may be extended and by how much (the steps, how many times, the longest total); who may extend; whether the complex ever pauses automatic offers, who may, and whether the setting should exist per program rather than for the organization. This also answers the redesign handoff's open decision 4.
+
+**SPK-SUPPORT-004** (new, **Proposed**): a log of contacts with a family
+
+When staff phone, text, email or speak to a family about a record (a waitlist offer, an expected arrival, a registration, a booking, a support case), they may log that contact: who was contacted, by which channel, what it was about, when, and the outcome as one of a few fixed words (no answer, left a message, reached). The log is for staff: colleagues see on the record that the family was called and when, and the household's timeline shows it. It holds no free text. A contact logged by mistake is taken back with a reason, by a new entry; nothing is edited or removed. The person contacted and other customers do not see the log.
+
+Open values (**Pending decision**, DEC-122): whether the complex keeps such a log; which roles write and read it; which outcomes and channels are offered; how long entries are kept; whether a family may ask to see contacts about them.
+
+**SPK-ENTRY-009** (new, **Proposed**): "not coming" recorded by the desk
+
+When a family tells the complex that a participant will miss an activity that has not ended, front-desk staff may record that the participant is not coming, with a reason and who told them, each chosen from a short fixed list. The participant then shows as "Not coming" rather than as still expected, at the desk and on the coach's attendance for that activity; the coach sees the fact, not the reason. It is not attendance: it records no absence, changes no entitlement, charge or eligibility, and a participant who arrives after all is checked in as usual. The note is withdrawn the same way it was made ("coming after all"), and both are kept. It cannot be recorded for a participant already checked in, or for an activity that is over or cancelled.
+
+Open values (**Pending decision**, DEC-123): whether the desk records this; the reasons offered and whether any is needed at all; which roles record it and which see the reason; whether a guardian may say so in the app; whether a note should free the place or notify the coach.
+
+Today (**Verified**):
+
+- SPK-REG-013 (`apps/api/src/modules/enrollment/__tests__/waitlist-offer-rules.spec.ts`, 8 tests): behind the switch `waitlist_offer_rules` (off by default; on in the demo dataset), `POST /v1/waitlist-offers/{id}/extend`, `GET /v1/waitlist-settings` and `POST /v1/waitlist-settings` (migration `0532_enrollment_waitlist_offer_rules.sql`). Placeholders: steps of 12 or 24 hours, at most twice and 48 hours in all (`enrollment.policy.ts`); a general manager or system administrator changes the setting. The automatic offer is on unless such a person paused it; with the switch off, or turned off while paused, the queue offers by itself exactly as before. That one place is never offered twice is the existing database rule (`waitlist_offers_hold_idx`, `waitlist_offers_open_idx`, `capacity_pools_within_capacity`), proved again there with direct statements. The refund request screen (S 4b) says "The place goes to the next family by itself" when that is the rule in force.
+- SPK-SUPPORT-004 (`apps/api/src/modules/support/__tests__/contact-log.spec.ts`, 7 tests): behind the switch `contact_log`, `POST /v1/contact-log`, `POST /v1/contact-log/{id}/retract` and `GET /v1/contact-log` (migration `1181_support_contact_log.sql`, append-only). Written and read by the front desk, support, program and league managers, the general manager and the system administrator, each only for a person they may read; anyone else, the contacted person included, is answered "not found". The waitlist offers tab logs "Call family" and shows "Called 8:52"; the household timeline lists the contact. With the switch off the tab keeps a note on that device only, and says so.
+- SPK-ENTRY-009 (`apps/api/src/modules/entry/__tests__/expected-absences.spec.ts`, 7 tests): behind the switch `expected_absence`, `POST /v1/expected-absences`, `POST /v1/expected-absences/{id}/withdraw` and `GET /v1/expected-absences` (migration `0881_entry_expected_absences.sql`, append-only); `GET /v1/attendance` carries the names noted not coming for staff and the assigned coach, and nothing for a customer. Reasons: illness, family, travel, transport, other; told by a guardian, the participant, a coach or someone else. Recorded by the desk roles. The arrival desk's "Still expected" offers "Mark not coming" and "Coming after all"; the coach's tiles show "Not coming" apart from "Absent". The service does not check that the participant is expected at the activity: the desk offers it only for those who are.
 
 ## 5. Found in the same review, not drafted
 

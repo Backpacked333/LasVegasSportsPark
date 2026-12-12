@@ -687,9 +687,11 @@ What the first pass could only draw as proposed, now on the API (plan and state 
   Gate B" and Directions opens the gate's pin (the facility address without a gate); Game day's
   field card and Map do the same; the activity page's place row names the gate; the Calendar's
   back-to-back sentence ends with ", a 4 min walk" when the facility recorded the walk between
-  the two spaces. Recorded facts only: nothing is estimated. A game finds its space by id; a
-  session's calendar item carries a place label and no space id, so it matches a space when the
-  label is the space's name (letter case, punctuation and a " · " qualifier aside) and nothing
+  the two spaces. Recorded facts only: nothing is estimated. A game finds its space by id, and
+  so does a session whose calendar item carries the id of its space (`spaceResourceId`, sent when
+  the session's or offering's place names exactly one space). Without an id, or when the id is
+  not among the facility's recorded spaces, the place label is the fallback: it matches a space
+  when it is the space's name (letter case, punctuation and a " · " qualifier aside) and nothing
   otherwise. `wayfinding.test.ts`, `GameDay.test.tsx`, `HomeSurfaces.test.tsx`,
   `ScheduleScreen.test.tsx`, `calendar-day.test.ts`, `OfferingDetailScreen.test.tsx`.
   **Pending decision** POL-046 (Operations): "Arrive by" is not shown.

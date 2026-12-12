@@ -58,6 +58,7 @@ import {
   AVAILABILITY_PORT,
   EVENT_SCHEDULING_PORT,
   ResourcesService,
+  SlotHoldsService,
   localDateOf,
   localTimeOf,
   materializeOccurrences,
@@ -225,6 +226,7 @@ export class BookingsService implements BookingQueryPort {
     private readonly enrollments: EnrollmentsService,
     private readonly scope: EnrollmentFacilityScope,
     private readonly customers: CustomerScope,
+    private readonly slotHolds: SlotHoldsService,
   ) {}
 
   private system(organizationId: string): Principal {
@@ -774,6 +776,20 @@ export class BookingsService implements BookingQueryPort {
         organizationId,
         snapshot.offering.facilityId,
       );
+      const id = newId();
+      // SPK-SCHED-011 (proposed amendment PA-18): a booking made from the caller's slot hold takes
+      // the hold's range in this unit of work. Scheduling ends the hold and frees its units here,
+      // before the plan and the events below ask for them; if anything later refuses the booking,
+      // the unit rolls back and the hold stands. Without `slotHoldId` nothing changes.
+      if (input.slotHoldId) {
+        await this.slotHolds.consume(
+          trx,
+          principal,
+          input.slotHoldId,
+          { type: 'booking', id, resourceIds: input.resourceIds },
+          correlationId,
+        );
+      }
       const plan = await this.plan(trx, organizationId, snapshot, snapshot.bookingTerms, {
         start: new Date(input.start),
         end: input.end ? new Date(input.end) : null,
@@ -809,7 +825,6 @@ export class BookingsService implements BookingQueryPort {
         }
         existingBasketId = basket.id;
       }
-      const id = newId();
       const base = {
         id,
         organization_id: organizationId,

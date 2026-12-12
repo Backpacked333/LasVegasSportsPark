@@ -26,7 +26,7 @@ import {
   syncBatch,
   visit,
 } from '../../../../features/operations/testing';
-import { FACILITY_A, createTestApp } from '../../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
 const POLICY_VERSION = '0192f1a0-0000-7000-8000-0000000000b9';
@@ -640,5 +640,171 @@ describe('S 3d checked in with the Wi-Fi down (§4.15, SPK-AT-018)', () => {
       }),
     );
     await waitFor(() => expect(screen.queryByText(/waiting to sync on this device/)).toBeNull());
+  });
+});
+
+describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTRY-009)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const NOTE = '0192f1a0-0000-7000-8000-0000000000n1';
+  /** A session starting within the hour with Alex and Blake enrolled and nobody here yet. */
+  function expectedRoutes(options: { enabled?: boolean } = {}) {
+    let away: Array<Record<string, unknown>> = [];
+    return routes({
+      'GET /me/permissions': mePermissions({
+        actions: ['entry.record_expected_absence'],
+        enabled: options.enabled === false ? [] : ['expected_absence'],
+      }),
+      'GET /sessions': {
+        status: 200,
+        body: {
+          items: [
+            {
+              sessionId: SESSION_1,
+              offeringId: OFFERING,
+              offeringName: 'Junior skills',
+              sequence: 2,
+              title: null,
+              scheduledStart: '2026-10-24T12:30:00.000Z',
+              scheduledEnd: '2026-10-24T13:30:00.000Z',
+              status: 'scheduled',
+              facilityId: FACILITY_A,
+              timezone: 'America/Los_Angeles',
+            },
+          ],
+          nextCursor: null,
+        },
+      },
+      'GET /attendance': () =>
+        new Response(
+          JSON.stringify({
+            activity: {
+              type: 'session',
+              id: SESSION_1,
+              offeringId: OFFERING,
+              sessionId: SESSION_1,
+              eventId: null,
+            },
+            people: [],
+            notComing: away,
+            expected: null,
+          }),
+          { status: 200 },
+        ),
+      'GET /enrollments': {
+        status: 200,
+        body: {
+          items: [{ participantPersonId: CHILD_1 }, { participantPersonId: CHILD_2 }],
+          nextCursor: null,
+        },
+      },
+      'GET /session-bookings': { status: 200, body: [] },
+      'GET /person-names': {
+        status: 200,
+        body: {
+          items: [
+            {
+              personId: CHILD_1,
+              canonicalPersonId: CHILD_1,
+              givenName: 'Alex',
+              familyName: 'Rivera',
+              displayName: 'Alex Rivera',
+              kind: 'child',
+            },
+            {
+              personId: CHILD_2,
+              canonicalPersonId: CHILD_2,
+              givenName: 'Blake',
+              familyName: 'Rivera',
+              displayName: 'Blake Rivera',
+              kind: 'child',
+            },
+          ],
+        },
+      },
+      'POST /expected-absences': (request: FakeRequest) => {
+        const body = request.body as { personId: string };
+        away = [
+          {
+            personId: body.personId,
+            givenName: 'Alex',
+            familyName: 'Rivera',
+            displayName: 'Alex Rivera',
+            expectedAbsenceId: NOTE,
+            recordedAt: '2026-10-24T12:00:00.000Z',
+          },
+        ];
+        return new Response(
+          JSON.stringify({ id: NOTE, personId: body.personId, recordedAt: away[0]!.recordedAt }),
+          { status: 201 },
+        );
+      },
+      'POST /expected-absences/{id}/withdraw': () => {
+        away = [];
+        return new Response(JSON.stringify({ id: NOTE, status: 'withdrawn' }), { status: 200 });
+      },
+    });
+  }
+
+  it('Mark not coming asks for a reason and who told the desk, the row leaves "Still expected", and it can be taken back', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: expectedRoutes() });
+    render(app.at('/arrival'));
+    const list = await screen.findByRole('list', { name: 'Still expected' });
+    await within(list).findByText('Alex Rivera');
+    expect(within(list).getByText('Blake Rivera')).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'More for Alex Rivera' }));
+    await user.click(screen.getByRole('button', { name: 'Mark not coming' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Alex Rivera is not coming' });
+    expect(dialog).toHaveTextContent('it is not an attendance mark');
+    const confirm = within(dialog).getByRole('button', { name: 'Mark not coming' });
+    expect(confirm).toBeDisabled();
+    await user.selectOptions(within(dialog).getByLabelText(/Reason/), 'illness');
+    await user.click(confirm);
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.method === 'POST' && r.route === '/expected-absences')
+          ?.body,
+      ).toEqual({
+        personId: CHILD_1,
+        activity: { type: 'session', offeringId: OFFERING, sessionId: SESSION_1 },
+        reasonCode: 'illness',
+        toldBy: 'guardian',
+      }),
+    );
+    // The row moved from "Still expected" to "Not coming"; nothing was written to attendance.
+    const awayList = await screen.findByRole('list', { name: 'Not coming' });
+    expect(within(awayList).getByText('Alex Rivera')).toBeInTheDocument();
+    expect(within(awayList).getByText('⊘ Not coming')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Still expected' })).queryByText('Alex Rivera'),
+      ).toBeNull(),
+    );
+    expect(app.fake.requests.filter((r) => r.route === '/attendance-observations')).toHaveLength(0);
+    // Coming after all: a withdrawal with its reason, and the row is expected again.
+    await user.click(within(awayList).getByRole('button', { name: 'Coming after all' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/expected-absences/{id}/withdraw')?.body,
+      ).toEqual({ reason: 'Coming after all (desk)' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Not coming' })).toBeNull());
+    expect(
+      await within(screen.getByRole('list', { name: 'Still expected' })).findByText('Alex Rivera'),
+    ).toBeInTheDocument();
+  });
+
+  it('with the switch off "Mark not coming" stays proposed and disabled', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: expectedRoutes({ enabled: false }) });
+    render(app.at('/arrival'));
+    const list = await screen.findByRole('list', { name: 'Still expected' });
+    await within(list).findByText('Alex Rivera');
+    await user.click(within(list).getByRole('button', { name: 'More for Alex Rivera' }));
+    const item = screen.getByRole('button', { name: /Mark not coming/ });
+    expect(item).toBeDisabled();
+    expect(item).toHaveTextContent('◷ Proposed');
+    expect(app.fake.requests.filter((r) => r.route === '/expected-absences')).toHaveLength(0);
   });
 });

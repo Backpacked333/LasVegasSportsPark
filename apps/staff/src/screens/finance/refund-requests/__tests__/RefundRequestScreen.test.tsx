@@ -120,6 +120,40 @@ function routes(options: { refundMinor?: number; roles?: string[]; refund?: bool
 }
 
 describe('S 4b refund request', () => {
+  it('S 4b SPK-REG-013 (PA-19): where the queue offers a freed place by itself, Refund sends no offer of its own and says where the place goes', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /waitlist-settings': {
+          status: 200,
+          body: {
+            autoOfferNext: true,
+            storedAutoOfferNext: true,
+            rulesEnabled: true,
+            canChange: false,
+            offerHours: 48,
+            extension: { stepsHours: [12, 24], maxExtensions: 2, maxTotalHours: 48 },
+            changedAt: null,
+            revision: 0,
+          },
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    expect(
+      await screen.findByText(/The place goes to the next family by itself/),
+    ).toHaveTextContent('Ava Kim is next');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Refund $104.40' }));
+    expect(await screen.findByText(/Refund of \$104.40 sent to the card/)).toBeInTheDocument();
+    expect(app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route)).toEqual([
+      '/enrollments/{id}/cancel',
+      '/cases/{id}/request-refund',
+      '/cases/{id}/transition',
+    ]);
+  });
+
   it('S 4b SPK-REG-010: the amount is worked out (item, what the policy keeps, the policy) and Refund cancels, refunds through the case, offers the place and tells the family', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes: routes() });

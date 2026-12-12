@@ -246,6 +246,33 @@ function routes() {
             facilityId: null,
             details: {},
           },
+          // PA-19 (SPK-SUPPORT-004): the staff contact log is a source of the same timeline.
+          {
+            id: 'contact_log_entry:c1',
+            occurredAt: '2026-10-24T15:52:00.000Z',
+            category: 'support',
+            kind: 'contact.phone',
+            title: 'Called about a waitlist offer · no answer',
+            personId: DANA,
+            record: { type: 'contact_log_entry', id: 'c1' },
+            status: 'no_answer',
+            amount: null,
+            facilityId: null,
+            details: {},
+          },
+          {
+            id: 'contact_log_entry:c2',
+            occurredAt: '2026-10-24T15:40:00.000Z',
+            category: 'support',
+            kind: 'contact.phone',
+            title: 'Called',
+            personId: DANA,
+            record: { type: 'contact_log_entry', id: 'c2' },
+            status: 'retracted',
+            amount: null,
+            facilityId: null,
+            details: {},
+          },
         ],
       },
     },
@@ -290,6 +317,9 @@ describe('S 4c household record', () => {
     expect(await within(maya).findByText('✕ Peanuts allergy')).toBeInTheDocument();
     expect(await within(maya).findByText('Dana Ortiz')).toBeInTheDocument();
     expect(await screen.findByText(/Paid instalment 1 of 3/)).toBeInTheDocument();
+    // SPK-SUPPORT-004 (PA-19): logged calls are on the family's log; one taken back says so.
+    expect(screen.getByText('Called about a waitlist offer · no answer')).toBeInTheDocument();
+    expect(screen.getByText('Called · taken back')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Take payment' })).toHaveAttribute(
       'href',
       `/finance/point-of-sale/desk?household=${HOUSEHOLD}`,

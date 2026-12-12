@@ -6,9 +6,10 @@
  * the weather cancellation with its 2-minute undo window.
  */
 import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { draft, resource } from '../../../features/schedule-facilities/test-fixtures';
 import {
   FACILITY_A,
   TEST_NOW,
@@ -781,5 +782,309 @@ describe('Phase 8: the field crew’s preparation drives the Field check and a r
     render(app.at('/today'));
     await screen.findByRole('list', { name: 'Needs action' });
     expect(screen.queryByTestId(/^issue-field-not-ready/)).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * jsdom lays nothing out: each board line is given a box (rows 40 px apart, 1500 px wide from
+ * x = 0). The board's axis for these events runs 5 AM to 8 PM local (12:00 to 03:00 UTC, 15 hours),
+ * so an hour is 100 px.
+ */
+describe('INTERACTIONS 1a row 4: dragging a booking on the field board (S 3e rules)', () => {
+  const LINE = { width: 1500, height: 40 };
+  const AXIS_START = Date.parse('2026-10-24T12:00:00.000Z');
+  let restore: (() => void) | null = null;
+  beforeEach(() => {
+    const original = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this.classList.contains('board-line')) {
+        const top = [...document.querySelectorAll('.board-line')].indexOf(this) * LINE.height;
+        return {
+          x: 0,
+          y: top,
+          left: 0,
+          top,
+          width: LINE.width,
+          height: LINE.height,
+          right: LINE.width,
+          bottom: top + LINE.height,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return original.call(this);
+    };
+    restore = () => {
+      Element.prototype.getBoundingClientRect = original;
+    };
+  });
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  /** x of an instant on every board line. */
+  const xAt = (iso: string) => ((Date.parse(iso) - AXIS_START) / 3_600_000) * 100;
+  const yOf = (resourceId: string) =>
+    [...document.querySelectorAll('.board-line')].indexOf(
+      screen.getByTestId(`board-line-${resourceId}`),
+    ) *
+      LINE.height +
+    20;
+  const pointer = (type: string, p: { x: number; y: number }) => {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y });
+    Object.defineProperty(e, 'pointerId', { value: 1 });
+    return e;
+  };
+  const press = (block: HTMLElement, from: { x: number; y: number }) => {
+    fireEvent.pointerDown(block, {
+      pointerId: 1,
+      button: 0,
+      pointerType: 'mouse',
+      clientX: from.x,
+      clientY: from.y,
+    });
+    act(() => {
+      window.dispatchEvent(pointer('pointermove', { x: from.x + 10, y: from.y }));
+    });
+  };
+  const moveTo = (to: { x: number; y: number }) =>
+    act(() => {
+      window.dispatchEvent(pointer('pointermove', to));
+    });
+  const drop = (to: { x: number; y: number }) =>
+    act(() => {
+      window.dispatchEvent(pointer('pointerup', to));
+    });
+
+  const MOVE_DRAFT = draft({ id: 'd-move', name: 'Move: Desert Foxes vs Lions', revision: 1 });
+  const moveRoutes = (extra: Record<string, unknown> = {}) =>
+    routes({
+      // A scheduler who publishes: the two actions a move needs (`useMoveAbility`).
+      'GET /me/permissions': mePermissions({
+        actions: ['scheduling.manage_drafts', 'scheduling.publish_schedule'].map((id) => ({
+          id,
+          facilityIds: [FACILITY_A],
+        })),
+      }),
+      'GET /resources': {
+        status: 200,
+        body: [
+          resource({ id: 'res-1', name: 'Field 1' }),
+          resource({ id: 'res-2', name: 'Field 2' }),
+          resource({ id: 'res-3', name: 'Party A', kind: 'room' }),
+          resource({ id: 'res-4', name: 'Field 4' }),
+        ],
+      },
+      'GET /closures': { status: 200, body: [] },
+      'GET /slot-holds': { status: 200, body: { items: [] } },
+      'POST /schedule-drafts': { status: 201, body: MOVE_DRAFT },
+      'POST /schedule-drafts/{id}/validate': {
+        status: 200,
+        body: {
+          ...MOVE_DRAFT,
+          status: 'validated',
+          revision: 2,
+          validationResults: { ok: true, validatedAt: TEST_NOW.toISOString(), issues: [] },
+        },
+      },
+      'POST /schedule-drafts/{id}/publish': { status: 200, body: { id: 'pub-1' } },
+      'POST /schedule-drafts/{id}/discard': {
+        status: 200,
+        body: { ...MOVE_DRAFT, status: 'discarded', revision: 3 },
+      },
+      ...extra,
+    });
+  const gameBlock = async () => {
+    const block = await screen.findByTestId(`board-block-${GAME}`);
+    await waitFor(() => expect(block).toHaveAttribute('data-draggable', 'true'));
+    return block;
+  };
+
+  it('SPK-SCHED-005: a drop on a free hour of another field writes and validates a one-change draft, marks the old place and waits for Notify', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: moveRoutes() as never });
+    render(app.at('/today'));
+    const block = await gameBlock();
+    // Grabbed at 5:30 on Field 2, dropped on Field 1 an hour later: 6:15 to 7:15.
+    const from = { x: xAt('2026-10-24T12:30:00.000Z'), y: yOf('res-2') };
+    const to = { x: xAt('2026-10-24T13:30:00.000Z'), y: yOf('res-1') };
+    press(block, from);
+    moveTo(to);
+    const target = screen.getByTestId('board-res-1');
+    expect(
+      within(target).getByText(/✓ Free · drop Desert Foxes vs Lions here at 6:15 AM/),
+    ).toBeInTheDocument();
+    expect(target).toHaveAttribute('data-drop-row', 'true');
+    expect(screen.getByTestId('board-line-res-2').querySelector('[data-was]')).not.toBeNull();
+    drop(to);
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/schedule-drafts/{id}/validate')).toBe(
+        true,
+      ),
+    );
+    const created = app.fake.requests.find(
+      (r) => r.method === 'POST' && r.route === '/schedule-drafts',
+    );
+    expect(created?.body).toMatchObject({
+      facilityId: FACILITY_A,
+      name: 'Move: Desert Foxes vs Lions',
+      changes: [
+        {
+          kind: 'move',
+          targetEventId: GAME,
+          proposed: {
+            scheduledStart: '2026-10-24T13:15:00.000Z',
+            scheduledEnd: '2026-10-24T14:15:00.000Z',
+          },
+          resourceIds: ['res-1'],
+        },
+      ],
+    });
+    expect(created?.headers['idempotency-key']).toBeTruthy();
+    // Nobody is told yet: the old place stays marked, the new row says so, the toast offers Notify.
+    const toast = await screen.findByTestId('toast');
+    expect(toast).toHaveTextContent('Not told yet');
+    expect(
+      within(screen.getByTestId('board-res-1')).getByText(
+        /Desert Foxes vs Lions → 6:15 AM · not told yet/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('board-line-res-2').querySelector('[data-was]')).not.toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/schedule-drafts/{id}/publish')).toBe(false);
+    await user.click(await within(toast).findByRole('button', { name: 'Notify 23 people' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/schedule-drafts/{id}/publish')?.params,
+      ).toEqual({ id: 'd-move' }),
+    );
+    expect(await screen.findByText('Moved. 23 people were told.')).toBeInTheDocument();
+  });
+
+  it('Undo discards the draft: nothing is published', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: moveRoutes() as never });
+    render(app.at('/today'));
+    const block = await gameBlock();
+    const from = { x: xAt('2026-10-24T12:30:00.000Z'), y: yOf('res-2') };
+    const to = { x: xAt('2026-10-24T15:30:00.000Z'), y: yOf('res-2') };
+    press(block, from);
+    moveTo(to);
+    drop(to);
+    const toast = await screen.findByTestId('toast');
+    await user.click(await within(toast).findByRole('button', { name: 'Undo' }));
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/schedule-drafts/{id}/discard')).toBe(true),
+    );
+    expect(app.fake.requests.some((r) => r.route === '/schedule-drafts/{id}/publish')).toBe(false);
+  });
+
+  it('over a clash the row names what it hits, and the drop snaps back without asking the API', async () => {
+    const app = createTestApp({ routes: moveRoutes() as never });
+    render(app.at('/today'));
+    const block = await gameBlock();
+    // Onto the party room while the party is on (5:45 to 7:45).
+    const from = { x: xAt('2026-10-24T12:30:00.000Z'), y: yOf('res-2') };
+    const to = { x: xAt('2026-10-24T13:30:00.000Z'), y: yOf('res-3') };
+    press(block, from);
+    moveTo(to);
+    const row = screen.getByTestId('board-res-3');
+    expect(row).toHaveAttribute('data-clash-row', 'true');
+    expect(within(row).getByText(/✕ Clashes with Sofia's 9th birthday/)).toBeInTheDocument();
+    drop(to);
+    expect(
+      (await screen.findAllByText(/Not moved: it clashes with Sofia's 9th birthday/)).length,
+    ).toBeGreaterThan(0);
+    expect(app.fake.requests.some((r) => r.route === '/schedule-drafts')).toBe(false);
+    expect(screen.getByTestId('board-line-res-2').querySelector('[data-was]')).toBeNull();
+  });
+
+  it('a slot hold on the space is a clash too (SPK-SCHED-011, PA-18)', async () => {
+    const app = createTestApp({
+      routes: moveRoutes({
+        'GET /slot-holds': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: 'hold-1',
+                facilityId: FACILITY_A,
+                resourceId: 'res-1',
+                start: '2026-10-24T13:00:00.000Z',
+                end: '2026-10-24T15:00:00.000Z',
+                purpose: 'Chen party',
+                heldByPersonId: 'p-1',
+                mine: false,
+                placedAt: TEST_NOW.toISOString(),
+                expiresAt: '2026-10-24T12:15:00.000Z',
+                status: 'active',
+                endedAt: null,
+                extensions: 0,
+                extensionsLeft: 1,
+                revision: 1,
+              },
+            ],
+          },
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const block = await gameBlock();
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/slot-holds')).toBe(true),
+    );
+    const from = { x: xAt('2026-10-24T12:30:00.000Z'), y: yOf('res-2') };
+    const to = { x: xAt('2026-10-24T13:30:00.000Z'), y: yOf('res-1') };
+    press(block, from);
+    moveTo(to);
+    expect(
+      await within(screen.getByTestId('board-res-1')).findByText(
+        /✕ Clashes with the hold for Chen party/,
+      ),
+    ).toBeInTheDocument();
+    drop(to);
+  });
+
+  it('a viewer who does not publish the schedule cannot drag, and the schedule records are not read', async () => {
+    const app = createTestApp({
+      routes: moveRoutes({
+        'GET /me/permissions': mePermissions({
+          actions: [{ id: 'scheduling.read_schedule', facilityIds: [FACILITY_A] }],
+        }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const block = await screen.findByTestId(`board-block-${GAME}`);
+    expect(block).not.toHaveAttribute('data-draggable');
+    press(block, { x: xAt('2026-10-24T12:30:00.000Z'), y: yOf('res-2') });
+    drop({ x: xAt('2026-10-24T15:30:00.000Z'), y: yOf('res-2') });
+    expect(app.fake.requests.some((r) => r.route === '/resources')).toBe(false);
+    expect(app.fake.requests.some((r) => r.route === '/schedule-drafts')).toBe(false);
+  });
+
+  it("SPK-UX-009: the keyboard path is the session drawer's Move form, the schedule's own", async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: moveRoutes({
+        'POST /events/{id}/move': { status: 200, body: { ...game(), revision: 2 } },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const card = await screen.findByTestId(`start-${GAME}`);
+    await user.click(within(card).getAllByRole('button', { name: 'Desert Foxes vs Lions' })[0]!);
+    const drawer = await screen.findByRole('dialog', { name: 'Desert Foxes vs Lions' });
+    const moveButton = within(drawer).getByRole('button', { name: 'Move' });
+    expect(moveButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(moveButton);
+    const form = within(drawer).getByRole('form', { name: 'Move this event' });
+    await user.click(within(form).getByRole('button', { name: 'Move and publish' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.method === 'POST' && r.route === '/events/{id}/move')?.body,
+      ).toMatchObject({
+        scheduledStart: '2026-10-24T12:15:00.000Z',
+        scheduledEnd: '2026-10-24T13:15:00.000Z',
+        expectedRevision: 1,
+      }),
+    );
   });
 });

@@ -281,6 +281,8 @@ expiresAt`): expires an active hold once due, gives the place back, emits
 - `enrollment.notify_recommendation_shared` on `enrollment.recommendation_shared`.
 - `enrollment.notify_registration_outcome` on `enrollment.application_decided`.
 - `enrollment.notify_waitlist_offer` on `enrollment.waitlist_offer_made`.
+- `enrollment.notify_waitlist_offer_extended` on `enrollment.waitlist_offer_extended` (PA-19,
+  SPK-REG-013): the "More time to decide" notice, kind `waitlist_offer`, one per extension.
 - `enrollment.revoke_package` on `enrollment.enrollment_canceled`.
 - `enrollment.start_membership` on `enrollment.enrollment_confirmed`.
 
@@ -519,6 +521,16 @@ PostgreSQL) unless marked **proposed** or **pending**.
   (IF-22; one per event, replays compose nothing): `waitlist_offer` (expiry in the facility's local
   time), `placement` (team name), `registration_outcome` (an application decided, or a waitlist
   entry retired because it could never be accepted).
+
+### Family calendar space id (handoff M 1h, SPK-YOUTH-007) — verified
+
+Each `FamilyCalendarItem` carries `place` (the session's own place label, else the offering's) and
+`spaceResourceId`: the scheduling resource of that place when it names exactly one space, from the
+same source as the label (the session's own place first), else null. A place in words only, or one
+spanning several spaces, names no single space. The parent app matches the facility's recorded
+gates and walk times by this id and falls back to the label. The id is read from catalog's
+offering lookup and session list (no scheduling query). `__tests__/youth.spec.ts` "a calendar item
+carries the id of its space when its place names exactly one".
 
 ### Family calendar booking kind (ENR-15)
 
@@ -788,7 +800,8 @@ implementation. Typed Package G scopes are written in the shape CAT-02 validates
 
 `enrollment.policy.ts` (`DEFAULT_ENROLLMENT_POLICY`): hold 10 minutes (DEC-027); waitlist offer 48
 hours (engineering placeholder, DEC-006); an expired offer requeues at the end (DEC-006);
-waitlist-first while anyone waits (DEC-006); approval intents `join_team`, `create_team_entry`
+waitlist-first while anyone waits (DEC-006); an offer may be extended by 12 or 24 hours, at most
+twice and 48 hours in all (`waitlistOfferExtension`, proposed, DEC-121); approval intents `join_team`, `create_team_entry`
 (DEC-028); approval does not reserve capacity (DEC-029); household fulfillment all-or-nothing
 (DEC-026); placement is staff-reviewed by league administration (DEC-031). Family calendar windows
 are at most 120 days.
@@ -1250,3 +1263,55 @@ at, whatever finance decides about the transfer itself (**Pending decision** DEC
 the staff and customer transfer screens do not choose a tier or days (the API answer says to
 register in a basket where they cannot), no staff screen converts a trial, and the staff waitlist
 screen does not show what an entry waits for.
+
+## Waitlist offer rules (SPK-REG-013, proposed amendment PA-19): proposed, behind `waitlist_offer_rules`
+
+**Proposed.** Not part of the master specification until accepted
+(`docs/package-a/proposed-specification-amendments.md` PA-19 part 1, DEC-121). Built ahead of the
+decision and off until a system administrator turns the capability `waitlist_offer_rules` on. What
+the code does is **Verified** by `__tests__/waitlist-offer-rules.spec.ts` (PGlite and
+`TEST_DATABASE_URL`). `services/waitlist-offer-rules.service.ts`; migration
+`0532_enrollment_waitlist_offer_rules.sql`.
+
+- **Extend an offer** (`POST /v1/waitlist-offers/{id}/extend`, `enrollment.extend_waitlist_offer`:
+  program, league and general managers, system administrators). `hours` must be a step of the
+  policy (12 or 24), at most `maxExtensions` times (2) and `maxTotalHours` in all (48) per offer;
+  the row keeps `extension_count` and `extended_minutes` and the bound is checked against them.
+  The offer keeps its place: every hold it owns moves to the new expiry in the same unit of work
+  (`CapacityService.reassignHold`, which sets the new expiry timer; the earlier timer finds the
+  hold not yet due). Refused: switch off (ACCESS_DENIED `CAPABILITY_DISABLED`), a step the policy
+  does not allow (VALIDATION_FAILED `EXTENSION_STEP_NOT_ALLOWED`), a limit reached
+  (RESOURCE_CONFLICT `OFFER_EXTENSION_LIMIT`), an offer no longer open (INVALID_TRANSITION), an
+  offer already past its expiry (CAPACITY_UNAVAILABLE; it is not revived). Audited
+  (`enrollment.extend_waitlist_offer`); `enrollment.waitlist_offer_extended` composes the family's
+  "More time to decide" notice. The family itself cannot extend its own offer.
+- **Offer the next family by itself** (`GET`/`POST /v1/waitlist-settings`, table
+  `waitlist_settings`, one row per organization). Read by staff readers
+  (`enrollment.read_waitlist_settings`); changed, with a reason, only by a general manager or
+  system administrator (`enrollment.change_waitlist_settings`). **It is on unless they turn it
+  off**: SPK-REG-008's offer generation has always offered a freed place by itself, so "no row"
+  and "switch off" both mean exactly that. Off pauses `enrollment.offer_waitlist`: a freed place
+  (expired, declined or withdrawn offer, cancellation, refund that cancels the enrollment) waits,
+  still closed to anyone who did not queue (`waitlistFirst`), until staff offer it with the
+  existing command (`POST /v1/waitlist-entries/{id}/offer`, same order and checks). Turning it on
+  again, or switching the capability off while paused, enqueues `enrollment.capacity_released`
+  for every pool with a free place and someone waiting, so the same handler offers them.
+- **Never two live offers for one place** is the database's job and unchanged: one hold per offer
+  (`waitlist_offers_hold_idx`), one open offer per entry (`waitlist_offers_open_idx`) and
+  `capacity_pools_within_capacity` (`committed + held <= capacity`). The spec file proves each
+  rejection with direct statements and that a replayed `capacity_released` makes no second offer.
+
+**Pending decision** (DEC-121, with DEC-006): whether offers may be extended at all, the steps,
+count and total, who may extend, and whether an organization may pause automatic offers. Not
+built: a per-offering setting; a reminder to staff about places waiting while paused (the staff
+waitlist screen lists them).
+
+## A booking made from a slot hold (SPK-SCHED-011, proposed amendment PA-18)
+
+`POST /v1/bookings` accepts `slotHoldId`: the scheduling module's hold on the space and time the
+staff member is booking. `BookingsService.create` calls `SlotHoldsService.consume` in the same unit
+of work, before the booking's own reservation is placed, so the hold's physical units are freed
+for the booking and nobody else can take the slot in between; a failure later in the command rolls
+the consumption back with it. Only the holder may consume a hold, and only for the space it is on.
+Scheduling owns the rule (its README, "Slot holds"). **Verified**: `__tests__/bookings.spec.ts`
+("PA-18 …").

@@ -28,6 +28,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
+import { asApiError, useIntentSend } from '../../api/useIntentSend';
+import { usePermissions } from '../../api/permissions';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
@@ -77,6 +79,7 @@ import {
   byRowRank,
   findConflicts,
   freeGaps,
+  fullClock,
   isDraftBlock,
   isOpenDraft,
   kindCounts,
@@ -87,8 +90,7 @@ import {
   type SlotMatch,
   type TimelineBlock,
 } from './schedule-model';
-import { useMoveAbility, useScheduleMove, type MoveProposal } from './useScheduleMove';
-import { RefundNoteDialog, needsRefundNote } from './RefundNoteDialog';
+import { useMoveControl } from './useMoveControl';
 import './schedule.css';
 import './schedule-redesign.css';
 
@@ -363,7 +365,6 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
   const [selected, setSelected] = useState<Selection>(null);
   const [slotPanel, setSlotPanel] = useState(false);
   const [booking, setBooking] = useState<BookingSlot | null>(null);
-  const [noteFor, setNoteFor] = useState<MoveProposal | null>(null);
   const [matches, setMatches] = useState<readonly SlotMatch[]>([]);
   const [announcement, setAnnouncement] = useState('');
   // Narrow (a phone, or a tablet in portrait): the rail opens over the page.
@@ -432,12 +433,12 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
 
   const inventory = resources.data ?? [];
   const spaceName = (id: string) => inventory.find((r) => r.id === id)?.name ?? 'another space';
-  const ability = useMoveAbility(facility.id);
-  const mover = useScheduleMove({
+  const moves = useMoveControl({
     facilityId: facility.id,
     timeZone: tz,
     spaceName,
     onPublished: () => pinned.showLatest(),
+    announce: setAnnouncement,
   });
   const openDrafts = (drafts.data ?? []).filter(isOpenDraft);
 
@@ -459,12 +460,117 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
     setBooking(slot);
   };
 
-  const onDrop = (proposal: MoveProposal) => {
-    if (needsRefundNote(proposal)) {
-      setNoteFor(proposal);
+  // Slot holds (SPK-SCHED-011, proposed amendment PA-18): the live holds are read for every staff
+  // user and drawn on the grid, whether or not the switch is on (a hold placed earlier still
+  // holds); placing one is offered only while the organization holds slots.
+  const permissions = usePermissions();
+  const holdsOn = permissions.isCapabilityEnabled('slot_holds') === true;
+  const slotHolds = useApiQuery({
+    path: '/slot-holds',
+    request: { query: { facilityId: facility.id, start: range.start, end: range.end } },
+    refetchInterval: 30_000,
+  });
+  const liveHolds = useMemo(
+    () => (slotHolds.data?.items ?? []).filter((h) => Date.parse(h.expiresAt) > now.getTime()),
+    [slotHolds.data, now],
+  );
+  const heldSlots = useMemo(
+    () =>
+      liveHolds.map((h) => ({
+        id: h.id,
+        resourceId: h.resourceId,
+        start: Date.parse(h.start),
+        end: Date.parse(h.end),
+        purpose: h.purpose,
+      })),
+    [liveHolds],
+  );
+  const holdSend = useIntentSend([
+    ['api', '/slot-holds'],
+    ['api', '/resource-availability'],
+  ]);
+  const [holding, setHolding] = useState<string | null>(null);
+  const placeHold = async (
+    slot: { resourceId: string; start: number; end: number },
+    purpose: string,
+  ) => {
+    if (!holdsOn) {
+      openBooking(slot);
       return;
     }
-    void mover.propose(proposal);
+    if (!online) {
+      toast.show({ tone: 'warning', message: 'Holding a slot needs a connection.' });
+      return;
+    }
+    const slotKey = `${slot.resourceId}|${slot.start}`;
+    setHolding(slotKey);
+    try {
+      const hold = await holdSend.send(
+        `hold:${slotKey}:${slot.end}:${purpose}`,
+        'post',
+        '/slot-holds',
+        {
+          body: {
+            facilityId: facility.id,
+            resourceId: slot.resourceId,
+            start: new Date(slot.start).toISOString(),
+            end: new Date(slot.end).toISOString(),
+            purpose,
+          },
+        },
+      );
+      setBooking({ ...slot, hold });
+    } catch (cause) {
+      const error = asApiError(cause);
+      const message =
+        error.code === 'RESOURCE_CONFLICT'
+          ? `That slot was not held: ${error.message}`
+          : `That slot was not held. ${error.message}`;
+      setAnnouncement(message);
+      toast.show({ tone: 'error', message });
+      void slotHolds.refetch();
+    } finally {
+      setHolding(null);
+    }
+  };
+  const mayReleaseAny = permissions.isPermitted('scheduling.manage_slot_holds', facility.id);
+  const onHoldBlock = (hold: (typeof liveHolds)[number]) => {
+    if (hold.mine) {
+      openBooking({
+        resourceId: hold.resourceId,
+        start: Date.parse(hold.start),
+        end: Date.parse(hold.end),
+        hold,
+      });
+      return;
+    }
+    const until = fullClock(Date.parse(hold.expiresAt), tz);
+    toast.show({
+      tone: 'info',
+      message: `Held by a colleague for ${hold.purpose} until ${until}. It frees by itself then.`,
+      ...(mayReleaseAny
+        ? {
+            action: {
+              label: 'Release it',
+              onClick: () => {
+                void holdSend
+                  .send(`release:${hold.id}:${hold.revision}`, 'post', '/slot-holds/{id}/release', {
+                    path: { id: hold.id },
+                    body: { expectedRevision: hold.revision, reason: 'Released by a manager' },
+                  })
+                  .then(
+                    () => toast.show({ tone: 'success', message: 'The hold is released.' }),
+                    (cause: unknown) =>
+                      toast.show({
+                        tone: 'error',
+                        message: `The hold was not released. ${asApiError(cause).message}`,
+                      }),
+                  );
+              },
+            },
+          }
+        : {}),
+    });
   };
 
   const mayReadUse = useActionAllowed('reporting.view_utilization', facility.id);
@@ -490,7 +596,7 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
       end: Date.parse(c.interval.end),
     })),
   ]);
-  const shownRows = visibleRows(rows, blocks, activeClosures);
+  const shownRows = visibleRows(rows, blocks, activeClosures, heldSlots);
   // While more events exist than were loaded, no space reads as free.
   const gaps =
     truncated || view === 'week' || !events.data
@@ -503,6 +609,8 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
             inventory,
             { start: win.start, end: win.end },
             now.getTime(),
+            undefined,
+            heldSlots,
           ),
         );
   const visible = (b: TimelineBlock) => passesFilter(b, filter, conflicts);
@@ -653,7 +761,7 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
                   facilityId={facility.id}
                   rangeLabel={rangeLabel}
                   truncated={truncated}
-                  moveTip={ability.reason}
+                  moveTip={moves.control.ability.reason}
                   onClear={() => setSelected(null)}
                   onPublished={() => pinned.showLatest()}
                 />
@@ -667,8 +775,10 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
                     setSlotPanel(false);
                     setMatches([]);
                   }}
-                  onHold={(slot) => openBooking({ ...slot, held: true })}
+                  onHold={(slot, purpose) => void placeHold(slot, purpose)}
                   onMatches={setMatches}
+                  holdPolicy={holdsOn ? (slotHolds.data?.policy ?? null) : null}
+                  holding={holding}
                 />
               ) : null;
               return (
@@ -759,19 +869,12 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
                           onSelect={setSelected}
                           onBook={
                             online
-                              ? (resourceId, start, end) =>
-                                  openBooking({ resourceId, start, end, held: false })
+                              ? (resourceId, start, end) => openBooking({ resourceId, start, end })
                               : undefined
                           }
-                          move={{
-                            ability,
-                            pending: mover.pending,
-                            onDrop,
-                            onRefused: (message) => {
-                              setAnnouncement(message);
-                              toast.show({ tone: 'error', message });
-                            },
-                          }}
+                          holds={liveHolds}
+                          onHold={onHoldBlock}
+                          move={moves.control}
                         />
                         <div className="card-foot">
                           <TrackLegend />
@@ -859,24 +962,14 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
       </div>
       {booking ? (
         <NewBookingDrawer
+          key={booking.hold?.id ?? `${booking.resourceId}|${booking.start}`}
           facility={facility}
           resources={inventory}
           slot={booking}
           onClose={() => setBooking(null)}
         />
       ) : null}
-      {noteFor ? (
-        <RefundNoteDialog
-          proposal={noteFor}
-          timeZone={tz}
-          onCancel={() => setNoteFor(null)}
-          onConfirm={(note) => {
-            const p = { ...noteFor, note };
-            setNoteFor(null);
-            void mover.propose(p);
-          }}
-        />
-      ) : null}
+      {moves.dialog}
     </div>
   );
 }

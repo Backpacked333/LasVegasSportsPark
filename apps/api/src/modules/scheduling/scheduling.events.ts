@@ -105,7 +105,23 @@ export const ClosureWithdrawn = defineEvent(
   }),
 );
 
+/**
+ * SPK-SCHED-011 (proposed amendment PA-18): a slot hold ended, so its range is free again (or, when
+ * consumed, belongs to the record named). Dispatched with no handler yet.
+ */
+export const SlotHoldEnded = defineEvent(
+  'scheduling.slot_hold_ended',
+  z.object({
+    slotHoldId: z.uuid(),
+    facilityId: z.uuid(),
+    resourceId: z.uuid(),
+    outcome: z.enum(['released', 'expired', 'consumed']),
+    consumedBy: z.object({ type: z.string(), id: z.uuid() }).nullable(),
+  }),
+);
+
 export const SchedulingEvents = {
+  SlotHoldEnded,
   EventChanged,
   SchedulePublished,
   ClosureApplied,

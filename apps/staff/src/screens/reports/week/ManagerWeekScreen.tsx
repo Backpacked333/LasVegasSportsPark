@@ -407,7 +407,6 @@ function WorthALook({
                 resourceId: firstFree.resourceId,
                 start: new Date(s.start).getTime(),
                 end: new Date(s.end).getTime(),
-                held: false,
               });
             }
           }}

@@ -19,10 +19,14 @@ import { BookingRostersService } from '../../modules/enrollment/services/booking
 import { MoneyDocumentsService, PosOpenAmountService } from '../../modules/finance';
 import { pdfShownText } from '../../modules/finance/testing/pdf-text';
 import { PrincipalResolver } from '../../modules/identity';
-import { localDateOf } from '../../modules/scheduling';
+import { ExpectedAbsencesService } from '../../modules/entry';
+import { WaitlistService } from '../../modules/enrollment';
+import { localDateOf, SlotHoldsService } from '../../modules/scheduling';
+import { ContactLogService } from '../../modules/support';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { WAIVER_KEY } from '../demo/catalog';
 import { COACH_MESSAGES_DEMO } from '../demo/coach-messages';
+import { DESK_RULES_DEMO } from '../demo/desk-rules';
 import { DEMO_TIMEZONE, seedDemo, type DemoSeedSummary } from '../seed-demo';
 
 /**
@@ -735,6 +739,62 @@ describe('demo dataset (ADR-007)', () => {
     expect((await parentReads<{ items: Json[] }>('/v1/me/inbox')).items.length).toBeGreaterThan(0);
     expect(await parentReads<Json[]>('/v1/me/booking-roster-invitations')).toHaveLength(1);
     expect((await parentReads<{ items: Json[] }>('/v1/me/pos-receipts')).items).toHaveLength(1);
+  });
+
+  it('PA-18, PA-19 (proposed): the desk holds a slot, a call about the open waitlist offer is logged, and a child of the next class is noted not coming', async () => {
+    const now = t.clock.now().getTime();
+    // SPK-SCHED-011: one live hold, placed by the desk, on a space of the facility.
+    const holds = await t.app.get(SlotHoldsService).list(desk, {
+      facilityId: first.facility.id,
+      start: new Date(now - 86_400_000).toISOString(),
+      end: new Date(now + 6 * 86_400_000).toISOString(),
+    });
+    expect(holds.items).toHaveLength(1);
+    expect(holds.items[0]).toMatchObject({
+      purpose: DESK_RULES_DEMO.holdPurpose,
+      status: 'active',
+      mine: true,
+    });
+    expect(new Date(holds.items[0]?.expiresAt ?? 0).getTime()).toBeGreaterThan(now);
+
+    // SPK-SUPPORT-004: the class's offer in flight has one call about it, nobody answered.
+    const offeringId = idIn(first.demo.tourLinks['waitlist']);
+    const queue = await t.app.get(WaitlistService).list(manager, { offeringId });
+    const offer = queue
+      .find((e) => e.status === 'offered')
+      ?.offers.find((o) => o.status === 'offered');
+    expect(offer).toBeDefined();
+    const calls = await t.app.get(ContactLogService).list(desk, {
+      subjectType: 'waitlist_offer',
+      subjectIds: [offer?.id ?? ''],
+      limit: 100,
+    });
+    expect(calls.items).toHaveLength(1);
+    expect(calls.items[0]).toMatchObject({
+      channel: 'phone',
+      outcome: 'no_answer',
+      retractedAt: null,
+      subject: { type: 'waitlist_offer', id: offer?.id },
+    });
+
+    // SPK-ENTRY-009: one child of the class that starts within the hour and a half is not coming.
+    const sessions = await t.app.get(SessionsService).list(manager, offeringId);
+    const next = sessions.find((s) => {
+      const start = new Date(s.scheduledStart).getTime();
+      return s.status !== 'canceled' && start > now && start <= now + 90 * 60_000;
+    });
+    expect(next).toBeDefined();
+    const notes = await t.app.get(ExpectedAbsencesService).list(desk, {
+      activityType: 'session',
+      activityId: next?.id ?? '',
+      offeringId,
+    });
+    expect(notes.items).toHaveLength(1);
+    expect(notes.items[0]).toMatchObject({
+      reasonCode: 'illness',
+      toldBy: 'guardian',
+      withdrawnAt: null,
+    });
   });
 });
 

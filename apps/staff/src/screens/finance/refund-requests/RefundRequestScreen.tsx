@@ -10,10 +10,11 @@
  *
  * - Refund: cancels the place under its policy (`POST /v1/enrollments/{id}/cancel` with the
  *   accepted consequence), requests the refund through the case (`POST /v1/cases/{id}/request-
- *   refund`, finance's normal command, linked to the case), offers the freed place to the next
- *   family on the waitlist when that is ticked (`POST /v1/waitlist-entries/{id}/offer`, a staff
- *   decision: auto-offering is a pending decision) and resolves the request, which the family
- *   sees in their app.
+ *   refund`, finance's normal command, linked to the case) and resolves the request, which the
+ *   family sees in their app. The freed place follows the organization's waitlist rule
+ *   (`GET /v1/waitlist-settings`, PA-19, SPK-REG-013): where the queue offers a freed place by
+ *   itself the screen says so and sends nothing; where that is off, or the rule cannot be read,
+ *   ticking the box sends the staff offer (`POST /v1/waitlist-entries/{id}/offer`).
  * - Family credit: cancels the place and issues a credit for the amount (`POST /v1/credits`). The
  *   "+10%" bonus has no policy behind it: shown as proposed and not added.
  * - Change amount requires a note (the reason sent with the refund). Decline requires a note too.
@@ -110,6 +111,12 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     request: { query: { offeringId: offeringId ?? '' } },
     enabled: offeringId !== undefined,
   });
+  // PA-19 (SPK-REG-013): whether the queue offers a freed place by itself. Unreadable: staff decide.
+  const waitlistRule = useApiQuery({
+    path: '/waitlist-settings',
+    enabled: offeringId !== undefined,
+  });
+  const offersByItself = waitlistRule.data?.autoOfferNext === true;
   const waiting =
     (waitlist.data as
       { items?: Schema<'WaitlistEntry'>[] } | Schema<'WaitlistEntry'>[] | undefined) ?? [];
@@ -214,7 +221,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       });
       if (!credited) return;
     }
-    if (offerNext && next) {
+    if (offerNext && next && !offersByItself) {
       await commands.run('offer', 'post', '/waitlist-entries/{id}/offer', {
         path: { id: next.id },
         body: { reason: 'A place opened after a cancellation' },
@@ -345,7 +352,12 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             </span>
           </button>
         </div>
-        {next ? (
+        {next && offersByItself ? (
+          <p className="caption rr-waitlist">
+            <Icon name="event_available" size={18} /> The place goes to the next family by itself (
+            {nameOf(names, next.participantPersonId)} is next).
+          </p>
+        ) : next ? (
           <label className="rr-waitlist">
             <input
               type="checkbox"

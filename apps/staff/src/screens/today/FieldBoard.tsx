@@ -7,10 +7,21 @@
  * events (SPK-UX-006 field status); restrictions are written out with their reason, colour is
  * never the only signal (SPK-UX-009).
  *
- * Not built here: dragging a block to move it (INTERACTIONS 1a row 4); moves belong to the
- * schedule screens (S 1b / S 3e, BUILD_PLAN Phase 6).
+ * Dragging a block moves the booking (INTERACTIONS 1a row 4), by the day timeline's own rules and
+ * engine (`useBlockDrag`, `useScheduleMove`; S 3e): 15-minute steps, another time or another
+ * space's row; while dragging the old place is marked "was here" and the row says "✓ Free · drop
+ * here" or "✕ Clashes with …"; a clash snaps back, Escape cancels; a free drop is checked by the
+ * API and waits, "not told yet", for Notify or Undo. Offered on the full board only (not the
+ * phone's compact list) to a viewer who may move bookings, on the row of the booking's own space.
+ * The board's blocks are too small for edges, so resizing stays on the day timeline. The keyboard
+ * path is the session drawer's "Move" form (the block's "Next" button opens it); the drag is a
+ * shortcut, never the only way (SPK-UX-009).
  */
+import type { Schema } from '@sportspark/api-client';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
+import { buildBlocks, shortClock, type TimelineBlock } from '../schedule/schedule-model';
+import { useBlockDrag, type MoveControl } from '../schedule/useBlockDrag';
 import { GlassCard } from '../../ui/glass/GlassCard';
 import { SkeletonGroup, Skeleton } from '../../ui/Skeleton';
 import { STATUS_GLYPHS, type StatusTone } from '../../ui/StatusBadge';
@@ -30,6 +41,14 @@ const KIND_WORDS: Record<ResourceStatus['kind'], string> = {
   other: 'Indoor',
 };
 
+/** What dragging needs beyond the board's own reads: the schedule's records, for clash feedback. */
+export interface BoardMoves {
+  control: MoveControl;
+  inventory: readonly Schema<'Resource'>[];
+  closures: readonly Schema<'Closure'>[];
+  holds: readonly Schema<'SlotHold'>[];
+}
+
 export interface BoardProps {
   resources: readonly ResourceStatus[] | undefined;
   events: readonly ScheduledEvent[];
@@ -44,6 +63,8 @@ export interface BoardProps {
   compact?: boolean;
   error?: { code: string } | null;
   onRetry?: () => void;
+  /** Present when this viewer may move bookings by dragging (never on the compact board). */
+  moves?: BoardMoves;
 }
 
 function rowStatus(
@@ -71,7 +92,38 @@ export function FieldBoard({
   compact = false,
   error,
   onRetry,
+  moves,
 }: BoardProps) {
+  const move = compact ? undefined : moves?.control;
+  const blocks = useMemo(() => buildBlocks(events, []), [events]);
+  const blockOf = useMemo(
+    () => new Map(blocks.flatMap((b) => (b.event ? [[b.event.id, b] as const] : []))),
+    [blocks],
+  );
+  const heldSlots = useMemo(
+    () =>
+      (moves?.holds ?? []).map((h) => ({
+        id: h.id,
+        resourceId: h.resourceId,
+        start: Date.parse(h.start),
+        end: Date.parse(h.end),
+        purpose: h.purpose,
+      })),
+    [moves?.holds],
+  );
+  const { drag, trackRef, draggable, onPointerDown, consumeClick } = useBlockDrag({
+    blocks,
+    closures: moves?.closures ?? [],
+    resources: moves?.inventory ?? [],
+    heldSlots,
+    window: axis,
+    timezone: timeZone,
+    nowAt: now.getTime(),
+    move,
+  });
+  const pendingMoves = [...(move?.pending.values() ?? [])];
+  const nameOf = (id: string) =>
+    (resources ?? []).find((r) => r.resourceId === id)?.name ?? 'this space';
   const nowLeft = span(new Date(axis.start).toISOString(), now.toISOString(), axis);
   const nowPct = nowLeft ? nowLeft.width : null;
   const rows = (resources ?? []).map((resource) => {
@@ -86,7 +138,12 @@ export function FieldBoard({
     : rows;
 
   return (
-    <GlassCard tone="night" className="card-flush field-board" aria-labelledby="field-board-title">
+    <GlassCard
+      tone="night"
+      className="card-flush field-board"
+      aria-labelledby="field-board-title"
+      data-dragging={drag?.active || undefined}
+    >
       <div className="card-head">
         <span className="field-board-title">
           <h3 id="field-board-title">Field board</h3>
@@ -150,11 +207,17 @@ export function FieldBoard({
             {shown.map(({ resource, state, status }) => {
               const closed =
                 resource.restrictions.find((r) => r.kind === 'closed') ?? resource.restrictions[0];
+              const ghost = drag?.active && drag.resourceId === resource.resourceId ? drag : null;
+              const arriving = pendingMoves.filter((p) =>
+                p.resourceIds.includes(resource.resourceId),
+              );
               return (
                 <li
                   key={resource.resourceId}
                   data-restricted={closed ? true : undefined}
                   data-alert={status.tone === 'danger' || undefined}
+                  data-clash-row={ghost?.clash ? true : undefined}
+                  data-drop-row={ghost && !ghost.clash ? true : undefined}
                   data-testid={`board-${resource.resourceId}`}
                 >
                   <span className="board-space">
@@ -219,9 +282,34 @@ export function FieldBoard({
                     ) : (
                       <span className="board-free">Free for the rest of the day</span>
                     )}
+                    {ghost ? (
+                      <span className="board-drop" data-clash={ghost.clash ? true : undefined}>
+                        {ghost.clash
+                          ? `✕ Clashes with ${ghost.clash.title} ${shortClock(ghost.clash.start, timeZone)}–${shortClock(ghost.clash.end, timeZone)}`
+                          : `✓ Free · drop ${ghost.block.title} here at ${shortTime(new Date(ghost.start).toISOString(), timeZone)}`}
+                      </span>
+                    ) : null}
+                    {arriving.map((p) => {
+                      const title = blockOf.get(p.eventId)?.title ?? 'A booking';
+                      return (
+                        <span className="board-drop" data-pending key={p.eventId} role="status">
+                          ◷ {title} → {shortTime(new Date(p.start).toISOString(), timeZone)} ·{' '}
+                          {p.phase === 'checking'
+                            ? 'checking…'
+                            : p.phase === 'publishing'
+                              ? 'publishing…'
+                              : 'not told yet'}
+                        </span>
+                      );
+                    })}
                   </span>
                   {compact ? null : (
-                    <span className="board-line" aria-hidden="true">
+                    <span
+                      className="board-line"
+                      aria-hidden="true"
+                      ref={trackRef(resource.resourceId)}
+                      data-testid={`board-line-${resource.resourceId}`}
+                    >
                       {resource.restrictions.map((r) => {
                         const pos = span(r.interval.start, r.interval.end, axis);
                         return pos ? (
@@ -237,17 +325,83 @@ export function FieldBoard({
                         const pos = span(e.scheduledStart, e.scheduledEnd, axis);
                         if (!pos) return null;
                         const live = e === state.current;
+                        const style = { left: `${pos.left}%`, width: `${pos.width}%` };
+                        const block: TimelineBlock | undefined = blockOf.get(e.id);
+                        if (
+                          (drag?.active && drag.block.event?.id === e.id) ||
+                          move?.pending.has(e.id)
+                        ) {
+                          return (
+                            <i
+                              key={e.id}
+                              className="board-block"
+                              data-was
+                              title="was here"
+                              style={style}
+                            />
+                          );
+                        }
+                        // Picked up on the row of its own space (a parent's row also draws its
+                        // halves' bookings: those are moved from the half's row).
+                        const canDrag =
+                          !!block &&
+                          e.resourceIds.includes(resource.resourceId) &&
+                          draggable(block);
                         return (
                           <i
                             key={e.id}
                             className="board-block"
                             data-now={live || undefined}
                             data-ring={needsPerson.has(e.id) || undefined}
-                            style={{ left: `${pos.left}%`, width: `${pos.width}%` }}
-                            onClick={() => onOpen(e)}
+                            data-draggable={canDrag || undefined}
+                            data-testid={`board-block-${e.id}`}
+                            title={canDrag ? `${e.title}: drag to move` : e.title}
+                            style={style}
+                            onPointerDown={
+                              canDrag
+                                ? (ev) => onPointerDown(ev, block, 'move', resource.resourceId)
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (consumeClick()) return;
+                              onOpen(e);
+                            }}
                           />
                         );
                       })}
+                      {arriving.map((p) => {
+                        const pos = span(
+                          new Date(p.start).toISOString(),
+                          new Date(p.end).toISOString(),
+                          axis,
+                        );
+                        return pos ? (
+                          <i
+                            key={`p-${p.eventId}`}
+                            className="board-block"
+                            data-pending
+                            data-phase={p.phase}
+                            style={{ left: `${pos.left}%`, width: `${pos.width}%` }}
+                          />
+                        ) : null;
+                      })}
+                      {ghost
+                        ? (() => {
+                            const pos = span(
+                              new Date(ghost.start).toISOString(),
+                              new Date(ghost.end).toISOString(),
+                              axis,
+                            );
+                            return pos ? (
+                              <i
+                                className="board-block"
+                                data-ghost
+                                data-clash={ghost.clash ? true : undefined}
+                                style={{ left: `${pos.left}%`, width: `${pos.width}%` }}
+                              />
+                            ) : null;
+                          })()
+                        : null}
                       {nowPct !== null ? (
                         <i className="board-nowline" style={{ left: `${nowPct}%` }} />
                       ) : null}
@@ -264,6 +418,13 @@ export function FieldBoard({
             <Link className="board-more" to="/schedule">
               Open schedule →
             </Link>
+          ) : null}
+          {drag?.active ? (
+            <p className="visually-hidden" role="status">
+              {drag.clash
+                ? `Over a clash with ${drag.clash.title}`
+                : `Drop at ${shortTime(new Date(drag.start).toISOString(), timeZone)} on ${nameOf(drag.resourceId)}`}
+            </p>
           ) : null}
         </>
       )}

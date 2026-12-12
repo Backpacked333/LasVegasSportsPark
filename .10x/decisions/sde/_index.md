@@ -8,6 +8,7 @@
 - `park-redesign-2`, lane A (messages between a family and a coach): `park-redesign-2-lane-A.md`.
 - `park-redesign-2`, lane B (game answers and game day): `park-redesign-2-lane-B.md`.
 - `park-redesign-2`, lane C (money at the point of paying): `park-redesign-2-lane-C.md`.
+- `park-redesign-2`, lane D (desk and schedule rules): `park-redesign-2-lane-D.md`.
 
 ## Discovered [DISCOVERED]
 

@@ -442,3 +442,46 @@ that day. An enrollment without a day selection behaves exactly as before.
   desk staff whose role may read care notes there. **Proposed policy:** assigned coaches reading
   their own session's care notes (identity's care-note readers stay the desk and managers).
   `__tests__/participant-care.spec.ts`.
+
+## "Not coming" recorded by the desk (SPK-ENTRY-009, proposed amendment PA-19): proposed, behind `expected_absence`
+
+**Proposed.** Not part of the master specification until accepted
+(`docs/package-a/proposed-specification-amendments.md` PA-19 part 3, DEC-123). Built ahead of the
+decision and off until a system administrator turns the capability `expected_absence` on; reads
+stay open with it off. What the code does is **Verified** by `__tests__/expected-absences.spec.ts`
+(PGlite and `TEST_DATABASE_URL`, including eight concurrent notes of one participant).
+`services/expected-absences.service.ts`, `controllers/expected-absences.controller.ts`; table
+`expected_absences` (migration `0881_entry_expected_absences.sql`); contract
+`packages/contracts/src/api/entry-expected-absences.ts`.
+
+- **What it is.** A family tells the desk a participant will not come to a session or event;
+  staff note it with a coarse reason code (`illness`, `family`, `travel`, `transport`, `other`),
+  who told them (`guardian`, `participant`, `coach`, `other`, and that person when on record), who
+  noted it and when. **It is an expectation, never an attendance observation**: nothing is written
+  to `attendance_observations`, "Absent" stays what someone saw at the activity, and a participant
+  who turns up is recorded present as usual. There is no free text about the participant; the
+  command's optional `reason` is not accepted (§4.14).
+- **Endpoints.** `POST /v1/expected-absences` (201; a participant already noted gets the standing
+  note back), `POST /v1/expected-absences/{id}/withdraw` (the participant is coming after all;
+  reason required), `GET /v1/expected-absences?activityType=&activityId=&offeringId=` (the notes
+  that stand, with the reason and who told staff).
+- **Who.** `entry.record_expected_absence` and `entry.read_expected_absences`: front desk and
+  program, league and general managers at the activity's facility. Coaches and families do not
+  record or read notes. `GET /v1/attendance` carries `notComing` (person, name, note id, time; no
+  reason, not who told staff) for a staff read and for the assigned coach's read; it is null for
+  a customer's read of one person.
+- **Refusals.** Switch off (ACCESS_DENIED `CAPABILITY_DISABLED`); activity canceled or over
+  (RESOURCE_CONFLICT `activity_canceled`, `activity_over`); the participant is already recorded
+  present, late or left early (RESOURCE_CONFLICT `already_here`).
+- **Corrections.** Append-only (`forbid_mutation`). A `withdrawn` row follows the note it takes
+  back, and a later note follows that withdrawal (`corrects_id` is "the row this one follows").
+  One row per person and activity has no `corrects_id` and each row is followed at most once
+  (two partial unique indexes), so a person has one line of rows per activity and its last row is
+  the current answer: two standing notes for one participant cannot exist. A following row is
+  about the same person and activity (composite foreign key). Notes and arrivals about one person
+  serialize on the attendance advisory lock.
+- **Event.** `entry.expected_absence_changed` (ids and state only); no handler subscribes yet.
+- **Not built.** A note for several sessions at once (a week away); the family's own "not coming"
+  from the parent app; telling the coach by notice (the tiles read it). **Pending decision**
+  (DEC-123): whether the desk records it, the reason codes, who reads the reason, and whether an
+  expected absence should excuse a no-show under an attendance policy.

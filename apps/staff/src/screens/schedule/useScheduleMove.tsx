@@ -39,6 +39,9 @@ export const SCHEDULE_INVALIDATE: readonly (readonly unknown[])[] = [
   ['api', '/bookings'],
   ['api', '/today'],
   ['api', '/facilities/{id}/operating-status'],
+  // SPK-SCHED-011 (PA-18): a booking consumes its hold, and a held range is not free.
+  ['api', '/slot-holds'],
+  ['api', '/resource-availability'],
 ];
 
 export interface MoveProposal {

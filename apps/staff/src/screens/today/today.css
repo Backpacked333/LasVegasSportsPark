@@ -410,6 +410,53 @@
 .board-block[data-ring] {
   box-shadow: 0 0 0 1.5px var(--night-danger);
 }
+/* Dragging a booking (INTERACTIONS 1a row 4): the old place, the ghost and a move not told yet. */
+.board-block[data-draggable] {
+  cursor: grab;
+  touch-action: none;
+}
+.field-board[data-dragging] .board-block {
+  cursor: grabbing;
+}
+.board-block[data-was] {
+  background: transparent;
+  outline: 1.5px dashed var(--night-faint);
+  outline-offset: -1px;
+  cursor: default;
+  pointer-events: none;
+}
+.board-block[data-ghost] {
+  z-index: 2;
+  background: var(--night-ok);
+  box-shadow: 0 0 0 1.5px #fff;
+  pointer-events: none;
+}
+.board-block[data-ghost][data-clash] {
+  background: var(--night-danger);
+}
+.board-block[data-pending] {
+  background: var(--night-pending-bg);
+  outline: 1.5px dashed var(--night-pending);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+.board > li[data-clash-row] {
+  background: rgba(255, 156, 146, 0.12);
+}
+.board > li[data-drop-row] {
+  background: rgba(185, 228, 201, 0.08);
+}
+.board-drop {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--night-ok);
+}
+.board-drop[data-clash] {
+  color: var(--night-danger);
+}
+.board-drop[data-pending] {
+  color: var(--night-pending);
+}
 .board-nowline {
   position: absolute;
   top: -3px;
@@ -762,6 +809,9 @@
   flex-direction: column;
   gap: 10px;
 }
+.drawer-move .tl-direct-actions {
+  display: none;
+}
 .drawer-section h4 {
   margin: 0;
   font-size: 15px;
@@ -1107,4 +1157,11 @@
 }
 .assistant h3 {
   color: var(--tone-pending);
+}
+
+/* The schedule's "Move" form inside the session drawer (its own Move and Cancel are the footer's). */
+.drawer-move .tl-direct-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

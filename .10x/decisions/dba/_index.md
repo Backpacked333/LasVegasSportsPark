@@ -8,6 +8,8 @@
   core capability migration of this feature lists every earlier id as well (0022 carries 0021's
   `coach_messaging`).
 - `park-redesign-2`, lane C: `park-redesign-2-lane-C.md` (core 0023, finance 0698, 0699).
+- `park-redesign-2`, lane D: `park-redesign-2-lane-D.md` (core 0024, scheduling 0310, enrollment
+  0532, support 1181, entry 0881). 0024 was made cumulative with 0023 when the lanes merged.
 
 ## Principles (from `CLAUDE.md`)
 

@@ -504,10 +504,31 @@ export const ExpectedParticipantSchema = z
   .openapi('ExpectedParticipant');
 export type ExpectedParticipant = z.infer<typeof ExpectedParticipantSchema>;
 
+/**
+ * PA-19 (SPK-ENTRY-009): a participant the desk was told is not coming to this activity. An
+ * expectation, never an observation: "Absent" is observed at the activity.
+ */
+export const NotComingSchema = z
+  .object({
+    personId: z.uuid(),
+    givenName: z.string().nullable(),
+    familyName: z.string().nullable(),
+    displayName: z.string().nullable(),
+    expectedAbsenceId: z.uuid(),
+    recordedAt: Instant,
+  })
+  .openapi('NotComing');
+export type NotComing = z.infer<typeof NotComingSchema>;
+
 export const ActivityAttendanceSchema = z
   .object({
     activity: ActivityDetailSchema,
     people: z.array(PersonAttendanceSchema),
+    /**
+     * SPK-ENTRY-009 (PA-19): who the desk was told is not coming, for a staff read or the
+     * assigned coach's; without the reason or who told staff. Null for a customer's read.
+     */
+    notComing: z.array(NotComingSchema).nullable(),
     /**
      * SPK-PAY-014 (PA-03): for a session read by staff (or its assigned coach) while
      * `price_tiers_addons` is on, the participants the session expects, only those whose

@@ -50,6 +50,8 @@ const OFFERED = waitlistEntry({
       acceptedSessionBookingId: null,
       declinedAt: null,
       expiredAt: null,
+      extensionCount: 0,
+      extendedMinutes: 0,
       revision: 1,
     },
   ],

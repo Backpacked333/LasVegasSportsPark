@@ -5,8 +5,10 @@
  *
  * Recorded facts only. A space with no gate shows none and Directions falls back to the facility
  * address; a pair of spaces with no recorded walk shows no walk time. Nothing is estimated here.
- * A game names its space by id; a session's calendar item names it by its place label only, so a
- * session matches a space when the label is the space's name at that facility, or begins with it
+ * A game names its space by id, and so does a session whose calendar item carries the id of its
+ * space (`spaceResourceId`, when its place names exactly one). The id is matched first. Without
+ * one, or when the id is not among the facility's recorded spaces, the place label is the
+ * fallback: it matches a space when it is the space's name at that facility, or begins with it
  * before a " · " qualifier ("Court 2 · Indoor" is Court 2); letter case and punctuation are not
  * told apart ("Field 1, north half" is "Field 1 north half"). Any other label matches nothing.
  */
@@ -19,7 +21,7 @@ import { useApiReads, useSignedIn } from './queries';
 export type Wayfinding = Schema<'FacilityWayfinding'>;
 export type Gate = Schema<'FacilityGate'>;
 
-/** A space as a screen knows it: by id (a game's field) or by its name (a session's place). */
+/** A space as a screen knows it: by id (a game's field, a session's space), by name, or both. */
 export interface SpaceRef {
   facilityId: string | null | undefined;
   resourceId?: string | null;
@@ -66,7 +68,8 @@ function nameKey(name: string): string {
 export function spaceOf(wayfinding: Wayfinding | undefined, ref: SpaceRef) {
   if (!wayfinding || !ref.facilityId || wayfinding.facilityId !== ref.facilityId) return null;
   if (ref.resourceId) {
-    return wayfinding.spaces.find((space) => space.resourceId === ref.resourceId) ?? null;
+    const byId = wayfinding.spaces.find((space) => space.resourceId === ref.resourceId);
+    if (byId) return byId;
   }
   const label = ref.name?.trim();
   if (!label) return null;

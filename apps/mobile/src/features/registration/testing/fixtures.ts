@@ -541,6 +541,8 @@ export function offer(overrides: Partial<Schema<'WaitlistOffer'>> = {}): Schema<
     acceptedSessionBookingId: null,
     declinedAt: null,
     expiredAt: null,
+    extensionCount: 0,
+    extendedMinutes: 0,
     revision: 4,
     ...overrides,
   };

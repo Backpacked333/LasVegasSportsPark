@@ -185,6 +185,19 @@
 .coach-tile[data-state='absent'] .ui-avatar {
   filter: grayscale(0.6);
 }
+/* PA-19 (SPK-ENTRY-009): told to the desk, not observed. Dashed and quiet, never the absent red. */
+.coach-tile[data-away] {
+  border: 2px dashed var(--faint);
+  background: var(--tone-neutral-bg);
+}
+.coach-tile[data-away] .coach-tile-state {
+  color: var(--tone-neutral);
+  font-weight: 700;
+}
+.coach-tile[data-away] .ui-avatar {
+  filter: grayscale(0.6);
+  opacity: 0.8;
+}
 .coach-tile[data-state='present'] .ui-avatar,
 .coach-tile[data-state='late'] .ui-avatar {
   box-shadow:

@@ -3,10 +3,14 @@
  * "Book a free slot for a caller"; ENR-13, SPK-COND-003, SPK-SCHED-008, SPK-PAY-002, §4.9):
  * the space and time come filled in from the free gap, the empty time tapped, or the held slot.
  *
- * - **Hold (proposed, pending decision 5):** a slot held from "Find a free slot" is kept on this
- *   screen for 15 minutes with the countdown in the header; at 2:00 it turns amber with "Keep
- *   holding"; at 0 it is released. Nothing is reserved on the server (the API has no slot hold):
- *   another booking can still take the time, and the booking command checks again.
+ * - **Hold (SPK-SCHED-011, proposed amendment PA-18, DEC-120):** a slot held from "Find a free
+ *   slot", or a hold of one's own opened from the schedule, is the server's record
+ *   (`POST /v1/slot-holds`). The countdown in the header runs to the hold's `expiresAt`; from the
+ *   policy's warning time (2:00 by the proposed default) it turns amber with "Keep holding"
+ *   (`POST /v1/slot-holds/{id}/extend`, as often as the policy allows); at 0 the API has released
+ *   the slot and the header says so. Booking sends `slotHoldId`, so the booking takes the held
+ *   range in one transaction; "Release hold" gives the slot back at once. Nothing about the hold
+ *   is kept on the device.
  * - Customer: regulars first (the facility's bookers from `GET /v1/bookings`, with what they
  *   usually book, named through `GET /v1/people/{id}`), then a people search on Enter
  *   (`GET /v1/people?query=`, adults; at least two letters). Enter picks the top match.
@@ -51,17 +55,15 @@ type Resource = Schema<'Resource'>;
 type Booking = Schema<'Booking'>;
 type Quote = Schema<'Quote'>;
 
+type SlotHold = Schema<'SlotHold'>;
+
 export interface BookingSlot {
   resourceId: string;
   start: number;
   end: number;
-  /** Held from "Find a free slot" (the 15-minute screen hold applies). */
-  held: boolean;
+  /** The caller's server hold on the slot (SPK-SCHED-011), when it was held first. */
+  hold?: SlotHold;
 }
-
-/** Screen hold length and its warning (INTERACTIONS 2b row 4). */
-export const HOLD_MS = 15 * MINUTE;
-export const HOLD_WARN_MS = 2 * MINUTE;
 
 const BOOKABLE = new Set(['published', 'registration_open', 'registration_paused']);
 
@@ -92,9 +94,43 @@ export function NewBookingDrawer({
   const now = useNow(1_000);
   const tz = facility.timezone;
   const { send } = useIntentSend([...SCHEDULE_INVALIDATE, ['api', '/baskets']]);
-  const [holdUntil, setHoldUntil] = useState(() => now.getTime() + HOLD_MS);
-  const left = holdUntil - now.getTime();
-  const released = slot.held && left <= 0;
+  const holdSend = useIntentSend([
+    ['api', '/slot-holds'],
+    ['api', '/resource-availability'],
+  ]);
+  // The hold as the API last answered it (kept, released); its expiry is the server's.
+  const [hold, setHold] = useState<SlotHold | null>(slot.hold ?? null);
+  const [holdBusy, setHoldBusy] = useState(false);
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const left = hold ? Date.parse(hold.expiresAt) - now.getTime() : 0;
+  const held = hold !== null;
+  const gaveBack = hold?.status === 'released';
+  const released = held && (hold.status !== 'active' || left <= 0);
+  const warnMs = (hold?.warnSeconds ?? 0) * 1000;
+  const holdCommand = async (action: 'extend' | 'release') => {
+    if (!hold) return;
+    setHoldBusy(true);
+    setHoldError(null);
+    try {
+      setHold(
+        await holdSend.send(
+          `${action}:${hold.id}:${hold.revision}`,
+          'post',
+          `/slot-holds/{id}/${action}`,
+          { path: { id: hold.id }, body: { expectedRevision: hold.revision } },
+        ),
+      );
+    } catch (cause) {
+      const error = asApiError(cause);
+      setHoldError(
+        action === 'extend'
+          ? `The hold was not kept. ${error.message}`
+          : `The hold was not released. ${error.message}`,
+      );
+    } finally {
+      setHoldBusy(false);
+    }
+  };
   const resource = resources.find((r) => r.id === slot.resourceId);
   const [length, setLength] = useState(() => Math.round((slot.end - slot.start) / MINUTE));
   const end = slot.start + length * MINUTE;
@@ -230,6 +266,9 @@ export function NewBookingDrawer({
             start: new Date(slot.start).toISOString(),
             ...(offering.kind === 'rental' ? { end: new Date(end).toISOString() } : {}),
             resourceIds: [slot.resourceId],
+            // The booking takes the held range in the same transaction (PA-18); a hold that has
+            // ended is not named, and the booking command checks the slot like any other.
+            ...(hold && !released ? { slotHoldId: hold.id } : {}),
             ...(/^\d+$/.test(players) ? { guestCount: Number(players) } : {}),
             ...(repeat !== 'once' && offering.kind === 'rental'
               ? {
@@ -267,7 +306,7 @@ export function NewBookingDrawer({
   };
 
   const total = quote ? formatMoney(quote.totalMinor, quote.currency) : null;
-  const holdTone = released ? 'danger' : left <= HOLD_WARN_MS ? 'warning' : 'success';
+  const holdTone = released ? 'danger' : left <= warnMs ? 'warning' : 'success';
 
   return (
     <Drawer
@@ -280,33 +319,60 @@ export function NewBookingDrawer({
       header={
         <div className="nb-head">
           <h3 id="new-booking-title">New booking</h3>
-          <div className="nb-hold" data-tone={slot.held ? holdTone : 'neutral'} role="status">
-            <Icon name={slot.held ? 'lock' : 'event_available'} size={20} />
+          <div className="nb-hold" data-tone={held && !booked ? holdTone : 'neutral'} role="status">
+            <Icon name={held ? 'lock' : 'event_available'} size={20} />
             <span className="nb-hold-text">
               <b>{when}</b> · <b>{resource?.name ?? 'Space'}</b>
-              {slot.held ? (released ? ' was released' : ' held for you') : ''}
+              {held && !booked
+                ? gaveBack
+                  ? ' is released'
+                  : released
+                    ? ' was released'
+                    : ' held for you'
+                : ''}
             </span>
-            {slot.held && !booked ? (
-              released ? null : (
-                <span className="nb-hold-clock" aria-label={`${clock(left)} left`}>
-                  {clock(left)}
-                </span>
-              )
+            {held && !booked && !released ? (
+              <span className="nb-hold-clock" aria-label={`${clock(left)} left`}>
+                {clock(left)}
+              </span>
             ) : null}
-            {slot.held && !booked && left <= HOLD_WARN_MS && !released ? (
+            {held && !booked && !released && left <= warnMs && hold.extensionsRemaining > 0 ? (
               <Button
                 variant="secondary"
                 className="button-sm"
-                onClick={() => setHoldUntil(now.getTime() + HOLD_MS)}
+                busy={holdBusy}
+                disabled={!online || holdBusy}
+                onClick={() => void holdCommand('extend')}
               >
                 Keep holding
               </Button>
             ) : null}
           </div>
-          {slot.held ? (
-            <span className="proposed-tag">
-              ◷ Proposed: kept on this screen only. Another booking can still take it.
-            </span>
+          {held && !booked && !released ? (
+            <p className="caption nb-hold-sub">
+              {left <= warnMs && hold.extensionsRemaining === 0
+                ? 'This hold cannot be kept any longer. '
+                : ''}
+              <button
+                type="button"
+                className="link-button"
+                disabled={!online || holdBusy}
+                onClick={() => void holdCommand('release')}
+              >
+                Release hold
+              </button>
+            </p>
+          ) : null}
+          {held && !booked && released && !gaveBack ? (
+            <p className="caption nb-hold-sub">
+              The hold ran out, so the slot is open to everyone again. You can still book it if it
+              is free.
+            </p>
+          ) : null}
+          {holdError ? (
+            <p className="caption nb-hold-sub" role="alert">
+              {holdError}
+            </p>
           ) : null}
         </div>
       }

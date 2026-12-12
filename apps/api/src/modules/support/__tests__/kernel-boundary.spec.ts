@@ -19,6 +19,7 @@ const SUPPORT_TABLES = new Set([
   'exception_queues',
   'timeline_references',
   'support_timeline_backfill_cursors',
+  'contact_log_entries',
 ]);
 
 /** Kernel reads still done here because the kernel offers no API for them (README). */

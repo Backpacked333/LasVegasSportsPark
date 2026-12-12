@@ -173,6 +173,27 @@ export const CAPABILITY_PRESENTATION: Readonly<Record<CapabilityId, CapabilityPr
     decisions: ['DEC-016', 'DEC-118'],
     owner: PRODUCT_OWNER,
   },
+  slot_holds: {
+    label: 'Slot holds',
+    decisions: ['DEC-016', 'DEC-120'],
+    owner: PRODUCT_OWNER,
+  },
+  waitlist_offer_rules: {
+    label: 'Waitlist offer extension and automatic offers',
+    customerLabel: 'More time on a waitlist offer',
+    decisions: ['DEC-016', 'DEC-121'],
+    owner: PRODUCT_OWNER,
+  },
+  contact_log: {
+    label: 'Contact log',
+    decisions: ['DEC-016', 'DEC-122'],
+    owner: PRODUCT_OWNER,
+  },
+  expected_absence: {
+    label: '"Not coming" recorded by the desk',
+    decisions: ['DEC-016', 'DEC-123'],
+    owner: PRODUCT_OWNER,
+  },
 };
 
 export const CAPABILITY_IDS = Object.keys(CAPABILITY_PRESENTATION) as readonly CapabilityId[];

@@ -352,12 +352,25 @@ export function snap(t: number, step = STEP_MS): number {
 }
 
 /** The intervals that hold a space: its blocks, blocks of shared space and covering closures. */
+/**
+ * A live slot hold as the grid needs it (SPK-SCHED-011, proposed amendment PA-18): the space and
+ * range a colleague holds while taking a booking. It is busy time like a booking.
+ */
+export interface HeldSlot {
+  id: string;
+  resourceId: string;
+  start: number;
+  end: number;
+  purpose: string;
+}
+
 export function busyIntervals(
   resource: Resource,
   blocks: readonly TimelineBlock[],
   closures: readonly Closure[],
   resources: readonly Resource[],
   exclude?: string,
+  holds: readonly HeldSlot[] = [],
 ): { start: number; end: number; title: string }[] {
   const out: { start: number; end: number; title: string }[] = [];
   for (const b of blocks) {
@@ -373,6 +386,11 @@ export function busyIntervals(
     if (c.status !== 'active') continue;
     if (!closureCoversResource(c, resource, resources)) continue;
     out.push({ start: ms(c.interval.start), end: ms(c.interval.end), title: c.reason });
+  }
+  for (const h of holds) {
+    const held = resources.find((r) => r.id === h.resourceId);
+    if (h.resourceId !== resource.id && !(held && sharesSpace(held, resource))) continue;
+    out.push({ start: h.start, end: h.end, title: `the hold for ${h.purpose}` });
   }
   return out.sort((a, b) => a.start - b.start);
 }
@@ -399,11 +417,12 @@ export function freeGaps(
   window: { start: number; end: number },
   now: number,
   minMs = FREE_GAP_MIN_MS,
+  holds: readonly HeldSlot[] = [],
 ): Gap[] {
   if (resource.status !== 'active') return [];
   const from = Math.max(window.start, ceilToStep(now));
   if (from >= window.end) return [];
-  const busy = busyIntervals(resource, blocks, closures, resources);
+  const busy = busyIntervals(resource, blocks, closures, resources, undefined, holds);
   const gaps: Gap[] = [];
   let cursor = from;
   for (const b of busy) {
@@ -436,13 +455,14 @@ export function clashAt(
   blocks: readonly TimelineBlock[],
   closures: readonly Closure[],
   resources: readonly Resource[],
+  holds: readonly HeldSlot[] = [],
 ): Clash | null {
   const start = proposal.start - moving.setupMinutes * MINUTE;
   const end = proposal.end + moving.cleanupMinutes * MINUTE;
   for (const id of proposal.resourceIds) {
     const resource = resources.find((r) => r.id === id);
     if (!resource) continue;
-    for (const b of busyIntervals(resource, blocks, closures, resources, moving.key)) {
+    for (const b of busyIntervals(resource, blocks, closures, resources, moving.key, holds)) {
       if (b.start < end && start < b.end) return b;
     }
   }
@@ -500,6 +520,13 @@ export function hourLabel(t: number, timeZone: string): string {
   const h = w.hour % 12 === 0 ? 12 : w.hour % 12;
   const suffix = w.hour < 12 ? 'AM' : 'PM';
   return w.minute === 0 ? `${h} ${suffix}` : `${h}:${String(w.minute).padStart(2, '0')} ${suffix}`;
+}
+
+/** "2:00 PM": a full clock for an instant away from the axis (when a hold expires). */
+export function fullClock(t: number, timeZone: string): string {
+  const w = wallClockAt(t, timeZone);
+  const h = w.hour % 12 === 0 ? 12 : w.hour % 12;
+  return `${h}:${String(w.minute).padStart(2, '0')} ${w.hour < 12 ? 'AM' : 'PM'}`;
 }
 
 /** "9:00", "12:30": the clock written in blocks (the axis says AM/PM). */

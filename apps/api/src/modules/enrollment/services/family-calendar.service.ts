@@ -79,8 +79,16 @@ export class FamilyCalendarService {
     }
 
     const items: FamilyCalendarItem[] = [];
-    const titles = new Map<string, { name: string; place: string | null }>();
-    const offeringOf = async (offeringId: string) => {
+    interface OfferingPlace {
+      name: string;
+      place: string | null;
+      spaceResourceId: string | null;
+    }
+    /** The one space a place names; null for none or several (which one is not known). */
+    const oneSpace = (resourceIds: readonly string[] | undefined): string | null =>
+      resourceIds?.length === 1 ? (resourceIds[0] ?? null) : null;
+    const titles = new Map<string, OfferingPlace>();
+    const offeringOf = async (offeringId: string): Promise<OfferingPlace> => {
       if (!titles.has(offeringId)) {
         const snapshot = await this.offerings.getOffering(
           organizationId,
@@ -90,19 +98,28 @@ export class FamilyCalendarService {
         titles.set(offeringId, {
           name: snapshot?.offering.name ?? 'Activity',
           place: snapshot?.offering.locationLabel?.trim() || null,
+          spaceResourceId: oneSpace(snapshot?.offering.staff?.location.resourceIds),
         });
       }
-      return titles.get(offeringId) as { name: string; place: string | null };
+      return titles.get(offeringId) as OfferingPlace;
     };
     const titleOf = async (offeringId: string): Promise<string> =>
       (await offeringOf(offeringId)).name;
     // Handoff M 1h (SPK-YOUTH-007): the space a commitment is in, so back-to-back events at
-    // different spaces can be named: the session's own place, else the offering's.
+    // different spaces can be named: the session's own place, else the offering's. The space's
+    // id follows the same source as the label, so the two never name different places.
     const placeOf = async (
       offeringId: string,
-      session: { location: { label?: string } | null } | undefined,
-    ): Promise<string | null> =>
-      session?.location?.label?.trim() || (await offeringOf(offeringId)).place;
+      session: { location: { label?: string; resourceIds?: string[] } | null } | undefined,
+    ): Promise<{ place: string | null; spaceResourceId: string | null }> => {
+      const offering = await offeringOf(offeringId);
+      const own = session?.location;
+      const ownLabel = own?.label?.trim() || null;
+      if (own && (ownLabel || (own.resourceIds?.length ?? 0) > 0)) {
+        return { place: ownLabel ?? offering.place, spaceResourceId: oneSpace(own.resourceIds) };
+      }
+      return { place: offering.place, spaceResourceId: offering.spaceResourceId };
+    };
 
     const enrollments = await this.enrollments.activeEnrollmentsOf(
       this.db,
@@ -137,7 +154,7 @@ export class FamilyCalendarService {
           offeringId: enrollment.offering_id,
           sessionId: session.id,
           title: await titleOf(enrollment.offering_id),
-          place: await placeOf(enrollment.offering_id, session),
+          ...(await placeOf(enrollment.offering_id, session)),
           start: start.toISOString(),
           end: end.toISOString(),
           status: enrollment.status,
@@ -181,7 +198,7 @@ export class FamilyCalendarService {
           offeringId: booking.offering_id,
           sessionId: booking.session_id,
           title: await titleOf(booking.offering_id),
-          place: await placeOf(booking.offering_id, session),
+          ...(await placeOf(booking.offering_id, session)),
           start: new Date(booking.scheduled_start).toISOString(),
           end: new Date(booking.scheduled_end).toISOString(),
           status: booking.status,
