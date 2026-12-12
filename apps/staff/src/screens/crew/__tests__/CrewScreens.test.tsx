@@ -395,17 +395,21 @@ describe('Phase 8 item 3: Coach · Live game day', () => {
   });
 });
 
-describe('Phase 8 item 4: Coach · Team messages (pending decision 8)', () => {
-  it('shows one thread per team in the proposed state; nothing sends', async () => {
-    const app = createTestApp({ routes: coachRoutes() });
+describe('Phase 8 item 4: Coach · Messages while the organization has them turned off', () => {
+  it('shows the turned-off state, not a mock: the teams are listed and nothing can be sent', async () => {
+    // Every switch starts off (DEC-016); the working screen is TeamMessagesScreen.test.tsx.
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /me/message-threads': { status: 200, body: { items: [], unreadTotal: 0 } },
+      }),
+    });
     render(app.at('/workspace/messages'));
-    await userEvent.click(await screen.findByRole('button', { name: /Hawks U10/ }));
-    expect(screen.getAllByText(/to you only/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Phone numbers stay hidden both ways/)).toBeInTheDocument();
-    for (const name of [/Send/, /Text them/, /Event/, /Poll/]) {
-      expect(screen.getByRole('button', { name })).toBeDisabled();
-    }
-    expect(screen.getByLabelText('Message to Hawks U10')).toBeDisabled();
+    expect(await screen.findByRole('region', { name: 'Hawks U10 messages' })).toBeInTheDocument();
+    expect(screen.getByText(/Messages with coaches/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Send/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Text them/ })).toBeNull();
+    expect(screen.queryByText(/Proposed/)).toBeNull();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 });
 
