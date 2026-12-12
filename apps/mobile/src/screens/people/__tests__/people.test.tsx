@@ -249,6 +249,16 @@ describe('handoff M 2f You', () => {
     expect(await screen.findByTestId('pay-sheet')).toBeOnTheScreen();
   });
 
+  it('SPK-PAY-009 (tour issue 4-2): the credits tile never reads $0 before the money summary answered, nor when it failed', async () => {
+    await renderYou({
+      'GET /people/{id}/money-summary': () =>
+        fakeResponse(500, { code: 'INTERNAL_ERROR', message: 'Something went wrong.' }),
+    });
+    expect(await screen.findByLabelText('Credits, not available right now')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Credits, none')).toBeNull();
+    expect(screen.queryByText('$0')).toBeNull();
+  });
+
   it('nothing due reads "✓ All paid"; one form to sign opens its sign sheet directly', async () => {
     await renderYou({ 'GET /obligations': ok({ items: [], nextCursor: null }) });
     expect(await screen.findByLabelText('Due now, nothing. All paid')).toBeOnTheScreen();

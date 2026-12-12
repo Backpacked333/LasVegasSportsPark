@@ -31,7 +31,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { useTodoReads } from '../../features/home/todo';
 import { useMoneyDocuments, YearSummaryDocumentButton } from '../../features/money/documents';
-import { formatMoney } from '../../features/money/format';
+import { creditsTileWords, formatMoney } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
 import { dayWord } from '../../features/home/when';
@@ -246,7 +246,8 @@ function PaymentsHome() {
   const [paying, setPaying] = useState<Obligation | null>(null);
   const [tax, setTax] = useState(false);
   const payRef = useRef<View>(null);
-  const credits = summary.data?.creditsAvailable[0];
+  // Never "$0.00" before the summary answered (tour issue 4-2).
+  const creditWords = creditsTileWords(summary, formatMoney, '$0.00');
   const paid = summary.data?.paidThisYear[0];
   // The year "Paid this year" counts from, on the clock the API counted it on.
   const summaryYear = summary.data
@@ -280,14 +281,12 @@ function PaymentsHome() {
         <Pressable
           onPress={() => router.push('/credits')}
           accessibilityRole="button"
-          accessibilityLabel={`Credits, ${credits ? formatMoney(credits.amountMinor, credits.currency) : 'none'}, used first at checkout`}
+          accessibilityLabel={`Credits, ${creditWords.spoken}, used first at checkout`}
           style={[elevation(theme, 'card'), styles.tile]}
           testID="payments-credits"
         >
           <Text style={styles.tileLabel}>Credits</Text>
-          <Text style={styles.tileValue}>
-            {credits ? formatMoney(credits.amountMinor, credits.currency) : '$0.00'}
-          </Text>
+          <Text style={styles.tileValue}>{creditWords.value}</Text>
           <Text variant="footnote" tone="muted">
             Used first at checkout
           </Text>

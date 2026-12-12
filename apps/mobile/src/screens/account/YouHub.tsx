@@ -25,6 +25,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { pendingMessage } from '../../copy/pending';
 import { useHousehold, type HouseholdPerson } from '../../features/home/household';
 import { todoItems, useTodoReads, type TodoItem } from '../../features/home/todo';
+import { creditsTileWords } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiReads, useSignedIn } from '../../features/today/queries';
 import { SignSheet } from '../../features/waivers/SignSheet';
@@ -393,6 +394,7 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
   const todo = todoItems({
     obligations: reads.obligations,
     waivers: reads.waivers,
+    forms: reads.forms,
     invitations: reads.invitations,
     selfId,
     people,
@@ -409,7 +411,9 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
     request: { path: { id: selfId ?? '' } },
     enabled: signedIn && !!selfId && linked,
   });
-  const credits = summary.data?.creditsAvailable[0];
+  // Never "$0" or "All paid" before the reads answered (tour issue 4-2).
+  const dueUnknown = due === 0 && reads.loading;
+  const creditWords = creditsTileWords(summary, tileMoney, '$0');
   const enrollmentRequests = useMemo(
     () => children.map((c) => ({ query: { participantPersonId: c.id, limit: 50 } })),
     [children],
@@ -453,17 +457,21 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
         <View style={styles.flex} ref={payTrigger}>
           <Tile
             label="Due now"
-            value={tileMoney(due, currency)}
+            value={dueUnknown ? '…' : tileMoney(due, currency)}
             detail={
               due > 0 ? (
                 <Text style={styles.tileLink}>Pay →</Text>
-              ) : (
+              ) : dueUnknown ? null : (
                 <Text style={styles.tileDone}>✓ All paid</Text>
               )
             }
             onPress={due > 0 ? payDue : undefined}
             accessibilityLabel={
-              due > 0 ? `Due now, ${tileMoney(due, currency)}. Pay` : 'Due now, nothing. All paid'
+              due > 0
+                ? `Due now, ${tileMoney(due, currency)}. Pay`
+                : dueUnknown
+                  ? 'Due now, loading'
+                  : 'Due now, nothing. All paid'
             }
             testID="you-due"
           />
@@ -471,14 +479,14 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
         <View style={styles.flex}>
           <Tile
             label="Credits"
-            value={credits ? tileMoney(credits.amountMinor, credits.currency) : '$0'}
+            value={creditWords.value}
             detail={
               <Text variant="footnote" tone="muted">
                 Used first at checkout
               </Text>
             }
             onPress={() => router.push('/credits')}
-            accessibilityLabel={`Credits, ${credits ? tileMoney(credits.amountMinor, credits.currency) : 'none'}`}
+            accessibilityLabel={`Credits, ${creditWords.spoken}`}
             testID="you-credits"
           />
         </View>
