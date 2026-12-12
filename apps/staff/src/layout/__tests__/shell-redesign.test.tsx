@@ -93,6 +93,36 @@ describe('rail badges (shell row 1)', () => {
   });
 });
 
+describe('rail counts and the page agree (tour issue 2-5)', () => {
+  it('SPK-PAY-007: opening an area reads the counts again, so a reconciled unknown outcome leaves the Finance pill when Finance says 0', async () => {
+    const user = userEvent.setup();
+    let unknown = 1;
+    const app = createTestApp({
+      routes: {
+        'GET /me/attention': () =>
+          fakeResponse(200, {
+            computedAt: '2026-10-24T12:00:00.000Z',
+            cap: 99,
+            areas: [
+              {
+                area: 'finance',
+                count: unknown,
+                capped: false,
+                counts: 'unknown payment and refund outcomes',
+              },
+            ],
+          }),
+      },
+    });
+    render(app.at('/today'));
+    expect(await screen.findByTestId('nav-count-finance')).toHaveTextContent('1');
+    // The worker reconciles the payment; the next read of the counts says 0.
+    unknown = 0;
+    await user.click(screen.getByRole('link', { name: 'Finance' }));
+    await waitFor(() => expect(screen.queryByTestId('nav-count-finance')).toBeNull());
+  });
+});
+
 describe('account menu (shell row 4)', () => {
   it('offers Profile, the tablet lock, Switch user and Sign out; Escape closes it', async () => {
     const user = userEvent.setup();

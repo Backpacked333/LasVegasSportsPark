@@ -10,7 +10,8 @@
  * available"). Areas already loaded stay listed while offline (the cached read).
  *
  * Attention counts (`GET /v1/me/attention`, park UI redesign): beside an area, how many items wait
- * for the viewer there, as the owning module's own list answers the viewer. The pill is outside
+ * for the viewer there, as the owning module's own list answers the viewer. They are read again
+ * every two minutes and whenever the viewer opens another area, so a page and its pill agree. The pill is outside
  * the link (aria-hidden) so the link's accessible name stays the area title; the same count is
  * said in visually hidden text after it. An area the API leaves out shows no pill (never a zero
  * for a list the viewer cannot read), and nothing is shown while the read fails.
@@ -23,6 +24,7 @@
  * while their capability is on and their area is visible.
  */
 import type { CapabilityId, NavigationAreaId, Schema } from '@sportspark/api-client';
+import { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { usePermissions } from '../api/permissions';
 import { useApiQuery } from '../api/useApiQuery';
@@ -186,6 +188,19 @@ export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
   });
   const countOf = new Map((attention.data?.areas ?? []).map((a) => [a.area, a]));
   const deviceBadges = useRailBadges();
+  // Opening an area reads the counts again with the area's own lists, so the pill and the page
+  // agree (tour issue 2-5: an unknown outcome reconciled meanwhile left "Finance 1" on the rail
+  // for up to two minutes beside a Finance page that said 0).
+  const { pathname } = useLocation();
+  const areaKey = pathname.split('/')[1] ?? '';
+  const refetchAttention = attention.refetch;
+  const ready = query.data !== undefined;
+  const seenArea = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    if (seenArea.current !== null && seenArea.current !== areaKey) void refetchAttention();
+    seenArea.current = areaKey;
+  }, [areaKey, ready, refetchAttention]);
 
   if (query.data === undefined) {
     const retry = () => void query.refetch();
