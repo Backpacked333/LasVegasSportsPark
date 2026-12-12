@@ -678,7 +678,6 @@ async function readIds(page) {
     obligation: firstId(answers.obligations, undefined, (o) => o.totals?.remainingMinor > 0),
     checkout: firstId(answers.checkouts, undefined, (c) => c.status === 'completed'),
     payment: firstId(answers.payments),
-    child: answers.child,
   };
 }
 
