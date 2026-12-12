@@ -46,11 +46,7 @@ export function LastPlaceSheet({
       testID="last-place-sheet"
     >
       <LiveRegion
-        announcement={sentences(
-          model.title,
-          'Another family took the last place while you were paying.',
-          NOT_CHARGED_LINE,
-        )}
+        announcement={sentences(model.title, model.what, NOT_CHARGED_LINE)}
         occurrence={model.title}
         style={styles.head}
       >
@@ -58,7 +54,7 @@ export function LastPlaceSheet({
           <Icon name="hourglass_top" size={32} color={colors.warning} />
         </View>
         <Text variant="body" style={styles.center}>
-          Another family took the last place while you were paying.{' '}
+          {model.what}{' '}
           <Text variant="body" style={styles.bold}>
             {NOT_CHARGED_LINE}
           </Text>

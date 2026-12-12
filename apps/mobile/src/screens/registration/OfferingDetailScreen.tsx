@@ -171,6 +171,7 @@ export function detailActionFor({
   now,
   cartBasketId,
   waitlistOnly,
+  full = false,
 }: {
   offering: Pick<Offering, 'kind' | 'publicationState' | 'registrationOpensAt' | 'price'> & {
     facility: { timezone: string };
@@ -179,6 +180,11 @@ export function detailActionFor({
   now: Date;
   cartBasketId: string | null;
   waitlistOnly: boolean;
+  /**
+   * The API's availability says no place is left (tour issue 3): the bar offers the waitlist,
+   * never "Register" into a hold that cannot succeed.
+   */
+  full?: boolean;
 }): DetailAction | null {
   if (offering.publicationState === 'published') {
     const opensAt = offering.registrationOpensAt;
@@ -191,7 +197,7 @@ export function detailActionFor({
   if (offering.price?.notQuotable) return null;
   if (!signedIn) return { kind: 'sign_in' };
   if (cartBasketId) return { kind: 'checkout', basketId: cartBasketId };
-  if (waitlistOnly) return { kind: 'waitlist' };
+  if (waitlistOnly || full) return { kind: 'waitlist' };
   return BOOKED_KINDS.has(offering.kind) ? { kind: 'book' } : { kind: 'register' };
 }
 
@@ -989,6 +995,11 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
         now,
         cartBasketId: cart?.id ?? null,
         waitlistOnly: waitlistOnlyFor(options.data, personIds),
+        full:
+          availability?.status === 'full' ||
+          (availability?.remaining !== null &&
+            availability?.remaining !== undefined &&
+            availability.remaining <= 0),
       })
     : null;
   const lengthNote = (() => {

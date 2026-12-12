@@ -288,8 +288,9 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(screen.getByRole('button', { name: 'Pay $125.00' })).toBeDisabled();
   });
 
-  it('SPK-AT-005 (4e): the last place went while holding: "You weren\'t charged." first, the waitlist one tap away', async () => {
+  it('SPK-AT-005 (4e, tour issue 3): full when the place was to be held: "You weren\'t charged." first, the waitlist one tap away; joining it leaves the flow without "Leave registration?" and takes the line out of the cart', async () => {
     const { routes: r } = routes({
+      'POST /baskets/{id}/lines/{lineId}/remove': { status: 200, body: basket({ lines: [] }) },
       'POST /baskets/{id}/hold': () => fakeResponse(409, apiErrorBody('CAPACITY_UNAVAILABLE')),
       'GET /offering-availability': {
         status: 200,
@@ -309,6 +310,11 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Ada/ })).toBeChecked());
     fireEvent.press(screen.getByRole('button', { name: 'Continue with Ada' }));
     expect(await screen.findByText("You weren't charged.")).toBeOnTheScreen();
+    // Nothing was being paid: the sheet never says "while you were paying".
+    expect(screen.queryByText(/while you were paying/)).toBeNull();
+    expect(
+      screen.getByText(/It filled up before a place could be held for you\./),
+    ).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: /^Join the waitlist/ })).toBeChecked();
     expect(app.fake.requests.some((q) => q.route === '/registration-checkouts')).toBe(false);
     fireEvent.press(screen.getByTestId('last-place-go'));
@@ -317,6 +323,19 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     );
     const join = app.fake.requests.find((q) => q.route === '/waitlist-entries');
     expect(join?.body).toMatchObject({ offeringId: IDS.offering, participantPersonId: IDS.childA });
+    // The waitlisted line left the cart.
+    expect(app.fake.requests.some((q) => q.route === '/baskets/{id}/lines/{lineId}/remove')).toBe(
+      true,
+    );
+    // Leaving now is not asked about: the flow is finished.
+    const beforeRemove = (
+      mockNavigation.addListener.mock.calls as unknown as [string, (e: unknown) => void][]
+    )
+      .filter(([name]) => name === 'beforeRemove')
+      .at(-1)?.[1];
+    const event = { preventDefault: jest.fn(), data: { action: { type: 'REPLACE' } } };
+    beforeRemove?.(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
   });
 
   it("SPK-PAY-014, SPK-REG-012 (QA M-2) on a cart's Review: when what a line chose is full, the waitlist is joined for exactly that choice", async () => {

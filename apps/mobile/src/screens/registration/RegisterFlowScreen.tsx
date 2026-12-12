@@ -363,6 +363,10 @@ function Flow({ offering, personParam }: { offering: Offering; personParam: stri
           stepRef.current = 'who';
           dropDraft(offering.id);
         }}
+        onWaitlisted={() => {
+          stepRef.current = 'who';
+          dropDraft(offering.id);
+        }}
       />
     );
   }

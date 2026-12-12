@@ -19,6 +19,11 @@ export interface LastPlaceOption {
 
 export interface LastPlaceModel {
   title: string;
+  /**
+   * What happened, in one sentence: taken while paying, or already full when the place was to be
+   * held (before any payment; tour issue 3: never "while you were paying" then).
+   */
+  what: string;
   options: LastPlaceOption[];
   /** The pre-selected (best) choice. */
   best: LastPlaceChoice;
@@ -46,6 +51,8 @@ export function lastPlaceModel(input: {
   discountsAfter: readonly string[];
   /** A camp (weeks to go back to) or a single activity. */
   camp: boolean;
+  /** The place went during the payment (else it was full when the hold was asked for). */
+  whilePaying?: boolean;
 }): LastPlaceModel {
   const fullNames = names(input.full);
   const freeNames = names(input.free);
@@ -75,11 +82,17 @@ export function lastPlaceModel(input: {
           startOver,
         ];
   const dropped = input.discountsBefore.filter((d) => !input.discountsAfter.includes(d));
+  const whilePaying = input.whilePaying ?? false;
   return {
     title:
       input.camp && input.full.length > 0
         ? `${fullNames} just filled up`
-        : 'The last place just went',
+        : whilePaying
+          ? 'The last place just went'
+          : `${fullNames || 'This activity'} is full`,
+    what: whilePaying
+      ? 'Another family took the last place while you were paying.'
+      : 'It filled up before a place could be held for you.',
     options,
     best: options[0]?.value ?? 'start_over',
     droppedNote:

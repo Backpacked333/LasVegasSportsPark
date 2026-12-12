@@ -27,6 +27,7 @@ import { previewLines, useDiscountPreview } from '../../../features/registration
 import { formatMoney } from '../../../features/registration/format';
 import {
   basketCheckoutOf,
+  MY_BASKETS_KEY,
   MY_WAITLIST_KEY,
   useMyCheckouts,
   useRecoveryCheckouts,
@@ -74,6 +75,12 @@ export interface ReviewControllerProps {
   onEdit?: () => void;
   /** Called with the checkout before the outcome screen opens (the flow drops its draft). */
   onPaid?: () => void;
+  /**
+   * Called when the family joined the waitlist instead (4e "Join the waitlist"), before the
+   * waitlist place opens: the flow is finished, so it drops its draft and leaves without asking
+   * "Leave registration?" (tour issue 3).
+   */
+  onWaitlisted?: () => void;
 }
 
 export function ReviewController(props: ReviewControllerProps) {
@@ -205,10 +212,35 @@ export function ReviewController(props: ReviewControllerProps) {
             .filter((d) => d.applied && d.amountMinor > 0)
             .map((d) => d.name) ?? [],
         camp: props.onKeepWeeks !== undefined && lineOfferings.length > 1,
+        whilePaying: lostWhilePaying,
       })
     : null;
 
   const join = useApiCommand('post', '/waitlist-entries', { invalidate: [MY_WAITLIST_KEY] });
+  const release = useApiCommand('post', '/baskets/{id}/release', { invalidate: [MY_BASKETS_KEY] });
+  const removeLine = useApiCommand('post', '/baskets/{id}/lines/{lineId}/remove', {
+    invalidate: [MY_BASKETS_KEY],
+  });
+  // Tour issue 3: what went to the waitlist leaves the cart, so the activity no longer reads
+  // "In your cart · Check out". Best effort: the waitlist place stands whatever this answers.
+  const clearWaitlisted = async () => {
+    const basket = prep.basket;
+    if (!basket) return;
+    const waitlisted = lines.filter((l) => full.includes(l.offeringId));
+    try {
+      if (basket.status === 'held') {
+        await release.submit({
+          path: { id: basket.id },
+          body: { reason: 'Joined the waitlist instead' },
+        });
+      }
+      for (const l of waitlisted) {
+        await removeLine.submit({ path: { id: basket.id, lineId: l.id }, body: {} });
+      }
+    } catch {
+      // The cart keeps the line; the family can remove it from the cart.
+    }
+  };
   const joinFull = async (): Promise<string | null> => {
     let first: string | null = null;
     for (const line of lines.filter((l) => full.includes(l.offeringId))) {
@@ -236,7 +268,9 @@ export function ReviewController(props: ReviewControllerProps) {
     try {
       if (choice === 'wait') {
         const entryId = await joinFull();
+        await clearWaitlisted();
         setLostOpen(false);
+        props.onWaitlisted?.();
         if (entryId) router.replace(registrationRoutes.waitlist(entryId));
         return;
       }

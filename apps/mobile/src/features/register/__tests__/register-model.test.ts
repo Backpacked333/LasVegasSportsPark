@@ -185,7 +185,20 @@ describe('last place (4e)', () => {
       camp: false,
     });
     expect(single.best).toBe('wait');
-    expect(single.title).toBe('The last place just went');
+    // Tour issue 3: full when the hold was asked for, before any payment.
+    expect(single.title).toBe('League is full');
+    expect(single.what).toBe('It filled up before a place could be held for you.');
+    const paying = lastPlaceModel({
+      full: ['League'],
+      free: [],
+      freeTotal: null,
+      discountsBefore: [],
+      discountsAfter: [],
+      camp: false,
+      whilePaying: true,
+    });
+    expect(paying.title).toBe('The last place just went');
+    expect(paying.what).toBe('Another family took the last place while you were paying.');
   });
 });
 
