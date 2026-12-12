@@ -11,7 +11,7 @@
 - `park-redesign-2`, lane D (desk and schedule rules): `park-redesign-2-lane-D.md`.
 - `park-redesign-2`, lane E (people and account): `park-redesign-2-lane-E.md`.
 - `park-redesign-2`, fixes from the review of lanes A to D: `park-redesign-2-review-fixes.md`.
-- `park-redesign-2`, fixes from the demo tour (17 observations): `park-redesign-2-tour-fixes.md`.
+- `park-redesign-2`, fixes from the demo tour (17 observations, then 12 in a second round): `park-redesign-2-tour-fixes.md`.
 
 ## Discovered [DISCOVERED]
 

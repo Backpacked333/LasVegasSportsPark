@@ -184,7 +184,9 @@ facility's time zone (America/Los_Angeles):
 
 - **Spaces:** three fields (Field 1 rentable whole or by half), a court and a party room, opening
   hours, one maintenance task and one planned closure.
-- **Programs:** a weekly class with a term price and a session today; a class priced per class,
+- **Programs:** a class named for an age range sits in a program with that age band, so
+  eligibility holds what the name says; a weekly class with a term price and a session today; a
+  class priced per class,
   three sessions into its term; a class with a member price and the membership that grants it; a
   full class with a waitlist; a class that needs a coach's approval; a holiday camp sold by the
   week or the day with three add-ons and a jersey; a field rental; one draft.
@@ -206,6 +208,11 @@ facility's time zone (America/Los_Angeles):
 - **Staff:** assignments this week for the coach and the official; three stored report runs.
 - **The seeded parent:** a child in a class today, a team, an amount owed, a waiver to accept,
   notices in the inbox, a rental roster invitation and a register receipt.
+
+**At night.** The spaces open 07:00 to 23:00 at the facility. Seeded outside those hours, the demo
+leaves out what would run "now" (the coach's class in progress, the busy hour on Today and the
+desk family's sessions today): no space can be reserved then, so Today and the arrival desk are
+quiet, as a park is at night. Seed during opening hours for the busy screens.
 
 **Starting it.** `pnpm demo` (about a minute: it builds the API and seeds). It prints the address
 of the dashboard and three pages that need no sign-in: the lobby display, the public schedule of
