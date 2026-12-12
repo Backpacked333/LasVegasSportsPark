@@ -124,7 +124,19 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     });
     await app.settle();
     expect(app.haptics.events).toEqual(['success']);
-    expect(screen.getByRole('button', { name: 'Add to phone' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeOnTheScreen();
+  });
+
+  it('handoff 1g, INTERACTIONS 1e–1g row 8: "Add to calendar" opens the sheet that offers the family calendar feed, and creates nothing by itself', async () => {
+    const app = renderOutcome({
+      routes: routes({ 'GET /me/calendar-feeds': { status: 200, body: { feeds: [] } } }),
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Add to calendar' }));
+    expect(
+      await screen.findByRole('button', { name: 'Create link and open calendar' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/Anyone who has the link can see these events/)).toBeOnTheScreen();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
   it('PA-11 ADR-008: before the API reports it complete there is no success illustration, haptic or calendar link', async () => {
