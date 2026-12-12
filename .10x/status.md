@@ -14,7 +14,7 @@ ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per 
 | 2 Design         | Complete    | ADR-009; `decisions/architect`, `decisions/staff-engineer`         |
 | 3 Planning       | Complete    | `decisions/engineering-manager`, `decisions/senior-engineer`       |
 | 4 Implementation | Complete    | Lanes A to E (rules the first pass left proposed), then fidelity F |
-| 5 Verification   | In progress | Security review of A to D, fixes merged; QA report owed            |
+| 5 Verification   | Complete    | Security review and QA report in `reviews/`; tour fixes merged     |
 | 6 Delivery       | Not started |                                                                    |
 
 | Lane                           | State  |
