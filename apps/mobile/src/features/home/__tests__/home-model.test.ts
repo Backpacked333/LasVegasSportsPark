@@ -6,7 +6,7 @@
 import { todoBadge } from '../../../navigation/TabsNavigator';
 import { offersAlsoSign } from '../../waivers/SignSheet';
 import { answerCounts, answerSentence } from '../answers';
-import { shortMoney, todoItems, todoSummary } from '../todo';
+import { feeWords, shortMoney, todoItems, todoSummary } from '../todo';
 import { countdown, dayWord, inWords } from '../when';
 
 const LA = 'America/Los_Angeles';
@@ -92,6 +92,49 @@ describe('To do (INTERACTIONS 1b rows 6 to 8, 3a)', () => {
     expect(todoSummary([])).toBe('✓ All done');
     expect(shortMoney(12000, 'USD')).toBe('$120');
     expect(shortMoney(12050, 'USD')).toBe('$120.50');
+  });
+
+  it('M 1b: a fee row is titled by what is owed and names the child its description names; the whole description stays its spoken name', () => {
+    const people = [
+      { id: 'dana', givenName: 'Dana' },
+      { id: 'maya', givenName: 'Maya' },
+      { id: 'leo', givenName: 'Leo' },
+    ];
+    expect(feeWords('Spring Rec League · instalment 2 of 3 · Maya', people)).toEqual({
+      title: 'Spring Rec League',
+      personId: 'maya',
+    });
+    // Nothing is guessed: no part that is a household member's name, two such parts, or two
+    // people with that name leave the fee with whoever owes it.
+    expect(feeWords('Team jersey ordered at the front desk', people)).toEqual({
+      title: 'Team jersey ordered at the front desk',
+      personId: null,
+    });
+    expect(feeWords('Camp · Maya · Leo', people).personId).toBeNull();
+    expect(
+      feeWords('Camp · Maya', [...people, { id: 'm2', givenName: 'Maya' }]).personId,
+    ).toBeNull();
+    expect(feeWords('Camp · week 2', people)).toEqual({ title: 'Camp', personId: null });
+
+    const [item] = todoItems({
+      obligations: [
+        obligation({
+          description: 'Spring Rec League · instalment 2 of 3 · Maya',
+          debtor: { kind: 'person', personId: 'dana', teamEntryId: null },
+        }),
+      ],
+      waivers: [],
+      invitations: [],
+      selfId: 'dana',
+      people,
+      now: NOW,
+    });
+    expect(item).toMatchObject({
+      kind: 'pay',
+      personId: 'maya',
+      title: 'Spring Rec League',
+      label: 'Spring Rec League · instalment 2 of 3 · Maya',
+    });
   });
 
   it('Shell row 2: the Home badge is hidden at 0 and reads 9+ above 9', () => {

@@ -604,10 +604,10 @@ describe('S 2c waitlist offers', () => {
     );
     await second.user.click(await screen.findByRole('button', { name: 'Extend' }));
     const offMenu = screen.getByRole('menu', { name: 'Extend the offer' });
-    await waitFor(() => expect(offMenu).toHaveTextContent('Proposed · switched off'));
+    await waitFor(() => expect(offMenu).toHaveTextContent('Proposed · turned off'));
     expect(within(offMenu).getByRole('menuitem', { name: '+24 h' })).toBeDisabled();
     expect(posts(second.app, '/waitlist-offers/{id}/extend')).toHaveLength(0);
-    expect(screen.getByText(/changing it is switched off/)).toBeVisible();
+    expect(screen.getByText(/changing it is turned off/)).toBeVisible();
   });
 
   it('SPK-REG-013 (PA-19): a general manager turns offering by itself off with a reason; the switch shows the stored rule', async () => {

@@ -12,7 +12,7 @@
  *   nothing is left to sign);
  * - one sibling suggestion: another child's activity by age (`GET /v1/me/offering-suggestions`),
  *   the same day of the week first ("Same Saturdays, for Leo");
- * - "Add to calendar" opens a sheet that connects the device calendar to the family's private
+ * - "Add to phone" opens the "Add to calendar" sheet that connects the device calendar to the family's private
  *   calendar feed (`features/register/AddToCalendar.tsx`: no calendar module is installed, so the
  *   feed's link is opened in the calendar app, which then follows the schedule). While the
  *   account or its feeds cannot be read, the sheet still offers the feed; the sessions as a
@@ -302,8 +302,9 @@ export function DoneView({
       </View>
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
         <View style={styles.half}>
+          {/* The board's words (M 1g): two words, so it stays on one line beside "Done". */}
           <Button
-            label="Add to calendar"
+            label="Add to phone"
             variant="secondary"
             size="lg"
             block

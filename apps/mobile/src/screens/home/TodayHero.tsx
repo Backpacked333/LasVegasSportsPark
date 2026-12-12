@@ -9,7 +9,10 @@
  * - Under it: Kickoff / Starts with the end time, Where (field, then facility), the latest change
  *   (old and new, SPK-COMMS-005) and the required action; for a game, "Is Maya going?" with the
  *   answer control (`GameAnswer`); for a class whose participant has a waiver to sign, "▲ Leo
- *   can't check in yet" with Sign.
+ *   can't check in yet" with Sign on the warning tint (the prototype's Leo hero).
+ * - The current status of a class or camp (SPK-UX-004: "Confirmed", "Payment processing" and
+ *   the rest never look alike) is a badge on the picture's top right corner, so the first screen
+ *   keeps room for To do; it is also part of the card's spoken name.
  * - Where: the space, then the facility and the gate the space is reached through when one is
  *   recorded ("North Complex · Gate B"). Directions opens the device's maps app at that gate's
  *   pin; with no gate recorded it opens the facility's address (the handoff's stated fallback).
@@ -54,7 +57,7 @@ import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { InfoCard } from '../../ui/InfoCard';
 import type { personColorOf } from '../../ui/person-colors';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, type StatusBadgeProps } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import {
   continuousCorners,
@@ -128,6 +131,8 @@ interface HeroShellProps {
   label: string;
   hint: string;
   onOpen?: () => void;
+  /** The current status, drawn on the picture's top right corner (SPK-UX-004). */
+  status?: StatusBadgeProps | null;
   children: React.ReactNode;
 }
 
@@ -140,6 +145,7 @@ function HeroShell({
   label,
   hint,
   onOpen,
+  status,
   children,
 }: HeroShellProps) {
   const styles = useStyles();
@@ -160,6 +166,11 @@ function HeroShell({
           <View style={[styles.pill, live ? styles.pillLive : null]} testID="hero-countdown">
             <View style={styles.pillDot} />
             <Text style={styles.pillText}>{pill}</Text>
+          </View>
+        ) : null}
+        {status ? (
+          <View style={styles.status}>
+            <StatusBadge {...status} testID="next-activity-card-status" />
           </View>
         ) : null}
         <View style={styles.scrim}>
@@ -222,6 +233,7 @@ function Actions({
 }: {
   space: SpaceRef;
   location: string | null;
+  /** The pass button's spoken name ("Show Leo's pass"); the button itself reads "Show pass". */
   passLabel: string;
   onPass: () => void;
 }) {
@@ -247,7 +259,14 @@ function Actions({
         />
       </View>
       <View style={styles.action}>
-        <Button label={passLabel} icon="qr_code_2" block onPress={onPass} testID="hero-pass" />
+        <Button
+          label="Show pass"
+          accessibilityLabel={passLabel}
+          icon="qr_code_2"
+          block
+          onPress={onPass}
+          testID="hero-pass"
+        />
       </View>
     </View>
   );
@@ -423,6 +442,7 @@ function SessionHero({
       label={heroLabel(model)}
       hint="Opens the activity details"
       onOpen={href ? () => router.push(href as Href) : undefined}
+      status={model.status}
     >
       <Facts
         timeLabel="Starts"
@@ -448,18 +468,16 @@ function SessionHero({
           testID="next-activity-card-action"
         />
       ) : null}
-      <StatusBadge {...model.status} testID="next-activity-card-status" />
       {blocked ? (
         <View style={styles.blocked} testID="hero-waiver-blocked">
-          <Text variant="callout" style={styles.blockedText}>
-            <Text variant="callout" style={styles.bold}>
+          <Text variant="caption" style={styles.blockedText}>
+            <Text variant="caption" style={styles.bold}>
               {`▲ ${name} can't check in yet.`}
             </Text>
             {' The waiver isn’t signed.'}
           </Text>
           <Button
             label="Sign"
-            variant="tonal"
             onPress={() => onSign(item.personId)}
             accessibilityLabel={`Sign the waiver for ${name}`}
           />
@@ -556,7 +574,7 @@ export function CancelledHero({
   );
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeStyles(({ colors, toneBackgrounds }) => ({
   card: {
     marginHorizontal: layout.gutter,
     borderRadius: radius.xl,
@@ -578,6 +596,7 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: colors.floodlight,
   },
   pillLive: { backgroundColor: colors.floodlight },
+  status: { position: 'absolute', top: 14, right: 14 },
   pillDot: { width: 7, height: 7, borderRadius: radius.pill, backgroundColor: colors.onFloodlight },
   pillText: { ...fonts.bold, fontSize: 13, lineHeight: 18, color: colors.onFloodlight },
   scrim: {
@@ -604,12 +623,15 @@ const useStyles = makeStyles(({ colors }) => ({
   blocked: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: colors.page,
+    borderWidth: 1,
+    borderColor: colors.warningBorder,
+    backgroundColor: toneBackgrounds.warning,
   },
-  blockedText: { flex: 1 },
+  blockedText: { flex: 1, color: colors.text },
   bold: { ...fonts.bold, color: colors.warning },
   cancelHead: {
     flexDirection: 'row',

@@ -27,7 +27,8 @@
  * States: loading (skeleton rows), empty, no results, error with code and "Try again", offline
  * (cached list with its age in the shared banner), paged with "Load more activities", pull to
  * refresh. Signed out: the configured organization's catalog with the public schedule links, no
- * "Looking for". Signed in, "In progress" lists what the customer can come back to.
+ * "Looking for". Signed in, "In progress" lists what the customer can come back to, after the
+ * results (the handoff's Explore goes from the filters straight to "Picked for Maya").
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -626,7 +627,15 @@ export function DiscoverScreen() {
             />
           </View>
         ),
-        ListFooterComponent: <LoadMore pages={pages} label="activities" />,
+        // Handoff M 1d: the filters lead straight to "Picked for Maya" and the results. What the
+        // family can come back to (a cart, a waitlist place) follows the results here; the
+        // header's cart, Home's To do and the Inbox are the ways in that are always on screen.
+        ListFooterComponent: (
+          <>
+            <LoadMore pages={pages} label="activities" />
+            {signedIn ? <InProgressCard /> : null}
+          </>
+        ),
       }}
     >
       {/* SPK-SCHED-010: today's schedule and public standings need no sign-in. */}
@@ -674,7 +683,6 @@ export function DiscoverScreen() {
           ))}
         </ChipRow>
       </View>
-      {signedIn ? <InProgressCard /> : null}
       {pickedItems.length > 0 && person ? (
         <View style={styles.section} testID="discover-picked">
           <Text variant="title3" heading style={styles.gutter}>

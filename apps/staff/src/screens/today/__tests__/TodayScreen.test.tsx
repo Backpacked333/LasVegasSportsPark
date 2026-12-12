@@ -8,7 +8,7 @@
 import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draft, resource } from '../../../features/schedule-facilities/test-fixtures';
 import {
   FACILITY_A,
@@ -621,6 +621,40 @@ describe('S 1a Needs action, resolved in place', () => {
       await screen.findByText(/Not included: readiness \(North Complex: not available to you\)/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Nothing needs action right now/)).toBeInTheDocument();
+  });
+
+  it('S 1d: on a phone two issues show first, then the KPI tiles and the field board; "Show all" lists the rest', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 600px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    try {
+      const third = exceptionItem({
+        id: 'exception:0192f1a0-0000-7000-8000-0000000000c9',
+        title: 'Second payment outcome unknown',
+      });
+      render(
+        createTestApp({
+          routes: routes({
+            'GET /today': feed([uncoveredItem(), exceptionItem(), third]),
+          }) as never,
+        }).at('/today'),
+      );
+      const list = await needsAction();
+      await list.findByText('No referee for Desert Foxes vs Lions');
+      const issues = () => screen.getByRole('list', { name: 'Needs action' }).children;
+      expect(issues()).toHaveLength(2);
+      const more = screen.getByRole('button', { name: 'Show all 3' });
+      // The tiles and the board follow the two issues on the page.
+      const kpis = screen.getByRole('group', { name: 'Today at a glance' });
+      expect(more.compareDocumentPosition(kpis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.click(more);
+      expect(issues()).toHaveLength(3);
+      expect(screen.getByRole('button', { name: 'Show fewer' })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('every control is labelled (SPK-UX-009)', async () => {

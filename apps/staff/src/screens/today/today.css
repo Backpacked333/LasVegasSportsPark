@@ -499,6 +499,11 @@
   gap: 24px;
   align-items: center;
 }
+.board-quiet {
+  margin: 0;
+  padding: 4px 16px 0;
+  color: var(--night-soft);
+}
 .board-more {
   display: block;
   padding: 10px 16px 14px;

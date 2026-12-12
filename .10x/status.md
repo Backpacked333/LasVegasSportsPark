@@ -13,8 +13,8 @@ ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per 
 | 1 Strategy       | Complete    | `decisions/cto`, `decisions/product-manager`                       |
 | 2 Design         | Complete    | ADR-009; `decisions/architect`, `decisions/staff-engineer`         |
 | 3 Planning       | Complete    | `decisions/engineering-manager`, `decisions/senior-engineer`       |
-| 4 Implementation | In progress | Lanes A to E (rules the first pass left proposed), then fidelity F |
-| 5 Verification   | Not started |                                                                    |
+| 4 Implementation | Complete    | Lanes A to E (rules the first pass left proposed), then fidelity F |
+| 5 Verification   | In progress | Security review of A to D, fixes merged; QA report owed            |
 | 6 Delivery       | Not started |                                                                    |
 
 | Lane                           | State       |
@@ -24,7 +24,7 @@ ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per 
 | C Money at the point of paying | Merged      |
 | D Desk and schedule rules      | Merged      |
 | E People and account           | Merged      |
-| F Fidelity against the boards  | In progress |
+| F Fidelity against the boards  | Merged      |
 
 Blockers: none in the code. The handoff's open decisions are built behind switches (off by
 default, on in the demo dataset) or left as the first pass decided

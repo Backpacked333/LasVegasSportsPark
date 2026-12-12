@@ -49,7 +49,7 @@ import { ToastProvider } from '../ui/Toast';
 import { UpdateRequiredNotice } from '../ui/UpdateRequiredNotice';
 import { AreaNav } from './AreaNav';
 import { CommandPalette, rememberRecent } from './CommandPalette';
-import { FacilitySwitcher, useFacilityChoices } from './FacilitySwitcher';
+import { FacilitySwitcher, facilityLabel, useFacilityChoices } from './FacilitySwitcher';
 import { LockProvider, useLock } from './lock/LockProvider';
 import { LockScreen } from './lock/LockScreen';
 import { PhoneTabBar } from './PhoneTabBar';
@@ -156,8 +156,10 @@ function ShellFrame() {
   const [railChoice, setRailChoice] = useState(() => storedRail(preferences.get(RAIL_KEY)));
   const tablet = useMediaQuery(TABLET_QUERY);
   const rail = railChoice ?? tablet;
-  const { options: facilityOptions } = useFacilityChoices();
+  const { options: facilityOptions, names: facilityNames } = useFacilityChoices();
   const showSwitcher = facilityOptions.length > 1;
+  // One facility: no switcher, but the phone's menu group still names it (S 1d "North Complex").
+  const onlyFacility = facilityOptions.length === 1 ? facilityOptions[0]! : null;
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const wasMenuOpen = useRef(false);
@@ -398,6 +400,12 @@ function ShellFrame() {
                 <span>Menu</span>
               </button>
               <FacilitySwitcher />
+              {onlyFacility ? (
+                <p className="facility-switcher">
+                  <Icon name="location_on" size={18} />
+                  <span>{facilityLabel(onlyFacility, facilityNames)}</span>
+                </p>
+              ) : null}
             </Glass>
             <Glass className="header-group header-group-jump" radius={23} blur={5}>
               <button
