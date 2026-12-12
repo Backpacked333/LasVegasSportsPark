@@ -18,6 +18,7 @@ import { useApiQuery } from '../../../api/useApiQuery';
 import { attendanceQuery, type ActivityRef } from '../../../features/operations/activity';
 import { usePersonNames } from '../../../features/operations/context';
 import { useApi } from '../../../providers/AppProviders';
+import { usePersonColoursFrom } from '../../../ui/person-colours';
 import { byName } from './tile-model';
 import type { TileChild } from './useTileAttendance';
 
@@ -46,6 +47,9 @@ export function useSessionRoster(activity: ActivityRef | null) {
     },
     enabled: !!activity,
   });
+  // The colour a family chose comes with the attendance names (SPK-IAM-008, Proposed; PA-21).
+  usePersonColoursFrom(attendance.data?.people);
+  usePersonColoursFrom(attendance.data?.expected ?? undefined);
   const fallback = !!activity && attendance.data !== undefined && attendance.data.expected === null;
   const enrollments = useApiQuery({
     path: '/enrollments',

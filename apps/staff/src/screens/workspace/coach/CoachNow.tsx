@@ -379,7 +379,10 @@ function CareDetail({
         {notes.data.notes.map((n) => (
           <li key={n.id} data-kind={n.kind}>
             <b>{n.kind === 'allergy' ? '✕ Allergy' : 'ℹ Care'}</b>
-            <span>{n.body}</span>
+            <span>
+              {n.body}
+              {n.flagAtCheckIn === false ? ' (not flagged for check-in)' : ''}
+            </span>
           </li>
         ))}
       </ul>
