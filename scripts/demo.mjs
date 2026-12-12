@@ -30,10 +30,22 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = new Set(process.argv.slice(2));
-const dataDir = path.join(root, '.pglite-demo');
-const STAFF_URL = 'http://localhost:5173';
-const API_URL = 'http://localhost:3000';
-const MOBILE_WEB_URL = 'http://localhost:8081';
+// DEMO_PORT_OFFSET (a whole number, development only) moves the three ports and the demo database
+// together, so two checkouts of the repository can each run a demo on one machine: with 100 the
+// API listens on 3100, the staff dashboard on 5273 and the browser preview on 8181, and the
+// database is .pglite-demo-100/.
+const portOffset = Number(process.env.DEMO_PORT_OFFSET ?? 0);
+if (!Number.isInteger(portOffset) || portOffset < 0 || portOffset > 20000) {
+  console.error('DEMO_PORT_OFFSET must be a whole number from 0 to 20000.');
+  process.exit(1);
+}
+const API_PORT = 3000 + portOffset;
+const STAFF_PORT = 5173 + portOffset;
+const MOBILE_WEB_PORT = 8081 + portOffset;
+const dataDir = path.join(root, portOffset === 0 ? '.pglite-demo' : `.pglite-demo-${portOffset}`);
+const STAFF_URL = `http://localhost:${STAFF_PORT}`;
+const API_URL = `http://localhost:${API_PORT}`;
+const MOBILE_WEB_URL = `http://localhost:${MOBILE_WEB_PORT}`;
 const mobile = args.has('--mobile');
 const web = args.has('--web');
 
@@ -55,6 +67,7 @@ const apiEnv = {
   AUTH_MODE: 'local',
   AUTH_LOCAL_SECRET: randomBytes(32).toString('hex'),
   PGLITE_DATA_DIR: dataDir,
+  PORT: String(API_PORT),
   // The browser preview of the mobile app is served from another origin than the API.
   ...(web ? { CORS_ALLOWED_ORIGINS: MOBILE_WEB_URL } : {}),
 };
@@ -132,6 +145,8 @@ start('Staff dashboard', ['--filter', '@sportspark/staff', 'dev:demo'], {
   ...process.env,
   VITE_DEMO_ACCOUNTS: JSON.stringify(accounts),
   VITE_DEMO_LINKS: JSON.stringify(tourLinks),
+  SPORTSPARK_STAFF_PORT: String(STAFF_PORT),
+  SPORTSPARK_API_ORIGIN: process.env.SPORTSPARK_API_ORIGIN ?? API_URL,
 });
 // The mobile app's demo environment, the same for the device (--mobile) and the browser (--web).
 const mobileEnv = {
@@ -160,7 +175,7 @@ if (web) {
       'start',
       '--web',
       '--port',
-      '8081',
+      String(MOBILE_WEB_PORT),
       '--clear',
     ],
     { ...mobileEnv, CI: '1' },
