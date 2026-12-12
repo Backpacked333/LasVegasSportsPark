@@ -41,19 +41,22 @@ export function DemoOverlay() {
   };
 
   if (demo.collapsed) {
+    // Inside the same wrapper as the full bar, so the screenshot script hides either the same way.
     return (
-      <View
-        style={[styles.bar, styles.barCollapsed]}
-        accessibilityLabel="Demo mode"
-        testID="demo-bar"
-      >
-        <Text style={styles.barText}>Demo mode</Text>
-        <Button
-          label="Open"
-          accessibilityLabel="Open the demo bar"
-          variant="secondary"
-          onPress={() => setDemoState({ collapsed: false })}
-        />
+      <View style={styles.wrap} pointerEvents="box-none">
+        <View
+          style={[styles.bar, styles.barCollapsed]}
+          accessibilityLabel="Demo mode"
+          testID="demo-bar"
+        >
+          <Text style={styles.barText}>Demo mode</Text>
+          <Button
+            label="Open"
+            accessibilityLabel="Open the demo bar"
+            variant="secondary"
+            onPress={() => setDemoState({ collapsed: false })}
+          />
+        </View>
       </View>
     );
   }
@@ -150,7 +153,6 @@ const useStyles = makeStyles(({ colors }) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    margin: spacing.xs,
     paddingVertical: 2,
   },
 }));

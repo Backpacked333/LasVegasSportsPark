@@ -750,7 +750,7 @@ async function capturePages(page, dir, stem, max = MAX_PAGES) {
 }
 
 /**
- * The demo banner and tour card (src/demo/DemoOverlay.tsx) sit over every screen in demo mode;
+ * The demo banner and tour card (src/demo/DemoOverlay.tsx) sit below every screen in demo mode;
  * they are not part of the app customers get, so they are hidden from the screenshots.
  */
 async function hideDemoOverlay(page) {
