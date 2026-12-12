@@ -146,6 +146,7 @@ const SUBJECT_WORDS: Readonly<Record<string, string>> = {
   contribution_request: 'Open your share',
   booking: 'Open the booking',
   offering: 'Open the activity',
+  message_thread: 'Open the conversation',
 };
 
 /** The label of the button that opens what a notice is about ("Open the game"). */

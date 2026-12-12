@@ -22,7 +22,7 @@ import {
   result,
   teamWorkspace,
 } from '../../../features/today/__tests__/fixtures';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { FixtureDetailScreen } from '../FixtureDetailScreen';
 import { ordinal, recordLine, shortTeamName, teamInitials } from '../GameDay';
 
@@ -141,17 +141,27 @@ describe('handoff M 1i Game day', () => {
     expect(await within(card).findByTestId('game-day-answer')).toBeOnTheScreen();
   });
 
-  it('INTERACTIONS 1i row 4: check in opens the pass on the child; team chat is proposed; the coach is a message away', async () => {
+  it('INTERACTIONS 1i row 4: check in opens the pass on the child; team chat is not offered while messages with the coach are turned off; the coach is a message away', async () => {
     renderGame();
     fireEvent.press(await screen.findByRole('button', { name: "Check in with Maya's pass" }));
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/pass', params: { person: CHILD } });
-    const chat = screen.getByTestId('game-day-team-chat');
-    expect(within(chat).getByRole('button', { name: 'Team chat' })).toBeDisabled();
-    expect(within(chat).getByText('Proposed')).toBeOnTheScreen();
+    // Off (as every switch starts, DEC-016): no control and no mock of one.
+    expect(screen.queryByTestId('game-day-team-chat')).toBeNull();
+    expect(screen.queryByText('Proposed')).toBeNull();
     fireEvent.press(screen.getByRole('link', { name: 'Message the coach' }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/messages/coach',
       params: { fixtureId: FIXTURE },
+    });
+  });
+
+  it('SPK-COMMS-010 (proposed): with messages with the coach turned on, Team chat opens the thread of the side the family plays on', async () => {
+    renderGame({ 'GET /me/permissions': mePermissions({ enabled: ['coach_messaging'] }) });
+    const chat = await screen.findByTestId('game-day-team-chat');
+    fireEvent.press(within(chat).getByRole('button', { name: 'Team chat' }));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/messages/team',
+      params: { teamEntryId: HOME_ENTRY },
     });
   });
 
