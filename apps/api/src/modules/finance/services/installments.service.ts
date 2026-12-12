@@ -442,7 +442,9 @@ export class InstallmentsService {
     if (!plan.order_id) {
       // SPK-PAY-018 (PA-16): a plan chosen at pay time has no checkout. Its first installment is
       // what the payer pays themselves when choosing the plan; the saved method is charged for the
-      // later ones only once that first payment was received.
+      // later ones only once that first payment was received. A first charge that fails ends the
+      // plan (`PayTimePlanUndo`); a plan is unpaid here only while that charge is unsettled, or
+      // when it was kept for the finance operator because money had been received on it.
       if (installment.sequence === 1) {
         throw errors.resourceConflict(
           'The first installment of this plan is paid by its payer, not collected.',

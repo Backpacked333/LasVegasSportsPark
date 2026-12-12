@@ -57,6 +57,7 @@ import {
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
+import { PayTimePlanUndo } from './pay-time-plan-undo.service';
 import { PosSaleFinalizer } from './pos/pos-sale-finalizer.service';
 
 export interface CreateAttemptInput {
@@ -138,6 +139,7 @@ export class PaymentsService {
     private readonly policy: FinancePolicyResolver,
     private readonly posSales: PosSaleFinalizer,
     private readonly scope: FinanceCustomerScope,
+    private readonly payTimePlanUndo: PayTimePlanUndo,
   ) {}
 
   get providerName(): string {
@@ -956,6 +958,12 @@ export class PaymentsService {
     }
     if (attempt.purpose === 'installment' && attempt.installment_id) {
       await this.onInstallmentFailed(trx, attempt, correlationId);
+    }
+    if (attempt.purpose === 'obligation') {
+      // SPK-PAY-018 (PA-16): the first charge of a plan chosen at pay time failed for good (a
+      // decline, or an unknown outcome settled as not charged): the plan is undone and the fee
+      // it replaced is owed again, in this unit of work. Any other obligation: nothing.
+      await this.payTimePlanUndo.onPaymentFailed(trx, attempt, correlationId);
     }
     await this.outbox.enqueue(trx, FinanceEvents.paymentFailed, {
       organizationId,

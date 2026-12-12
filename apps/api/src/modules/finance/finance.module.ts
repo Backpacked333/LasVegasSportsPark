@@ -112,6 +112,7 @@ import { MoneyFacts } from './services/money-facts.service';
 import { ObligationsService } from './services/obligations.service';
 import { PaymentMethodsService } from './services/payment-methods.service';
 import { MoneyDocumentsService } from './services/money-documents.service';
+import { PayTimePlanUndo } from './services/pay-time-plan-undo.service';
 import { PayTimePlansService } from './services/pay-time-plans.service';
 import { PaymentWebhooksService } from './services/payment-webhooks.service';
 import { PaymentsService } from './services/payments.service';
@@ -185,6 +186,8 @@ const providers: Provider[] = [
   LedgerService,
   FinancePolicyResolver,
   MoneyFacts,
+  // SPK-PAY-018 (PA-16): a plan chosen at pay time whose first charge failed is undone.
+  PayTimePlanUndo,
   PaymentsService,
   // SPK-PAY-017 (PA-16; capability saved_payment_methods, DEC-116): the payer's own saved methods.
   PaymentMethodsService,
