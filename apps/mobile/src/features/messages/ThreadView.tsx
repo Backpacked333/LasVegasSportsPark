@@ -678,7 +678,14 @@ export function ThreadView({
           </Text>
         ) : null}
         {canPost && quick.length > 0 ? (
-          <View style={styles.replies} accessibilityLabel="Quick replies">
+          // Handoff M 4d: one row that scrolls sideways, so the thread keeps its room.
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.replies}
+            accessibilityLabel="Quick replies"
+          >
             {quick.map((text) => (
               <Pressable
                 key={text}
@@ -692,7 +699,7 @@ export function ThreadView({
                 <Text style={styles.quickText}>{text}</Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         ) : null}
         {canPost ? (
           <View style={styles.inputRow}>
@@ -821,7 +828,7 @@ const useStyles = makeStyles(({ colors }) => ({
     borderTopColor: colors.border,
   },
   replyingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  replies: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  replies: { flexDirection: 'row', gap: spacing.sm },
   quick: {
     paddingHorizontal: spacing.md,
     minHeight: MIN_TOUCH_SIZE,

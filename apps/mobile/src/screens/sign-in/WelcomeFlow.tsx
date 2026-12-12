@@ -20,7 +20,9 @@
  * in development demo builds, none in release builds (DEC-018), where this flow is not shown.
  */
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// The screen's navigation (expo-router's own copy of React Navigation); null outside a navigator.
+import { NavigationContext } from 'expo-router/build/react-navigation/core/NavigationContext';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { onboardingArtwork } from '../../artwork/manifest';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -115,7 +117,8 @@ function Welcome({
   const kind = contactKind(entry);
   return (
     <View style={styles.welcome} testID="welcome">
-      <Artwork source={onboardingArtwork.welcome} aspectRatio={3 / 4} rounded={false} />
+      {/* 6:5, so the field and "Send me a code" are on the first screen of a 390×844 phone (M 5a). */}
+      <Artwork source={onboardingArtwork.welcome} aspectRatio={6 / 5} rounded={false} />
       <View style={styles.welcomeBody}>
         <View style={styles.logo}>
           <Icon name="sports_soccer" size={28} color={theme.colors.onFloodlight} />
@@ -140,7 +143,7 @@ function Welcome({
           keyboardAppearance="dark"
           returnKeyType="send"
           onSubmitEditing={() => (kind ? onSend(entry, kind) : undefined)}
-          placeholder="(702) 555-0148 or you@example.com"
+          placeholder="(702) 555-0148"
           placeholderTextColor={theme.colors.nightMuted}
           style={[styles.input, kind ? styles.inputReady : null]}
           testID="welcome-contact"
@@ -360,7 +363,25 @@ function FamilyStep() {
 
 export function WelcomeFlow({ port, extra }: { port: CodeSignInPort; extra?: ReactNode }) {
   const now = useNow();
+  const theme = useTheme();
+  const navigation = useContext(NavigationContext);
   const [step, setStep] = useState<Step>({ kind: 'welcome' });
+  // M 5a draws the picture to the top edge with no title bar (a back arrow floats over it when
+  // there is somewhere to go back to); the code and family steps draw their own back.
+  const welcome = step.kind === 'welcome';
+  useEffect(() => {
+    navigation?.setOptions(
+      welcome
+        ? {
+            title: '',
+            headerShown: true,
+            headerTransparent: true,
+            headerStyle: { backgroundColor: 'transparent' },
+            headerTintColor: theme.colors.onNight,
+          }
+        : { headerShown: false },
+    );
+  }, [navigation, welcome, theme.colors.onNight]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

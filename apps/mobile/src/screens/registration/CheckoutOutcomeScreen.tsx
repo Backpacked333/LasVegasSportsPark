@@ -470,6 +470,8 @@ export function CheckoutOutcomeScreen({ checkoutId }: { checkoutId: string }) {
           query={checkout}
           label="your registration"
           empty={{ title: 'Not available', description: '' }}
+          // A confirmation page (M 1g), not a list that goes stale: no "Updated just now".
+          hideUpdated
           unavailableOffline={['Paying again']}
         >
           {(c) => <OutcomeContent checkout={c} />}

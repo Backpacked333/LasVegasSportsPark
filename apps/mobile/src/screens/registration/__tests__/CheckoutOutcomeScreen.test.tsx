@@ -125,14 +125,14 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     });
     await app.settle();
     expect(app.haptics.events).toEqual(['success']);
-    expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Add to phone' })).toBeOnTheScreen();
   });
 
-  it('handoff 1g, INTERACTIONS 1e–1g row 8: "Add to calendar" opens the sheet that offers the family calendar feed, and creates nothing by itself', async () => {
+  it('handoff 1g, INTERACTIONS 1e–1g row 8: "Add to phone" opens the "Add to calendar" sheet that offers the family calendar feed, and creates nothing by itself', async () => {
     const app = renderOutcome({
       routes: routes({ 'GET /me/calendar-feeds': { status: 200, body: { feeds: [] } } }),
     });
-    fireEvent.press(await screen.findByRole('button', { name: 'Add to calendar' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Add to phone' }));
     expect(
       await screen.findByRole('button', { name: 'Create link and open calendar' }),
     ).toBeOnTheScreen();
