@@ -103,11 +103,15 @@ function recordQuery(api: Api, recordRead: RecordRead, id: string) {
   };
 }
 
-function StateOfRecord({ label, state }: { label: string; state: string }) {
+/**
+ * The record's state beside its reference. The kind is said once, by the reference shown above it
+ * (`RecordRef`): repeating it here read as "Enrollment: " with nothing after it (tour issue 3-6).
+ */
+function StateOfRecord({ state }: { state: string }) {
   const recovery = isRecoveryState(state);
   return (
     <p data-testid="affected-record-state">
-      {label}: <StatusBadge tone={recovery ? 'danger' : 'neutral'} label={`State: ${state}`} />
+      <StatusBadge tone={recovery ? 'danger' : 'neutral'} label={`State: ${state}`} />
       {recovery ? (
         <span className="caption">
           {' '}
@@ -152,7 +156,7 @@ function ReadableRecordState({ recordRead, id }: { recordRead: RecordRead; id: s
   const api = useApi();
   const q = useQuery<ApiResponse<{ status: string }>, ApiError>(recordQuery(api, recordRead, id));
   const state = q.data?.data.status;
-  if (typeof state === 'string') return <StateOfRecord label={recordRead.label} state={state} />;
+  if (typeof state === 'string') return <StateOfRecord state={state} />;
   if (q.error) {
     return <ReadFailed label={recordRead.label} error={q.error} onRetry={() => void q.refetch()} />;
   }

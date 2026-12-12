@@ -34,7 +34,7 @@ function routes(overrides: Record<string, unknown> = {}) {
 }
 
 describe('SCR-S-02 ExceptionDetailScreen', () => {
-  it('SPK-UX-006: shows severity, owner, deadline, history and the affected record’s own state', async () => {
+  it('SPK-UX-006: shows severity, owner, deadline, history and the affected record’s own state, its kind said once (tour issue 3-6)', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at(PATH));
     expect(
@@ -56,6 +56,12 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(within(affected).queryByText(PAYMENT_ID)).toBeNull();
     // The payment attempt's state comes from finance, beside the exception.
     expect(await within(affected).findByText('State: unknown')).toBeInTheDocument();
+    // Tour issue 3-6 (SPK-UX-010): the kind is said once, by the reference; the state line does
+    // not repeat it as a label with nothing after it ("Payment attempt: ").
+    expect(within(affected).getByTestId('affected-record-state')).not.toHaveTextContent(
+      'Payment attempt:',
+    );
+    expect(within(affected).getAllByText(/Payment attempt/)).toHaveLength(1);
     expect(
       within(affected).getByText(/closing or resolving here does not change that/),
     ).toBeInTheDocument();
