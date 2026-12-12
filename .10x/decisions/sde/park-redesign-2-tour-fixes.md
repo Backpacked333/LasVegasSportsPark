@@ -136,7 +136,10 @@ dependency was added.
   `scripts/demo-time.mjs` computes the offset once from now and the launcher passes it to the seed
   and the API; the banner prints the demo time. Without `--at` nothing changes (a shift left in
   the shell is not passed on). **Verified**: `dev/__tests__/demo-time.spec.ts` (arguments, the
-  offset at night and late in the day, daylight saving), and a run with `--at 10:30` (below).
+  offset at night and late in the day, daylight saving), and a run with `--at 10:30` started at
+  5:05 AM facility time: the banner printed "Demo clock: Sat, Dec 12, 10:30 AM PST (real time
+  +326 min)", the seed reported nothing not created, and the desk's `GET /v1/sessions` for the
+  day listed Little Kickers 10:15 to 11:00 AM running at the demo time.
 - **Clients** keep their own clock for "now" in places (countdowns, "Next up"); no override was
   added. The launcher's header and the README tell a recording tool to set the browser clock to
   the printed instant (Playwright `page.clock.install({ time })` or `page.clock.setSystemTime`).
