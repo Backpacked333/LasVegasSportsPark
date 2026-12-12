@@ -25,6 +25,17 @@ const READERS: readonly StaffRole[] = [
   'league_manager',
   'program_manager',
 ];
+/**
+ * Household money is customer-private (§4.10): the desk and finance staff who take or correct
+ * payments, and support; not league or program managers, coaches or officials.
+ */
+const HOUSEHOLD_MONEY_READERS: readonly StaffRole[] = [
+  'front_desk',
+  'finance_operator',
+  'general_manager',
+  'system_administrator',
+  'support_operator',
+];
 
 /**
  * Finance actions (specification §3.15, §4.11, §4.14). Customer authority is the `pay`
@@ -168,15 +179,7 @@ export const FinanceActions = defineActions({
     id: 'finance.read_person_money',
     description:
       "Read a person's money summary: account balance, credits and paid this year (protected household money)",
-    // Household money is customer-private (§4.10): the desk and finance staff who take or correct
-    // payments, and support; not league or program managers, coaches or officials.
-    staffRoles: [
-      'front_desk',
-      'finance_operator',
-      'general_manager',
-      'system_administrator',
-      'support_operator',
-    ],
+    staffRoles: HOUSEHOLD_MONEY_READERS,
     allowSelf: true,
     subjectPermission: 'pay',
     requirements: ['SPK-PAY-004', 'SPK-PAY-009', 'SPK-PAY-011', '§4.10'],
@@ -228,6 +231,28 @@ export const FinanceActions = defineActions({
     allowSelf: true,
     subjectPermission: 'pay',
     requirements: ['SPK-PAY-018', '§4.10'],
+  },
+  openReceiptDocument: {
+    id: 'finance.open_receipt_document',
+    description:
+      'Make a short-lived link to the receipt of a payment as a PDF (whoever may read the payment)',
+    // The same people as `finance.read_checkout`, which the command also passes (SPK-PAY-019).
+    staffRoles: READERS,
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'money_documents',
+    requirements: ['SPK-PAY-019', 'SPK-PAY-005', '§4.10', '§4.14'],
+  },
+  openPaymentSummaryDocument: {
+    id: 'finance.open_payment_summary_document',
+    description:
+      "Make a short-lived link to a person's payments of one calendar year as a PDF (whoever may read the person's money summary)",
+    // The same people as `finance.read_person_money`, which the command also passes.
+    staffRoles: HOUSEHOLD_MONEY_READERS,
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'money_documents',
+    requirements: ['SPK-PAY-019', 'SPK-PAY-005', '§4.10', '§4.14'],
   },
   recordTender: {
     id: 'finance.record_tender',

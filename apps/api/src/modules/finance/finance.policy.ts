@@ -109,6 +109,15 @@ export interface PayTimePlansPolicy {
   minimumInstallmentMinor: number;
 }
 
+/**
+ * Money documents (SPK-PAY-019, **Proposed** amendment PA-17; DEC-118 pending): how long a link to
+ * a receipt or a yearly summary works. Short, because the link is the only credential a browser or
+ * a PDF viewer presents; long enough for a viewer that fetches the file more than once.
+ */
+export interface MoneyDocumentsPolicy {
+  linkMinutes: number;
+}
+
 export interface FinancePolicyConfig {
   /** POL-013 (DEC-007/DEC-006): quote validity; never beyond the basket's hold expiry. */
   quoteValidityMinutes: number;
@@ -146,6 +155,8 @@ export interface FinancePolicyConfig {
   savedMethods: SavedMethodsPolicy;
   /** SPK-PAY-018 (proposed amendment PA-16; DEC-117 pending). */
   payTimePlans: PayTimePlansPolicy;
+  /** SPK-PAY-019 (proposed amendment PA-17; DEC-118 pending). */
+  moneyDocuments: MoneyDocumentsPolicy;
 }
 
 export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
@@ -196,6 +207,8 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
   // Proposed (DEC-117 pending): no installment under 10.00 in the fee's currency. The count and
   // the interval are the installment policy's (POL-016, DEC-008), as at checkout.
   payTimePlans: { minimumInstallmentMinor: 1_000 },
+  // Proposed (DEC-118 pending): a document link works for ten minutes.
+  moneyDocuments: { linkMinutes: 10 },
 };
 
 /**

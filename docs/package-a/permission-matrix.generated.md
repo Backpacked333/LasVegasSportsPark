@@ -3,7 +3,7 @@
 > Generated from code by `apps/api/scripts/emit-permission-matrix.ts`; do not edit by hand.
 > Regenerate with `pnpm build && pnpm permission-matrix` from the repository root.
 
-Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 367 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
+Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 369 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
 
 Columns: **Staff roles** may perform the action within their organization or facility scope; **Self** means a customer may act on themselves as the subject person; **Subject permission** is the grant a customer must hold over every subject person; **Team role** is the role a customer must hold on the target team entry; **Requirements** are the specification ids the action declares.
 
@@ -22,7 +22,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `entry`          | 32      |
 | `exceptions`     | 3       |
 | `facilities`     | 10      |
-| `finance`        | 37      |
+| `finance`        | 39      |
 | `identity`       | 45      |
 | `migration`      | 14      |
 | `operations`     | 2       |
@@ -30,7 +30,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `scheduling`     | 11      |
 | `support`        | 8       |
 | `workforce`      | 20      |
-| **Total**        | **367** |
+| **Total**        | **369** |
 
 ## Actions
 
@@ -272,6 +272,8 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `finance.manage_own_payment_methods`          | List, remove and choose the default of one's own saved payment methods (the adult themselves)                                                                                       | —                                                                                                                                                                                             | yes  | `pay`              | —            | SPK-PAY-017, §4.10                                                 |
 | `finance.manage_pos_products`                 | Create, change and retire point-of-sale products and their approved charges                                                                                                         | `finance_operator`, `general_manager`                                                                                                                                                         | no   | —                  | —            | §3.16 POS, SPK-PAY-002, SPK-PAY-012                                |
 | `finance.manage_pos_registers`                | Create and retire point-of-sale registers at a facility                                                                                                                             | `finance_operator`, `general_manager`                                                                                                                                                         | no   | —                  | —            | §3.16 POS                                                          |
+| `finance.open_payment_summary_document`       | Make a short-lived link to a person's payments of one calendar year as a PDF (whoever may read the person's money summary)                                                          | `front_desk`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`                                                                                               | yes  | `pay`              | —            | SPK-PAY-019, SPK-PAY-005, §4.10, §4.14                             |
+| `finance.open_receipt_document`               | Make a short-lived link to the receipt of a payment as a PDF (whoever may read the payment)                                                                                         | `front_desk`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`, `league_manager`, `program_manager`                                                          | yes  | `pay`              | —            | SPK-PAY-019, SPK-PAY-005, §4.10, §4.14                             |
 | `finance.operate_register`                    | Open and close register sessions, sell, take tenders and void open sales at the facility                                                                                            | `front_desk`, `finance_operator`                                                                                                                                                              | no   | —                  | —            | §3.16 POS, SPK-PAY-012, POL-018                                    |
 | `finance.pay_contribution`                    | Pay a requested contribution (the requested player, or someone with pay over them)                                                                                                  | —                                                                                                                                                                                             | yes  | `pay`              | —            | SPK-PAY-004, SPK-AT-022                                            |
 | `finance.pay_obligation`                      | Pay toward an obligation (the debtor with pay authority, or the team captain)                                                                                                       | —                                                                                                                                                                                             | yes  | `pay`              | `captain`    | SPK-PAY-004, SPK-PAY-005                                           |

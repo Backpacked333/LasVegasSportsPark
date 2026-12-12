@@ -46,6 +46,7 @@ import {
 } from './controllers/accounts.controller';
 import { FinanceDeskController } from './controllers/desk.controller';
 import { PaymentMethodsController } from './controllers/payment-methods.controller';
+import { MoneyDocumentsController } from './controllers/money-documents.controller';
 import { PayTimePlansController } from './controllers/pay-time-plans.controller';
 import { PaymentWebhooksController, PaymentsController } from './controllers/payments.controller';
 import {
@@ -110,6 +111,7 @@ import { InstallmentsService } from './services/installments.service';
 import { MoneyFacts } from './services/money-facts.service';
 import { ObligationsService } from './services/obligations.service';
 import { PaymentMethodsService } from './services/payment-methods.service';
+import { MoneyDocumentsService } from './services/money-documents.service';
 import { PayTimePlansService } from './services/pay-time-plans.service';
 import { PaymentWebhooksService } from './services/payment-webhooks.service';
 import { PaymentsService } from './services/payments.service';
@@ -187,6 +189,8 @@ const providers: Provider[] = [
   // SPK-PAY-017 (PA-16; capability saved_payment_methods, DEC-116): the payer's own saved methods.
   PaymentMethodsService,
   PayTimePlansService,
+  // SPK-PAY-019 (PA-17; capability money_documents, DEC-118): receipts and yearly summaries as PDFs.
+  MoneyDocumentsService,
   RefundsService,
   CreditsService,
   ObligationsService,
@@ -264,6 +268,7 @@ const providers: Provider[] = [
     FinanceDeskController,
     PaymentMethodsController,
     PayTimePlansController,
+    MoneyDocumentsController,
   ],
   exports: [
     PAYMENT_PROVIDER_PORT,
@@ -277,6 +282,7 @@ const providers: Provider[] = [
     PaymentsService,
     PaymentMethodsService,
     PayTimePlansService,
+    MoneyDocumentsService,
     RefundsService,
     CreditsService,
     ObligationsService,

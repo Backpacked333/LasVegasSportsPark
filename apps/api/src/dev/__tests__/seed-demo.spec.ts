@@ -16,7 +16,8 @@ import { MessageScheduleService } from '../../modules/communications';
 import { SeasonsService, StandingsService } from '../../modules/competition';
 import { TeamWaitlistService } from '../../modules/competition/services/team-waitlist.service';
 import { BookingRostersService } from '../../modules/enrollment/services/booking-rosters.service';
-import { PosOpenAmountService } from '../../modules/finance';
+import { MoneyDocumentsService, PosOpenAmountService } from '../../modules/finance';
+import { pdfShownText } from '../../modules/finance/testing/pdf-text';
 import { PrincipalResolver } from '../../modules/identity';
 import { localDateOf } from '../../modules/scheduling';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -631,6 +632,26 @@ describe('demo dataset (ADR-007)', () => {
     }>(`/v1/obligations/${leagueFee?.id}/installment-options`);
     expect(plan.available).toBe(true);
     expect(plan.option?.schedule.map((s) => s.amountMinor)).toEqual([4_000, 4_000, 4_000]);
+    // A past payment of hers opens as a receipt, and the year as a summary (SPK-PAY-019, PA-17):
+    // both are made from the recorded payment and name nobody.
+    const paidOnes = await parentReads<{ items: Array<{ id: string }> }>(
+      '/v1/me/payments?status=succeeded',
+    );
+    expect(paidOnes.items.length).toBeGreaterThan(0);
+    const pastPayment = paidOnes.items[0]?.id as string;
+    const documents = t.app.get(MoneyDocumentsService, { strict: false });
+    const dana = await principal('dev-parent');
+    const secretOf = (path: string) => path.replace(/^.*\/([^/]+)\.pdf$/u, '$1');
+    const receiptLink = await documents.receiptLink(dana, pastPayment, {}, null);
+    const receipt = pdfShownText((await documents.open(secretOf(receiptLink.path))).body);
+    expect(receipt).toContain('Receipt');
+    expect(receipt).toContain(`Reference ${pastPayment}`);
+    const year = Number(localDateOf(DEMO_TIMEZONE, t.clock.now()).slice(0, 4));
+    const yearLink = await documents.yearSummaryLink(dana, dana.personId as string, { year }, null);
+    const yearText = pdfShownText((await documents.open(secretOf(yearLink.path))).body);
+    expect(yearText).toContain(`Payment summary ${year}`);
+    expect(yearText).toContain(`Reference ${pastPayment}`);
+    expect([...receipt, ...yearText].join('\n')).not.toContain('Ortiz');
     const waivers = await parentReads<{ waivers: Array<{ status: string }> }>(
       `/v1/people/${child}/waivers`,
     );

@@ -39,6 +39,7 @@ PA-16 and PA-17 come from the same handoff (parent app M 2b, M 3b, M 4a, M 4b; s
 | PA-11 | SPK-UX-002, SPK-UX-011   | §2.2, §2.5 | Customer destinations and plain pending states           | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`)                                                 | none (owner request)            | DEC-107                   |
 | PA-12 | SPK-COMMS-010            | §3.18      | Messages between a family and a coach, and a team thread | Built behind capability `coach_messaging`, off by default (`message-threads.spec.ts`)                                                               | none (handoff open decision 8)  | DEC-108, DEC-109, DEC-110 |
 | PA-16 | SPK-PAY-017, SPK-PAY-018 | §3.15      | Saved payment methods; installments chosen when paying   | Built behind capabilities `saved_payment_methods` and `pay_time_installments`, off by default (`payment-methods.spec.ts`, `pay-time-plans.spec.ts`) | none (handoff M 2b, M 3b, M 4a) | DEC-116, DEC-117          |
+| PA-17 | SPK-PAY-019              | §3.15      | Receipts and a yearly payment summary as documents       | Built behind capability `money_documents`, off by default (`money-documents.spec.ts`)                                                               | none (handoff M 4a, M 4b)       | DEC-118                   |
 
 ## 4. Amendments
 
@@ -307,6 +308,43 @@ Known limits (**Verified** by inspection): paying a plan off early is one paymen
 Before acceptance: with the capabilities off (the default) no customer screen offers a saved card or a plan, and the API refuses the commands.
 
 Today (**Verified**, `apps/api/src/modules/finance/__tests__/payment-methods.spec.ts`, `payment-methods-schema.spec.ts`, `pay-time-plans.spec.ts`; `apps/mobile/src/features/money/__tests__/PaySheet.saved.test.tsx`, `PaySheet.plan.test.tsx`, `PaySheet.release.test.tsx`; `apps/mobile/src/screens/payments/__tests__/SavedCards.test.tsx`, `ManagePlan.test.tsx`): the behaviour above, in tests against the in-process database, the fake provider and rendered screens. Not verified: any real provider, behaviour on a phone, and use by a facility (§6.2, §6.3).
+
+### PA-17. Receipts and a yearly payment summary as documents
+
+From the redesign handoff (parent app M 4b "Download PDF" and M 4a "Tax summary"), received on 2026-12-12. **Proposed**; nothing in this section is accepted. Built behind the conditional capability `money_documents`, which starts off for every organization (DEC-016).
+
+**SPK-PAY-019** (new, **Proposed**): money documents
+
+The system must give a customer the receipt of a payment, and their payments of a calendar year, as a document they can keep:
+
+- **Made from recorded facts.** A document is produced by the system from the recorded payment, its order lines or fee, and its refunds, each time it is opened. Nothing is typed into it by a person and no copy is stored, so it cannot disagree with the record.
+- **Who may have it.** Exactly who may read the record it is made from: the receipt, whoever may read the payment; the yearly summary, whoever may read the person's money summary. Anyone else is told nothing exists (§4.10).
+- **What it states.** The receipt: when the payment was received, its reference, what it paid for as recorded, the amount, the saved card's network and last four digits where one was used, and every refund of the payment with its state. Only a refund that went through is called refunded. The yearly summary: each payment the person made in the calendar year on the facility's clock, each refund returned in it, and the totals, per currency.
+- **What it never states.** No person's name or contact details, no provider reference, no account identifier and no card data beyond the network and last four digits.
+- **Handing it over.** A signed-in person asks for the document and receives a link that works for a short time. The link's secret is unguessable, is returned once, and is stored only as a hash (§4.14). Opening the link needs no sign-in, so a browser or a PDF viewer can show, save and share the file.
+- **A receipt exists only for a payment that went through.**
+
+Built as proposed defaults (**Verified** by the tests named, 2026-12-12):
+
+| Rule          | Built                                                                                                                                                                                        | Test                                              |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| The file      | A PDF written by a small writer in the finance module (text and rules, the two standard fonts, no dependency, no compression); the same facts give the same bytes                            | `pdf-writer.spec.ts`, `money-documents.spec.ts`   |
+| Authorization | `POST /v1/payments/{id}/receipt-document` passes `GET /v1/payments/{id}`'s own check; `POST /v1/people/{id}/payment-summary-document` passes `GET /v1/people/{id}/money-summary`'s own check | `__tests__/money-documents.spec.ts`               |
+| The link      | 32 random bytes; SHA-256 stored (a database check refuses anything that is not a hash); works 10 minutes, more than once; a replayed request answers `IDEMPOTENCY_SECRET_WITHHELD`           | `__tests__/money-documents.spec.ts`               |
+| Link rows     | Never changed or removed (database trigger); the target matches the kind (database checks); the asking is audited without the secret                                                         | `__tests__/money-documents.spec.ts`               |
+| Opening       | `GET /v1/money-documents/{secret}.pdf`: `application/pdf`, never cacheable, not sniffed, not indexed; unknown, malformed and expired links are NOT_FOUND                                     | `__tests__/money-documents.spec.ts`               |
+| The year      | Payments received and refunds returned from 1 January to 31 December on the facility's clock (UTC when facilities differ), by payer; the current year is stated "to" the day it was made     | `__tests__/money-documents.spec.ts`               |
+| Issuer        | The facility's name when the organization has one facility; otherwise none                                                                                                                   | `__tests__/money-documents.spec.ts`               |
+| Off           | No link is made (`CAPABILITY_DISABLED`); the reads are unchanged                                                                                                                             | `__tests__/money-documents.spec.ts`               |
+| Customer app  | "Download PDF" on a receipt; "Tax summary" offers the year so far and last year; the link is opened by the device and shown nowhere; available in release builds, since it is not a payment  | `apps/mobile/.../__tests__/PaymentsHome.test.tsx` |
+
+Open values (**Pending decision**): DEC-118 (accept, edit or reject; what a receipt must state to serve as a tax document where the facility operates: a legal name, an address, a tax identifier, none of which the system holds today; how long a link works; whether a link should work once only, which this build does not do because a viewer may fetch a file twice). The summary says it is a record of payments and not tax advice.
+
+Known limits (**Verified** by inspection): the summary is by payer, so a payment a parent made for a child is on the parent's summary and not on the child's; register (point-of-sale) purchases appear as "Purchase at the park" without their lines; text outside Latin-1 is written as "?"; a link is authorized when it is made and is not re-checked when opened within its ten minutes; opening a link is not rate-limited beyond the service's general limits; staff can make the same links through the API, and no staff screen offers them yet.
+
+Before acceptance: with the capability off (the default) the customer app shows "Download PDF" disabled and the tax summary as "Proposed", and the API refuses the commands.
+
+Today (**Verified**, `apps/api/src/modules/finance/documents/pdf-writer.spec.ts`, `documents/money-documents.spec.ts`, `__tests__/money-documents.spec.ts`; `apps/mobile/src/screens/payments/__tests__/PaymentsHome.test.tsx`): the behaviour above, in tests against the in-process database and rendered screens; a sample of each document was also opened with two independent PDF readers on 2026-12-12 (not a recorded check). Not verified: how a phone's own viewer shows the file, printing, and use by a facility (§6.2, §6.3).
 
 ## 5. Found in the same review, not drafted
 

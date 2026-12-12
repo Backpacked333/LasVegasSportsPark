@@ -1095,3 +1095,46 @@ migration `0698` (the plan columns); tests `__tests__/pay-time-plans.spec.ts`.
   early is `POST /v1/obligations/{id}/payments` on an installment's obligation.
 - **Not built**: undoing a plan whose first charge was declined; one charge for several
   installments; a staff command to choose or move a plan.
+
+### Receipts and yearly summaries as documents (SPK-PAY-019, capability `money_documents`, DEC-118)
+
+Migration `0699_finance_money_document_links.sql`; service `services/money-documents.service.ts`;
+controller `controllers/money-documents.controller.ts`; the database-free renderer
+`documents/money-documents.ts` on the PDF writer `documents/pdf-writer.ts` (no dependency); tests
+`documents/pdf-writer.spec.ts`, `documents/money-documents.spec.ts`,
+`__tests__/money-documents.spec.ts`.
+
+- **Asking for a link** (signed in; `@Idempotent({ withhold: ['path'] })`):
+  `POST /v1/payments/{id}/receipt-document` first runs `PaymentsService.get` (the check of
+  `GET /v1/payments/{id}`), `POST /v1/people/{id}/payment-summary-document` first runs
+  `FinanceDeskService.personMoney` (the check of `GET /v1/people/{id}/money-summary`); each then
+  requires its document action for the same target (`finance.open_receipt_document`,
+  `finance.open_payment_summary_document`: the same roles as the read) and the capability. A
+  receipt needs a payment that went through (`RECEIPT_NOT_AVAILABLE` otherwise); a summary needs a
+  year that has begun on the facility's clock.
+- **Table `money_document_links`**: the kind, the payment or the person and year, who asked,
+  `expires_at` (`moneyDocuments.linkMinutes`, proposed 10) and `token_hash`, the SHA-256 of the
+  link's 32 random bytes. The secret is in the response's `path` once and nowhere else: not in the
+  table (a check refuses anything that is not a 64-character hex hash), not in the audit record,
+  not in the idempotency store (a replay answers `IDEMPOTENCY_SECRET_WITHHELD`). Rows are facts
+  (`forbid_mutation`): a link is never extended, re-pointed or deleted.
+- **Opening** (`GET /v1/money-documents/{secret}.pdf`, `@Public()`): the secret is the only
+  credential. Unknown, malformed and expired links are NOT_FOUND; a link works more than once
+  while it lasts. The PDF is rendered then from the recorded facts and nothing is stored; the
+  response is `application/pdf`, `Cache-Control: private, no-store`, `nosniff`, `noindex`,
+  `no-referrer`. Neither route is refused during recovery (no money moves).
+- **Receipt**: when the payment was received, its id as the reference, the order's lines when the
+  payment paid the whole order, else the fee's description (or the order named once, "part
+  payment"), the amount, "Visa ending 4242" for a saved card, and each refund with its state (only
+  a refund that succeeded and was not reversed is "Refunded" and subtracted).
+- **Yearly summary**: the receipts whose payer is the person (and the records merged into them)
+  received in the calendar year, and the refunds returned in it, on the clock the money summary
+  uses (the facilities' shared zone, else UTC), with totals per currency: the same facts as "Paid
+  this year". The current year is stated up to the day the document was made.
+- **Never on a document**: a person's name or contact details, a provider reference, an account or
+  person id, a staff reason, card data beyond network and last four. The facility's name is the
+  only issuer detail, and only when the organization has one facility.
+- **Not built**: a legal name, address or tax id on a document (the system holds none; DEC-118);
+  single-use links; re-checking authority when a link is opened within its ten minutes; a
+  rate limit of its own on opening; register (point-of-sale) lines on the summary; text outside
+  Latin-1 (written as "?"); a staff screen.
