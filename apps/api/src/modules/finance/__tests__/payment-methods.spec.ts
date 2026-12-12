@@ -447,6 +447,40 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
     expect((await listOf(dana)).filter((m) => m.isDefault)).toHaveLength(1);
   });
 
+  it('SPK-PAY-017: two set-ups of one person confirmed at once both save; exactly one becomes the default and neither answers an internal error', async () => {
+    const dana = await adult(t);
+    const results = await Promise.all([
+      save(dana, FakeSetupTokens.visa),
+      save(dana, FakeSetupTokens.mastercard),
+    ]);
+    expect(
+      results.map((r) => r.status),
+      JSON.stringify(results.map((r) => r.body)),
+    ).toEqual([201, 201]);
+    expect(results.map((r) => r.body.status)).toEqual(['active', 'active']);
+    expect(results.filter((r) => r.body.isDefault === true)).toHaveLength(1);
+    const rows = await t.db
+      .selectFrom('payment_methods')
+      .select(['status', 'is_default'])
+      .where('organization_id', '=', t.organizationId)
+      .where('owner_person_id', '=', dana.personId)
+      .execute();
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.status === 'active')).toBe(true);
+    expect(rows.filter((r) => r.is_default)).toHaveLength(1);
+    // A set-up confirmed while the default is being removed (the default handed on) leaves one too.
+    const current = (await listOf(dana)).find((m) => m.isDefault) as Method;
+    const [removed, third] = await Promise.all([
+      post(t, `/v1/me/payment-methods/${current.id}/remove`, dana.header, {
+        expectedRevision: current.revision,
+      }),
+      save(dana, FakeSetupTokens.declines),
+    ]);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(201);
+    expect(third.status, JSON.stringify(third.body)).toBe(201);
+    expect((await listOf(dana)).filter((m) => m.isDefault)).toHaveLength(1);
+  });
+
   it('SPK-PAY-017 §4.14: set-ups are limited per person (card testing) and so is the list', async () => {
     const dana = await adult(t);
     for (let i = 0; i < 5; i += 1) {

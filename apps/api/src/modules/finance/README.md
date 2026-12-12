@@ -1042,6 +1042,11 @@ tests `__tests__/payment-methods.spec.ts`, `__tests__/payment-methods-schema.spe
   payment with it is in flight) then removes it at the provider, confirmed from the provider's own
   list and repeated by the worker until confirmed. `POST .../make-default`.
   `GET /v1/me/payment-methods`.
+- **One default per person** (partial unique index `payment_methods_one_default_idx`): the first
+  method saved becomes the default, a later one only when asked. A set-up, the recording of its
+  outcome, a removal (which hands the default on) and make-default take one per-person advisory
+  lock before any row lock, so two set-ups confirmed at once both save, one of them as the default
+  (never an internal error).
 - **Paying**: `paymentMethodId` on `POST /v1/obligations/{id}/payments`,
   `POST /v1/contribution-requests/{id}/payments`, `{ method: 'saved', paymentMethodId }` at
   checkout and on its payment retry (exactly one of a token or a saved method). The attempt
