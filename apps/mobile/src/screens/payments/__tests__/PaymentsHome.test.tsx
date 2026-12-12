@@ -344,6 +344,42 @@ describe('handoff M 4b Receipt with a refund request', () => {
   });
 });
 
+describe('handoff M 4b Receipt after the desk answered (tour issue 2-2)', () => {
+  it('SPK-PAY-008, SPK-SUPPORT-002: a request the desk resolved reads as answered next to its refund, never "the desk will confirm"', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/cases': ok({
+          items: [
+            {
+              id: IDS.policy,
+              category: 'payment',
+              title: 'Cancel a week: Winter Break Camp · week 2',
+              status: 'resolved',
+              subjectPersonId: IDS.child,
+              createdAt: '2026-10-24T12:00:00.000Z',
+              updatedAt: '2026-10-25T10:00:00.000Z',
+              resolvedAt: '2026-10-25T10:00:00.000Z',
+            },
+          ],
+          nextCursor: null,
+        }),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByText('The desk answered your request · refund above'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Request sent · the desk will confirm')).toBeNull();
+    expect(within(screen.getByTestId('receipt-lines')).getByText('+$12.00')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel a week' }));
+    expect(
+      await screen.findByRole('radio', {
+        name: 'Winter Break Camp · week 2, answered by the desk',
+      }),
+    ).toBeDisabled();
+  });
+});
+
 describe('money documents: Download PDF and the tax summary (SPK-PAY-019 Proposed, PA-17)', () => {
   const documentsOn = { 'GET /me/permissions': mePermissions({ enabled: ['money_documents'] }) };
   const link = (kind: 'receipt' | 'year_summary', fileName: string) => ({

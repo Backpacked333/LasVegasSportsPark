@@ -12,7 +12,9 @@
  *   and confirming sends a request the desk approves (staff S 4b): a support request in the
  *   payment category naming the place and the payment (`POST /v1/me/support-requests`, one
  *   idempotency key, the sheet locked while it runs). Money only moves when staff approve it, so
- *   nothing here is optimistic. A place already asked about shows "Request sent".
+ *   nothing here is optimistic. A place already asked about shows "Request sent" while the desk
+ *   has not answered, and "The desk answered your request" once it resolved or closed the request
+ *   (tour issue 2-2: never "the desk will confirm" next to the refund it approved).
  * - "Ask the desk" opens Support. "Download PDF" (SPK-PAY-019 **Proposed**, PA-17; capability
  *   `money_documents`) asks for the receipt as a PDF and hands it to the browser or PDF viewer
  *   (`features/money/documents`); with the capability off it is disabled with the "Proposed" tag.
@@ -54,6 +56,9 @@ import {
 import { paidFor, refundWords } from './receipts-model';
 
 type PaymentDetail = Schema<'PaymentDetail'>;
+
+/** Case states in which the desk has answered a request (resolved, then possibly closed). */
+const ANSWERED: ReadonlySet<string> = new Set(['resolved', 'closed']);
 type OrderLine = Schema<'OrderLine'>;
 
 /** "Nov 14, 2026" on the facility's clock. */
@@ -77,6 +82,7 @@ function CancelSheet({
   payment,
   lines,
   requested,
+  answered,
   onSent,
 }: {
   open: boolean;
@@ -84,6 +90,8 @@ function CancelSheet({
   payment: PaymentDetail;
   lines: OrderLine[];
   requested: ReadonlySet<string>;
+  /** Places whose request the desk has resolved or closed. */
+  answered: ReadonlySet<string>;
   onSent: (enrollmentId: string) => void;
 }) {
   const styles = useStyles();
@@ -135,7 +143,8 @@ function CancelSheet({
             const id = l.enrollmentId;
             if (!id) return null;
             const preview = previews[id]?.data;
-            const already = requested.has(id);
+            const already = requested.has(id) || answered.has(id);
+            const alreadyWords = requested.has(id) ? 'request sent' : 'answered by the desk';
             const permitted = preview ? preview.permitted : true;
             const selected = chosen === id;
             return (
@@ -145,7 +154,7 @@ function CancelSheet({
                 disabled={already || !permitted}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected, disabled: already || !permitted }}
-                accessibilityLabel={`${l.description}, ${already ? 'request sent' : refundWords(preview?.financialConsequence, formatMoney)}`}
+                accessibilityLabel={`${l.description}, ${already ? alreadyWords : refundWords(preview?.financialConsequence, formatMoney)}`}
                 style={[styles.week, selected ? styles.weekSelected : null]}
                 testID={`cancel-week-${id}`}
               >
@@ -158,7 +167,7 @@ function CancelSheet({
                   <Text style={styles.lineTitle}>{l.description}</Text>
                   <Text variant="footnote" tone="muted">
                     {already
-                      ? 'Request sent'
+                      ? `${alreadyWords[0]!.toUpperCase()}${alreadyWords.slice(1)}`
                       : refundWords(preview?.financialConsequence, formatMoney)}
                   </Text>
                 </View>
@@ -213,18 +222,24 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
     enabled: !!firstPlace,
   });
   const [sentNow, setSentNow] = useState<string[]>([]);
-  const requested = useMemo(() => {
-    const titles = new Set(
-      (cases.data?.items ?? [])
-        .filter((c) => c.category === 'payment' && c.status !== 'closed')
-        .map((c) => c.title),
-    );
-    return new Set([
-      ...sentNow,
-      ...places.flatMap((l) =>
-        l.enrollmentId && titles.has(cancelRequestTitle(l)) ? [l.enrollmentId] : [],
-      ),
-    ]);
+  // A request is waiting while its case is open or waiting; once the desk resolves or closes it,
+  // it is answered (tour issue 2-2): never "the desk will confirm" after the refund was approved.
+  const { requested, answered } = useMemo(() => {
+    const titles = (done: boolean) =>
+      new Set(
+        (cases.data?.items ?? [])
+          .filter((c) => c.category === 'payment' && ANSWERED.has(c.status) === done)
+          .map((c) => c.title),
+      );
+    const placesIn = (set: ReadonlySet<string>) =>
+      places.flatMap((l) =>
+        l.enrollmentId && set.has(cancelRequestTitle(l)) ? [l.enrollmentId] : [],
+      );
+    const waiting = new Set([...sentNow, ...placesIn(titles(false))]);
+    return {
+      requested: waiting,
+      answered: new Set(placesIn(titles(true)).filter((id) => !waiting.has(id))),
+    };
   }, [cases.data, places, sentNow]);
   const [cancelling, setCancelling] = useState(false);
   const cancelRef = useRef<View>(null);
@@ -311,6 +326,15 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
             <LiveRegion announcement="Request sent. The desk will confirm.">
               <StatusBadge tone="pending" label="Request sent · the desk will confirm" />
             </LiveRegion>
+          ) : answered.size > 0 ? (
+            <StatusBadge
+              tone="success"
+              label={
+                payment.refunds.length > 0
+                  ? 'The desk answered your request · refund above'
+                  : 'The desk answered your request'
+              }
+            />
           ) : null}
           <View style={styles.buttons}>
             <View style={styles.flex}>
@@ -358,6 +382,7 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
         payment={payment}
         lines={places}
         requested={requested}
+        answered={answered}
         onSent={(id) => {
           setSentNow((s) => [...s, id]);
           void cases.refetch();
