@@ -117,7 +117,7 @@ describe('handoff M 1i Game day', () => {
   it('the band names the season, division and week, both teams with their place and record, and the kickoff', async () => {
     renderGame();
     const band = await screen.findByTestId('game-day');
-    // The team's entry is read once \`GET /v1/me/team-entries\` names the side (tour issue 14).
+    // The team's entry is read once `GET /v1/me/team-entries` names the side (tour issue 14).
     expect(
       await within(band).findByRole('header', { name: 'Fall 2026 · Division 2 · Week 7' }),
     ).toBeTruthy();
