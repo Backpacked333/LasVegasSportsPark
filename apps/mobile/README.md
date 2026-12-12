@@ -538,7 +538,12 @@ Screens (Phase 1):
   members and "All", each with today's activity and "✓ Cleared to play" / "▲ Waiver needed first"
   from their waivers ("as of" offline); a waiver whose approved rule only warns clears the person
   as the desk's arrival check does ("✓ Cleared · ▲ waiver not signed yet"), and Home's hero says
-  "can't check in yet" only for a blocking one; `?person=` preselects. The code stays the holder's own
+  "can't check in yet" only for a blocking one. A form an activity asks for of its own (its
+  `requiredFormPolicyVersionIds`, which a waiver accepted elsewhere does not cover) and the child
+  has not signed holds them at the desk: the pass says "▲ Form needed first · Junior Skills",
+  Home's hero "can't check in yet" with the form and its activity, and To do asks for it, signed
+  on `/registration/forms?offeringId=&personId=` (`features/home/activity-forms.ts`, tour issue
+  4-1); `?person=` preselects. The code stays the holder's own
   opaque reference (SPK-ENTRY-002).
 - **M 1i Game day** (`src/screens/activity/GameDay.tsx` at the top of `/fixtures/{id}`): scoreboard
   band with the countdown, field card with Map, who's playing (bar and words) with the household
