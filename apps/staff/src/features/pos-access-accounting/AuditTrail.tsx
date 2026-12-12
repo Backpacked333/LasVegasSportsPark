@@ -18,6 +18,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { formatInstant, shortRef } from '../registration-finance/format';
 import { CORE_ACTIONS, useOffer } from './permission';
+import { actorWords } from '../../ui/codes';
 
 type AuditRecord = Schema<'AuditRecord'>;
 
@@ -49,7 +50,7 @@ function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }
       <div className="row-text">
         <span className="row-title">{record.action}</span>
         <span className="caption">
-          {formatInstant(record.occurredAt, zone)} by {record.actor.actorLabel || record.actor.kind}
+          {formatInstant(record.occurredAt, zone)} by {actorWords(record.actor.actorLabel)}
           {revision ? ` · ${revision}` : ''}
         </span>
         {record.reason ? <span className="caption">Reason: {record.reason}</span> : null}

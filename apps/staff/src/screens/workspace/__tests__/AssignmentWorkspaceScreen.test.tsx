@@ -338,7 +338,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
       { id: FIXTURE_1 },
     );
     // WRK-01 / SPK-SCHED-008: the activity's time in its facility's zone.
-    expect(screen.getByText(/11:00 (GMT-7|PDT)/)).toBeInTheDocument();
+    expect(screen.getByText(/11:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
   });
 
   it('SPK-UX-007: the accepted official checks players in on the match sheet; pressing again clears', async () => {

@@ -453,7 +453,9 @@ describe('SCR-S-52 Parties', () => {
     expect(await within(coverage).findByText('Accepted: Sam Lee (slot 1)')).toBeInTheDocument();
     expect(within(coverage).queryByText(/Rosa Diaz/)).toBeNull();
     expect(
-      within(staffing).getByRole('article', { name: /^Staff for Sun, Nov 1, 18:00 to 19:00 PST/ }),
+      within(staffing).getByRole('article', {
+        name: /^Staff for Sun, Nov 1, 6:00 PM to 7:00 PM PST/,
+      }),
     ).toBeInTheDocument();
   });
 

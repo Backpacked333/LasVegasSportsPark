@@ -33,6 +33,7 @@ import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { fixtureTitle } from './FixtureScreen';
+import { actorWords } from '../../ui/codes';
 
 type Dispute = Schema<'Dispute'>;
 type Consequence = NonNullable<Schema<'PublicationConsequence'>>;
@@ -289,7 +290,7 @@ export function DisputeCard({
           <div>
             <dt>Submitted by</dt>
             <dd>
-              {dispute.submittedBy.actorLabel} ({humanizeCode(dispute.submittingRole)})
+              {actorWords(dispute.submittedBy.actorLabel)} ({humanizeCode(dispute.submittingRole)})
               {dispute.submittingTeamEntryId ? (
                 <>
                   {' for '}
@@ -312,7 +313,9 @@ export function DisputeCard({
           </div>
           <div>
             <dt>Reviewer</dt>
-            <dd>{dispute.reviewer?.actorLabel ?? 'Not assigned yet'}</dd>
+            <dd>
+              {dispute.reviewer ? actorWords(dispute.reviewer.actorLabel) : 'Not assigned yet'}
+            </dd>
           </div>
           <div>
             <dt>Decision</dt>

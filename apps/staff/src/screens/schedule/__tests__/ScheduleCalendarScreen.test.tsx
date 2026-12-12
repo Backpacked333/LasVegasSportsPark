@@ -93,7 +93,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/schedule/calendar'));
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '18:00 to 19:30 PDT',
+      '6:00 PM to 7:30 PM PDT',
     );
     const request = app.fake.requests.find((r) => r.route === '/events');
     expect(request?.query).toMatchObject({
@@ -113,7 +113,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(within(pitch).getByText('U12 Red v Blue')).toBeInTheDocument();
     expect(
       within(pitch).getByText(
-        /Space occupied .*17:45 to 19:40 PDT \(setup 15 min, cleanup 10 min\)/,
+        /Space occupied .*5:45 PM to 7:40 PM PDT \(setup 15 min, cleanup 10 min\)/,
       ),
     ).toBeInTheDocument();
     // The pitch is blocked by the south half's own booking too.
@@ -355,7 +355,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     render(app.at('/schedule/calendar'));
     // 18:00 to 19:30 in Los Angeles is 21:00 to 22:30 in New York.
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '21:00 to 22:30 EDT',
+      '9:00 PM to 10:30 PM EDT',
     );
     expect(app.fake.requests.find((r) => r.route === '/events')?.query).toMatchObject({
       start: '2026-10-24T04:00:00.000Z',
@@ -377,13 +377,13 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     );
     expect(notice).toHaveTextContent('so times are shown in UTC');
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '01:00 to 02:30 UTC',
+      '1:00 AM to 2:30 AM UTC',
     );
     app.fake.set('GET /facilities', facilityDirectory());
     await user.click(within(notice).getByRole('button', { name: 'Load facilities again' }));
     await waitFor(() => expect(screen.queryByTestId('zone-unknown')).toBeNull());
     expect(await screen.findByTestId('calendar-event-e-game')).toHaveTextContent(
-      '18:00 to 19:30 PDT',
+      '6:00 PM to 7:30 PM PDT',
     );
   });
 
@@ -544,7 +544,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     render(app.at('/schedule/calendar'));
     const row = await screen.findByTestId(`facility-session-${SESSION_ID}`);
     expect(row).toHaveTextContent('U8 Saturday skills: session 3');
-    expect(row).toHaveTextContent('16:00 to 17:00 PDT');
+    expect(row).toHaveTextContent('4:00 PM to 5:00 PM PDT');
     expect(within(row).getByText('scheduled')).toBeInTheDocument();
     expect(
       within(row).getByRole('link', { name: 'Offering setup for U8 Saturday skills' }),
@@ -640,7 +640,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     render(app.at('/schedule/calendar'));
     const pitchRow = await screen.findByRole('group', { name: 'Timeline, Pitch 1' });
     const block = within(pitchRow).getByRole('button', {
-      name: /^U12 Red v Blue, Game, .*18:00 to 19:30 PDT, Published/,
+      name: /^U12 Red v Blue, Game, .*6:00 PM to 7:30 PM PDT, Published/,
     });
     const south = screen.getByTestId(`timeline-row-${HALF_B}`);
     expect(
@@ -655,7 +655,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(block).toHaveAttribute('aria-pressed', 'true');
     expect(within(rail).getByRole('heading', { name: 'U12 Red v Blue' })).toBeInTheDocument();
     expect(
-      within(rail).getByText(/17:45 to 19:40 PDT \(setup 15 min, cleanup 10 min\)/),
+      within(rail).getByText(/5:45 PM to 7:40 PM PDT \(setup 15 min, cleanup 10 min\)/),
     ).toBeVisible();
     // The rail's actions: the fix of a failed check (or check-in), Move, Message.
     expect(within(rail).getByRole('button', { name: 'Move' })).toBeInTheDocument();

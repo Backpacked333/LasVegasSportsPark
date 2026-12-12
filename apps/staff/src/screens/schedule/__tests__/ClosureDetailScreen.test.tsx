@@ -175,7 +175,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     expect(events).toHaveTextContent('U12 Red v Blue');
     await waitFor(() =>
       expect(events).toHaveTextContent(
-        '18:00 to 19:30 PDT on Pitch 1 · 2 teams, 1 person · from a fixture',
+        '6:00 PM to 7:30 PM PDT on Pitch 1 · 2 teams, 1 person · from a fixture',
       ),
     );
     expect(screen.getByText('pending: impact preview, not applied')).toBeInTheDocument();

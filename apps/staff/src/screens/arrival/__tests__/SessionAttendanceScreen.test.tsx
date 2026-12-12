@@ -455,7 +455,7 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
       `/arrival/attendance?type=session&offeringId=${OFFERING}&sessionId=${SESSION_1}`,
     );
     // Shown in the facility zone (PDT), not the device zone.
-    expect(within(sessions).getByText(/09:00 GMT-7|09:00 PDT/)).toBeInTheDocument();
+    expect(within(sessions).getByText(/9:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
     const read = app.fake.requests.find((r) => r.route === '/sessions');
     expect(read?.query).toMatchObject({ facilityId: FACILITY_A, status: 'scheduled' });
   });

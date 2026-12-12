@@ -69,3 +69,29 @@ export function exceptionCategoryLabel(category: string): string {
 export function queueLabel(queue: string): string {
   return QUEUE_LABELS[queue] ?? codeLabel(queue);
 }
+
+/**
+ * Who did something, from the actor label the API records ("staff:facilities_operator+coach:
+ * 01a26982", "customer:01a26982", "migration.import:<batch>", "kernel.outbox_dispatcher"): the
+ * label is a reference for the audit, not words (tour issue 2-6). Staff read as their role ("Coach",
+ * "Facilities operator and 2 other roles"), a customer as "A customer", an import as "Data import"
+ * and anything the platform did as "The system". The account reference is never shown; a screen
+ * that can read the person's name shows that instead (`ActorName`).
+ */
+export function actorWords(label: string | null | undefined): string {
+  const text = (label ?? '').trim();
+  if (!text) return 'Not recorded';
+  const [kind, roles] = text.split(':');
+  if (kind === 'staff') {
+    const names = (roles ?? '').split('+').filter(Boolean);
+    if (names.length === 0) return 'Staff';
+    const first = codeLabel(names[0]!);
+    const more = names.length - 1;
+    return more === 0 ? first : `${first} and ${more} other ${more === 1 ? 'role' : 'roles'}`;
+  }
+  if (kind === 'customer') return 'A customer';
+  if (text.startsWith('migration.import')) return 'Data import';
+  // A display name some records keep ("Front desk", "another authorized adult") stays as written.
+  if (/\s/.test(text) || /^[A-Z]/.test(text)) return text;
+  return 'The system';
+}

@@ -47,7 +47,13 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(within(facts).getByText('Finance')).toBeInTheDocument();
     expect(within(facts).getByText('Payment outcome unknown')).toBeInTheDocument();
     const affected = screen.getByRole('region', { name: 'Affected record' });
-    expect(within(affected).getByText(PAYMENT_ID)).toBeInTheDocument();
+    // The record's kind in words; its id is kept on the element for support, never shown
+    // (tour issue 2-6).
+    expect(within(affected).getByText('Payment attempt')).toHaveAttribute(
+      'data-record-id',
+      PAYMENT_ID,
+    );
+    expect(within(affected).queryByText(PAYMENT_ID)).toBeNull();
     // The payment attempt's state comes from finance, beside the exception.
     expect(await within(affected).findByText('State: unknown')).toBeInTheDocument();
     expect(
@@ -328,7 +334,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     render(app.at(PATH));
     const affected = await screen.findByRole('region', { name: 'Affected record' });
     expect(await within(affected).findByText('State: expired')).toBeInTheDocument();
-    expect(within(affected).getByText(/^Booking/)).toBeInTheDocument();
+    expect(within(affected).getAllByText(/^Booking/).length).toBeGreaterThan(0);
     expect(app.fake.requests.find((r) => r.route === '/bookings/{id}')?.params).toEqual({
       id: BOOKING_ID,
     });

@@ -80,19 +80,19 @@ const STATUSES: readonly AssignmentStatus[] = [
 /** Assignment states whose slot can be offered to someone else (as on the assignment page). */
 const REPLACEABLE: ReadonlySet<AssignmentStatus> = new Set(['offered', 'accepted', 'declined']);
 
-/** "18:00" and "Sat 24 Oct" in the facility zone, for the condensed time column. */
+/** "6:00 PM" and "Sat, Oct 24" in the facility zone, for the condensed time column (tour issue 2-7). */
 function clockParts(iso: string, timeZone: string | null): { time: string; day: string } {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return { time: iso, day: '' };
   const zone = timeZone ? { timeZone } : {};
   try {
     return {
-      time: new Intl.DateTimeFormat('en-GB', {
-        hour: '2-digit',
+      time: new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
         minute: '2-digit',
         ...zone,
       }).format(date),
-      day: new Intl.DateTimeFormat('en-GB', {
+      day: new Intl.DateTimeFormat('en-US', {
         weekday: 'short',
         day: 'numeric',
         month: 'short',

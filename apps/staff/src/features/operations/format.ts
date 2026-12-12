@@ -7,17 +7,18 @@
 import { zoneAbbreviation } from '../../ui/time';
 
 /**
- * "Sat 24 Oct, 10:00 PDT" in the given IANA zone (or the device zone when unknown). The zone is
- * named in US English ("PST", never "GMT-8", tour issue 4), the 24-hour clock is kept.
+ * "Sat, Oct 24, 10:00 AM PDT" in the given IANA zone (or the device zone when unknown): month
+ * first and the 12-hour clock, as the rest of the dashboard writes times for US staff (tour issue
+ * 2-7, SPK-UX-010), with the zone named in US English ("PST", never "GMT-8", tour issue 4).
  */
 export function formatInstant(iso: string, timeZone?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  const text = new Intl.DateTimeFormat('en-GB', {
+  const text = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
     ...(timeZone ? { timeZone } : {}),
   }).format(date);
@@ -25,25 +26,19 @@ export function formatInstant(iso: string, timeZone?: string | null): string {
   return zone ? `${text} ${zone}` : text;
 }
 
-/** "Sat 24 Oct, 10:00 PDT to 11:00" */
+/** "Sat, Oct 24, 10:00 AM PDT to 11:00 AM" */
 export function formatRange(startIso: string, endIso: string, timeZone?: string | null): string {
   const end = new Date(endIso);
-  const endText = Number.isNaN(end.getTime())
-    ? endIso
-    : new Intl.DateTimeFormat('en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-        ...(timeZone ? { timeZone } : {}),
-      }).format(end);
+  const endText = Number.isNaN(end.getTime()) ? endIso : formatClock(endIso, timeZone);
   return `${formatInstant(startIso, timeZone)} to ${endText}`;
 }
 
-/** "16:30" in the given IANA zone (the device zone when unknown): a scoreboard-style clock. */
+/** "4:30 PM" in the given IANA zone (the device zone when unknown). */
 export function formatClock(iso: string, timeZone?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
     minute: '2-digit',
     ...(timeZone ? { timeZone } : {}),
   }).format(date);

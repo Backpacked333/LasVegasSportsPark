@@ -114,7 +114,7 @@ describe('SCR-S-53 Memberships', () => {
       DETAIL,
     );
     expect(within(members).getByText('confirmed')).toBeInTheDocument();
-    expect(within(members).getByText(/Confirmed Tue, Sep 15, 10:00 PDT/)).toBeInTheDocument();
+    expect(within(members).getByText(/Confirmed Tue, Sep 15, 10:00 AM PDT/)).toBeInTheDocument();
     expect(
       app.fake.requests.some(
         (r) => r.route === '/enrollments' && r.query.offeringId === MEMBERSHIP_OFFERING_ID,
@@ -156,7 +156,7 @@ describe('SCR-S-53 Memberships', () => {
     await user.click(within(form).getByRole('button', { name: 'Suspend the membership' }));
     const recorded = await screen.findByRole('list', { name: 'Suspensions of this membership' });
     expect(
-      within(recorded).getByText(/From Tue, Nov 10, 00:00 PST until ended/),
+      within(recorded).getByText(/From Tue, Nov 10, 12:00 AM PST until ended/),
     ).toBeInTheDocument();
     expect(
       app.fake.requests.find(
@@ -197,7 +197,9 @@ describe('SCR-S-53 Memberships', () => {
     });
     render(app.at(DETAIL));
     const listed = await screen.findByRole('list', { name: 'Suspensions of this membership' });
-    expect(within(listed).getByText(/From Tue, Nov 10, 00:00 PST until ended/)).toBeInTheDocument();
+    expect(
+      within(listed).getByText(/From Tue, Nov 10, 12:00 AM PST until ended/),
+    ).toBeInTheDocument();
     await user.click(within(listed).getByRole('button', { name: /^End the suspension from/ }));
     const end = within(listed).getByRole('form', { name: /^End the suspension from/ });
     await user.type(within(end).getByLabelText(/^Reason for ending the suspension/), 'Back');
@@ -277,7 +279,7 @@ describe('SCR-S-53 Memberships', () => {
     const form = screen.getByRole('form', { name: 'Book an included session' });
     await user.click(await within(form).findByRole('radio', { name: 'Friday pickup' }));
     const choice = await within(form).findByRole('radio', {
-      name: /Fri, Oct 30, 18:00 to 19:30 PDT/,
+      name: /Fri, Oct 30, 6:00 PM to 7:30 PM PDT/,
     });
     expect(within(form).queryByRole('radio', { name: /Oct 9/ })).toBeNull();
     await user.click(choice);
@@ -444,7 +446,7 @@ describe('SCR-S-53 Memberships', () => {
     const list = await screen.findByRole('list', { name: 'Sessions booked with this membership' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(await within(list).findAllByText('Friday pickup')).toHaveLength(2);
-    expect(within(list).getByText(/Fri, Oct 16, 18:00 to 19:30 PDT/)).toBeInTheDocument();
+    expect(within(list).getByText(/Fri, Oct 16, 6:00 PM to 7:30 PM PDT/)).toBeInTheDocument();
     expect(within(list).getByText('canceled')).toBeInTheDocument();
     expect(within(list).getByText('credit returned')).toBeInTheDocument();
     expect(

@@ -480,9 +480,7 @@ export function SessionPackagesScreen() {
       <span className="eyebrow">Business · Finance · Session packages</span>
       <h2 id={headingId}>{meta.title}</h2>
       <SectionNav label="Finance" links={FINANCE_LINKS} />
-      <p className="caption">
-        {meta.id}: {meta.purpose}
-      </p>
+      <p className="caption">{meta.purpose}</p>
       <CapabilityGate
         capability={meta.capability}
         subject={meta.title}

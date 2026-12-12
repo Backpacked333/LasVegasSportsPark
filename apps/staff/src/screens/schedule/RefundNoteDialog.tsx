@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
-import { localTimeOf } from '../../features/schedule-facilities/time';
+import { clockRange } from '../../features/schedule-facilities/time';
 import type { MoveProposal } from './useScheduleMove';
 
 /** A resize that shortens a booked rental (the dialog then decides whether a note is needed). */
@@ -70,8 +70,8 @@ export function RefundNoteDialog({
       }
     >
       <p>
-        Booked for {booked} min; the new time is {localTimeOf(proposal.start, timeZone)}–
-        {localTimeOf(proposal.end, timeZone)} ({minutes} min).
+        Booked for {booked} min; the new time is{' '}
+        {clockRange(proposal.start, proposal.end, timeZone)} ({minutes} min).
       </p>
       {booking.isPending ? (
         <p className="caption">Checking whether the booking is paid…</p>

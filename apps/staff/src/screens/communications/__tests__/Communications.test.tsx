@@ -520,7 +520,7 @@ describe('SCR-S-40 Delivery status', () => {
     render(app.at(`/communications/notifications/${NOTICE}`));
     // FACILITY_A is America/Los_Angeles in the Today feed: 16:30Z is 09:30 PDT on any device.
     expect(
-      await screen.findByText(/Delivered no earlier than .*09:30 (PDT|GMT-7)/),
+      await screen.findByText(/Delivered no earlier than .*9:30 AM (PDT|GMT-7)/),
     ).toBeInTheDocument();
   });
 

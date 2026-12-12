@@ -17,7 +17,7 @@ const event = (kind: ScheduledEvent['kind'], minutes: number, format: string | n
     ),
     kind,
     format,
-  }) as ScheduledEvent;
+  }) as unknown as ScheduledEvent;
 
 describe('kindHeading (tour issue 2-8)', () => {
   it('SPK-UX-010: says the kind once: "Rental · 90 min", "Program", "League · 5v5", "League · Practice"', () => {

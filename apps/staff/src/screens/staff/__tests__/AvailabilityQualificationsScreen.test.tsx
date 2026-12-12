@@ -339,10 +339,10 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     render(app.at('/staff/availability'));
     // The Today feed gives America/Los_Angeles: 17:00Z is 10:00 PDT, whatever the device zone.
     const windows = await screen.findByRole('list', { name: 'Availability windows' });
-    expect(within(windows).getByText(/10:00 (PDT|GMT-7) to 14:00/)).toBeInTheDocument();
+    expect(within(windows).getByText(/10:00 AM (PDT|GMT-7) to 2:00 PM/)).toBeInTheDocument();
     const evidence = await screen.findByRole('list', { name: 'Qualification evidence' });
     expect(
-      within(evidence).getByText(/Valid from .*16:00 (PST|PDT|GMT-8|GMT-7)/),
+      within(evidence).getByText(/Valid from .*4:00 PM (PST|PDT|GMT-8|GMT-7)/),
     ).toBeInTheDocument();
   });
 

@@ -28,6 +28,7 @@ import {
   type PersonWaiver,
   type WaiverAcceptance,
 } from '../../features/waivers/waivers';
+import { ActorName } from '../../features/operations/ActorName';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandSuccess } from '../../ui/CommandFeedback';
@@ -48,7 +49,8 @@ function AcceptanceLine({ acceptance }: { acceptance: WaiverAcceptance }) {
         {acceptance.recordedByPersonId ? (
           <>
             {' '}
-            · staff entry by <RecordRef type="person" id={acceptance.recordedByPersonId} />
+            · staff entry by{' '}
+            <ActorName actor={{ actorLabel: 'staff', personId: acceptance.recordedByPersonId }} />
           </>
         ) : null}
         {acceptance.withdrawnReason ? ` · ${acceptance.withdrawnReason}` : ''}
@@ -123,7 +125,7 @@ function WaiverRow({
                 <span className="caption">
                   {formatDateTime(o.occurredAt)} · for{' '}
                   <RecordRef type={o.activity.type} id={o.activity.id} /> · by{' '}
-                  <RecordRef type="person" id={o.actorPersonId} />
+                  <ActorName actor={{ actorLabel: 'staff', personId: o.actorPersonId }} />
                 </span>
               </span>
             </li>

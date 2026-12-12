@@ -851,7 +851,7 @@ describe('SCR-W-07 progression recommendations (SPK-YOUTH-006)', () => {
     await user.click(within(card).getByRole('button', { name: 'Share with the family' }));
     expect(await within(card).findByText('Shared with the family')).toBeInTheDocument();
     // SPK-SCHED-008: in the offering's facility zone (America/Los_Angeles), not the device's.
-    expect(within(card).getByText(/Shared .*05:00 (PDT|GMT-7)/)).toBeInTheDocument();
+    expect(within(card).getByText(/Shared .*5:00 AM (PDT|GMT-7)/)).toBeInTheDocument();
     const share = app.fake.requests.find(
       (r) => r.route === '/progression-recommendations/{id}/share',
     );

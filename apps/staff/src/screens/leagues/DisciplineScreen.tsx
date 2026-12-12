@@ -44,6 +44,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 import { Appeals, Decisions } from './DisciplineRecords';
+import { actorWords } from '../../ui/codes';
 
 type Suspension = Schema<'Suspension'>;
 type IncidentStatus = Schema<'IncidentStatus'>;
@@ -93,7 +94,7 @@ function Incidents() {
                     </Link>
                     <span className="caption">
                       Severity {incident.severity} · {formatInstant(incident.occurredAt)} · reported
-                      by {incident.reportedBy.actorLabel}
+                      by {actorWords(incident.reportedBy.actorLabel)}
                     </span>
                   </div>
                   <StatusBadge tone={badge.tone} label={`Incident ${badge.label}`} />
@@ -449,7 +450,7 @@ function Suspensions() {
                         <dt>Approval</dt>
                         <dd>
                           {s.approvedBy
-                            ? `${s.approvedBy.actorLabel} ${formatInstant(s.approvedAt)}`
+                            ? `${actorWords(s.approvedBy.actorLabel)} ${formatInstant(s.approvedAt)}`
                             : 'Not approved'}
                         </dd>
                       </div>

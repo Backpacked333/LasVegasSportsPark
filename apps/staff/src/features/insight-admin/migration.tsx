@@ -31,6 +31,7 @@ import {
   RECONCILIATION_LEVEL_LABELS,
   roleLabel,
 } from './labels';
+import { actorWords } from '../../ui/codes';
 
 type ImportException = Schema<'ImportException'>;
 type Report = Schema<'MigrationReconciliationReport'>;
@@ -231,7 +232,7 @@ export function ExceptionCard({ exception }: { exception: ImportException }) {
           <span className="caption">
             Decision: {exception.decision}
             {exception.decisionReason ? ` (${exception.decisionReason})` : ''}
-            {exception.decidedBy ? ` by ${exception.decidedBy.actorLabel}` : ''}
+            {exception.decidedBy ? ` by ${actorWords(exception.decidedBy.actorLabel)}` : ''}
             {exception.decidedAt ? `, ${formatInstant(exception.decidedAt)}` : ''}
           </span>
         ) : null}
@@ -375,8 +376,9 @@ export function ReconciliationReportView({ report }: { report: Report }) {
         <StatusBadge tone={status.tone} label={status.label} />{' '}
         <StatusBadge tone={approval.tone} label={`sign-off ${approval.label}`} />{' '}
         <span className="caption">
-          Generated {formatInstant(report.generatedAt)} by {report.generatedBy.actorLabel} ·{' '}
-          {report.discrepancyCount} discrepanc{report.discrepancyCount === 1 ? 'y' : 'ies'}
+          Generated {formatInstant(report.generatedAt)} by{' '}
+          {actorWords(report.generatedBy.actorLabel)} · {report.discrepancyCount} discrepanc
+          {report.discrepancyCount === 1 ? 'y' : 'ies'}
         </span>
       </p>
       {report.supersededByReportId ? (

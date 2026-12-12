@@ -560,7 +560,8 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     // SPK-SCHED-008: the facility's zone, once the facility directory answers.
     await waitFor(() => expect(change).toHaveTextContent('03:00 AM PDT'));
     expect(health).toHaveTextContent('entry.access_device_health');
-    expect(health).toHaveTextContent('by entry.detect_device_outages');
+    // A job's actor label reads as the system, not its id (tour issue 2-6).
+    expect(health).toHaveTextContent('by The system');
     expect(screen.getByText(/Reading the audit is itself audited/)).toBeInTheDocument();
     const calls = app.fake.requests.filter((r) => r.route === '/audit-records');
     expect(calls).toHaveLength(1);

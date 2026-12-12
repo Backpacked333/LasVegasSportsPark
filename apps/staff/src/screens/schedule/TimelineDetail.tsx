@@ -25,7 +25,7 @@ import { namesOf, resourceNames } from '../../features/schedule-facilities/inven
 import { CLOSURE_BADGE, EVENT_KIND_LABEL } from '../../features/schedule-facilities/labels';
 import { useActionAllowed } from '../../features/schedule-facilities/permission';
 import { sportLabel } from '../../features/schedule-facilities/sport';
-import { formatRange, localTimeOf, occupiedRange } from '../../features/schedule-facilities/time';
+import { clockRange, formatRange, occupiedRange } from '../../features/schedule-facilities/time';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -55,9 +55,7 @@ const TIP =
   "Tip: drag a block to another space or time. Every move is checked for conflicts before it's published.";
 
 function timeLine(block: TimelineBlock, tz: string, spaces: string): string {
-  const start = localTimeOf(block.start, tz);
-  const end = localTimeOf(block.end, tz);
-  return `${start}–${end}${spaces ? ` · ${spaces}` : ''}`;
+  return `${clockRange(block.start, block.end, tz)}${spaces ? ` · ${spaces}` : ''}`;
 }
 
 function CheckRows({ checks }: { checks: readonly StartCheck[] }) {
@@ -414,7 +412,7 @@ function DraftDetail({
       <p className="tl-detail-alert tone-pending">
         ◷ Not published: customers do not see this yet
         {isGhost && block.event
-          ? `. Now ${localTimeOf(block.event.scheduledStart, timezone)}–${localTimeOf(block.event.scheduledEnd, timezone)}.`
+          ? `. Now ${clockRange(block.event.scheduledStart, block.event.scheduledEnd, timezone)}.`
           : '.'}
       </p>
       {draft ? (

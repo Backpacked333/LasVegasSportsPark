@@ -175,7 +175,7 @@ describe('SCR-S-51 Rentals', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(1);
     const row = rows[0] as HTMLElement;
-    expect(within(row).getByText(/18:00 to 19:00 PST/)).toBeInTheDocument();
+    expect(within(row).getByText(/6:00 PM to 7:00 PM PST/)).toBeInTheDocument();
     expect(await within(row).findByText('Booked for Rosa Diaz')).toBeInTheDocument();
     expect(within(row).getByText('requested')).toBeInTheDocument();
     expect(within(row).getByText('Outstanding: approval')).toBeInTheDocument();
@@ -353,7 +353,7 @@ describe('SCR-S-51 Rentals', () => {
     ).toBeInTheDocument();
     expect(
       within(within(decision).getByRole('list', { name: 'Conflicting times' })).getByText(
-        /18:00 PST: Pitch 1 is not free/,
+        /6:00 PM PST: Pitch 1 is not free/,
       ),
     ).toBeInTheDocument();
     const before = reads;
@@ -643,7 +643,7 @@ describe('SCR-S-51 Rentals', () => {
     await user.click(within(form).getByRole('button', { name: 'Book the rental' }));
     const conflicts = await within(form).findByRole('list', { name: 'Conflicting times' });
     expect(
-      within(conflicts).getByText(/Mon, Nov 16, 18:00 PST: Pitch 1 is not free/),
+      within(conflicts).getByText(/Mon, Nov 16, 6:00 PM PST: Pitch 1 is not free/),
     ).toBeInTheDocument();
     expect(
       app.fake.requests.find((r) => r.method === 'POST' && r.route === '/bookings')?.body,

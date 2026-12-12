@@ -32,7 +32,12 @@ import {
 import { sharesSpace } from '../../features/schedule-facilities/inventory';
 import { CLOSURE_BADGE, EVENT_KIND_LABEL } from '../../features/schedule-facilities/labels';
 import { KIND_TOKEN, sportLabel } from '../../features/schedule-facilities/sport';
-import { formatRange, localTimeOf, wallClockAt } from '../../features/schedule-facilities/time';
+import {
+  clockOf,
+  clockRange,
+  formatRange,
+  wallClockAt,
+} from '../../features/schedule-facilities/time';
 import { plainWords } from '../../ui/StatusBadge';
 import {
   HOUR,
@@ -563,7 +568,7 @@ export function ResourceTimeline({
                                 ? '◷ Checking…'
                                 : p.phase === 'publishing'
                                   ? '◷ Publishing…'
-                                  : `◷ ${localTimeOf(p.start, tz)} · not told yet`}
+                                  : `◷ ${clockOf(p.start, tz)} · not told yet`}
                             </span>
                           </span>
                         );
@@ -578,7 +583,7 @@ export function ResourceTimeline({
                       >
                         <span className="tl-block-title">{ghost.block.title}</span>
                         <span className="tl-block-time">
-                          {localTimeOf(ghost.start, tz)}–{localTimeOf(ghost.end, tz)}
+                          {clockRange(ghost.start, ghost.end, tz)}
                         </span>
                         {ghost.clash ? (
                           <span className="tl-clash-label">
@@ -608,7 +613,7 @@ export function ResourceTimeline({
         <p className="visually-hidden" role="status">
           {drag.clash
             ? `Over a clash with ${drag.clash.title}`
-            : `Drop at ${localTimeOf(drag.start, tz)} on ${names.get(drag.resourceId) ?? 'this space'}`}
+            : `Drop at ${clockOf(drag.start, tz)} on ${names.get(drag.resourceId) ?? 'this space'}`}
         </p>
       ) : null}
     </div>

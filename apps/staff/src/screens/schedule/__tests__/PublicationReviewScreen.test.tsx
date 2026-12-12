@@ -110,7 +110,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     const changes = screen.getByRole('list', { name: 'Changes to publish' });
     expect(
       await within(changes).findByText(
-        /Was .*18:00 to 19:30 PDT on Pitch 1\. Now .*19:00 to 20:30 PDT/,
+        /Was .*6:00 PM to 7:30 PM PDT on Pitch 1\. Now .*7:00 PM to 8:30 PM PDT/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -143,7 +143,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     const remaining = within(result).getByRole('list', { name: 'Remaining obligations' });
     expect(remaining).toHaveTextContent('2 division games are not scheduled yet.');
     expect(remaining).toHaveTextContent('Owner: league_manager');
-    expect(remaining).toHaveTextContent(/Deadline: .*00:00 PDT/);
+    expect(remaining).toHaveTextContent(/Deadline: .*12:00 AM PDT/);
     expect(await within(result).findByText('Operation succeeded: Done')).toBeInTheDocument();
   });
 

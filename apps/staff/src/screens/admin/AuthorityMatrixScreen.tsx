@@ -25,6 +25,7 @@ import { MigrationNav } from '../../features/insight-admin/nav';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { actorWords } from '../../ui/codes';
 function scopeLabel(
   scope: { kind: string; facilityId?: string; programId?: string; competitionId?: string } | null,
   facilityName: (id: string) => string,
@@ -77,7 +78,7 @@ function Assignments({ facilityName }: { facilityName: (id: string) => string })
                       Scope {scopeLabel(a.scope, facilityName)} · from{' '}
                       {formatInstant(a.effectiveFrom)}
                       {a.effectiveTo ? ` to ${formatInstant(a.effectiveTo)}` : ', open-ended'} ·
-                      approved by {a.approvedBy.actorLabel}
+                      approved by {actorWords(a.approvedBy.actorLabel)}
                     </span>
                     <span className="caption">Reason: {a.reason}</span>
                     {a.endedAt ? (

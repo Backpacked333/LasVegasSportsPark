@@ -20,6 +20,7 @@ import { InsightQueryBoundary } from './feedback';
 import { formatInstant, formatScalar, shortId } from './format';
 import { roleLabel } from './labels';
 import { personText, useDisplayNames } from './names';
+import { actorWords } from '../../ui/codes';
 
 export type AuditRecord = Schema<'AuditRecord'>;
 
@@ -146,7 +147,7 @@ export function AuditRecordList({
                 actorName={
                   record.actor.personId
                     ? personText(names, record.actor.personId)
-                    : record.actor.actorLabel || record.actor.kind
+                    : actorWords(record.actor.actorLabel)
                 }
               />
             ))}

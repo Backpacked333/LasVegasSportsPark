@@ -166,7 +166,8 @@ describe('SCR-S-20 waivers card', () => {
       ),
     ).toBeInTheDocument();
     expect(within(list).getByText(/staff entry by/)).toBeInTheDocument();
-    expect(within(list).getByText(STAFF)).toBeInTheDocument();
+    // Who entered it, never their person id (tour issue 2-6).
+    expect(within(list).queryByText(STAFF)).toBeNull();
     expect(within(list).queryByText(/Accepted digitally/)).toBeNull();
     // the time shown is when staff entered it, labelled as such
     expect(within(list).getByText(/^Entered /)).toBeInTheDocument();

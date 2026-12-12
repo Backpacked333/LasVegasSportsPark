@@ -330,9 +330,9 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     const batch = await screen.findByTestId('offline-batch');
     // FACILITY_A is America/Los_Angeles (Today feed): 12:00Z is 05:00 PDT on any device.
     await waitFor(() =>
-      expect(within(batch).getByText(/Taken .*05:00 (PDT|GMT-7)/)).toBeInTheDocument(),
+      expect(within(batch).getByText(/Taken .*5:00 AM (PDT|GMT-7)/)).toBeInTheDocument(),
     );
-    expect(within(batch).getAllByText(/05:00 (PDT|GMT-7)/)).toHaveLength(2);
+    expect(within(batch).getAllByText(/5:00 AM (PDT|GMT-7)/)).toHaveLength(2);
   });
 
   it('opens a batch by reference after validating it, and shows a refused one as not available', async () => {
