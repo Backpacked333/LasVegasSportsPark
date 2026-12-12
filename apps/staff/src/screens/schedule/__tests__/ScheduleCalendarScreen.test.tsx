@@ -22,7 +22,13 @@ import {
   oneFacilityRoutes,
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
-import { FACILITY_A, FACILITY_B, createTestApp, staffMe } from '../../../testing/test-app';
+import {
+  FACILITY_A,
+  FACILITY_B,
+  createTestApp,
+  mePermissions,
+  staffMe,
+} from '../../../testing/test-app';
 
 const GAME = event({
   id: 'e-game',
@@ -504,6 +510,33 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(bySpace().getByText('U12 Red v Blue (moved)')).toBeInTheDocument();
     expect(screen.queryByTestId('schedule-changed')).toBeNull();
     expect(screen.queryByTestId('events-truncated')).toBeNull();
+  });
+
+  it('SPK-SCHED-005 (tour issue 2-9): drafts are read only with the drafts permission, so the front desk schedule makes no refused read', async () => {
+    const desk = createTestApp({
+      routes: routes({ 'GET /me/permissions': mePermissions({ staffRoles: ['front_desk'] }) }),
+    });
+    render(desk.at('/schedule/calendar'));
+    expect(await screen.findByTestId('calendar-event-e-game')).toBeInTheDocument();
+    expect(desk.fake.requests.some((r) => r.route === '/schedule-drafts')).toBe(false);
+  });
+
+  it('SPK-SCHED-005: a role with drafts reads the facility drafts for the grid', async () => {
+    const scheduler = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['scheduler'],
+          actions: ['scheduling.manage_drafts'],
+        }),
+        'GET /schedule-drafts': { status: 200, body: [] },
+      }),
+    });
+    render(scheduler.at('/schedule/calendar'));
+    await waitFor(() =>
+      expect(scheduler.fake.requests.find((r) => r.route === '/schedule-drafts')?.query).toEqual({
+        facilityId: FACILITY_A,
+      }),
+    );
   });
 
   it('CAT-01: lists the program sessions at the facility in the same window, in the facility zone', async () => {

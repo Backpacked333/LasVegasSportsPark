@@ -389,10 +389,15 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
     path: '/closures',
     request: { query: { facilityId: facility.id } },
   });
-  // Open drafts put their changes on the grid; a viewer who may not read drafts sees none.
+  // Open drafts put their changes on the grid. Only a role with drafts (scheduling.manage_drafts)
+  // reads them: for the front desk the read is never made, so the screen causes no refusal
+  // (tour issue 2-9), and it sees the published schedule only.
+  const mayReadDrafts =
+    usePermissions().isPermitted('scheduling.manage_drafts', facility.id) === true;
   const drafts = useApiQuery({
     path: '/schedule-drafts',
     request: { query: { facilityId: facility.id } },
+    enabled: mayReadDrafts,
   });
   const operating = useApiQuery({
     path: '/facilities/{id}/operating-status',
