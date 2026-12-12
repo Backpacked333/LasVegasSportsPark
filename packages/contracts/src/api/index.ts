@@ -17,6 +17,7 @@ export * from './enrollment-overview';
 export * from './enrollment-package-g';
 export * from './enrollment-rosters';
 export * from './enrollment';
+export * from './entry-expected-absences';
 export * from './entry-hardware';
 export * from './entry';
 export * from './facilities-field-prep';

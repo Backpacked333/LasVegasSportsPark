@@ -26,6 +26,7 @@ import {
   AccessDevicesController,
   AccessPoliciesController,
 } from './controllers/access-hardware.controller';
+import { ExpectedAbsencesController } from './controllers/expected-absences.controller';
 import {
   AccessControlWebhooksController,
   AttendanceController,
@@ -63,6 +64,7 @@ import { AccessEventsService } from './services/access-events.service';
 import { ActivityResolver } from './services/activity-resolver';
 import { ArrivalChecks } from './services/arrival-checks';
 import { AttendanceService } from './services/attendance.service';
+import { ExpectedAbsencesService } from './services/expected-absences.service';
 import { CheckinsService } from './services/checkins.service';
 import { DeviceCommandQueue } from './services/device-command-queue';
 import { DeviceDeliveryService } from './services/device-delivery.service';
@@ -120,6 +122,7 @@ const providers: Provider[] = [
   VisitsService,
   PassesService,
   CheckinsService,
+  ExpectedAbsencesService,
   AttendanceService,
   ReleasesService,
   ParticipantCareService,
@@ -163,6 +166,7 @@ const providers: Provider[] = [
     DeparturesController,
     SessionCheckinsController,
     AttendanceController,
+    ExpectedAbsencesController,
     ReleasesController,
     OfflineSyncController,
     OccupancyController,
