@@ -869,6 +869,40 @@ describe('demo dataset (ADR-007)', () => {
     expect(admitted).toHaveLength(10);
   });
 
+  it('tour issue 2-12 (SPK-PAY-009): the Ortiz household owes each league fee once, whole or in instalments, never both', async () => {
+    const parentReads = await as('dev-parent');
+    const me = await parentReads<{
+      person: { id: string };
+      authorities: Array<{ subjectPersonId: string }>;
+    }>('/v1/me');
+    const debtors = [me.person.id, ...me.authorities.map((a) => a.subjectPersonId)];
+    type Owed = { items: Array<{ description: string; totals: { remainingMinor: number } }> };
+    const open = (
+      await Promise.all(
+        debtors.map((id) => parentReads<Owed>(`/v1/obligations?debtorPersonId=${id}&status=open`)),
+      )
+    ).flatMap((page) => page.items);
+    // A fee's league is the first part of its description ("Spring Rec League · instalment …").
+    const leagues = new Map<string, string[]>();
+    for (const o of open) {
+      const [what, part] = o.description.split(' · ');
+      if (!what?.includes('League') && !what?.includes('league')) continue;
+      leagues.set(what, [
+        ...(leagues.get(what) ?? []),
+        part?.startsWith('instalment') ? 'part' : 'whole',
+      ]);
+    }
+    for (const [league, kinds] of leagues) {
+      expect(new Set(kinds).size, `${league}: ${kinds.join(', ')}`).toBe(1);
+    }
+    // Maya's Spring Rec League fee is owed whole ($120); the Fall youth league in instalments.
+    expect(leagues.get('Spring Rec League')).toEqual(['whole']);
+    expect(leagues.get('Fall youth league')).toEqual(['part', 'part']);
+    const total = open.reduce((sum, o) => sum + o.totals.remainingMinor, 0);
+    // 120.00 + 2 x 40.00 + the 22.00 jersey: what the household really owes.
+    expect(total).toBe(12_000 + 8_000 + 2_200);
+  });
+
   it('PA-18, PA-19 (proposed): the desk holds a slot, a call about the open waitlist offer is logged, and a child of the next class is noted not coming', async () => {
     const now = t.clock.now().getTime();
     // SPK-SCHED-011: one live hold, placed by the desk, on a space of the facility.

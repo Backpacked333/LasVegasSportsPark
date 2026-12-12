@@ -53,7 +53,8 @@ import type { DemoSpaces } from './spaces';
  *   him "not cleared" with "Dana signs on this tablet". A form is required by its offering, so no
  *   other family's records change (a new waiver family would be listed on every person).
  * - Maya has an allergy care note (shown on her card, audited).
- * - Two league instalment fees are owed by Dana, and Dana holds a family credit.
+ * - Two instalments of Maya's Fall youth league fee are owed by Dana, and Dana holds a family
+ *   credit. (Her Spring Rec League fee is a separate, whole fee: parent-core.ts.)
  * - Maya's place in a later camp week was paid by card, and Dana asked in the app to cancel that
  *   week: a support request the desk approves as a refund (S 4b).
  *
@@ -98,7 +99,12 @@ function soonSlot(ctx: DemoContext, leadMinutes: number): string | null {
   return time;
 }
 
-const FIRST_FEE = 'Spring Rec League · instalment 2 of 3 · Maya';
+/**
+ * Maya's fall league fee in instalments, owed by Dana. It is the Fall youth league she plays in
+ * (parent-core.ts), never the Spring Rec League fee parent-core gives Maya in full: one league fee
+ * is owed once, whole or in parts, never both (tour issue 2-12, SPK-PAY-009).
+ */
+const FIRST_FEE = 'Fall youth league · instalment 2 of 3 · Maya';
 
 export async function seedFrontDesk(
   ctx: DemoContext,
@@ -185,7 +191,7 @@ export async function seedFrontDesk(
     const owed = await obligations.list(manager, { debtorPersonId: dana.personId, limit: 50 });
     for (const [description, dueDay, amount] of [
       [FIRST_FEE, 6, 4_000],
-      ['Spring Rec League · instalment 3 of 3 · Maya', 37, 4_000],
+      ['Fall youth league · instalment 3 of 3 · Maya', 37, 4_000],
     ] as const) {
       if (owed.items.some((o) => o.description === description)) continue;
       await obligations.create(

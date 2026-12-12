@@ -339,6 +339,45 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
     await drain(t);
   });
 
+  it('SPK-PAY-009, SPK-PAY-018 (tour issue 2-12): after the plan replaces the fee, what the child owes is the installments still to pay, never the fee as well', async () => {
+    const { dana, maya, cardId } = await family();
+    const obligationId = await fee(maya);
+    const owed = async () => {
+      const res = await t.http.get(`/v1/people/${maya}/money-summary`).set(dana.header);
+      expect(res.status).toBe(200);
+      return res.body as {
+        accountBalance: Array<{ currency: string; amountMinor: number }>;
+        openObligations: number;
+      };
+    };
+    // Before: the whole fee, once.
+    expect(await owed()).toMatchObject({
+      accountBalance: [{ currency: 'USD', amountMinor: 12_000 }],
+      openObligations: 1,
+    });
+    const res = await choose(dana, obligationId, { paymentMethodId: cardId });
+    expect(res.status).toBe(201);
+    // After: the first part paid now, two parts of 40.00 still owed; the replaced fee counts
+    // nowhere (120.00 + 80.00 would be the double count the tour suspected).
+    expect(await owed()).toMatchObject({
+      accountBalance: [{ currency: 'USD', amountMinor: 8_000 }],
+      openObligations: 2,
+    });
+    const open = await t.http
+      .get(`/v1/obligations?debtorPersonId=${maya}&status=open`)
+      .set(dana.header);
+    expect(open.status).toBe(200);
+    expect(
+      (open.body.items as Array<{ description: string; totals: { remainingMinor: number } }>)
+        .map((o) => [o.description, o.totals.remainingMinor])
+        .sort(),
+    ).toEqual([
+      ['Spring Rec League · 2 of 3', 4_000],
+      ['Spring Rec League · 3 of 3', 4_000],
+    ]);
+    await drain(t);
+  });
+
   it('SPK-PAY-018 §4.9: a repeated choice under the same key answers the same plan and charges once; the fee is never planned twice', async () => {
     const { dana, maya, cardId } = await family();
     const obligationId = await fee(maya);
