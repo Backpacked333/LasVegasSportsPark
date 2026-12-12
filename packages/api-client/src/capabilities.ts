@@ -143,6 +143,24 @@ export const CAPABILITY_PRESENTATION: Readonly<Record<CapabilityId, CapabilityPr
     decisions: ['DEC-016', 'DEC-108'],
     owner: PRODUCT_OWNER,
   },
+  saved_payment_methods: {
+    label: 'Saved payment methods',
+    customerLabel: 'Saved cards',
+    decisions: ['DEC-016', 'DEC-116'],
+    owner: PRODUCT_OWNER,
+  },
+  pay_time_installments: {
+    label: 'Installment plan chosen when paying',
+    customerLabel: 'Paying in instalments',
+    decisions: ['DEC-016', 'DEC-117'],
+    owner: PRODUCT_OWNER,
+  },
+  money_documents: {
+    label: 'Receipt and yearly summary documents',
+    customerLabel: 'Receipts to download',
+    decisions: ['DEC-016', 'DEC-118'],
+    owner: PRODUCT_OWNER,
+  },
 };
 
 export const CAPABILITY_IDS = Object.keys(CAPABILITY_PRESENTATION) as readonly CapabilityId[];

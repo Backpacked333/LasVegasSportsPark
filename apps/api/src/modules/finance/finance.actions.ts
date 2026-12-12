@@ -187,6 +187,29 @@ export const FinanceActions = defineActions({
     staffRoles: FINANCE,
     requirements: ['SPK-PAY-006'],
   },
+  // SPK-PAY-017 (proposed amendment PA-16; capability saved_payment_methods, DEC-116 pending). A
+  // saved method is its owner's alone: the adult themselves, never a guardian, never staff (a card
+  // on file charged from the desk is not built). Listing, removing and choosing the default never
+  // check the capability; saving a method and paying with one do.
+  savePaymentMethod: {
+    id: 'finance.save_payment_method',
+    description:
+      "Save one's own payment method with the payment provider (the adult themselves; a provider reference and display facts only)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'saved_payment_methods',
+    requirements: ['SPK-PAY-017', '§4.14'],
+  },
+  manageOwnPaymentMethods: {
+    id: 'finance.manage_own_payment_methods',
+    description:
+      "List, remove and choose the default of one's own saved payment methods (the adult themselves)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    requirements: ['SPK-PAY-017', '§4.10'],
+  },
   recordTender: {
     id: 'finance.record_tender',
     description: 'Record cash or an externally recorded tender with evidence',

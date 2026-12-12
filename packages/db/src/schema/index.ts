@@ -18,6 +18,7 @@ import type { EntryTables } from './entry';
 import type { FacilitiesFieldPrepTables } from './facilities-field-prep';
 import type { FacilitiesTables } from './facilities';
 import type { FinanceAccountingTables } from './finance-accounting';
+import type { FinancePaymentMethodsTables } from './finance-payment-methods';
 import type { FinancePosTables } from './finance-pos';
 import type { FinanceTables } from './finance';
 import type { IdentityTables } from './identity';
@@ -47,6 +48,7 @@ export * from './entry';
 export * from './facilities-field-prep';
 export * from './facilities';
 export * from './finance-accounting';
+export * from './finance-payment-methods';
 export * from './finance-pos';
 export * from './finance';
 export * from './identity';
@@ -82,6 +84,7 @@ export interface Database
     FacilitiesFieldPrepTables,
     FacilitiesTables,
     FinanceAccountingTables,
+    FinancePaymentMethodsTables,
     FinancePosTables,
     FinanceTables,
     IdentityTables,

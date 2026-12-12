@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { PaymentWebhookInput } from '@sportspark/contracts';
 import {
@@ -10,6 +10,10 @@ import {
   type ProviderPaymentStatus,
   type ProviderRefundResult,
   type ProviderRefundStatus,
+  type ProviderMethodDisplay,
+  type ProviderSaveMethodResult,
+  type ProviderSavedMethod,
+  type SaveMethodRequest,
 } from '../finance.ports';
 
 export const FAKE_PAYMENTS_PROVIDER = 'fake-payments';
@@ -42,6 +46,56 @@ export const FakePaymentTokens = {
   /** The request never reaches the provider (outcome unknown to us; lookup finds nothing). */
   unreachable: 'pm_fake_unreachable',
 } as const;
+
+/**
+ * Deterministic set-up tokens (what the provider's hosted fields would return once the customer
+ * entered a card there, SPK-PAY-017). No card details exist in this system; a token selects the
+ * scenario of the set-up and of every later charge of the saved method:
+ */
+export const FakeSetupTokens = {
+  /** Saved: Visa ending 4242, expires 08/2028. Charges are captured at once. */
+  visa: 'seti_fake_visa',
+  /** Saved: Mastercard ending 8810, expires 02/2027. Charges are captured at once. */
+  mastercard: 'seti_fake_mastercard',
+  /** Saved: Visa ending 0341, expires 11/2027. Every charge is declined by the issuer. */
+  declines: 'seti_fake_declines',
+  /** The provider refuses the set-up (nothing is vaulted). */
+  refused: 'seti_fake_refused',
+  /** The call times out AFTER the provider vaulted the method (outcome unknown to us). */
+  timeout: 'seti_fake_timeout',
+  /** The request never reaches the provider (outcome unknown to us; lookup finds nothing). */
+  unreachable: 'seti_fake_unreachable',
+} as const;
+
+const FAKE_SAVED_CARDS: Record<string, { display: ProviderMethodDisplay; chargeToken: string }> = {
+  [FakeSetupTokens.visa]: {
+    display: { brand: 'visa', last4: '4242', expMonth: 8, expYear: 2028 },
+    chargeToken: FakePaymentTokens.succeed,
+  },
+  [FakeSetupTokens.mastercard]: {
+    display: { brand: 'mastercard', last4: '8810', expMonth: 2, expYear: 2027 },
+    chargeToken: FakePaymentTokens.succeed,
+  },
+  [FakeSetupTokens.declines]: {
+    display: { brand: 'visa', last4: '0341', expMonth: 11, expYear: 2027 },
+    chargeToken: FakePaymentTokens.decline,
+  },
+  [FakeSetupTokens.timeout]: {
+    display: { brand: 'visa', last4: '1881', expMonth: 5, expYear: 2029 },
+    chargeToken: FakePaymentTokens.succeed,
+  },
+};
+
+/** The prefix of a reference the fake vault issues (a charge naming one is a saved-method charge). */
+export const FAKE_SAVED_METHOD_PREFIX = 'pmv_fake_';
+
+interface FakeVaultEntry {
+  idempotencyKey: string;
+  customerKey: string;
+  /** Null when the set-up was refused. */
+  saved: (ProviderSavedMethod & { chargeToken: string }) | null;
+  removed: boolean;
+}
 
 export type FakeRefundOutcome = 'succeed' | 'fail' | 'processing' | 'timeout';
 /**
@@ -86,6 +140,12 @@ export function fakeFeeFor(amountMinor: number): number {
  * outcome (after a capture, a decline or an opened challenge), unreachable provider, refunds (scriptable), and signed webhooks including duplicates
  * and out-of-order deliveries. A repeated call with the same idempotency key returns the original
  * outcome and never charges again (the property a real processor must also provide).
+ *
+ * The vault (SPK-PAY-017, `FakeSetupTokens`): a set-up that saves a method, one the provider
+ * refuses, one that times out after the method was vaulted (unknown to us, found again by its
+ * key), an unreachable provider, a repeated set-up answering the first outcome, and a saved card
+ * every charge of which is declined. A saved method is charged only for the customer it was
+ * vaulted under.
  */
 @Injectable()
 export class FakePaymentProvider implements PaymentProviderPort {
@@ -100,6 +160,13 @@ export class FakePaymentProvider implements PaymentProviderPort {
   readonly refundCalls: CreateRefundRequest[] = [];
   /** Every cancelPayment call (idempotency keys), including repeats. */
   readonly cancelCalls: string[] = [];
+  /** The vault: one entry per set-up idempotency key (SPK-PAY-017). */
+  private readonly vault = new Map<string, FakeVaultEntry>();
+  private readonly removeScript: Array<'timeout'> = [];
+  /** Every saveMethod call, including deduplicated repeats. */
+  readonly saveCalls: SaveMethodRequest[] = [];
+  /** Every removeSavedMethod call (method references), including repeats. */
+  readonly removeCalls: string[] = [];
   private eventCounter = 0;
 
   reset(): void {
@@ -111,6 +178,28 @@ export class FakePaymentProvider implements PaymentProviderPort {
     this.paymentCalls.length = 0;
     this.refundCalls.length = 0;
     this.cancelCalls.length = 0;
+    this.vault.clear();
+    this.removeScript.length = 0;
+    this.saveCalls.length = 0;
+    this.removeCalls.length = 0;
+  }
+
+  /** The next removeSavedMethod calls, in order, give no answer (the method stays vaulted). */
+  scriptRemovals(...outcomes: Array<'timeout'>): void {
+    this.removeScript.push(...outcomes);
+  }
+
+  /** Methods the vault holds now (a deduplicated repeat is not a second method). */
+  vaultedCount(customerKey?: string): number {
+    return [...this.vault.values()].filter(
+      (e) => e.saved && !e.removed && (!customerKey || e.customerKey === customerKey),
+    ).length;
+  }
+
+  /** The reference the fake vault issues for a set-up: stable, and never a run of 12 digits. */
+  static methodReferenceFor(idempotencyKey: string): string {
+    const hex = createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 24);
+    return `${FAKE_SAVED_METHOD_PREFIX}${(hex.match(/.{6}/gu) ?? []).join('_')}`;
   }
 
   /**
@@ -146,7 +235,26 @@ export class FakePaymentProvider implements PaymentProviderPort {
     this.paymentCalls.push(request);
     const existing = this.charges.get(request.idempotencyKey);
     if (existing) return this.paymentResult(existing);
-    const token = this.paymentScript.shift() ?? request.paymentMethodRef;
+    // SPK-PAY-017: a saved method is charged as the card behind it; one the vault does not hold
+    // for this customer (never saved, removed, another customer's) is declined as unavailable.
+    let unavailable = false;
+    let stored = request.paymentMethodRef;
+    if (request.paymentMethodRef.startsWith(FAKE_SAVED_METHOD_PREFIX)) {
+      const entry = [...this.vault.values()].find(
+        (e) => e.saved?.methodReference === request.paymentMethodRef,
+      );
+      if (
+        !entry?.saved ||
+        entry.removed ||
+        !request.savedMethod ||
+        entry.customerKey !== request.savedMethod.customerKey
+      ) {
+        unavailable = true;
+      } else {
+        stored = entry.saved.chargeToken;
+      }
+    }
+    const token = this.paymentScript.shift() ?? stored;
     if (token === FakePaymentTokens.unreachable) {
       throw new PaymentOutcomeUnknownError('fake provider unreachable (scenario)');
     }
@@ -162,7 +270,11 @@ export class FakePaymentProvider implements PaymentProviderPort {
       metadata: request.metadata,
       sequence: 1,
     };
-    switch (token) {
+    switch (unavailable ? 'unavailable' : token) {
+      case 'unavailable':
+        charge.status = 'failed';
+        charge.failureReason = 'payment_method_unavailable';
+        break;
       case FakePaymentTokens.decline:
       case FakePaymentTokens.timeoutDeclined:
         charge.status = 'failed';
@@ -252,6 +364,61 @@ export class FakePaymentProvider implements PaymentProviderPort {
 
   verifyWebhook(body: unknown, signature: string | undefined): boolean {
     return FakePaymentProvider.verify(body, signature);
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // The vault (SPK-PAY-017): success, refusal, timeout with an unknown outcome, duplicates
+  // -------------------------------------------------------------------------------------------
+
+  async saveMethod(request: SaveMethodRequest): Promise<ProviderSaveMethodResult> {
+    this.saveCalls.push(request);
+    const existing = this.vault.get(request.idempotencyKey);
+    if (existing) return saveResult(existing);
+    if (request.setupToken === FakeSetupTokens.unreachable) {
+      throw new PaymentOutcomeUnknownError('fake provider unreachable (set-up scenario)');
+    }
+    const card = FAKE_SAVED_CARDS[request.setupToken];
+    const entry: FakeVaultEntry = {
+      idempotencyKey: request.idempotencyKey,
+      customerKey: request.customerKey,
+      saved: card
+        ? {
+            methodReference: FakePaymentProvider.methodReferenceFor(request.idempotencyKey),
+            display: { ...card.display },
+            chargeToken: card.chargeToken,
+          }
+        : null,
+      removed: false,
+    };
+    this.vault.set(request.idempotencyKey, entry);
+    if (request.setupToken === FakeSetupTokens.timeout) {
+      throw new PaymentOutcomeUnknownError('fake provider timed out (set-up scenario)');
+    }
+    return saveResult(entry);
+  }
+
+  async retrieveSavedMethod(idempotencyKey: string): Promise<ProviderSaveMethodResult | null> {
+    const entry = this.vault.get(idempotencyKey);
+    return entry ? saveResult(entry) : null;
+  }
+
+  async listSavedMethods(customerKey: string): Promise<ProviderSavedMethod[]> {
+    return [...this.vault.values()]
+      .filter((e) => e.customerKey === customerKey && e.saved && !e.removed)
+      .map((e) => ({
+        methodReference: (e.saved as ProviderSavedMethod).methodReference,
+        display: { ...(e.saved as ProviderSavedMethod).display },
+      }));
+  }
+
+  async removeSavedMethod(methodReference: string): Promise<void> {
+    this.removeCalls.push(methodReference);
+    if (this.removeScript.shift() === 'timeout') {
+      throw new PaymentOutcomeUnknownError('fake provider removal timed out (scenario)');
+    }
+    for (const entry of this.vault.values()) {
+      if (entry.saved?.methodReference === methodReference) entry.removed = true;
+    }
   }
 
   // -------------------------------------------------------------------------------------------
@@ -383,6 +550,15 @@ export class FakePaymentProvider implements PaymentProviderPort {
       failureReason: refund.failureReason,
     };
   }
+}
+
+function saveResult(entry: FakeVaultEntry): ProviderSaveMethodResult {
+  if (!entry.saved) return { status: 'failed', failureReason: 'setup_refused' };
+  return {
+    status: 'saved',
+    methodReference: entry.saved.methodReference,
+    display: { ...entry.saved.display },
+  };
 }
 
 function paymentEventType(status: ProviderPaymentStatus): PaymentWebhookInput['type'] {

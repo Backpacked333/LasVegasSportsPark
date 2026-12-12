@@ -105,3 +105,29 @@ export const AccountingExportBatchMachine = defineStateMachine<
     canceled: {},
   },
 });
+
+/**
+ * A saved payment method (SPK-PAY-017, proposed amendment PA-16; migration 0698 lists the same
+ * states). `pending`: the set-up was sent to the provider. `unknown`: no answer arrived; the
+ * provider is asked again and nothing can be charged meanwhile. `active`: vaulted and usable.
+ * `failed`: the provider refused the set-up. `removed`: no longer usable (the record stays for the
+ * payments that named it).
+ */
+export type SavedPaymentMethodState = 'pending' | 'active' | 'failed' | 'unknown' | 'removed';
+export type SavedPaymentMethodEvent = 'activate' | 'fail' | 'lose_track' | 'remove';
+export const SavedPaymentMethodMachine = defineStateMachine<
+  SavedPaymentMethodState,
+  SavedPaymentMethodEvent
+>({
+  name: 'SavedPaymentMethod',
+  initial: 'pending',
+  states: ['pending', 'active', 'failed', 'unknown', 'removed'],
+  terminal: ['failed', 'removed'],
+  transitions: {
+    pending: { activate: 'active', fail: 'failed', lose_track: 'unknown' },
+    unknown: { activate: 'active', fail: 'failed' },
+    active: { remove: 'removed' },
+    failed: {},
+    removed: {},
+  },
+});

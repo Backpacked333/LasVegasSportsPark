@@ -30314,6 +30314,332 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/me/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My saved payment methods: display facts only, never a card number (SPK-PAY-017, Proposed PA-16) */
+        get: {
+            parameters: {
+                query?: {
+                    include?: "usable" | "all";
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My saved payment methods, the default first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethodList"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Save a payment method from the provider's hosted-fields set-up token (capability saved_payment_methods; SPK-PAY-017, Proposed PA-16) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AddPaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The method as the provider answered: active, failed (failureReason) or unknown (being confirmed) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_METHOD_LIMIT or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many set-ups; try again later */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/payment-methods/{id}/make-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make one of my saved payment methods the default */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MakeDefaultPaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The method, now the default */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/payment-methods/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove one of my saved payment methods (refused while an active installment plan charges it) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RemovePaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The removed method */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_METHOD_IN_USE, PAYMENT_OUTCOME_UNKNOWN, STALE_REVISION, INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/payments": {
         parameters: {
             query?: never;
@@ -61961,6 +62287,14 @@ export type components = {
         };
         /** @enum {string} */
         AddonSelection: "per_registration" | "per_session";
+        AddPaymentMethodRequest: {
+            expectedRevision?: number;
+            /** @default false */
+            makeDefault?: boolean;
+            policyReferences?: string[];
+            reason?: string;
+            setupToken: components["schemas"]["PaymentMethodSetupToken"];
+        };
         AddPoolEntryRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -63329,7 +63663,7 @@ export type components = {
         /** @enum {string} */
         CapabilityEnforcement: "commands" | "recorded_only";
         /** @enum {string} */
-        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "coach_messaging";
+        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "coach_messaging" | "saved_payment_methods" | "pay_time_installments" | "money_documents";
         CapabilityList: {
             items: components["schemas"]["Capability"][];
         };
@@ -63634,6 +63968,11 @@ export type components = {
             /** @enum {string} */
             method: "provider";
             paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+        } | {
+            /** @enum {string} */
+            method: "saved";
+            /** Format: uuid */
+            paymentMethodId: string;
         } | {
             evidence: {
                 notes?: string;
@@ -67540,15 +67879,19 @@ export type components = {
                 daysBefore: number;
             };
             /** Format: uuid */
-            orderId: string;
+            orderId: string | null;
             outstandingMinor: number;
             /** Format: uuid */
             payerPersonId: string;
+            /** Format: uuid */
+            paymentMethodId?: string | null;
             retryPolicy: {
                 maxAttempts: number;
                 retryIntervalHours: number;
             };
             revision: number;
+            /** Format: uuid */
+            sourceObligationId?: string | null;
             /** @enum {string} */
             status: "active" | "completed" | "defaulted" | "canceled";
             totalMinor: number;
@@ -67880,6 +68223,11 @@ export type components = {
             status: "open" | "assigned" | "in_progress" | "resolved" | "closed";
             /** Format: date-time */
             updatedAt: string;
+        };
+        MakeDefaultPaymentMethodRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
         };
         MakePrimaryContactPointRequest: {
             expectedRevision?: number;
@@ -69396,7 +69744,9 @@ export type components = {
         };
         PayContributionRequest: {
             expectedRevision?: number;
-            paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+            /** Format: uuid */
+            paymentMethodId?: string;
+            paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
         };
@@ -69426,6 +69776,8 @@ export type components = {
             /** Format: uuid */
             payerPersonId: string;
             /** Format: uuid */
+            paymentMethodId?: string | null;
+            /** Format: uuid */
             posSaleId: string | null;
             provider: string;
             providerReference: string | null;
@@ -69450,6 +69802,7 @@ export type components = {
             refundableMinor: number;
             refunds: components["schemas"]["PaymentRefundSummary"][];
         };
+        PaymentMethodSetupToken: string;
         PaymentMethodToken: string;
         PaymentOutcome: {
             obligation: components["schemas"]["Obligation"];
@@ -69517,7 +69870,9 @@ export type components = {
         PayObligationRequest: {
             amountMinor?: number;
             expectedRevision?: number;
-            paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+            /** Format: uuid */
+            paymentMethodId?: string;
+            paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
         };
@@ -71780,6 +72135,11 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        RemovePaymentMethodRequest: {
+            expectedRevision: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         RemovePoolEntryRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -72388,7 +72748,9 @@ export type components = {
         };
         RetryCheckoutPaymentRequest: {
             expectedRevision?: number;
-            paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+            /** Format: uuid */
+            paymentMethodId?: string;
+            paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
         };
@@ -72630,6 +72992,31 @@ export type components = {
             } | null;
             tiebreakers: ("points" | "head_to_head" | "goal_difference" | "goals_for" | "goals_against" | "wins" | "fair_play" | "draw_of_lots" | "play_off")[];
         };
+        SavedPaymentMethod: {
+            brand: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            expMonth: number | null;
+            expYear: number | null;
+            failureReason: string | null;
+            /** Format: uuid */
+            id: string;
+            inUseByPlan: boolean;
+            isDefault: boolean;
+            last4: string | null;
+            /** Format: date-time */
+            removedAt: string | null;
+            revision: number;
+            status: components["schemas"]["SavedPaymentMethodStatus"];
+        };
+        SavedPaymentMethodList: {
+            items: components["schemas"]["SavedPaymentMethod"][];
+        };
+        /**
+         * @description pending: the set-up was sent to the provider. active: saved and usable. failed: the provider refused the set-up (failureReason). unknown: the provider gave no answer; it is asked again and nothing can be charged meanwhile. removed: no longer usable.
+         * @enum {string}
+         */
+        SavedPaymentMethodStatus: "pending" | "active" | "failed" | "unknown" | "removed";
         SaveLineupRequest: {
             expectedRevision?: number;
             formation: components["schemas"]["Formation"];

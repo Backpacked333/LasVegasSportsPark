@@ -23,6 +23,7 @@ export * from './facilities-field-prep';
 export * from './facilities';
 export * from './finance-accounting';
 export * from './finance-desk';
+export * from './finance-payment-methods';
 export * from './finance-pos';
 export * from './finance';
 export * from './identity-staff-access';

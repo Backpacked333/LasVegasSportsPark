@@ -244,7 +244,8 @@ export const InstallmentFailed = defineEvent(
     installmentId: z.uuid(),
     planId: z.uuid(),
     obligationId: z.uuid(),
-    orderId: z.uuid(),
+    /** Null for a plan chosen at pay time (SPK-PAY-018): it has no order. */
+    orderId: z.uuid().nullable(),
     payerPersonId: z.uuid(),
     attemptCount: z.number().int(),
     finalAttempt: z.boolean(),
@@ -353,6 +354,19 @@ export const PaymentReminderRequested = defineEvent(
   }),
 );
 
+/**
+ * SPK-PAY-017 (proposed amendment PA-16): a payment method was saved for, or removed by, its
+ * owner. Identifiers only: never a provider reference, a brand or digits.
+ */
+export const PaymentMethodSaved = defineEvent(
+  'finance.payment_method_saved',
+  z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
+);
+export const PaymentMethodRemoved = defineEvent(
+  'finance.payment_method_removed',
+  z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
+);
+
 export const FinanceEvents = {
   quoteCreated: QuoteCreated,
   checkoutStarted: CheckoutStarted,
@@ -386,4 +400,6 @@ export const FinanceEvents = {
   accountingBatchChanged: AccountingBatchChanged,
   posSaleChanged: PosSaleChanged,
   posRegisterSessionClosed: PosRegisterSessionClosed,
+  paymentMethodSaved: PaymentMethodSaved,
+  paymentMethodRemoved: PaymentMethodRemoved,
 } as const;

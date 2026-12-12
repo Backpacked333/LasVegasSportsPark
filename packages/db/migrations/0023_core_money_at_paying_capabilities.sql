@@ -1,0 +1,74 @@
+-- Capability switches for proposed amendments PA-16 and PA-17 (money at the point of paying;
+-- docs/package-a/proposed-specification-amendments.md): `saved_payment_methods` (SPK-PAY-017,
+-- DEC-116), `pay_time_installments` (SPK-PAY-018, DEC-117) and `money_documents` (SPK-PAY-019,
+-- DEC-118). Each is off until a system administrator turns it on, naming DEC-016 or its own
+-- decision record. The two checks of 0021 are replaced by the same checks over the catalogue plus
+-- these ids; nothing else changes. (Lanes of park-redesign-2 each add their ids in their own core
+-- migration, 0021 to 0025, applied in order; the lists are made cumulative when lanes merge.)
+
+alter table organization_capabilities
+  drop constraint organization_capabilities_capability_check;
+alter table organization_capabilities
+  add constraint organization_capabilities_capability_check check (capability in (
+    'memberships',
+    'session_packages',
+    'rentals',
+    'parties',
+    'tournaments',
+    'point_of_sale',
+    'access_hardware',
+    'accounting',
+    'youth_progression',
+    'pickup_sessions',
+    'assistant',
+    'installments',
+    'supervised_pickup',
+    'advanced_fairness',
+    'retention_tools',
+    'liability_waivers',
+    'per_session_pricing',
+    'price_tiers_addons',
+    'member_pricing',
+    'message_sequences',
+    'public_schedule',
+    'uniforms',
+    'open_amount_lines',
+    'rental_rosters',
+    'team_waitlist',
+    'coach_messaging',
+    'saved_payment_methods',
+    'pay_time_installments',
+    'money_documents'
+  ));
+
+alter table organization_capabilities
+  drop constraint organization_capabilities_applicability;
+alter table organization_capabilities
+  add constraint organization_capabilities_applicability check (
+    decision_reference = 'DEC-016'
+      or (capability = 'memberships' and decision_reference = 'DEC-072')
+      or (capability = 'session_packages' and decision_reference = 'DEC-074')
+      or (capability = 'rentals' and decision_reference = 'DEC-076')
+      or (capability = 'parties' and decision_reference = 'DEC-077')
+      or (capability = 'tournaments' and decision_reference = 'DEC-078')
+      or (capability = 'point_of_sale' and decision_reference = 'DEC-079')
+      or (capability = 'access_hardware' and decision_reference = 'DEC-080')
+      or (capability = 'accounting' and decision_reference = 'DEC-081')
+      or (capability = 'pickup_sessions' and decision_reference = 'DEC-082')
+      or (capability = 'installments' and decision_reference = 'DEC-073')
+      or (capability = 'supervised_pickup' and decision_reference = 'DEC-075')
+      or (capability = 'liability_waivers' and decision_reference = 'DEC-095')
+      or (capability = 'per_session_pricing' and decision_reference = 'DEC-096')
+      or (capability = 'price_tiers_addons' and decision_reference = 'DEC-097')
+      or (capability = 'member_pricing' and decision_reference = 'DEC-098')
+      or (capability = 'message_sequences' and decision_reference = 'DEC-099')
+      or (capability = 'public_schedule' and decision_reference = 'DEC-100')
+      or (capability = 'uniforms' and decision_reference = 'DEC-101')
+      or (capability = 'open_amount_lines' and decision_reference = 'DEC-102')
+      or (capability = 'rental_rosters' and decision_reference = 'DEC-103')
+      or (capability = 'team_waitlist' and decision_reference = 'DEC-104')
+      or (capability = 'coach_messaging' and decision_reference = 'DEC-108')
+      or (capability = 'saved_payment_methods' and decision_reference = 'DEC-116')
+      or (capability = 'pay_time_installments' and decision_reference = 'DEC-117')
+      or (capability = 'money_documents' and decision_reference = 'DEC-118')
+  );

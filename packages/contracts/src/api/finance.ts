@@ -416,6 +416,12 @@ export const PaymentAttemptSchema = z
     installmentId: z.uuid().nullable(),
     /** FIN-06: the point-of-sale sale a card tender pays. */
     posSaleId: z.uuid().nullable(),
+    /**
+     * SPK-PAY-017 (Proposed, PA-16): the payer's saved method this attempt charged; null for a
+     * one-time token. Always sent; optional only so clients built on the earlier contract keep
+     * compiling.
+     */
+    paymentMethodId: z.uuid().nullable().optional(),
     unknownSince: Instant.nullable(),
     resolvedAt: Instant.nullable(),
     createdAt: Instant,
@@ -497,6 +503,11 @@ export type Receipt = z.infer<typeof ReceiptSchema>;
 export const CheckoutPaymentSchema = z
   .discriminatedUnion('method', [
     z.object({ method: z.literal('provider'), paymentMethodToken: PaymentMethodToken }).strict(),
+    /**
+     * SPK-PAY-017 (Proposed, PA-16; capability `saved_payment_methods`): one of the payer's own
+     * saved methods, named by its id. Only the payer may name it; staff never can.
+     */
+    z.object({ method: z.literal('saved'), paymentMethodId: z.uuid() }).strict(),
     z
       .object({
         method: z.literal('cash'),
@@ -522,8 +533,21 @@ export const CreateCheckoutBody = withCommandMeta({
   .openapi('CreateCheckoutRequest');
 export type CreateCheckoutInput = z.infer<typeof CreateCheckoutBody>;
 
-export const RetryCheckoutPaymentBody = withCommandMeta({ paymentMethodToken: PaymentMethodToken })
+/** Exactly one of a one-time provider token and one of the payer's own saved methods (SPK-PAY-017). */
+const oneMethod = (v: { paymentMethodToken?: string; paymentMethodId?: string }): boolean =>
+  (v.paymentMethodToken === undefined) !== (v.paymentMethodId === undefined);
+const ONE_METHOD = {
+  message: 'name exactly one of paymentMethodToken and paymentMethodId',
+  path: ['paymentMethodToken'],
+};
+
+export const RetryCheckoutPaymentBody = withCommandMeta({
+  paymentMethodToken: PaymentMethodToken.optional(),
+  /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
+  paymentMethodId: z.uuid().optional(),
+})
   .strict()
+  .refine(oneMethod, ONE_METHOD)
   .openapi('RetryCheckoutPaymentRequest');
 export type RetryCheckoutPaymentInput = z.infer<typeof RetryCheckoutPaymentBody>;
 
@@ -775,17 +799,25 @@ export const CreateContributionRequestBody = withCommandMeta({
   .openapi('CreateContributionRequestRequest');
 export type CreateContributionRequestInput = z.infer<typeof CreateContributionRequestBody>;
 
-export const PayContributionBody = withCommandMeta({ paymentMethodToken: PaymentMethodToken })
+export const PayContributionBody = withCommandMeta({
+  paymentMethodToken: PaymentMethodToken.optional(),
+  /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
+  paymentMethodId: z.uuid().optional(),
+})
   .strict()
+  .refine(oneMethod, ONE_METHOD)
   .openapi('PayContributionRequest');
 export type PayContributionInput = z.infer<typeof PayContributionBody>;
 
 export const PayObligationBody = withCommandMeta({
-  paymentMethodToken: PaymentMethodToken,
+  paymentMethodToken: PaymentMethodToken.optional(),
+  /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
+  paymentMethodId: z.uuid().optional(),
   /** Defaults to the remaining balance; the server bounds and records any excess (SPK-PAY-005). */
   amountMinor: PositiveMinor.optional(),
 })
   .strict()
+  .refine(oneMethod, ONE_METHOD)
   .openapi('PayObligationRequest');
 export type PayObligationInput = z.infer<typeof PayObligationBody>;
 
@@ -1025,7 +1057,20 @@ export type Installment = z.infer<typeof InstallmentSchema>;
 export const InstallmentPlanSchema = z
   .object({
     id: z.uuid(),
-    orderId: z.uuid(),
+    /**
+     * The order whose checkout created the plan. Null for a plan the payer chose for a fee of
+     * their own when paying it (SPK-PAY-018, Proposed PA-16): that plan names
+     * `sourceObligationId`, the fee it replaced.
+     */
+    orderId: z.uuid().nullable(),
+    /** Always sent; optional only so clients built on the earlier contract keep compiling. */
+    sourceObligationId: z.uuid().nullable().optional(),
+    /**
+     * SPK-PAY-017 (Proposed, PA-16): the payer's saved method the plan is authorized to charge;
+     * null for a plan that keeps the one-time token of its checkout. Always sent; optional only so
+     * clients built on the earlier contract keep compiling.
+     */
+    paymentMethodId: z.uuid().nullable().optional(),
     payerPersonId: z.uuid(),
     currency: CurrencyCode,
     totalMinor: z.number().int(),

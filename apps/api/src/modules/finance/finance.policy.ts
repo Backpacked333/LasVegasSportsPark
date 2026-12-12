@@ -87,6 +87,19 @@ export interface OpenAmountLinePolicy {
   ceilings: { defaultMinor: number; byRole: Partial<Record<StaffRole, number>> };
 }
 
+/**
+ * SPK-PAY-017 (proposed amendment PA-16): limits on saved payment methods. **Proposed**; the
+ * values are **Pending decision** (DEC-116). They bound card testing through the set-up route and
+ * the size of a person's list; they are configuration, not constants of the code.
+ */
+export interface SavedMethodsPolicy {
+  /** The most methods a person holds at once (active or still being confirmed). */
+  maxPerPerson: number;
+  /** The most set-ups a person may start within `setupWindowMinutes`, whatever their outcome. */
+  setupsPerWindow: number;
+  setupWindowMinutes: number;
+}
+
 export interface FinancePolicyConfig {
   /** POL-013 (DEC-007/DEC-006): quote validity; never beyond the basket's hold expiry. */
   quoteValidityMinutes: number;
@@ -120,6 +133,8 @@ export interface FinancePolicyConfig {
    * ceilings and who may enter and approve are **Pending decision** (DEC-102).
    */
   openAmountLines: OpenAmountLinePolicy;
+  /** SPK-PAY-017 (proposed amendment PA-16; DEC-116 pending). */
+  savedMethods: SavedMethodsPolicy;
 }
 
 export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
@@ -165,6 +180,8 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
     ],
     ceilings: { defaultMinor: 5_000, byRole: { front_desk: 5_000, finance_operator: 25_000 } },
   },
+  // Proposed (DEC-116 pending): five methods a person, five set-ups an hour.
+  savedMethods: { maxPerPerson: 5, setupsPerWindow: 5, setupWindowMinutes: 60 },
 };
 
 /**

@@ -4,7 +4,7 @@ import { z } from './zod';
 /**
  * Conditional capabilities (§1.6, §6.5 Package G; K-12, IF-30). Whether the complex uses each one
  * is pending: DEC-016 decides applicability for all of them, and most have their own Register E
- * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10; DEC-108 for PA-12). A capability is a per-organization switch that defaults to off; only
+ * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10; DEC-108 for PA-12; DEC-116 to DEC-118 for PA-16 and PA-17). A capability is a per-organization switch that defaults to off; only
  * a system administrator changes it, naming one of its applicability references, and every change
  * is audited and kept in an append-only history (migration 0011).
  *
@@ -42,6 +42,9 @@ export const CAPABILITY_IDS = [
   'rental_rosters',
   'team_waitlist',
   'coach_messaging',
+  'saved_payment_methods',
+  'pay_time_installments',
+  'money_documents',
 ] as const;
 
 export const CapabilityIdSchema = z.enum(CAPABILITY_IDS).openapi('CapabilityId');
@@ -263,6 +266,30 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     owningModules: ['communications'],
     description:
       'Messages between a family and the coach of their team through the park, and the team thread (SPK-COMMS-010, proposed amendment PA-12)',
+  },
+  saved_payment_methods: {
+    applicabilityReferences: ['DEC-016', 'DEC-116'],
+    relatedDecisions: ['DEC-019'],
+    enforcement: 'commands',
+    owningModules: ['finance'],
+    description:
+      'Payment methods a customer saves with the payment provider and pays with: a provider reference and display facts only, never a card number (SPK-PAY-017, proposed amendment PA-16)',
+  },
+  pay_time_installments: {
+    applicabilityReferences: ['DEC-016', 'DEC-117'],
+    relatedDecisions: ['DEC-008', 'DEC-073', 'POL-016'],
+    enforcement: 'commands',
+    owningModules: ['finance'],
+    description:
+      'A customer chooses the installment plan the installment policy offers for a fee of their own when paying it (SPK-PAY-018, proposed amendment PA-16)',
+  },
+  money_documents: {
+    applicabilityReferences: ['DEC-016', 'DEC-118'],
+    relatedDecisions: ['DEC-057'],
+    enforcement: 'commands',
+    owningModules: ['finance'],
+    description:
+      'A receipt and a yearly payment summary as documents, rendered from recorded payments and refunds (SPK-PAY-019, proposed amendment PA-17)',
   },
 };
 
