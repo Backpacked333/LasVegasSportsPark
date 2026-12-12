@@ -17,14 +17,14 @@ ADR-009. Specification: `specs/2026-12-12-park-redesign-2-design.md`. State per 
 | 5 Verification   | In progress | Security review of A to D, fixes merged; QA report owed            |
 | 6 Delivery       | Not started |                                                                    |
 
-| Lane                           | State       |
-| ------------------------------ | ----------- |
-| A Messaging                    | Merged      |
-| B Game answers and game day    | Merged      |
-| C Money at the point of paying | Merged      |
-| D Desk and schedule rules      | Merged      |
-| E People and account           | Merged      |
-| F Fidelity against the boards  | Merged      |
+| Lane                           | State  |
+| ------------------------------ | ------ |
+| A Messaging                    | Merged |
+| B Game answers and game day    | Merged |
+| C Money at the point of paying | Merged |
+| D Desk and schedule rules      | Merged |
+| E People and account           | Merged |
+| F Fidelity against the boards  | Merged |
 
 Blockers: none in the code. The handoff's open decisions are built behind switches (off by
 default, on in the demo dataset) or left as the first pass decided
