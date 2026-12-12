@@ -38,7 +38,8 @@ const CAPABILITY = 'contact_log' as const;
 
 /**
  * Contact log (PA-19 part 2, SPK-SUPPORT-004, DEC-122; handoff S 2c "Call family", S 4c).
- * Proposed, behind the `contact_log` capability switch; reads stay open.
+ * Proposed, behind the `contact_log` capability switch: logging a contact needs it; reads and
+ * retracting an entry stay open.
  *
  * - Staff-only. A customer of any household, and staff without the role, learn nothing
  *   (NOT_FOUND, §4.10): the log is a customer-private record.
@@ -229,7 +230,8 @@ export class ContactLogService {
     }
     const recorder = principal.personId;
     return this.uow.run(async ({ trx }) => {
-      await this.capabilities.require(organizationId, CAPABILITY, trx);
+      // Never gated by the switch (`capabilities.ts`: corrections and reversals never are): a
+      // call logged against the wrong family while `contact_log` was on can always be retracted.
       // Serialize on the entry: the partial unique index is the guarantee, this the early answer.
       await this.lockEntry(trx, organizationId, id);
       const current = await this.load(trx, organizationId, id);

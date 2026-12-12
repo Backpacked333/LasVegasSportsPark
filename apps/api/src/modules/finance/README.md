@@ -1042,6 +1042,11 @@ tests `__tests__/payment-methods.spec.ts`, `__tests__/payment-methods-schema.spe
   payment with it is in flight) then removes it at the provider, confirmed from the provider's own
   list and repeated by the worker until confirmed. `POST .../make-default`.
   `GET /v1/me/payment-methods`.
+- **One default per person** (partial unique index `payment_methods_one_default_idx`): the first
+  method saved becomes the default, a later one only when asked. A set-up, the recording of its
+  outcome, a removal (which hands the default on) and make-default take one per-person advisory
+  lock before any row lock, so two set-ups confirmed at once both save, one of them as the default
+  (never an internal error).
 - **Paying**: `paymentMethodId` on `POST /v1/obligations/{id}/payments`,
   `POST /v1/contribution-requests/{id}/payments`, `{ method: 'saved', paymentMethodId }` at
   checkout and on its payment retry (exactly one of a token or a saved method). The attempt
@@ -1095,8 +1100,31 @@ migration `0698` (the plan columns); tests `__tests__/pay-time-plans.spec.ts`.
 - **Manage**: `GET /v1/me/installment-plans`; `POST /v1/installment-plans/{id}/payment-method`
   (the payer only, revision checked, any active plan including one made at checkout). Paying
   early is `POST /v1/obligations/{id}/payments` on an installment's obligation.
-- **Not built**: undoing a plan whose first charge was declined; one charge for several
-  installments; a staff command to choose or move a plan.
+- **A first charge that fails undoes the plan** (`services/pay-time-plan-undo.service.ts`, called
+  from `PaymentsService.onFailed` in the unit of work that records the attempt as `failed` or
+  `canceled`). **Verified**: the plan is `canceled` (`InstallmentPlanMachine`, `canceled_at`), its
+  installments `canceled` (`InstallmentMachine`), each installment's obligation canceled with its
+  posting reversed (`installment_plan_first_charge_failed`), and the fee is owed again as a new
+  obligation with the debtor, payer, source, description, amount, currency and due date of the
+  fee the plan replaced (which stays canceled; if its source already carries a live fee, that one
+  is the fee and none is added). Audit `finance.undo_installment_plan` on the plan; event
+  `finance.installment_plan_undone` (`planId`, `sourceObligationId`, `restoredObligationId`,
+  `payerPersonId`, `paymentAttemptId`; no handler yet). The answer of the choice is then
+  `{ plan: canceled, firstPayment: failed }`; the fee owed again is read with the payer's fees,
+  can be paid in full or put on a new plan, and the card can be removed (no active plan names
+  it). An `unknown` first charge undoes nothing: the plan stands and nothing more is charged until
+  evidence settles it (webhook, the worker's reconciliation, `POST /v1/payments/{id}/reconcile`);
+  `succeeded` pays the first installment, `failed` or `canceled` undoes the plan as above. Evidence
+  delivered again changes nothing (the plan is no longer `active`). Money is never undone: when a
+  later installment was paid or part paid, or a charge of one is on its way, the plan is kept, the
+  first installment stays an open fee, and the finance operator gets
+  `finance.pay_time_plan_first_charge_failed` (high, one per plan). No schema change: the states
+  are those of `0600`, and `obligations_source_idx` (partial on `status <> 'canceled'`) leaves room
+  for the fee owed again. **Proposed** (PA-16), like the rest of this section.
+- **Not built**: the payer's notice that a plan was undone after an unknown outcome (the event is
+  emitted; the existing payment-failed notice is all the payer gets); a link from the fee owed
+  again back to the canceled plan other than the audit record and the event; one charge for
+  several installments; a staff command to choose or move a plan.
 
 ### Receipts and yearly summaries as documents (SPK-PAY-019, capability `money_documents`, DEC-118)
 
@@ -1134,6 +1162,9 @@ controller `controllers/money-documents.controller.ts`; the database-free render
   received in the calendar year, and the refunds returned in it, on the clock the money summary
   uses (the facilities' shared zone, else UTC), with totals per currency: the same facts as "Paid
   this year". The current year is stated up to the day the document was made.
+- **Amounts** print with the minor-unit exponent of their currency (contracts'
+  `currencyMinorDigits`, the one `formatMoney` and the clients use): "$120.00", "1,000 JPY",
+  "1.500 KWD" (`documents/money-documents.spec.ts`).
 - **Never on a document**: a person's name or contact details, a provider reference, an account or
   person id, a staff reason, card data beyond network and last four. The facility's name is the
   only issuer detail, and only when the organization has one facility.

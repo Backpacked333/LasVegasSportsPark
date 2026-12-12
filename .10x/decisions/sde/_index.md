@@ -10,6 +10,7 @@
 - `park-redesign-2`, lane C (money at the point of paying): `park-redesign-2-lane-C.md`.
 - `park-redesign-2`, lane D (desk and schedule rules): `park-redesign-2-lane-D.md`.
 - `park-redesign-2`, lane E (people and account): `park-redesign-2-lane-E.md`.
+- `park-redesign-2`, fixes from the review of lanes A to D: `park-redesign-2-review-fixes.md`.
 
 ## Discovered [DISCOVERED]
 

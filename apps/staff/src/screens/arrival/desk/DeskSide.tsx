@@ -272,7 +272,9 @@ function ExpectedList({ sessions }: { sessions: FacilitySession[] }) {
               <span className="desk-expected-state" data-away>
                 ⊘ Not coming
               </span>
-              {notesOn ? (
+              {/* Taking a note back is a correction: never gated by the switch (capabilities.ts). */}
+              {permissions.isPermitted('entry.record_expected_absence', session.facilityId) !==
+              false ? (
                 <button
                   type="button"
                   className="desk-link-button"

@@ -35,7 +35,8 @@ import {
   observationLike,
   organizationOf,
 } from '../entry.shared';
-import { ActivityResolver } from './activity-resolver';
+import { ActivityResolver, type ResolvedActivity } from './activity-resolver';
+import { ArrivalChecks } from './arrival-checks';
 import { attendanceLockKey, lockEntrySubjects } from './subject-locks';
 
 type Row = Selectable<ExpectedAbsencesTable>;
@@ -45,7 +46,8 @@ const CAPABILITY = 'expected_absence' as const;
 
 /**
  * "Not coming" recorded by the desk (PA-19 part 3, SPK-ENTRY-009, DEC-123; handoff S 2a, S 2d).
- * Proposed, behind the `expected_absence` capability switch; reads stay open.
+ * Proposed, behind the `expected_absence` capability switch: a new note needs it; reads and
+ * taking a note back stay open.
  *
  * A family tells the desk a participant will not come to an activity. Staff note it with a coarse
  * reason and who told them; the participant then leaves "Still expected" and the assigned coach
@@ -68,7 +70,27 @@ export class ExpectedAbsencesService {
     private readonly outbox: Outbox,
     private readonly capabilities: CapabilityService,
     private readonly resolver: ActivityResolver,
+    private readonly checks: ArrivalChecks,
   ) {}
+
+  /**
+   * Whether the activity expects the person: a confirmed registration that attends the session or
+   * a confirmed booking of it (enrollment's port, the facts the desk's "Still expected" list and
+   * the attendance read's `expected` are made of), or, for an event, a commitment on it or a place
+   * on a roster playing in it (scheduling and competition). `ArrivalChecks.participationBasis` is
+   * the entry module's one reading of those facts; a participation that is not confirmed yet is
+   * not an expected arrival.
+   */
+  private async isExpected(
+    trx: Trx,
+    organizationId: string,
+    personId: string,
+    activity: ResolvedActivity,
+  ): Promise<boolean> {
+    const basis = await this.checks.participationBasis(trx, organizationId, personId, activity);
+    if (!basis) return false;
+    return !('status' in basis) || basis.status === 'confirmed';
+  }
 
   private view(note: Row, withdrawal: Row | null, activity: ActivityDetail): ExpectedAbsence {
     return {
@@ -112,9 +134,12 @@ export class ExpectedAbsencesService {
 
   /**
    * SPK-ENTRY-009: note that a participant is not coming. Refused when the switch is off
-   * (CAPABILITY_DISABLED), the activity is canceled or over (RESOURCE_CONFLICT), or the
-   * participant is already recorded present (RESOURCE_CONFLICT `already_here`). Replay-safe: a
-   * participant already noted not coming gets the standing note back.
+   * (CAPABILITY_DISABLED), the activity is canceled or over (RESOURCE_CONFLICT), the person is not
+   * among the participants the activity expects (RESOURCE_CONFLICT `not_expected`: the same answer
+   * for a person who does not exist, so the desk learns nothing about anyone outside the
+   * activity, §4.10, §4.14), or the participant is already recorded present (RESOURCE_CONFLICT
+   * `already_here`). Replay-safe: a participant already noted not coming gets the standing note
+   * back.
    */
   async record(
     principal: Principal,
@@ -148,8 +173,19 @@ export class ExpectedAbsencesService {
     }
     return this.uow.run(async ({ trx }) => {
       await this.capabilities.require(organizationId, CAPABILITY, trx);
+      // Only someone the activity expects can be noted not coming: the note puts the person's
+      // name on the coach's tiles and in an append-only table. One answer for "not expected here"
+      // and "no such person".
       const person = await this.people.findPerson(organizationId, body.personId, trx);
-      if (!person || person.status !== 'active') throw errors.notFound('person', body.personId);
+      if (
+        !person ||
+        person.status !== 'active' ||
+        !(await this.isExpected(trx, organizationId, body.personId, activity))
+      ) {
+        throw errors.resourceConflict('This person is not expected at this activity.', {
+          code: 'not_expected',
+        });
+      }
       if (body.toldByPersonId) {
         const teller = await this.people.findPerson(organizationId, body.toldByPersonId, trx);
         if (!teller) throw errors.notFound('person', body.toldByPersonId);
@@ -248,6 +284,7 @@ export class ExpectedAbsencesService {
   /**
    * SPK-ENTRY-009: the participant is coming after all. A new `withdrawn` row with the reason;
    * the note itself is never edited. Replay-safe: a note already taken back is returned as it is.
+   * A correction, so it works whether or not the `expected_absence` switch is on.
    */
   async withdraw(
     principal: Principal,
@@ -279,7 +316,9 @@ export class ExpectedAbsencesService {
     }
     const recorder = principal.personId;
     return this.uow.run(async ({ trx }) => {
-      await this.capabilities.require(organizationId, CAPABILITY, trx);
+      // Never gated by the switch (`capabilities.ts`: corrections and reversals never are): a
+      // note taken while `expected_absence` was on can always be taken back, or the coach would
+      // keep reading "Not coming" for a child who is coming.
       await lockEntrySubjects(trx, [
         attendanceLockKey(organizationId, found.activity_type, found.activity_id, found.person_id),
       ]);

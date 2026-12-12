@@ -13,6 +13,7 @@
  * - no person's name, address, email, phone or date of birth beyond what a recorded description
  *   itself says, no provider reference, no account id, and no card number (none exists, §4.14).
  */
+import { currencyMinorDigits } from '@sportspark/contracts';
 import { PAGE_HEIGHT, PAGE_WIDTH, PdfDocument, wrapText } from './pdf-writer';
 
 export interface DocumentMoney {
@@ -50,14 +51,21 @@ const MARGIN = 54;
 const RIGHT = PAGE_WIDTH - MARGIN;
 const BOTTOM = 72;
 
-/** "$1,234.50" for the currencies with two decimals; "1234 JPY"-style for any other. */
+/**
+ * "$1,234.50" for USD; "1,000 JPY", "1.500 KWD", "12.50 CAD" for any other currency. The number of
+ * decimals is the currency's minor-unit exponent (SPK-PAY-001; contracts' `currencyMinorDigits`,
+ * the one the platform's `formatMoney` and the clients use), so 1000 JPY minor units print as
+ * 1,000 JPY and 1500 KWD minor units as 1.500 KWD. Integer arithmetic only.
+ */
 export function documentMoney(amountMinor: number, currency: string): string {
+  const digits = currencyMinorDigits(currency);
+  const unit = 10 ** digits;
   const negative = amountMinor < 0;
   const abs = Math.abs(amountMinor);
-  const whole = Math.floor(abs / 100)
+  const whole = Math.floor(abs / unit)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/gu, ',');
-  const text = `${whole}.${String(abs % 100).padStart(2, '0')}`;
+  const text = digits > 0 ? `${whole}.${String(abs % unit).padStart(digits, '0')}` : whole;
   const shown = currency === 'USD' ? `$${text}` : `${text} ${currency}`;
   return negative ? `-${shown}` : shown;
 }

@@ -386,6 +386,23 @@ export const InstallmentPlanMethodChanged = defineEvent(
   z.object({ ...Org, planId: z.uuid(), payerPersonId: z.uuid(), paymentMethodId: z.uuid() }),
 );
 
+/**
+ * SPK-PAY-018 (proposed amendment PA-16): the first charge of a plan chosen at pay time failed for
+ * good, so the plan was canceled and the fee it replaced is owed again as `restoredObligationId`
+ * (a new obligation for the same debtor, source, amount and due date). Identifiers only.
+ */
+export const InstallmentPlanUndone = defineEvent(
+  'finance.installment_plan_undone',
+  z.object({
+    ...Org,
+    planId: z.uuid(),
+    sourceObligationId: z.uuid(),
+    restoredObligationId: z.uuid(),
+    payerPersonId: z.uuid(),
+    paymentAttemptId: z.uuid(),
+  }),
+);
+
 export const FinanceEvents = {
   quoteCreated: QuoteCreated,
   checkoutStarted: CheckoutStarted,
@@ -423,4 +440,5 @@ export const FinanceEvents = {
   paymentMethodRemoved: PaymentMethodRemoved,
   installmentPlanChosen: InstallmentPlanChosen,
   installmentPlanMethodChanged: InstallmentPlanMethodChanged,
+  installmentPlanUndone: InstallmentPlanUndone,
 } as const;

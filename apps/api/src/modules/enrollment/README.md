@@ -1312,6 +1312,11 @@ waitlist screen lists them).
 staff member is booking. `BookingsService.create` calls `SlotHoldsService.consume` in the same unit
 of work, before the booking's own reservation is placed, so the hold's physical units are freed
 for the booking and nobody else can take the slot in between; a failure later in the command rolls
-the consumption back with it. Only the holder may consume a hold, and only for the space it is on.
-Scheduling owns the rule (its README, "Slot holds"). **Verified**: `__tests__/bookings.spec.ts`
-("PA-18 …").
+the consumption back with it. Only the holder may consume a hold, only for the space it is on
+(`HOLD_SPACE_MISMATCH`) and only for a booking whose first occurrence lies inside the held time
+(`HOLD_RANGE_MISMATCH`; a weekly series takes its later occurrences like any booking without a
+hold). An offering whose booking terms say `request` refuses `slotHoldId` (VALIDATION_FAILED
+`HOLD_NOT_FOR_REQUEST`): a request reserves nothing until it is approved (DEC-029), so consuming
+the hold would leave the slot open to anybody; the hold stands and the request is sent after the
+hold is released. In every refusal the hold is unchanged. Scheduling owns the hold's rules (its
+README, "Slot holds"). **Verified**: `__tests__/bookings.spec.ts` ("PA-18 …", three tests).

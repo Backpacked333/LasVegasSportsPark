@@ -234,9 +234,7 @@ export class PaymentMethodsService {
       // §5.8 / SPK-AT-028: no provider call while the organization recovers from a restore.
       await refuseDuringRecovery(this.recovery, organizationId, trx);
       // One set-up at a time per person, so the limits below count what was committed.
-      await sql`select pg_advisory_xact_lock(hashtextextended(${`payment-methods:${organizationId}:${personId}`}, 0))`.execute(
-        trx,
-      );
+      await this.lockPerson(trx, organizationId, personId);
       await this.assertWithinLimits(trx, organizationId, personId);
       await trx
         .insertInto('payment_methods')
@@ -341,6 +339,16 @@ export class PaymentMethodsService {
   }
 
   /**
+   * One person's set-ups, set-up outcomes, removals and choice of default, one at a time
+   * (transaction-scoped advisory lock). Always taken before any `payment_methods` row lock.
+   */
+  private async lockPerson(trx: Trx, organizationId: string, personId: string): Promise<void> {
+    await sql`select pg_advisory_xact_lock(hashtextextended(${`payment-methods:${organizationId}:${personId}`}, 0))`.execute(
+      trx,
+    );
+  }
+
+  /**
    * Records what the provider answered for a set-up (`null`: no answer). Evidence that arrives for
    * a row already settled changes nothing (a webhook-free provider answer is applied once).
    */
@@ -351,6 +359,12 @@ export class PaymentMethodsService {
     result: ProviderSaveMethodResult | null,
     context: { makeDefault: boolean; actor: Principal; correlationId: string | null },
   ): Promise<PaymentMethodRow> {
+    // The person lock first, then the row (the order of remove and make-default too): outcomes of
+    // one person's set-ups are recorded one at a time, so the default chosen below reads what the
+    // others committed.
+    const owner = await this.load(trx, organizationId, id);
+    if (!owner) throw errors.internal('payment method vanished');
+    await this.lockPerson(trx, organizationId, owner.owner_person_id);
     const row = await this.load(trx, organizationId, id, true);
     if (!row) throw errors.internal('payment method vanished');
     const now = this.clock.now();
@@ -406,7 +420,11 @@ export class PaymentMethodsService {
       return (await this.load(trx, organizationId, id)) as PaymentMethodRow;
     }
     if (!SavedPaymentMethodMachine.can(row.status, 'activate')) return row;
-    // The first usable method is the default; a later one only when asked.
+    // The first usable method is the default; a later one only when asked. Without the person
+    // lock taken above, two set-ups of one person answered at once would both find no default
+    // (the row lock below locks nothing when there is none) and the second would break the
+    // one-default index with an internal error; with it, the second reads the first's default
+    // and is saved as not the default.
     const currentDefault = await trx
       .selectFrom('payment_methods')
       .select('id')
@@ -479,6 +497,8 @@ export class PaymentMethodsService {
       id,
     );
     const removed = await this.uow.run(async ({ trx }) => {
+      // Hands the default on: ordered with set-up outcomes and make-default (person lock first).
+      await this.lockPerson(trx, organizationId, personId);
       const row = await this.loadOwn(trx, organizationId, personId, id);
       await this.authorization.require(principal, FinanceActions.manageOwnPaymentMethods, {
         type: 'payment_method',
@@ -578,6 +598,8 @@ export class PaymentMethodsService {
       id,
     );
     const row = await this.uow.run(async ({ trx }) => {
+      // Moves the default: ordered with set-up outcomes and removal (person lock first).
+      await this.lockPerson(trx, organizationId, personId);
       const row = await this.loadOwn(trx, organizationId, personId, id);
       await this.authorization.require(principal, FinanceActions.manageOwnPaymentMethods, {
         type: 'payment_method',

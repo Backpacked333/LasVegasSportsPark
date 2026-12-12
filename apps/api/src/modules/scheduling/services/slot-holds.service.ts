@@ -45,6 +45,12 @@ export interface SlotHoldConsumer {
   id: string;
   /** The booking must be for the held space: one of these resources is the hold's. */
   resourceIds: readonly string[];
+  /**
+   * The time the consumer takes on the space (a booking's first occurrence, buffers excluded): it
+   * must lie inside the hold's range, or the hold would end for a time it never protected.
+   */
+  start: Date;
+  end: Date;
 }
 
 /**
@@ -228,11 +234,19 @@ export class SlotHoldsService implements OnModuleInit {
       const now = this.clock.now();
       const facility = await this.writer.loadFacility(trx, organizationId, hold.facility_id);
       const policy = this.writer.policyFor(facility).slotHold;
-      // A hold whose time has passed has released its slot: it cannot be kept (`expire` first so
-      // the record says what happened, then the machine refuses `extend` from `expired`).
-      if (new Date(hold.expires_at).getTime() <= now.getTime()) {
-        await this.writer.expireSlotHoldIfDue(trx, organizationId, id, correlationId);
-        throw errors.invalidTransition('SlotHold', 'expired', 'extend');
+      // A hold whose time has passed has released its slot: it cannot be kept. Nothing is written
+      // here (a refusal rolls its unit back, so an expiry written first would be undone): reads
+      // already show the hold as expired, the next writer on its units releases its rows and the
+      // job records the expiry, exactly as when a booking is made from a lapsed hold (`consume`).
+      // A hold whose expiry is already recorded gets the same answer, so the caller reads one
+      // refusal whether or not the job has run.
+      const lapsed =
+        hold.status === 'active' && new Date(hold.expires_at).getTime() <= now.getTime();
+      if (lapsed || hold.status === 'expired') {
+        throw errors.resourceConflict('This hold has expired.', {
+          code: 'HOLD_EXPIRED',
+          slotHoldId: id,
+        });
       }
       const next = SlotHoldMachine.next(hold.status, 'extend');
       if (hold.extensions >= policy.maxExtensions) {
@@ -314,9 +328,12 @@ export class SlotHoldsService implements OnModuleInit {
 
   /**
    * A booking takes the slot of a hold, inside the booking's own unit of work (enrollment's
-   * `BookingsService.create`): the hold must be live, placed by the acting person and on one of
-   * the booking's spaces. Its rows are released here, so the booking's events can take the units
-   * in the same transaction; if the booking fails, the whole unit rolls back and the hold stands.
+   * `BookingsService.create`): the hold must be live, placed by the acting person, on one of the
+   * booking's spaces and around the booking's time (`HOLD_RANGE_MISMATCH` otherwise: a hold on
+   * 3 to 4 pm is not spent on a booking at 6 pm). Its rows are released here, so the booking's
+   * events can take the units in the same transaction; if the booking fails, the whole unit rolls
+   * back and the hold stands. The caller must reserve the space in the same unit: a consumer that
+   * reserves nothing (a booking request awaiting a decision) must not consume.
    */
   async consume(
     trx: Trx,
@@ -344,6 +361,19 @@ export class SlotHoldsService implements OnModuleInit {
         code: 'HOLD_SPACE_MISMATCH',
         path: 'slotHoldId',
       });
+    }
+    const heldFrom = new Date(hold.start).getTime();
+    const heldTo = new Date(hold.end).getTime();
+    if (consumer.start.getTime() < heldFrom || consumer.end.getTime() > heldTo) {
+      throw errors.validation(
+        'The booking is not inside the time this hold keeps. Book the held time, or release the hold.',
+        {
+          code: 'HOLD_RANGE_MISMATCH',
+          path: 'slotHoldId',
+          heldStart: new Date(heldFrom).toISOString(),
+          heldEnd: new Date(heldTo).toISOString(),
+        },
+      );
     }
     if (
       hold.status === 'active' &&

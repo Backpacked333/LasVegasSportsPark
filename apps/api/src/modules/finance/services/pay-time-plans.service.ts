@@ -11,10 +11,12 @@
  * - **Choosing.** One transaction cancels the fee (its posting reversed), creates the plan on one
  *   of the payer's own saved methods (SPK-PAY-017) with the later charges explicitly authorized,
  *   one obligation and one installment per step, and the payment attempt of the first step. The
- *   provider is called after the transaction, and the outcome is an ordinary payment outcome: a
- *   decline moves no money and leaves the first installment an open balance the payer can pay
- *   with another card. The plan's unique index on the replaced fee and the command's idempotency
- *   key make a repeated choice impossible.
+ *   provider is called after the transaction. A first charge that fails for good (a decline, or
+ *   an unknown outcome settled as not charged) undoes the plan in the unit of work that records
+ *   the failure: the plan and its installments are canceled and the fee is owed again in full
+ *   (`PayTimePlanUndo`); an unknown outcome undoes nothing until evidence settles it. The plan's
+ *   unique index on the replaced fee and the command's idempotency key make a repeated choice
+ *   impossible.
  * - **Later installments** are collected by the existing worker (`InstallmentsService.collectDue`)
  *   from the saved method, only once the first installment was paid; a failure follows the
  *   existing path (retry policy, the payer's notice, the finance operator's exception).

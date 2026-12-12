@@ -22,7 +22,7 @@ import {
   type WithdrawThreadMessageInput,
 } from '@sportspark/contracts';
 import { json, type Db, type ThreadMessagesTable } from '@sportspark/db';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -428,6 +428,11 @@ export class MessageThreadsService {
           { code: 'MESSAGE_TOO_LONG', path: 'body', maxLength: this.policy.maxBodyLength },
         );
       }
+      // The rate rules count the author's messages in every thread, and the row lock above orders
+      // only this thread's: one post at a time per author, so concurrent posts to different
+      // threads each count what the others committed (same pattern as PaymentMethodsService.add
+      // and SlotHoldsService.place). Taken after the thread row lock, never before, so no cycle.
+      await this.lockAuthor(trx, organizationId, viewer.personId);
       for (const rule of this.policy.messageRates) {
         await this.assertRate(
           rule,
@@ -703,6 +708,13 @@ export class MessageThreadsService {
       .where('t.context_id', '=', thread.context_id)
       .executeTakeFirst();
     if (!post) throw refuse();
+  }
+
+  /** Serializes one author's posts within the organization (transaction-scoped advisory lock). */
+  private async lockAuthor(trx: Trx, organizationId: string, personId: string): Promise<void> {
+    await sql`select pg_advisory_xact_lock(hashtextextended(${`message-author:${organizationId}:${personId}`}, 0))`.execute(
+      trx,
+    );
   }
 
   private async recentMessages(

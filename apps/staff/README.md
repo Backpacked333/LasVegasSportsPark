@@ -181,8 +181,10 @@ still-expected row offers "Mark not coming": a reason and who told the desk, eac
 list (`POST /expected-absences`), with an Undo toast. Those noted leave "Still expected" and are
 listed under "Not coming" with "Coming after all" (`POST /expected-absences/{id}/withdraw`). The
 names come with the attendance read (`notComing`). It is not attendance: nothing is charged,
-refunded or marked absent. With the switch off, or without the action, the button shows disabled
-in the pending tone. **Verified**: `arrival/desk/__tests__/ArrivalDesk.test.tsx` ("Not coming").
+refunded or marked absent. With the switch off, or without the action, "Mark not coming" shows
+disabled in the pending tone; "Coming after all" on a note already recorded stays available, since
+taking a note back is a correction and is never gated. **Verified**:
+`arrival/desk/__tests__/ArrivalDesk.test.tsx` ("Not coming").
 
 **Proposed behaviour** (shown in the purple pending tone, never faked): the "+10%" bonus on a
 family credit (no policy decides one: DEC-009; the credit is issued without it); "Over $200 needs

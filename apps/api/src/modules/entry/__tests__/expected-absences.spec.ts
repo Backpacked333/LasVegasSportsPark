@@ -2,8 +2,17 @@ import { newId, type ActivityAttendance, type ExpectedAbsence } from '@sportspar
 import { json } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
+import { createPersonFixture } from '../../identity';
+import {
+  EventsService,
+  at,
+  createScheduledEvent,
+  personCommitment,
+  seedPitchWithHalves,
+} from '../../scheduling';
 import { createAssignmentFixture } from '../../workforce';
 import {
+  TODAY,
   enroll,
   entryTestApp,
   expectPgError,
@@ -203,10 +212,94 @@ describe('expected absences (PA-19, SPK-ENTRY-009)', () => {
     // Validation: codes only, no free text about the participant.
     expect((await note(desk, fam.childB, { reasonCode: 'has a fever' })).status).toBe(400);
     expect((await note(desk, fam.childB, { reason: 'has a fever' })).status).toBe(400);
-    expect((await note(desk, newId())).status).toBe(404);
+    const nobody = await note(desk, newId());
+    expect(nobody.status).toBe(409);
+    expect(nobody.body.details).toMatchObject({ code: 'not_expected' });
     expect(
       (await post(t, `/v1/expected-absences/${newId()}/withdraw`, desk, { reason: 'x' })).status,
     ).toBe(404);
+  });
+
+  it('SPK-ENTRY-009, §4.14: "not coming" is recorded only for a participant the activity expects; anyone else of the organization is refused exactly like a person who does not exist, and nothing is written', async () => {
+    const outside = await family(t, desk, ['view']);
+    // A child registered for another program, a child whose registration is not confirmed, an
+    // adult with no place in the session, and an id that names nobody.
+    const elsewhere = await program(t, manager, { from: '12:00', to: '13:00' });
+    await enroll(t, elsewhere, outside.childA, outside.guardian.personId);
+    await enroll(t, p, outside.childB, outside.guardian.personId, { status: 'pending' });
+    const before = await t.db.selectFrom('expected_absences').select('id').execute();
+    const answers: unknown[] = [];
+    for (const personId of [outside.childA, outside.childB, outside.guardian.personId, newId()]) {
+      const refused = await note(desk, personId);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+      expect(refused.body.code).toBe('RESOURCE_CONFLICT');
+      expect(refused.body.details).toEqual({ code: 'not_expected' });
+      expect(JSON.stringify(refused.body)).not.toContain(personId);
+      answers.push({ message: refused.body.message, details: refused.body.details });
+    }
+    // One answer for all four: it does not tell who exists.
+    expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
+    expect(await t.db.selectFrom('expected_absences').select('id').execute()).toEqual(before);
+    const names = (await attendance(coach)).notComing?.map((n) => n.personId) ?? [];
+    expect(names).not.toContain(outside.childA);
+    expect(names).not.toContain(outside.childB);
+    expect(names).not.toContain(outside.guardian.personId);
+    // The child of the other program is expected there, and can be noted there.
+    const there = await post(t, '/v1/expected-absences', desk, {
+      personId: outside.childA,
+      activity: sessionRef(elsewhere),
+      reasonCode: 'travel',
+      toldBy: 'guardian',
+    });
+    expect(there.status, JSON.stringify(there.body)).toBe(201);
+    expect(there.body).toMatchObject({
+      personId: outside.childA,
+      activity: { type: 'session', id: elsewhere.sessionId },
+      status: 'not_coming',
+    });
+  });
+
+  it('SPK-ENTRY-009: at an event, a committed participant is expected and can be noted not coming; a person with no part in the event cannot', async () => {
+    const pitch = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+    });
+    const player = await createPersonFixture(t, { kind: 'adult' });
+    const bystander = await createPersonFixture(t, { kind: 'adult' });
+    const event = await createScheduledEvent(t.app.get(EventsService), {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      resourceIds: [pitch.pitchId],
+      start: at(TODAY, '13:00'),
+      end: at(TODAY, '14:00'),
+      kind: 'practice',
+      sourceType: 'program',
+      commitments: [personCommitment(player, 'participant')],
+    });
+    const at13 = (personId: string) =>
+      post(t, '/v1/expected-absences', desk, {
+        personId,
+        activity: { type: 'event', eventId: event.id },
+        reasonCode: 'illness',
+        toldBy: 'participant',
+      });
+    const refused = await at13(bystander);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.details).toEqual({ code: 'not_expected' });
+    const noted = await at13(player);
+    expect(noted.status, JSON.stringify(noted.body)).toBe(201);
+    expect(noted.body).toMatchObject({
+      personId: player,
+      activity: { type: 'event', id: event.id },
+      status: 'not_coming',
+    });
+    expect(
+      await t.db
+        .selectFrom('expected_absences')
+        .select('person_id')
+        .where('activity_id', '=', event.id)
+        .execute(),
+    ).toEqual([{ person_id: player }]);
   });
 
   it('SPK-ENTRY-009: a participant recorded present cannot be noted not coming, and one who turns up is simply present', async () => {
@@ -337,28 +430,66 @@ describe('expected absences (PA-19, SPK-ENTRY-009)', () => {
     ).toHaveLength(1);
   });
 
-  it('SPK-ENTRY-009: with the switch off nothing new is noted or taken back; standing notes stay readable. Nothing is noted for an activity that is over', async () => {
+  it('SPK-ENTRY-009: with the switch off nothing new is noted, standing notes stay readable, and a note taken earlier can still be taken back (a correction is never gated). Nothing is noted for an activity that is over', async () => {
     const quiet = await family(t, desk, ['view']);
     await enroll(t, p, quiet.childA, quiet.guardian.personId);
+    await enroll(t, p, quiet.childB, quiet.guardian.personId);
     const standing = await note(desk, quiet.childA);
     expect(standing.status).toBe(201);
+    const standingId = standing.body.id as string;
     await t.disableCapability('expected_absence');
     try {
+      // Creating is a new commitment of the capability: refused.
       const refused = await note(desk, quiet.childB);
       expect(refused.status).toBe(403);
       expect(refused.body.details).toMatchObject({
         code: 'CAPABILITY_DISABLED',
         capability: 'expected_absence',
       });
-      const back = await post(
-        t,
-        `/v1/expected-absences/${standing.body.id as string}/withdraw`,
-        desk,
-        { reason: 'x' },
+      expect(
+        await t.db
+          .selectFrom('expected_absences')
+          .select('id')
+          .where('person_id', '=', quiet.childB)
+          .execute(),
+      ).toEqual([]);
+      // Reads stay open: the coach still sees the standing note.
+      expect((await listed(desk)).body.items.map((i: { id: string }) => i.id)).toContain(
+        standingId,
       );
-      expect(back.status).toBe(403);
-      expect((await listed(desk)).body.items.length).toBeGreaterThan(0);
-      expect((await attendance(coach)).notComing?.length).toBeGreaterThan(0);
+      expect((await attendance(coach)).notComing?.map((n) => n.personId)).toContain(quiet.childA);
+      // The correction succeeds with the switch off, audited and announced as always.
+      const back = await post(t, `/v1/expected-absences/${standingId}/withdraw`, desk, {
+        reason: 'Coming after all',
+      });
+      expect(back.status, JSON.stringify(back.body)).toBe(200);
+      expect(back.body).toMatchObject({ id: standingId, status: 'withdrawn' });
+      expect((await attendance(coach)).notComing?.map((n) => n.personId)).not.toContain(
+        quiet.childA,
+      );
+      expect((await listed(desk)).body.items.map((i: { id: string }) => i.id)).not.toContain(
+        standingId,
+      );
+      const rows = await t.db
+        .selectFrom('expected_absences')
+        .select(['kind', 'corrects_id'])
+        .where('person_id', '=', quiet.childA)
+        .orderBy('recorded_at')
+        .orderBy('id')
+        .execute();
+      expect(rows).toEqual([
+        { kind: 'not_coming', corrects_id: null },
+        { kind: 'withdrawn', corrects_id: standingId },
+      ]);
+      const audit = await t.db
+        .selectFrom('audit_records')
+        .select('reason')
+        .where('action', '=', 'entry.withdraw_expected_absence')
+        .where('target_id', '=', standingId)
+        .execute();
+      expect(audit).toEqual([{ reason: 'Coming after all' }]);
+      // Still no new note while the switch is off, even for the child just taken back.
+      expect((await note(desk, quiet.childA)).status).toBe(403);
     } finally {
       await t.enableCapability('expected_absence');
     }

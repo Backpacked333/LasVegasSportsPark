@@ -648,8 +648,16 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
 
   const NOTE = '0192f1a0-0000-7000-8000-0000000000n1';
   /** A session starting within the hour with Alex and Blake enrolled and nobody here yet. */
-  function expectedRoutes(options: { enabled?: boolean } = {}) {
-    let away: Array<Record<string, unknown>> = [];
+  const ALEX_AWAY = {
+    personId: CHILD_1,
+    givenName: 'Alex',
+    familyName: 'Rivera',
+    displayName: 'Alex Rivera',
+    expectedAbsenceId: NOTE,
+    recordedAt: '2026-10-24T12:00:00.000Z',
+  };
+  function expectedRoutes(options: { enabled?: boolean; alreadyAway?: boolean } = {}) {
+    let away: Array<Record<string, unknown>> = options.alreadyAway ? [ALEX_AWAY] : [];
     return routes({
       'GET /me/permissions': mePermissions({
         actions: ['entry.record_expected_absence'],
@@ -806,5 +814,19 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
     expect(item).toBeDisabled();
     expect(item).toHaveTextContent('◷ Proposed');
     expect(app.fake.requests.filter((r) => r.route === '/expected-absences')).toHaveLength(0);
+  });
+
+  it('with the switch turned off after a note exists, "Coming after all" still takes it back (a correction is never gated)', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: expectedRoutes({ enabled: false, alreadyAway: true }) });
+    render(app.at('/arrival'));
+    const awayList = await screen.findByRole('list', { name: 'Not coming' });
+    await user.click(within(awayList).getByRole('button', { name: 'Coming after all' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/expected-absences/{id}/withdraw')?.body,
+      ).toEqual({ reason: 'Coming after all (desk)' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Not coming' })).toBeNull());
   });
 });
