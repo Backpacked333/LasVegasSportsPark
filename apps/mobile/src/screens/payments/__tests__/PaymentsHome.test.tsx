@@ -2,8 +2,15 @@
  * Handoff M 4a Payments & receipts and M 4b Receipt with a refund request (SPK-PAY-005,
  * SPK-PAY-008, SPK-REG-010, SPK-SUPPORT-002).
  */
-import { fakeResponse } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import {
+  DOCUMENT_ASK_AGAIN,
+  DOCUMENT_NOT_OPENED,
+  DOCUMENT_OPENED,
+  documentUrl,
+} from '../../../features/money/documents';
 import {
   cancellationPreview,
   consequence,
@@ -303,5 +310,140 @@ describe('handoff M 4b Receipt with a refund request', () => {
     expect(
       await screen.findByRole('radio', { name: 'Winter Break Camp · week 2, request sent' }),
     ).toBeDisabled();
+  });
+});
+
+describe('money documents: Download PDF and the tax summary (SPK-PAY-019 Proposed, PA-17)', () => {
+  const documentsOn = { 'GET /me/permissions': mePermissions({ enabled: ['money_documents'] }) };
+  const link = (kind: 'receipt' | 'year_summary', fileName: string) => ({
+    status: 201,
+    body: {
+      id: IDS.policy,
+      kind,
+      path: '/v1/money-documents/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.pdf',
+      fileName,
+      expiresAt: '2026-10-24T12:10:00.000Z',
+    },
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('the link is the API origin plus the path it returned', () => {
+    expect(documentUrl('http://api.test/v1', '/v1/money-documents/abc.pdf')).toBe(
+      'http://api.test/v1/money-documents/abc.pdf',
+    );
+    expect(documentUrl('https://park.example/v1', '/v1/money-documents/abc.pdf')).toBe(
+      'https://park.example/v1/money-documents/abc.pdf',
+    );
+  });
+
+  it('M 4b: Download PDF asks for the receipt and hands the link to the device; the link is shown nowhere', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /payments/{id}/receipt-document': link('receipt', 'receipt-0193a7c0.pdf'),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    await screen.findByTestId('receipt-lines');
+    const button = await screen.findByTestId('receipt-pdf');
+    expect(button).toBeEnabled();
+    expect(screen.queryByText('Proposed')).toBeNull();
+    fireEvent.press(button);
+    await waitFor(() =>
+      expect(openURL).toHaveBeenCalledWith(
+        'http://api.test/v1/money-documents/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.pdf',
+      ),
+    );
+    const note = await screen.findByTestId('receipt-pdf-note');
+    expect(within(note).getByText(DOCUMENT_OPENED)).toBeOnTheScreen();
+    expect(screen.queryByText(/money-documents/u)).toBeNull();
+    const posts = app.fake.requests.filter((r) => r.route === '/payments/{id}/receipt-document');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.params).toEqual({ id: paid.id });
+    // Asking again is a new request under a new key: a new link, not a replay of the old one.
+    fireEvent.press(screen.getByTestId('receipt-pdf'));
+    await waitFor(() => expect(openURL).toHaveBeenCalledTimes(2));
+    const again = app.fake.requests.filter((r) => r.route === '/payments/{id}/receipt-document');
+    expect(again).toHaveLength(2);
+    expect(again[1]?.headers['idempotency-key']).not.toBe(again[0]?.headers['idempotency-key']);
+  });
+
+  it('M 4b: a device that cannot open the link says so; a replay that cannot return the link says to ask again', async () => {
+    jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no handler'));
+    let calls = 0;
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /payments/{id}/receipt-document': () => {
+          calls += 1;
+          return calls === 1
+            ? fakeResponse(201, link('receipt', 'receipt.pdf').body)
+            : fakeResponse(
+                409,
+                apiErrorBody('IDEMPOTENCY_SECRET_WITHHELD', {
+                  message: 'This request already succeeded.',
+                  nextAction: 'revoke_and_reissue',
+                  details: { resourceId: IDS.policy },
+                }),
+              );
+        },
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByTestId('receipt-pdf'));
+    const note = await screen.findByTestId('receipt-pdf-note');
+    expect(within(note).getByText(DOCUMENT_NOT_OPENED)).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId('receipt-pdf'));
+    expect(await screen.findByText(DOCUMENT_ASK_AGAIN)).toBeOnTheScreen();
+    expect(screen.queryByText(/Something went wrong/u)).toBeNull();
+  });
+
+  it('M 4b: a refusal is shown with its reason and nothing is opened', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /payments/{id}/receipt-document': {
+          status: 409,
+          body: apiErrorBody('RESOURCE_CONFLICT', {
+            message: 'Only a payment that went through has a receipt.',
+            details: { code: 'RECEIPT_NOT_AVAILABLE', status: 'failed' },
+          }),
+        },
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByTestId('receipt-pdf'));
+    expect(
+      await screen.findByText(/Only a payment that went through has a receipt\./u),
+    ).toBeOnTheScreen();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it('M 4a: the tax summary offers this year so far and last year, each as a PDF of my payments', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const app = createTestApp({
+      routes: routes({
+        ...documentsOn,
+        'POST /people/{id}/payment-summary-document': link('year_summary', 'payments-2026.pdf'),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByText('$1,284')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Tax summary' }));
+    const sheet = await screen.findByTestId('payments-tax-sheet');
+    expect(within(sheet).queryByText('Proposed')).toBeNull();
+    expect(within(sheet).getByText(/a record of payments, not tax advice/u)).toBeOnTheScreen();
+    expect(within(sheet).getByRole('button', { name: '2025 summary (PDF)' })).toBeOnTheScreen();
+    fireEvent.press(within(sheet).getByRole('button', { name: '2026 summary (PDF)' }));
+    await waitFor(() => expect(openURL).toHaveBeenCalledTimes(1));
+    const posts = app.fake.requests.filter(
+      (r) => r.route === '/people/{id}/payment-summary-document',
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.params).toEqual({ id: IDS.self });
+    expect(posts[0]?.body).toEqual({ year: 2026 });
+    expect(await screen.findByTestId('summary-pdf-2026-note')).toBeOnTheScreen();
   });
 });

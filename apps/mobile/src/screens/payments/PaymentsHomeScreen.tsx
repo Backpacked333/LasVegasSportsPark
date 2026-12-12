@@ -9,8 +9,9 @@
  *   organization has `pay_time_installments` on (SPK-PAY-018 **Proposed**, PA-16, DEC-117);
  *   otherwise it is shown disabled with the "Proposed" tag. No autopay pill is drawn.
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
- *   and Paid this year (`paidThisYear`); "Tax summary" for the year is **Proposed** (no PDF in the
- *   API): it opens a sheet that says so.
+ *   and Paid this year (`paidThisYear`); "Tax summary" opens a sheet offering this year's and
+ *   last year's payments as a PDF (`features/money/documents`; SPK-PAY-019 **Proposed**, PA-17;
+ *   capability `money_documents`), or, with the capability off, a sheet saying it is proposed.
  * - Saved cards (SPK-PAY-017 **Proposed**, PA-16; capability `saved_payment_methods`): a row that
  *   opens the account's saved cards (`/payments/methods`), shown while the capability is on.
  * - History: payments that went through (`GET /v1/me/payments`), each named by what it paid for
@@ -29,6 +30,7 @@ import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { useTodoReads } from '../../features/home/todo';
+import { useMoneyDocuments, YearSummaryDocumentButton } from '../../features/money/documents';
 import { formatMoney } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
@@ -236,6 +238,7 @@ function PaymentsHome() {
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
   const permissions = usePermissions();
   const savedCardsOn = permissions.isCapabilityEnabled('saved_payment_methods') === true;
+  const documentsOn = useMoneyDocuments();
   const plansOn = permissions.isCapabilityEnabled('pay_time_installments') === true;
   const [managing, setManaging] = useState(false);
   const [paying, setPaying] = useState<Obligation | null>(null);
@@ -243,6 +246,15 @@ function PaymentsHome() {
   const payRef = useRef<View>(null);
   const credits = summary.data?.creditsAvailable[0];
   const paid = summary.data?.paidThisYear[0];
+  // The year "Paid this year" counts from, on the clock the API counted it on.
+  const summaryYear = summary.data
+    ? Number(
+        new Intl.DateTimeFormat('en-US', {
+          year: 'numeric',
+          timeZone: summary.data.yearTimeZone,
+        }).format(new Date(summary.data.asOf)),
+      )
+    : null;
 
   return (
     <View testID="payments-home">
@@ -286,8 +298,9 @@ function PaymentsHome() {
           <Pressable
             onPress={() => setTax(true)}
             accessibilityRole="button"
-            accessibilityLabel="Tax summary, proposed"
+            accessibilityLabel={documentsOn ? 'Tax summary' : 'Tax summary, proposed'}
             hitSlop={8}
+            testID="payments-tax"
           >
             <Text style={styles.tileLink}>Tax summary ↓</Text>
           </Pressable>
@@ -353,13 +366,27 @@ function PaymentsHome() {
         }}
       />
       <Sheet open={tax} onClose={() => setTax(false)} title="Tax summary">
-        <View style={styles.sheet} testID="payments-tax-proposed">
-          <StatusBadge tone="pending" label="Proposed" />
-          <Text variant="body">
-            A summary of the year&apos;s payments as a PDF is coming. Every payment and refund is in
-            the history meanwhile, and the front desk can print one for you.
-          </Text>
-        </View>
+        {documentsOn && selfId && summaryYear !== null ? (
+          <View style={styles.sheet} testID="payments-tax-sheet">
+            <Text variant="body">
+              Every payment you made in a calendar year and every refund, with the totals, as a PDF.
+              It is a record of payments, not tax advice.
+            </Text>
+            <YearSummaryDocumentButton personId={selfId} year={summaryYear} variant="primary" />
+            <YearSummaryDocumentButton personId={selfId} year={summaryYear - 1} />
+            <Text variant="footnote" tone="muted">
+              {`${summaryYear} is the year so far. A payment you made for a child is on your summary.`}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.sheet} testID="payments-tax-proposed">
+            <StatusBadge tone="pending" label="Proposed" />
+            <Text variant="body">
+              A summary of the year&apos;s payments as a PDF is coming. Every payment and refund is
+              in the history meanwhile, and the front desk can print one for you.
+            </Text>
+          </View>
+        )}
       </Sheet>
     </View>
   );
