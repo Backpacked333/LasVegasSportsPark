@@ -15,6 +15,7 @@ import type { EnrollmentRostersTables } from './enrollment-rosters';
 import type { EnrollmentTables } from './enrollment';
 import type { EntryTables } from './entry';
 import type { FacilitiesFieldPrepTables } from './facilities-field-prep';
+import type { FacilitiesWayfindingTables } from './facilities-wayfinding';
 import type { FacilitiesTables } from './facilities';
 import type { FinanceAccountingTables } from './finance-accounting';
 import type { FinancePosTables } from './finance-pos';
@@ -43,6 +44,7 @@ export * from './enrollment-rosters';
 export * from './enrollment';
 export * from './entry';
 export * from './facilities-field-prep';
+export * from './facilities-wayfinding';
 export * from './facilities';
 export * from './finance-accounting';
 export * from './finance-pos';
@@ -77,6 +79,7 @@ export interface Database
     EnrollmentTables,
     EntryTables,
     FacilitiesFieldPrepTables,
+    FacilitiesWayfindingTables,
     FacilitiesTables,
     FinanceAccountingTables,
     FinancePosTables,

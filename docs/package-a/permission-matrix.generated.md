@@ -3,7 +3,7 @@
 > Generated from code by `apps/api/scripts/emit-permission-matrix.ts`; do not edit by hand.
 > Regenerate with `pnpm build && pnpm permission-matrix` from the repository root.
 
-Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 360 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
+Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 361 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
 
 Columns: **Staff roles** may perform the action within their organization or facility scope; **Self** means a customer may act on themselves as the subject person; **Subject permission** is the grant a customer must hold over every subject person; **Team role** is the role a customer must hold on the target team entry; **Requirements** are the specification ids the action declares.
 
@@ -21,7 +21,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `enrollment`     | 52      |
 | `entry`          | 32      |
 | `exceptions`     | 3       |
-| `facilities`     | 10      |
+| `facilities`     | 11      |
 | `finance`        | 33      |
 | `identity`       | 45      |
 | `migration`      | 14      |
@@ -30,7 +30,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `scheduling`     | 11      |
 | `support`        | 8       |
 | `workforce`      | 20      |
-| **Total**        | **360** |
+| **Total**        | **361** |
 
 ## Actions
 
@@ -246,6 +246,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `facilities.manage_asset`                     | Register, edit and retire maintainable assets                                                                                                                                       | `facilities_operator`, `system_administrator`                                                                                                                                                 | no   | —                  | —            | SPK-FAC-001                                                        |
 | `facilities.manage_maintenance_task`          | Assign an owner, set due dates, start, resolve and close maintenance tasks                                                                                                          | `facilities_operator`, `general_manager`                                                                                                                                                      | no   | —                  | —            | SPK-FAC-002, SPK-FAC-004                                           |
 | `facilities.manage_release_checklist`         | Add, confirm, reopen and remove the checks of a restriction's release checklist (migration 0909)                                                                                    | `facilities_operator`, `general_manager`                                                                                                                                                      | no   | —                  | —            | SPK-FAC-004, SPK-FAC-002                                           |
+| `facilities.manage_wayfinding`                | Record gates, the gate a space is reached through and walking minutes between spaces                                                                                                | `facilities_operator`, `general_manager`, `system_administrator`                                                                                                                              | no   | —                  | —            | SPK-UX-004, SPK-SCHED-008                                          |
 | `facilities.prepare_field`                    | Tick a pitch's daily preparation checklist and mark it ready for its first use (migration 0975)                                                                                     | `facilities_operator`, `general_manager`                                                                                                                                                      | no   | —                  | —            | SPK-FAC-001, SPK-READY-001, SPK-UX-006                             |
 | `facilities.record_inspection`                | Record an inspection outcome for a maintenance task                                                                                                                                 | `facilities_operator`                                                                                                                                                                         | no   | —                  | —            | SPK-FAC-002, SPK-FAC-004                                           |
 | `facilities.release_to_service`               | Authorized release of a restricted area back to service (lifts the closure)                                                                                                         | `facilities_operator`, `general_manager`                                                                                                                                                      | no   | —                  | —            | SPK-FAC-004, SPK-AT-021                                            |

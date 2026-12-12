@@ -19,6 +19,7 @@ export * from './enrollment';
 export * from './entry-hardware';
 export * from './entry';
 export * from './facilities-field-prep';
+export * from './facilities-wayfinding';
 export * from './facilities';
 export * from './finance-accounting';
 export * from './finance-desk';
