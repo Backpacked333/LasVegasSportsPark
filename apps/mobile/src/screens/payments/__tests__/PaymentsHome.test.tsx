@@ -253,6 +253,26 @@ describe('handoff M 4a Payments & receipts', () => {
       {},
     );
     expect(rows.map((r) => r.title)).toEqual(['Winter Break Camp · week 1 + 1 more']);
+    // Tour issue 3-9 (SPK-PAY-005): two weeks with a hot lunch each are two places, not four.
+    const lunch = (id: string, enrollmentId: string) => ({
+      ...order().lines[0],
+      id,
+      enrollmentId,
+      lineKind: 'addon',
+      description: 'Hot lunch',
+      baseAmountMinor: 3000,
+      discountMinor: 0,
+      totalMinor: 3000,
+    });
+    const withLunches = order({
+      totalMinor: 26880,
+      lines: [...camp.lines, lunch(IDS.makeup, IDS.enrollment), lunch(IDS.policy, IDS.enrollmentB)],
+    });
+    expect(
+      historyRows([paid as never], {}, { [IDS.order]: withLunches as never }, {}).map(
+        (r) => r.title,
+      ),
+    ).toEqual(['Winter Break Camp · week 1 + 1 more']);
     expect(rowAmount({ kind: 'refund', amountMinor: 1200, currency: 'USD' })).toBe('+$12.00');
     expect(refundWords(consequence() as never, () => '$60.00')).toBe('$60.00 back to your card');
     expect(refundWords(consequence({ kind: 'review_required' }) as never, () => '')).toBe(
@@ -382,6 +402,38 @@ describe('handoff M 4b Receipt after the desk answered (tour issue 2-2)', () => 
         name: 'Winter Break Camp · week 2, answered by the desk',
       }),
     ).toBeDisabled();
+  });
+});
+
+describe('tour issue 3-8: a week already asked for is not offered again (SPK-REG-010)', () => {
+  it('SPK-REG-010, SPK-SUPPORT-002: once every week has been asked for and the desk answered, "Cancel a week" is not offered', async () => {
+    const caseOf = (week: string, status: string, id: string) => ({
+      id,
+      category: 'payment',
+      title: `Cancel a week: Winter Break Camp · ${week}`,
+      status,
+      subjectPersonId: IDS.child,
+      createdAt: '2026-10-24T12:00:00.000Z',
+      updatedAt: '2026-10-25T10:00:00.000Z',
+      resolvedAt: status === 'resolved' ? '2026-10-25T10:00:00.000Z' : null,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/cases': ok({
+          items: [
+            caseOf('week 1', 'resolved', IDS.policy),
+            caseOf('week 2', 'resolved', IDS.order),
+          ],
+          nextCursor: null,
+        }),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByText('The desk answered your request · refund above'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Cancel a week' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask the desk' })).toBeOnTheScreen();
   });
 });
 

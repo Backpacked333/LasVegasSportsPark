@@ -3,7 +3,8 @@
  * SPK-PAY-008). Pure: the screen reads, this decides the words.
  *
  * - A payment is named by what it paid for: a registration order's lines (`GET /v1/orders/{id}`:
- *   the first line's description, "+ 1 more" for the rest, and the participant), or a fee
+ *   the first place's description, "+ 1 more" for the other places, add-ons and uniforms not
+ *   counted, and the participant), or a fee
  *   (`GET /v1/obligations/{id}`: its description and debtor).
  * - A refund is its own row, green with a "+" (`GET /v1/payments/{id}` `refunds`, succeeded only:
  *   one being processed is never shown as money back).
@@ -35,8 +36,13 @@ export function paidFor(
   obligation: Obligation | undefined,
 ): { title: string; personId: string | null } {
   if (order && order.lines.length > 0) {
-    const first = order.lines[0] as Order['lines'][number];
-    const more = order.lines.length - 1;
+    // Named by its places (weeks, classes): an add-on (hot lunch) or a uniform rides on a place
+    // and is not "one more" of them (tour issue 3-9: two weeks with two hot lunches read
+    // "week 1 + 3 more").
+    const places = order.lines.filter((l) => l.lineKind !== 'addon' && l.lineKind !== 'uniform');
+    const counted = places.length > 0 ? places : order.lines;
+    const first = counted[0] as Order['lines'][number];
+    const more = counted.length - 1;
     return {
       title: more > 0 ? `${first.description} + ${more} more` : first.description,
       personId: first.participantPersonId,
