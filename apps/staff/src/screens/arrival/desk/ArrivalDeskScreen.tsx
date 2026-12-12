@@ -59,6 +59,7 @@ import {
   rememberNames,
   signableWaiver,
   verdictOf,
+  activitiesNowOrNextHour,
   type ArrivalLookup,
   type DeskOpening,
   type ScanActivity,
@@ -480,16 +481,7 @@ function Household({
     opening.people.find((p) => p.kind === 'adult') ??
     opening.people[0];
   const familyName = holder?.familyName ?? '';
-  const nextHour = new Set(
-    opening.people.flatMap((p) =>
-      p.activities
-        .filter((a) => {
-          const start = new Date(a.scheduledStart).getTime();
-          return start >= now.getTime() - 15 * 60_000 && start <= now.getTime() + 3_600_000;
-        })
-        .map((a) => a.activity.id),
-    ),
-  ).size;
+  const nextHour = activitiesNowOrNextHour(opening.people, now);
   const opener =
     opening.source === 'pass'
       ? holder
@@ -633,7 +625,7 @@ function Household({
           <b id="desk-household-title">{familyName} household</b>
           <span className="desk-household-sub">
             {opener} · {opening.people.length} {opening.people.length === 1 ? 'person' : 'people'} ·{' '}
-            {nextHour} {nextHour === 1 ? 'activity' : 'activities'} in the next hour
+            {nextHour} {nextHour === 1 ? 'activity' : 'activities'} now or in the next hour
           </span>
         </span>
         {rechecking ? <span className="desk-household-recheck">Checking again…</span> : null}

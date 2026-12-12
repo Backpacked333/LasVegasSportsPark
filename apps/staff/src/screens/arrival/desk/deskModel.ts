@@ -72,6 +72,25 @@ export function nextActivity(person: ScanPerson, now: Date): ScanActivity | null
   );
 }
 
+/**
+ * The household's activities running now or starting within the hour, each once (S 2a header):
+ * a class that began 30 minutes ago is one of them, not "0 activities" (tour issue 7).
+ */
+export function activitiesNowOrNextHour(people: readonly ScanPerson[], now: Date): number {
+  const t = now.getTime();
+  return new Set(
+    people.flatMap((p) =>
+      p.activities
+        .filter(
+          (a) =>
+            new Date(a.scheduledStart).getTime() <= t + 3_600_000 &&
+            new Date(a.scheduledEnd).getTime() > t,
+        )
+        .map((a) => a.activity.id),
+    ),
+  ).size;
+}
+
 export function verdictOf(person: ScanPerson, now: Date): Verdict {
   const activity = nextActivity(person, now);
   if (!activity) return { kind: 'no_activity' };
