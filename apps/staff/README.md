@@ -182,8 +182,9 @@ still-expected row (no staff attendance intent for sessions); the "+10%" bonus o
 (a customer's saved cards exist in the API for the customer's own payments only, SPK-PAY-017
 **Proposed**; charging one from the staff side is not built and is part of DEC-116); a staff note on a household.
 
-**Pending decisions and limits:** instalment plans (open decision 2: the demo's "instalment" fees
-are plain obligations); auto-offering a freed place (open decision 4: staff tick "the place goes to
+**Pending decisions and limits:** instalment plans (a customer can choose one when paying in the
+parent app, SPK-PAY-018 **Proposed**, DEC-117; staff do not create or move one, and the demo's
+"instalment" fees at the desk are plain obligations); auto-offering a freed place (open decision 4: staff tick "the place goes to
 the waitlist" and the offer is their command); card tenders in release builds (DEC-019); a sibling
 whose waiver is current but ends soon cannot be signed for again (the API renews only a lapsed
 acceptance); offline, a new pass cannot be opened (no encrypted roster on the device, DEC-032), a

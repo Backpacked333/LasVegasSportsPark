@@ -210,6 +210,25 @@ export const FinanceActions = defineActions({
     subjectPermission: 'pay',
     requirements: ['SPK-PAY-017', '§4.10'],
   },
+  chooseInstallmentPlan: {
+    id: 'finance.choose_installment_plan',
+    description:
+      "Replace an open fee one may pay by an installment plan on one's own saved payment method, paying the first installment (the payer themselves)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'pay_time_installments',
+    requirements: ['SPK-PAY-018', 'SPK-PAY-002', 'SPK-PAY-004'],
+  },
+  manageOwnInstallmentPlan: {
+    id: 'finance.manage_own_installment_plan',
+    description:
+      "List one's own installment plans and choose which of one's saved payment methods a plan charges (the plan's payer)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    requirements: ['SPK-PAY-018', '§4.10'],
+  },
   recordTender: {
     id: 'finance.record_tender',
     description: 'Record cash or an externally recorded tender with evidence',

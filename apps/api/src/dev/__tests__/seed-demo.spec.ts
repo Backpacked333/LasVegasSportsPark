@@ -611,6 +611,26 @@ describe('demo dataset (ADR-007)', () => {
     expect(owed.items.map((o) => o.totals.remainingMinor).sort((a, b) => a - b)).toEqual([
       2_200, 4_000, 4_000,
     ]);
+    // Money at the point of paying (money-at-paying.ts): two saved cards, the Visa the default,
+    // and Maya's league fee can be split into the installment policy's plan.
+    const cards = await parentReads<{
+      items: Array<{ brand: string; last4: string; isDefault: boolean; status: string }>;
+    }>('/v1/me/payment-methods');
+    expect(cards.items.map((c) => [c.brand, c.last4, c.isDefault, c.status])).toEqual([
+      ['visa', '4242', true, 'active'],
+      ['mastercard', '8810', false, 'active'],
+    ]);
+    const childFees = await parentReads<{
+      items: Array<{ id: string; description: string }>;
+    }>(`/v1/obligations?debtorPersonId=${child}&status=open`);
+    const leagueFee = childFees.items.find((o) => o.description === 'Spring Rec League');
+    expect(leagueFee).toBeDefined();
+    const plan = await parentReads<{
+      available: boolean;
+      option: { count: number; schedule: Array<{ amountMinor: number }> } | null;
+    }>(`/v1/obligations/${leagueFee?.id}/installment-options`);
+    expect(plan.available).toBe(true);
+    expect(plan.option?.schedule.map((s) => s.amountMinor)).toEqual([4_000, 4_000, 4_000]);
     const waivers = await parentReads<{ waivers: Array<{ status: string }> }>(
       `/v1/people/${child}/waivers`,
     );

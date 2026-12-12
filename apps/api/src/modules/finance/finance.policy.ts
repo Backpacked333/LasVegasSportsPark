@@ -100,6 +100,15 @@ export interface SavedMethodsPolicy {
   setupWindowMinutes: number;
 }
 
+/**
+ * SPK-PAY-018 (proposed amendment PA-16; DEC-117 pending): an installment plan the payer chooses
+ * when paying a fee. The plan's shape is the installment policy's (`installments`); this adds only
+ * the smallest installment worth collecting.
+ */
+export interface PayTimePlansPolicy {
+  minimumInstallmentMinor: number;
+}
+
 export interface FinancePolicyConfig {
   /** POL-013 (DEC-007/DEC-006): quote validity; never beyond the basket's hold expiry. */
   quoteValidityMinutes: number;
@@ -135,6 +144,8 @@ export interface FinancePolicyConfig {
   openAmountLines: OpenAmountLinePolicy;
   /** SPK-PAY-017 (proposed amendment PA-16; DEC-116 pending). */
   savedMethods: SavedMethodsPolicy;
+  /** SPK-PAY-018 (proposed amendment PA-16; DEC-117 pending). */
+  payTimePlans: PayTimePlansPolicy;
 }
 
 export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
@@ -182,6 +193,9 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
   },
   // Proposed (DEC-116 pending): five methods a person, five set-ups an hour.
   savedMethods: { maxPerPerson: 5, setupsPerWindow: 5, setupWindowMinutes: 60 },
+  // Proposed (DEC-117 pending): no installment under 10.00 in the fee's currency. The count and
+  // the interval are the installment policy's (POL-016, DEC-008), as at checkout.
+  payTimePlans: { minimumInstallmentMinor: 1_000 },
 };
 
 /**

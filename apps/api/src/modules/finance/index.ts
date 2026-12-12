@@ -26,6 +26,7 @@ export { FinancePolicyResolver } from './services/finance-policy.resolver';
 export { MoneyFacts } from './services/money-facts.service';
 export { PaymentsService } from './services/payments.service';
 export { PaymentMethodsService } from './services/payment-methods.service';
+export { PayTimePlansService } from './services/pay-time-plans.service';
 export { RefundsService } from './services/refunds.service';
 export { CreditsService } from './services/credits.service';
 export { ObligationsService } from './services/obligations.service';

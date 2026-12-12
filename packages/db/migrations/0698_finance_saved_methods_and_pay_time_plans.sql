@@ -161,9 +161,10 @@ create trigger payment_attempts_saved_method_guard before insert or update on pa
   for each row execute function payment_attempts_saved_method_guard();
 
 -- ---------------------------------------------------------------------------------------------
--- Installment plans: the saved method a plan charges, and a plan chosen by the customer for a fee
--- of their own when paying it (SPK-PAY-018). Such a plan has no order: it replaces one open
--- obligation (canceled with its posting reversed) by one obligation per installment.
+-- Installment plans: the saved method a plan charges, and a plan chosen by the payer of a fee when
+-- paying it (SPK-PAY-018; the fee is a person's, the payer's own or a child's they may pay for).
+-- Such a plan has no order: it replaces one open obligation (canceled with its posting reversed)
+-- by one obligation per installment.
 -- ---------------------------------------------------------------------------------------------
 alter table installment_plans
   alter column order_id drop not null,

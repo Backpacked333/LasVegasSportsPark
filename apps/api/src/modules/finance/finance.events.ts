@@ -367,6 +367,25 @@ export const PaymentMethodRemoved = defineEvent(
   z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
 );
 
+/**
+ * SPK-PAY-018 (proposed amendment PA-16): a payer replaced an open fee by an installment plan when
+ * paying it, or moved a plan to another of their saved methods. Identifiers only.
+ */
+export const InstallmentPlanChosen = defineEvent(
+  'finance.installment_plan_chosen',
+  z.object({
+    ...Org,
+    planId: z.uuid(),
+    sourceObligationId: z.uuid(),
+    payerPersonId: z.uuid(),
+    installmentCount: z.number().int(),
+  }),
+);
+export const InstallmentPlanMethodChanged = defineEvent(
+  'finance.installment_plan_method_changed',
+  z.object({ ...Org, planId: z.uuid(), payerPersonId: z.uuid(), paymentMethodId: z.uuid() }),
+);
+
 export const FinanceEvents = {
   quoteCreated: QuoteCreated,
   checkoutStarted: CheckoutStarted,
@@ -402,4 +421,6 @@ export const FinanceEvents = {
   posRegisterSessionClosed: PosRegisterSessionClosed,
   paymentMethodSaved: PaymentMethodSaved,
   paymentMethodRemoved: PaymentMethodRemoved,
+  installmentPlanChosen: InstallmentPlanChosen,
+  installmentPlanMethodChanged: InstallmentPlanMethodChanged,
 } as const;

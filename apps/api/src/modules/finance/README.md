@@ -1060,3 +1060,38 @@ owner_person_id)`) makes a charge of another person's method impossible in the d
 - **Not built**: a staff charge of a customer's saved method ("card on file" at the desk); moving
   saved methods when two person records are merged (the methods stay with the record that saved
   them); any real provider.
+
+### An installment plan chosen when paying (SPK-PAY-018, capability `pay_time_installments`, DEC-117)
+
+Service `services/pay-time-plans.service.ts`; controller `controllers/pay-time-plans.controller.ts`;
+migration `0698` (the plan columns); tests `__tests__/pay-time-plans.spec.ts`.
+
+- **Option** (`GET /v1/obligations/{id}/installment-options`, for whoever may pay the fee): the
+  installment policy's count and interval (POL-016), the fee split by the same `allocate` as at
+  checkout, the first part due now. `available: false` with a reason for a team fee, a fee of an
+  order, an installment, a partly paid fee, a fee being paid, one whose parts would be under
+  `payTimePlans.minimumInstallmentMinor` (proposed 10.00), with the policy off, or with the
+  capability off. The recorded-only `installments` capability is not checked (DEC-016).
+- **Choose** (`POST /v1/obligations/{id}/installment-plan`, `@Idempotent()`; body: the count
+  offered, one of the payer's saved methods, `authorizeFutureInstallments: true`; no amount or
+  date is accepted). One transaction: the fee is canceled (`replaced_by_installment_plan`, its
+  posting reversed), the plan is inserted with `source_obligation_id`, `payment_method_id` and no
+  order, one obligation (same debtor, `source_kind = installment`) and one installment per part,
+  the notices of the later parts are scheduled, and the first part's payment attempt
+  (`purpose = obligation`) is created. The provider is called after the transaction; the answer is
+  `{ plan, firstPayment }`.
+- **Database**: `installment_plans_one_source` (an order or a replaced fee, never both),
+  `installment_plans_pay_time_method`, `installment_plans_saved_method_owner`,
+  `installment_plans_source_matches_fee` (a person's fee of the same currency and amount, not
+  itself an installment), `installment_plans_source_obligation_idx` (one plan per fee),
+  `installment_plans_source_immutable`, and `payment_methods_in_use_by_plan`.
+- **Collection**: `InstallmentsService.collectDue` includes plans without an order once their
+  first installment is paid; `assertPlanCollectable` refuses the first installment
+  (`FIRST_INSTALLMENT_PAID_BY_PAYER`) and any later one before that (`FIRST_INSTALLMENT_UNPAID`).
+  A declined collection is the existing installment failure (retry policy, `finance.installment_failed`
+  with `orderId: null`, the finance operator's exception).
+- **Manage**: `GET /v1/me/installment-plans`; `POST /v1/installment-plans/{id}/payment-method`
+  (the payer only, revision checked, any active plan including one made at checkout). Paying
+  early is `POST /v1/obligations/{id}/payments` on an installment's obligation.
+- **Not built**: undoing a plan whose first charge was declined; one charge for several
+  installments; a staff command to choose or move a plan.

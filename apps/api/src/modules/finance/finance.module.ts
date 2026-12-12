@@ -46,6 +46,7 @@ import {
 } from './controllers/accounts.controller';
 import { FinanceDeskController } from './controllers/desk.controller';
 import { PaymentMethodsController } from './controllers/payment-methods.controller';
+import { PayTimePlansController } from './controllers/pay-time-plans.controller';
 import { PaymentWebhooksController, PaymentsController } from './controllers/payments.controller';
 import {
   CheckoutCompensated,
@@ -109,6 +110,7 @@ import { InstallmentsService } from './services/installments.service';
 import { MoneyFacts } from './services/money-facts.service';
 import { ObligationsService } from './services/obligations.service';
 import { PaymentMethodsService } from './services/payment-methods.service';
+import { PayTimePlansService } from './services/pay-time-plans.service';
 import { PaymentWebhooksService } from './services/payment-webhooks.service';
 import { PaymentsService } from './services/payments.service';
 import { QuotesService } from './services/quotes.service';
@@ -184,6 +186,7 @@ const providers: Provider[] = [
   PaymentsService,
   // SPK-PAY-017 (PA-16; capability saved_payment_methods, DEC-116): the payer's own saved methods.
   PaymentMethodsService,
+  PayTimePlansService,
   RefundsService,
   CreditsService,
   ObligationsService,
@@ -260,6 +263,7 @@ const providers: Provider[] = [
     ReconciliationController,
     FinanceDeskController,
     PaymentMethodsController,
+    PayTimePlansController,
   ],
   exports: [
     PAYMENT_PROVIDER_PORT,
@@ -272,6 +276,7 @@ const providers: Provider[] = [
     MoneyFacts,
     PaymentsService,
     PaymentMethodsService,
+    PayTimePlansService,
     RefundsService,
     CreditsService,
     ObligationsService,

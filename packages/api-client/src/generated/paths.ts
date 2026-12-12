@@ -24917,6 +24917,107 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/installment-plans/{id}/payment-method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Charge the rest of my installment plan to another of my saved payment methods (SPK-PAY-018, Proposed PA-16) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ChangePlanPaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The plan, now charging the method named */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstallmentPlan"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_METHOD_NOT_ACTIVE, STALE_REVISION, INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/installments/{id}/collect": {
         parameters: {
             query?: never;
@@ -29645,6 +29746,65 @@ export type paths = {
                 };
                 /** @description Conflict (stale revision, invalid transition, idempotency) */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/installment-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The installment plans I pay (SPK-PAY-018, Proposed PA-16) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "active" | "all";
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My plans, the one with the earliest open installment first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyInstallmentPlanList"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -34824,6 +34984,175 @@ export type paths = {
                     };
                 };
                 /** @description Integration unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/obligations/{id}/installment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this fee can be paid in installments, and the schedule offered (SPK-PAY-018, Proposed PA-16) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The option, or why none is offered */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstallmentOptions"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/obligations/{id}/installment-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace an open fee by an installment plan on a saved payment method and charge the first installment (capability pay_time_installments; SPK-PAY-018, Proposed PA-16) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ChooseInstallmentPlanRequest"];
+                };
+            };
+            responses: {
+                /** @description The plan and the outcome of the first charge */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChosenInstallmentPlan"];
+                    };
+                };
+                /** @description Validation failed (the count is not the one offered; amounts are never accepted) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description INSTALLMENT_PLAN_NOT_AVAILABLE, PAYMENT_METHOD_NOT_ACTIVE, PAYMENT_OUTCOME_UNKNOWN, INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -63908,6 +64237,15 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        ChangePlanPaymentMethodRequest: {
+            /** @enum {boolean} */
+            authorizeFutureInstallments: true;
+            expectedRevision: number;
+            /** Format: uuid */
+            paymentMethodId: string;
+            policyReferences?: string[];
+            reason?: string;
+        };
         ChangePosLineQuantityRequest: {
             expectedRevision: number;
             policyReferences?: string[];
@@ -63998,6 +64336,20 @@ export type components = {
         };
         /** @enum {string} */
         CheckoutStatus: "prepared" | "awaiting_payment" | "finalizing" | "completed" | "recovery_required" | "compensated" | "aborted";
+        ChooseInstallmentPlanRequest: {
+            /** @enum {boolean} */
+            authorizeFutureInstallments: true;
+            count: number;
+            expectedRevision?: number;
+            /** Format: uuid */
+            paymentMethodId: string;
+            policyReferences?: string[];
+            reason?: string;
+        };
+        ChosenInstallmentPlan: {
+            firstPayment: components["schemas"]["PaymentOutcome"];
+            plan: components["schemas"]["InstallmentPlan"];
+        };
         Claim: {
             /** Format: date-time */
             acceptedAt: string | null;
@@ -67858,6 +68210,25 @@ export type components = {
             /** @enum {string} */
             status: "scheduled" | "paid" | "failed" | "canceled";
         };
+        InstallmentOption: {
+            count: number;
+            currency: string;
+            intervalDays: number;
+            schedule: components["schemas"]["InstallmentScheduleStep"][];
+            totalMinor: number;
+        };
+        /**
+         * @description Why no plan is offered for this fee: the organization does not use plans chosen when paying; the installment policy is off; the fee is not open; it is a team fee; it belongs to an order (whose checkout decides its plan); it is itself an installment; part of it is already paid; a payment of it is in progress; each installment would be under the minimum.
+         * @enum {string}
+         */
+        InstallmentOptionReason: "capability_off" | "policy_disabled" | "not_open" | "team_fee" | "part_of_order" | "already_in_plan" | "partly_paid" | "payment_in_progress" | "amount_too_small";
+        InstallmentOptions: {
+            available: boolean;
+            /** Format: uuid */
+            obligationId: string;
+            option: components["schemas"]["InstallmentOption"] | null;
+            reason: components["schemas"]["InstallmentOptionReason"] | null;
+        };
         InstallmentPlan: {
             authorization: {
                 /** Format: date-time */
@@ -67895,6 +68266,12 @@ export type components = {
             /** @enum {string} */
             status: "active" | "completed" | "defaulted" | "canceled";
             totalMinor: number;
+        };
+        InstallmentScheduleStep: {
+            amountMinor: number;
+            /** Format: date-time */
+            dueAt: string;
+            sequence: number;
         };
         IntegrationAdapter: {
             adapter: {
@@ -68755,6 +69132,13 @@ export type components = {
         };
         MyHouseholdList: {
             items: components["schemas"]["MyHousehold"][];
+        };
+        MyInstallmentPlan: {
+            description: string;
+            plan: components["schemas"]["InstallmentPlan"];
+        };
+        MyInstallmentPlanList: {
+            items: components["schemas"]["MyInstallmentPlan"][];
         };
         MyMessageThreads: {
             items: components["schemas"]["MessageThread"][];
