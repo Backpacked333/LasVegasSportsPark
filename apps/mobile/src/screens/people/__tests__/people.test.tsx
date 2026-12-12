@@ -2,7 +2,7 @@
  * Handoff M 2f You, M 3e Child profile, M 5c Care notes and M 3h Add a child (INTERACTIONS 2f;
  * SPK-IAM-001, SPK-IAM-003, SPK-REG-011, SPK-DISC-005, §4.10, §4.14).
  */
-import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { obligation } from '../../../features/money/testing/fixtures';
 import { CHILD, CHILD_TWO, me, ok, SELF } from '../../../features/today/__tests__/fixtures';
@@ -12,7 +12,13 @@ import { YouHub } from '../../account/YouHub';
 import { AddChildScreen, addLabel, coloursInUse, nextFreeColour } from '../AddChildScreen';
 import { CareNotesEditorScreen } from '../CareNotesEditorScreen';
 import { careChanges, careSummary, draftOf, whoSees } from '../care-notes-model';
-import { ageOn, ChildProfileScreen, formToShow } from '../ChildProfileScreen';
+import {
+  ageOn,
+  ChildProfileRoute,
+  ChildProfileScreen,
+  formToShow,
+  pickupWords,
+} from '../ChildProfileScreen';
 
 jest.mock('../../../features/today/device-time-zone', () => ({
   deviceTimeZone: () => 'America/Los_Angeles',
@@ -21,8 +27,18 @@ jest.mock('../../../features/today/device-time-zone', () => ({
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+/** The stack titles a route sets (`<Stack.Screen options>`), outside a navigator. */
+const mockStackTitles: string[] = [];
+let mockRouteId: string | undefined;
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
+  Stack: {
+    Screen: ({ options }: { options?: { title?: string } }) => {
+      mockStackTitles.push(options?.title ?? '');
+      return null;
+    },
+  },
+  useLocalSearchParams: () => ({ id: mockRouteId }),
   useRouter: () => ({
     push: mockPush,
     replace: mockReplace,
@@ -288,28 +304,16 @@ describe('handoff M 3e Child profile', () => {
     colour: null,
   };
 
-  it('shows the name, age and colour in words, the care notes summary and who can pick up', async () => {
+  it("tour issue 10 (SPK-IAM-003): shows the name, age and colour in words, the care notes summary, and who can pick up from the parent's own grant without the staff-only authority read", async () => {
     const app = createTestApp({
       routes: routes({
         'GET /people/{id}': ok(maya),
         'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
-        'GET /people/{id}/authority': ok({
-          personId: CHILD,
-          relationships: [],
-          grants: [
-            {
-              grantId: '0192f1a0-0000-7000-8000-00000000d001',
-              actorPersonId: SELF,
-              actorDisplayName: 'Dana Ortiz',
-              permission: 'collect',
-              status: 'effective',
-            },
-          ],
-          households: [],
-          pendingInvitations: [],
-          accountLinked: false,
-          claims: [],
-        }),
+        // As the API answers a customer: the authority is a staff read (tour issue 10).
+        'GET /people/{id}/authority': {
+          status: 404,
+          body: apiErrorBody('NOT_FOUND'),
+        },
       }),
     });
     render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
@@ -321,7 +325,12 @@ describe('handoff M 3e Child profile', () => {
         'Care notes. Peanuts allergy · EpiPen in the front pocket of her bag',
       ),
     ).toBeOnTheScreen();
-    expect(await screen.findByLabelText('Who can pick up: Dana')).toBeOnTheScreen();
+    expect(
+      await screen.findByLabelText(
+        'Who can pick up: You can pick up Maya. The front desk keeps the full list; ask them to add someone.',
+      ),
+    ).toBeOnTheScreen();
+    expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
     fireEvent.press(screen.getByRole('button', { name: 'Add a photo' }));
     expect(await screen.findByTestId('child-photo-proposed')).toBeOnTheScreen();
   });
@@ -407,6 +416,27 @@ describe('handoff M 3e Child profile', () => {
       dateOfBirth: '2018-03-14',
       expectedRevision: 3,
     });
+  });
+
+  it('tour issue 10 (handoff M 3e): the route names the child in the header, never an empty title once the record is read', async () => {
+    mockStackTitles.length = 0;
+    mockRouteId = CHILD;
+    const app = createTestApp({
+      routes: routes({
+        'GET /people/{id}': ok(maya),
+        'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(<ChildProfileRoute />, { wrapper: app.wrapper });
+    expect(await screen.findByRole('header', { name: 'Maya Ortiz' })).toBeOnTheScreen();
+    await waitFor(() => expect(mockStackTitles.at(-1)).toBe('Maya'));
+    mockRouteId = undefined;
+  });
+
+  it('tour issue 10: without the pickup grant the line says the desk keeps the list', () => {
+    expect(pickupWords('Leo', false)).toBe(
+      'The front desk keeps the list of who may pick up Leo. Ask them to see or change it.',
+    );
   });
 
   it('pure parts: age on a day, the form to show', () => {

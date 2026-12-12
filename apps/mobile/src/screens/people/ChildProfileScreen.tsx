@@ -17,19 +17,22 @@
  *   Dec 3 · renew" with Renew (the Sign sheet), else "✓ Signed".
  * - Care notes: a one-line summary (`GET /v1/people/{id}/care-notes`; protected, every read
  *   logged, so read only here where the parent asked to see the child) opening the editor (M 5c).
- * - Who can pick up: the adults holding the `collect` permission over the child
- *   (`GET /v1/people/{id}/authority`); this feeds the coach's release check (staff 3g). Changing
+ * - Who can pick up: whether this parent holds the `collect` permission over the child (their own
+ *   grants, from `GET /v1/me`), and that the desk keeps the full list. The list of every adult
+ *   who may collect (`GET /v1/people/{id}/authority`) is a staff read (`identity.read_authority`,
+ *   no customer access in SPK-IAM-003), so the app never asks for it (tour issue 10); changing
  *   who may collect is done with the desk (supervised pickup is DEC-075).
+ * - The header names the child (the route sets the stack title from the record).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
-import { useHousehold } from '../../features/home/household';
+import { holds, useHousehold } from '../../features/home/household';
 import { SignSheet } from '../../features/waivers/SignSheet';
 import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
 import { formatDay } from '../../features/today/time';
@@ -223,10 +226,6 @@ function Profile({ person }: { person: Person }) {
     path: '/people/{id}/care-notes',
     request: { path: { id: person.id } },
   });
-  const authority = useApiQuery({
-    path: '/people/{id}/authority',
-    request: { path: { id: person.id } },
-  });
 
   useEffect(() => setEditing(false), [person.revision]);
 
@@ -238,14 +237,7 @@ function Profile({ person }: { person: Person }) {
   );
   const form = waivers.data ? formToShow(waivers.data.waivers) : null;
   const formNeeds = form ? form.status !== 'current' && form.currentVersion !== null : false;
-  const collectors = [
-    ...new Set(
-      (authority.data?.grants ?? [])
-        .filter((g) => g.permission === 'collect' && g.status === 'effective')
-        .map((g) => (g.actorDisplayName ?? '').split(' ')[0] ?? '')
-        .filter(Boolean),
-    ),
-  ];
+  const pickup = pickupWords(person.givenName, holds(member, 'collect'));
   const age = person.dateOfBirth ? ageOn(person.dateOfBirth, now) : null;
   const colourWord = member ? colourOfSlot(member.slot) : null;
   const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
@@ -416,7 +408,7 @@ function Profile({ person }: { person: Person }) {
         <View
           style={[styles.record, styles.divider]}
           accessible
-          accessibilityLabel={`Who can pick up: ${collectors.length > 0 ? collectors.join(', ') : 'ask the desk'}`}
+          accessibilityLabel={`Who can pick up: ${pickup}`}
           testID="child-pickup"
         >
           <View style={[styles.recordIcon, { backgroundColor: theme.colors.surface }]}>
@@ -425,7 +417,7 @@ function Profile({ person }: { person: Person }) {
           <View style={styles.flex}>
             <Text style={styles.rowTitle}>Who can pick up</Text>
             <Text variant="footnote" tone="muted">
-              {collectors.length > 0 ? collectors.join(', ') : 'Ask the front desk to add someone'}
+              {pickup}
             </Text>
           </View>
         </View>
@@ -485,7 +477,29 @@ export function ChildProfileScreen({ personId }: { personId: string | undefined 
 /** Route entry: `/people/<id>` (an opaque id only). */
 export function ChildProfileRoute() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  return <ChildProfileScreen personId={typeof id === 'string' ? id : undefined} />;
+  const personId = typeof id === 'string' ? id : undefined;
+  // The same read as the screen (one cache entry): the header names the child (tour issue 10).
+  const person = useApiQuery({
+    path: '/people/{id}',
+    request: { path: { id: personId ?? '' } },
+    enabled: !!personId,
+  });
+  return (
+    <>
+      <Stack.Screen options={{ title: person.data?.givenName ?? '' }} />
+      <ChildProfileScreen personId={personId} />
+    </>
+  );
+}
+
+/**
+ * The pickup line for a parent: what their own grants say, and that the desk keeps the full list
+ * (the parent may not read the other adults' grants, SPK-IAM-003).
+ */
+export function pickupWords(givenName: string, youCollect: boolean): string {
+  return youCollect
+    ? `You can pick up ${givenName}. The front desk keeps the full list; ask them to add someone.`
+    : `The front desk keeps the list of who may pick up ${givenName}. Ask them to see or change it.`;
 }
 
 const useStyles = makeStyles(({ colors }) => ({
