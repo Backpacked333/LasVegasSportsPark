@@ -14,6 +14,7 @@ import {
   FIXTURE,
   fixtureDetail,
   HOME_ENTRY,
+  myTeamEntry,
   inboxPage,
   me,
   names,
@@ -96,6 +97,7 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
       req.params.id === HOME_ENTRY
         ? fakeResponse(200, workspace)
         : fakeResponse(404, apiErrorBody('NOT_FOUND')),
+    'GET /me/team-entries': ok([myTeamEntry({ members: [CHILD] })]),
     'GET /me': ok(me([{ subjectPersonId: CHILD, permissions: ['view', 'register'] }])),
     'GET /person-names': names({ [CHILD]: 'Maya' }),
     'GET /me/inbox': inboxPage([]),
@@ -115,8 +117,9 @@ describe('handoff M 1i Game day', () => {
   it('the band names the season, division and week, both teams with their place and record, and the kickoff', async () => {
     renderGame();
     const band = await screen.findByTestId('game-day');
+    // The team's entry is read once \`GET /v1/me/team-entries\` names the side (tour issue 14).
     expect(
-      within(band).getByRole('header', { name: 'Fall 2026 · Division 2 · Week 7' }),
+      await within(band).findByRole('header', { name: 'Fall 2026 · Division 2 · Week 7' }),
     ).toBeTruthy();
     expect(
       await within(band).findByLabelText('Lions, your team, 2nd place, 5 won, 1 drawn, 1 lost'),

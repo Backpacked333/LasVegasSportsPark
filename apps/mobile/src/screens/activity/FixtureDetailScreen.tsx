@@ -48,7 +48,14 @@ import {
 } from '../../features/today/fixture-model';
 import type { ActivityCardModel } from '../../features/today/NextActivityCard';
 import { latestChangeForEvent, openAvailabilityRequest } from '../../features/today/notices';
-import { nameOf, useInbox, useMe, usePersonNames, useSignedIn } from '../../features/today/queries';
+import {
+  nameOf,
+  useInbox,
+  useMe,
+  useMyTeams,
+  usePersonNames,
+  useSignedIn,
+} from '../../features/today/queries';
 import { RsvpControl } from '../../features/today/RsvpControl';
 import { oldestUpdate, SectionQueryState } from '../../features/today/read-state';
 import {
@@ -163,15 +170,22 @@ function FixtureContent({ fixtureId }: { fixtureId: string }) {
   });
   const homeEntryId = fixture.data?.home.entryId ?? '';
   const awayEntryId = fixture.data ? (awayOf(fixture.data)?.entryId ?? '') : '';
-  const homeEntry = useApiQuery({
+  // The viewer's side is the entry of a team they or their child are on (`GET /v1/me/team-entries`,
+  // CMP-02); only that entry is read. The opponent's entry is not the viewer's to read (§4.10),
+  // so it is never asked for (tour issue 14: no NOT_FOUND on every Game day).
+  const myTeams = useMyTeams(signedIn && fixture.data !== undefined);
+  const myEntryIds = new Set((myTeams.data ?? []).map((t) => t.teamEntry.id));
+  const side: 'home' | 'away' | null =
+    homeEntryId && myEntryIds.has(homeEntryId)
+      ? 'home'
+      : awayEntryId && myEntryIds.has(awayEntryId)
+        ? 'away'
+        : null;
+  const sideEntryId = side === 'home' ? homeEntryId : side === 'away' ? awayEntryId : '';
+  const myEntry = useApiQuery({
     path: '/team-entries/{id}',
-    request: { path: { id: homeEntryId } },
-    enabled: signedIn && !!homeEntryId,
-  });
-  const awayEntry = useApiQuery({
-    path: '/team-entries/{id}',
-    request: { path: { id: awayEntryId } },
-    enabled: signedIn && !!awayEntryId,
+    request: { path: { id: sideEntryId } },
+    enabled: signedIn && !!sideEntryId,
   });
   const inbox = useInbox();
   const me = useMe();
@@ -218,9 +232,9 @@ function FixtureContent({ fixtureId }: { fixtureId: string }) {
   }
 
   const away = awayOf(detail);
-  // The side whose entry the person may read is theirs; the other is the opponent.
-  const mine = homeEntry.data ? 'home' : awayEntry.data ? 'away' : null;
-  const workspace = homeEntry.data ?? awayEntry.data;
+  // The side of the viewer's team, once its entry is read; the other is the opponent.
+  const mine = myEntry.data ? side : null;
+  const workspace = myEntry.data;
   const opponent =
     mine === 'home' ? (away?.teamName ?? null) : mine === 'away' ? detail.home.teamName : null;
   const latest = latestChangeForEvent(inbox.data?.items ?? [], detail.schedulingEventId);
@@ -435,7 +449,7 @@ function FixtureContent({ fixtureId }: { fixtureId: string }) {
             {workspace.ruleSet.name} (version {workspace.ruleSet.version}), {workspace.season.name}
             {workspace.division ? `, ${workspace.division.name}` : ''}.
           </Text>
-        ) : homeEntry.isLoading || awayEntry.isLoading ? (
+        ) : myTeams.isLoading || myEntry.isLoading ? (
           <StateView variant="loading" label="the rules" />
         ) : (
           <Text style={styles.note}>The rule set summary is shown to team members.</Text>

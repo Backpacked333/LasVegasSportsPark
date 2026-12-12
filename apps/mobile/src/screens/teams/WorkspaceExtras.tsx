@@ -23,7 +23,7 @@
  *   each mark supersedes the player's previous one, "Clear" withdraws it. The count is the side's
  *   `present` from the API. Each player's command is its own intent (`useKeyedCommands`).
  */
-import type { Schema } from '@sportspark/api-client';
+import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
 import { useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -84,6 +84,10 @@ export function formFixtures(fixtures: readonly SeasonFixture[]): SeasonFixture[
     .slice(-FORM_LENGTH);
 }
 
+function isNotFound(error: ApiError | null): boolean {
+  return error !== null && presentationForError(error) === 'unavailable';
+}
+
 export function FormGuide({
   workspace,
   variant = 'night',
@@ -110,9 +114,12 @@ export function FormGuide({
     fixtures.data !== undefined,
   );
   if (fixtures.data === undefined) return null;
-  // Every fixture's results must have answered: a partial form would mislead.
-  if (played.some((f) => results[f.id]?.data === undefined)) return null;
-  const form = played
+  // A game this viewer may not read (played before their child joined the roster) answers
+  // NOT_FOUND (§4.10): it is left out of the form, silently (tour issue 14).
+  const readable = played.filter((f) => !isNotFound(results[f.id]?.error ?? null));
+  // Every other fixture's results must have answered: a partial form would mislead.
+  if (readable.some((f) => results[f.id]?.data === undefined)) return null;
+  const form = readable
     .map((f) => {
       const official = (results[f.id]?.data ?? []).find((r) => r.status === 'official');
       return official ? outcomeFor(entryId, official, f) : null;

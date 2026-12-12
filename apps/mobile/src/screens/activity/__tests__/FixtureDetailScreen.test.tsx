@@ -18,6 +18,7 @@ import {
   FIXTURE,
   fixtureDetail,
   HOME_ENTRY,
+  myTeamEntry,
   inboxPage,
   ok,
   readiness,
@@ -68,6 +69,7 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
       req.params.id === HOME_ENTRY
         ? fakeResponse(200, teamWorkspace('Lions', SELF_CAPTAIN))
         : fakeResponse(404, apiErrorBody('NOT_FOUND')),
+    'GET /me/team-entries': ok([myTeamEntry()]),
     'GET /me': ok(me()),
     'GET /me/inbox': inboxPage([MOVED]),
     ...overrides,
@@ -145,6 +147,15 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(
       screen.getByText(/Lions: 6 of 10 rostered players eligible, 1 not yet known; at least 7/),
     ).toBeOnTheScreen();
+  });
+
+  it("tour issue 14 (§4.10): Game day reads only the viewer's own team entry, never the opponent's", async () => {
+    const app = renderFixture();
+    expect(
+      await screen.findByText(/Adult 7v7 \(version 2\), Fall 2026, Division 2\./),
+    ).toBeOnTheScreen();
+    const entryReads = app.fake.requests.filter((r) => r.route === '/team-entries/{id}');
+    expect(entryReads.map((r) => r.path)).toEqual([`/team-entries/${HOME_ENTRY}`]);
   });
 
   it("SPK-CAP-002: a player who is not captain sees no readiness detail, and only their own side's availability", async () => {
