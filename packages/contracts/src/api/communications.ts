@@ -40,6 +40,8 @@ export const NotificationKindSchema = z
     'team_waiting_list',
     // S 4d (SPK-DISC-001, SPK-COMMS-002): a child's guardians hear about an injury report (migration 1072)
     'injury_report',
+    // SPK-COMMS-010 (proposed amendment PA-12): a new message in a thread with a coach (migration 1074)
+    'thread_message',
   ])
   .openapi('NotificationKind');
 export type NotificationKindValue = z.infer<typeof NotificationKindSchema>;

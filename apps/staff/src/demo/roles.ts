@@ -397,7 +397,11 @@ export const DEMO_ROLES: readonly DemoRole[] = [
       {
         path: '/workspace/messages',
         title: 'Team messages',
-        body: 'One thread per team, private replies and a text fallback. It waits for a messaging service, so it shows how it will work.',
+        body: 'One thread per team and a private conversation with each family, through the park with phone numbers hidden both ways. A parent’s answer to a team post comes to the coach only; texting families waits for a decision.',
+        tryThis: [
+          'Answer the family who wrote about the next game',
+          'Post to the whole team with a game attached',
+        ],
       },
       {
         path: '/workspace/assessments',

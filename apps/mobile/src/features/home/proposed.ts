@@ -16,8 +16,9 @@
  * - `wallet`: "Add to Wallet" on the pass (DEC-023): hidden, **Pending decision**.
  * - `playersNeeded`: "Enough to play" on Game day needs a players-needed figure per game (handoff
  *   open decision 6): hidden, **Pending decision**.
- * - `teamChat`: "Team chat" on Game day needs a messaging API (handoff open decision 8): shown as
- *   a disabled "Proposed" control, **Pending decision**.
+ *
+ * "Team chat" on Game day is no longer a switch here: it is the `coach_messaging` capability of the
+ * organization (SPK-COMMS-010 **Proposed**, PA-12, DEC-108), read from `GET /v1/me/permissions`.
  */
 export const PROPOSED = {
   maybeAnswer: true,
@@ -25,5 +26,4 @@ export const PROPOSED = {
   instalments: false,
   wallet: false,
   playersNeeded: false,
-  teamChat: false,
 } as const;

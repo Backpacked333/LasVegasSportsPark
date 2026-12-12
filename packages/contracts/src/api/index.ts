@@ -4,6 +4,7 @@ export * from './automation';
 export * from './catalog-waivers';
 export * from './catalog';
 export * from './communications-sequences';
+export * from './communications-threads';
 export * from './communications';
 export * from './competition-field';
 export * from './competition-lineups';

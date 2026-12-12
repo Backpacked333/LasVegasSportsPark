@@ -29943,6 +29943,86 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/me/message-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads the caller is part of, as a family or as a coach, with unread counts (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    side?: components["schemas"]["ThreadSide"];
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyMessageThreads"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/offering-suggestions": {
         parameters: {
             query?: never;
@@ -31443,6 +31523,87 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/message-contexts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the caller may write to around a game or a team: the coaches, the participant and the threads that exist (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    fixtureId?: string;
+                    teamEntryId?: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageContextList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/message-placeholders": {
         parameters: {
             query?: never;
@@ -32616,6 +32777,670 @@ export type paths = {
                 };
             };
         };
+        trace?: never;
+    };
+    "/message-thread-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Safeguarding review: read the threads of a team with their original text; every read is audited (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). It creates no new message, so it stays available while messages with coaches are turned off. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ReviewMessageThreadsRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThreadReview"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the direct thread with a team’s coaches for a participant, or the team thread as its coach (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned messages with coaches on. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OpenMessageThreadRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThread"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One thread, as the caller sees it (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThread"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages of a thread in order, withdrawn ones without their text (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    afterSeq?: number | null;
+                    limit?: number;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadMessageList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Write a message: a family or a coach in a direct thread, a coach in the team thread (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned messages with coaches on. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PostThreadMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadMessage"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}/messages/{messageId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a message one wrote: a correction is added and participants stop seeing its text (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). It creates no new message, so it stays available while messages with coaches are turned off. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawThreadMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadMessage"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record how far the caller has read a thread (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). It creates no new message, so it stays available while messages with coaches are turned off. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MarkThreadReadRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThread"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/metrics": {
@@ -62504,7 +63329,7 @@ export type components = {
         /** @enum {string} */
         CapabilityEnforcement: "commands" | "recorded_only";
         /** @enum {string} */
-        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist";
+        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "coach_messaging";
         CapabilityList: {
             items: components["schemas"]["Capability"][];
         };
@@ -67114,6 +67939,12 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        MarkThreadReadRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+            throughSeq: number;
+        };
         MatchSheet: {
             canRecordAttendance: boolean;
             /** Format: uuid */
@@ -67268,6 +68099,24 @@ export type components = {
         };
         /** @enum {string} */
         MessageAnchor: "registration_opens" | "registration_closes" | "starts" | "ends" | "first_game";
+        MessageContext: {
+            about: components["schemas"]["ThreadEventCard"] | null;
+            canMessageCoach: boolean;
+            coaches: components["schemas"]["ThreadPerson"][];
+            /** Format: uuid */
+            contextId: string;
+            contextName: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            /** Format: uuid */
+            directThreadId: string | null;
+            maxBodyLength: number;
+            subject: components["schemas"]["ThreadPerson"];
+            /** Format: uuid */
+            teamThreadId: string | null;
+        };
+        MessageContextList: {
+            items: components["schemas"]["MessageContext"][];
+        };
         MessagePlaceholder: {
             label: string;
             name: string;
@@ -67360,6 +68209,37 @@ export type components = {
         };
         /** @enum {string} */
         MessageTemplateStatus: "active" | "archived";
+        MessageThread: {
+            canPost: boolean;
+            coaches: components["schemas"]["ThreadPerson"][];
+            /** Format: uuid */
+            contextId: string;
+            contextName: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            /** Format: date-time */
+            createdAt: string;
+            family: components["schemas"]["ThreadPerson"] | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["MessageThreadKind"];
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessagePreview: string | null;
+            lastMessageSide: components["schemas"]["ThreadSide"] | null;
+            maxBodyLength: number;
+            messageCount: number;
+            revision: number;
+            subject: components["schemas"]["ThreadPerson"] | null;
+            unreadCount: number;
+            viewerSide: components["schemas"]["ThreadSide"];
+        };
+        /** @enum {string} */
+        MessageThreadKind: "direct" | "team";
+        MessageThreadReview: {
+            /** Format: date-time */
+            reviewedAt: string;
+            threads: components["schemas"]["ReviewedThread"][];
+        };
         MessagingWebhookRequest: {
             data: components["schemas"]["DeliveryReceipt"];
             id: string;
@@ -67528,6 +68408,10 @@ export type components = {
         MyHouseholdList: {
             items: components["schemas"]["MyHousehold"][];
         };
+        MyMessageThreads: {
+            items: components["schemas"]["MessageThread"][];
+            unreadTotal: number;
+        };
         MyPass: {
             /** @enum {string} */
             holderKind: "person" | "household";
@@ -67640,7 +68524,7 @@ export type components = {
             recipients: components["schemas"]["NotificationRecipient"][];
         };
         /** @enum {string} */
-        NotificationKind: "registration_outcome" | "team_invitation" | "placement" | "waitlist_offer" | "schedule_published" | "schedule_changed" | "cancellation" | "payment_attention" | "assignment_offer" | "result_published" | "renewal_opportunity" | "youth_feedback" | "staff_broadcast" | "availability_request" | "activity_reminder" | "result_reminder" | "team_place_offer" | "team_waiting_list" | "injury_report";
+        NotificationKind: "registration_outcome" | "team_invitation" | "placement" | "waitlist_offer" | "schedule_published" | "schedule_changed" | "cancellation" | "payment_attention" | "assignment_offer" | "result_published" | "renewal_opportunity" | "youth_feedback" | "staff_broadcast" | "availability_request" | "activity_reminder" | "result_reminder" | "team_place_offer" | "team_waiting_list" | "injury_report" | "thread_message";
         NotificationPage: {
             items: components["schemas"]["Notification"][];
             nextCursor: string | null;
@@ -68164,6 +69048,17 @@ export type components = {
             /** Format: uuid */
             subjectPersonId?: string;
             title: string;
+        };
+        OpenMessageThreadRequest: {
+            /** Format: uuid */
+            contextId: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            expectedRevision?: number;
+            kind: components["schemas"]["MessageThreadKind"];
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            subjectPersonId?: string;
         };
         OpenRegisterSessionRequest: {
             currency: string;
@@ -69255,6 +70150,15 @@ export type components = {
         };
         /** @enum {string} */
         PosTenderKind: "cash" | "card" | "external";
+        PostThreadMessageRequest: {
+            about?: components["schemas"]["ThreadEventRef"];
+            body: string;
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            replyToMessageId?: string;
+        };
         PracticalDetails: {
             [key: string]: unknown;
         };
@@ -71511,10 +72415,51 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        ReviewedMessage: {
+            about: components["schemas"]["ThreadEventRef"] | null;
+            author: components["schemas"]["ThreadPerson"];
+            authorSide: components["schemas"]["ThreadSide"];
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            replyToMessageId: string | null;
+            seq: number;
+            withdrawal: {
+                /** Format: date-time */
+                at: string;
+                by: components["schemas"]["ThreadPerson"];
+                reason: string | null;
+            } | null;
+        };
+        ReviewedThread: {
+            /** Format: uuid */
+            contextId: string;
+            contextName: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            /** Format: date-time */
+            createdAt: string;
+            family: components["schemas"]["ThreadPerson"] | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["MessageThreadKind"];
+            messages: components["schemas"]["ReviewedMessage"][];
+            subject: components["schemas"]["ThreadPerson"] | null;
+        };
         ReviewImportBatchRequest: {
             expectedRevision: number;
             policyReferences?: string[];
             reason?: string;
+        };
+        ReviewMessageThreadsRequest: {
+            /** Format: uuid */
+            contextId: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            reason: string;
+            /** Format: uuid */
+            subjectPersonId?: string;
         };
         RevokeAccessGrantRequest: {
             expectedRevision?: number;
@@ -72858,6 +73803,80 @@ export type components = {
         };
         /** @enum {string} */
         TeamStatus: "active" | "inactive" | "archived";
+        /** @enum {string} */
+        ThreadContextType: "team_entry";
+        ThreadEventCard: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            scheduledEnd: string | null;
+            /** Format: date-time */
+            scheduledStart: string | null;
+            status: components["schemas"]["FixtureStatus"];
+            timezone: string | null;
+            title: string;
+            /** @enum {string} */
+            type: "fixture";
+        };
+        ThreadEventRef: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "fixture";
+        };
+        ThreadMessage: {
+            about: components["schemas"]["ThreadEventCard"] | null;
+            audienceCount: number | null;
+            author: components["schemas"]["ThreadPerson"];
+            authorSide: components["schemas"]["ThreadSide"];
+            body: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            readByOtherSide: boolean | null;
+            readCount: number | null;
+            replies: components["schemas"]["ThreadReply"][];
+            replyTo: {
+                /** Format: uuid */
+                messageId: string;
+                preview: string | null;
+                /** Format: uuid */
+                threadId: string;
+            } | null;
+            seq: number;
+            /** Format: uuid */
+            threadId: string;
+            withdrawn: boolean;
+            /** Format: date-time */
+            withdrawnAt: string | null;
+        };
+        ThreadMessageList: {
+            items: components["schemas"]["ThreadMessage"][];
+            lastSeq: number;
+        };
+        ThreadPerson: {
+            displayName: string;
+            /** Format: uuid */
+            personId: string;
+        };
+        ThreadReply: {
+            author: components["schemas"]["ThreadPerson"];
+            authorSide: components["schemas"]["ThreadSide"];
+            body: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            subject: components["schemas"]["ThreadPerson"] | null;
+            /** Format: uuid */
+            threadId: string;
+            withdrawn: boolean;
+        };
+        /** @enum {string} */
+        ThreadSide: "family" | "coach";
         TiebreakExplanation: {
             points: number;
             resolved: boolean;
@@ -73920,6 +74939,11 @@ export type components = {
             expectedRevision: number;
             policyReferences?: string[];
             reason: string;
+        };
+        WithdrawThreadMessageRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
         };
         WithdrawWaitlistRequest: {
             expectedRevision?: number;

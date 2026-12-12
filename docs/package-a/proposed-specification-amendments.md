@@ -8,6 +8,8 @@ The facility's current system was reviewed read-only. Ten things the facility de
 
 PA-11 has a different origin: the product owner asked for it on 2026-11-16, in the redesign of the customer app, after finding the app hard to navigate and its wording internal. It changes the wording of SPK-UX-002 and adds a customer-language requirement; it does not come from the legacy review and has no questionnaire row.
 
+PA-12 comes from the redesign handoff received on 2026-12-12 (its open decision 8: team threads and one-to-one messages through the park with phone numbers private). It adds one requirement to §3.18; it does not come from the legacy review and has no questionnaire row.
+
 "Observed" below means seen in the facility's current system during that review and recorded in the third column of the questionnaire. It is evidence of how the facility works today, not of what it wants; the facility confirms or corrects it by answering.
 
 ## 2. How to accept one
@@ -20,19 +22,20 @@ PA-11 has a different origin: the product owner asked for it on 2026-11-16, in t
 
 ## 3. Summary
 
-| Id    | Proposed requirement   | Section    | Need                                           | Today (**Verified**)                                                                                | Questionnaire rows   | Decision |
-| ----- | ---------------------- | ---------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------- | -------- |
-| PA-01 | SPK-REG-011            | §3.3       | Liability waiver                               | Versioned forms and acknowledgements; no waiver, no paper date                                      | J1 to J5             | DEC-095  |
-| PA-02 | SPK-PAY-013            | §3.15      | Class price by sessions remaining              | Full term price always (`facility-class.spec.ts`)                                                   | G2                   | DEC-096  |
-| PA-03 | SPK-PAY-014            | §3.15      | Camp price tiers and add-ons                   | Absent                                                                                              | G3                   | DEC-097  |
-| PA-04 | SPK-PAY-015            | §3.15      | Member and non-member price on one offering    | Absent                                                                                              | G3, G8               | DEC-098  |
-| PA-05 | SPK-COMMS-009          | §3.18      | Season email templates and sequences           | Staff-composed messages only; no template, no sequence                                              | K1 to K3             | DEC-099  |
-| PA-06 | SPK-SCHED-010          | §3.7       | Lobby and public schedule views                | Absent; standings refuse anonymous readers (`facility-league.spec.ts`)                              | N1 to N4, F14        | DEC-100  |
-| PA-07 | SPK-REG-012            | §3.3       | Uniform purchase during registration           | Jersey numbers on rosters only                                                                      | H5, H6               | DEC-101  |
-| PA-08 | SPK-PAY-016            | §3.16      | Open-amount register line                      | Refused (`facility-register.spec.ts`)                                                               | H2, H9, G12          | DEC-102  |
-| PA-09 | SPK-COND-005           | §3.16      | Rental-group rosters with waivers              | Absent                                                                                              | D18, J1, I2          | DEC-103  |
-| PA-10 | SPK-COMP-006           | §3.4       | Team waiting list                              | Absent; a full division refuses the team (`facility-league.spec.ts`)                                | D10                  | DEC-104  |
-| PA-11 | SPK-UX-002, SPK-UX-011 | §2.2, §2.5 | Customer destinations and plain pending states | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`) | none (owner request) | DEC-107  |
+| Id    | Proposed requirement   | Section    | Need                                                     | Today (**Verified**)                                                                                | Questionnaire rows             | Decision                  |
+| ----- | ---------------------- | ---------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------- |
+| PA-01 | SPK-REG-011            | §3.3       | Liability waiver                                         | Versioned forms and acknowledgements; no waiver, no paper date                                      | J1 to J5                       | DEC-095                   |
+| PA-02 | SPK-PAY-013            | §3.15      | Class price by sessions remaining                        | Full term price always (`facility-class.spec.ts`)                                                   | G2                             | DEC-096                   |
+| PA-03 | SPK-PAY-014            | §3.15      | Camp price tiers and add-ons                             | Absent                                                                                              | G3                             | DEC-097                   |
+| PA-04 | SPK-PAY-015            | §3.15      | Member and non-member price on one offering              | Absent                                                                                              | G3, G8                         | DEC-098                   |
+| PA-05 | SPK-COMMS-009          | §3.18      | Season email templates and sequences                     | Staff-composed messages only; no template, no sequence                                              | K1 to K3                       | DEC-099                   |
+| PA-06 | SPK-SCHED-010          | §3.7       | Lobby and public schedule views                          | Absent; standings refuse anonymous readers (`facility-league.spec.ts`)                              | N1 to N4, F14                  | DEC-100                   |
+| PA-07 | SPK-REG-012            | §3.3       | Uniform purchase during registration                     | Jersey numbers on rosters only                                                                      | H5, H6                         | DEC-101                   |
+| PA-08 | SPK-PAY-016            | §3.16      | Open-amount register line                                | Refused (`facility-register.spec.ts`)                                                               | H2, H9, G12                    | DEC-102                   |
+| PA-09 | SPK-COND-005           | §3.16      | Rental-group rosters with waivers                        | Absent                                                                                              | D18, J1, I2                    | DEC-103                   |
+| PA-10 | SPK-COMP-006           | §3.4       | Team waiting list                                        | Absent; a full division refuses the team (`facility-league.spec.ts`)                                | D10                            | DEC-104                   |
+| PA-11 | SPK-UX-002, SPK-UX-011 | §2.2, §2.5 | Customer destinations and plain pending states           | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`) | none (owner request)           | DEC-107                   |
+| PA-12 | SPK-COMMS-010          | §3.18      | Messages between a family and a coach, and a team thread | Built behind capability `coach_messaging`, off by default (`message-threads.spec.ts`)               | none (handoff open decision 8) | DEC-108, DEC-109, DEC-110 |
 
 ## 4. Amendments
 
@@ -206,6 +209,42 @@ Before acceptance: renaming tab labels and moving codes into a support fold chan
 Open values (**Pending decision**, DEC-107): accept, edit or reject the new labels; whether the family calendar may stop being a separate screen (SCR-C-19); the vocabulary list; whether error codes and correlation references may move into the support fold or must stay visible (§4.10 requires them to be available, not prominent).
 
 Today (**Verified** by inspection, 2026-11-16): the tab titles are Home, Discover, Schedule, Teams and Account (`apps/mobile/src/navigation/destinations.ts`); the pending-decision state of `apps/mobile/src/ui/StateView.tsx` reads "… is not available yet: it depends on DEC-…, which has not been decided (owner: …)", and 30 places in `apps/mobile/src` render it outside tests; the turned-off state names DEC-016 and the capability's own record; the open cart is reachable from Discover only.
+
+### PA-12. Messages between a family and a coach, and a team thread
+
+From the redesign handoff (parent app M 4d "Message the coach" and M 1i "Team chat"; staff "Coach · Team messages"; handoff open decision 8), received on 2026-12-12. **Proposed**; nothing in this section is accepted. It is built behind one conditional capability, `coach_messaging`, which starts off for every organization (DEC-016) and is turned on only under DEC-108.
+
+**SPK-COMMS-010** (new, **Proposed**): messages through the park
+
+The system must let a family and the coach of a team the family plays on write to each other inside the product:
+
+- **Who writes to whom.** A conversation is between one adult customer and the coaches of one team, about one participant: the adult themselves (an adult player), or a child the adult may act for with the permission to receive messages. The coaches are the people who hold the team's coach role (captain or co-captain of the team entry) at the time; the system derives them from the team's records and never from an identifier the client supplies. A child's own account does not open or write a conversation. A person who coaches the team does not open a family conversation with it.
+- **Privacy.** Neither side sees the other's phone number or email address; the product shows names only. A conversation and its existence are private to its participants (protected, §4.10).
+- **The event.** A conversation started from a game begins with that game; a message may carry one game of the team as an event card, on which the family can answer the existing availability question in place (SPK-CAP-003).
+- **The team's thread.** Each team has at most one thread. Only its coaches post in it, to every family of the team. A family's answer to a post is private to the coaches and is shown to them as such; other families never see it. A coach's post shows how many of the team's participants have had it read.
+- **Reading.** Each participant has an unread count; a new message reaches the other side as an operational in-app notice that names the team and no message text, and reading the conversation clears it. Push, email and text delivery follow the organization's channel decisions (DEC-020, DEC-062) and are not chosen by this requirement.
+- **Who else may read.** Named staff roles may read a team's conversations for safeguarding, only with a stated reason, and every such read is audited with the reader, the reason and the conversation, never the text.
+- **Keeping and withdrawing.** Messages are append-only. The writer may withdraw a message: participants then see that a message was withdrawn, not what it said; the original stays available to a safeguarding review. Nothing is deleted by a participant.
+- **Limits.** A message has a maximum length, and a writer has a maximum number of messages and of new conversations per period; a refusal says so and never loses what was typed.
+- **Leaving.** A coach who no longer holds the role, and a family whose participant has left the team or whose authority has ended, lose access at once; the next coach of the team sees the team's conversations.
+
+Built as proposed defaults (**Verified** by the tests named, 2026-12-12; each is a default awaiting its decision):
+
+| Rule                | Built                                                                                                                                                                                                                      | Test                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Parties             | Adult with `receive_messages` over the participant (or the participant themselves, an adult); coaches are the captain and co-captains of the team entry; a second guardian does not read the first guardian's conversation | `message-threads.spec.ts`        |
+| Team context only   | A team entry. A class or camp coach (a workforce assignment) is not a party: **not built**, see open values                                                                                                                | none                             |
+| Safeguarding review | `general_manager` and `system_administrator`, `POST /v1/message-thread-reviews` with a reason of at least 10 characters, one audit record per conversation read; no staff screen                                           | `message-threads.spec.ts`        |
+| Withdrawal          | By the writer at any time; a correction row, the message row is never changed                                                                                                                                              | `message-threads-schema.spec.ts` |
+| Limits              | 1,000 characters; 10 messages a minute and 200 a day per writer; 20 new conversations a day per adult                                                                                                                      | `message-threads.spec.ts`        |
+| Notice              | Operational, protected, in-app; one per run of unread messages in a family conversation                                                                                                                                    | `message-threads.spec.ts`        |
+| Off                 | Opening and posting are refused with `CAPABILITY_DISABLED`; reading, marking read and withdrawing stay possible                                                                                                            | `message-threads.spec.ts`        |
+
+Open values (**Pending decision**): DEC-108 (accept, edit or reject; who may write to whom, including whether a second guardian of the same child shares the conversation, whether class and camp coaches are included, and whether an adult team's captain is a "coach" for this purpose); DEC-109 (which staff roles may review, whether review needs a second person, how long messages and withdrawn text are kept, and how a deletion request is answered); DEC-110 (the length and rate limits, whether withdrawal has a time window, and whether the product states a usual reply time). Text-message fallback ("Text them") is not part of this amendment: it waits for DEC-020 and DEC-062.
+
+Before acceptance: with the capability off (the default) no customer or staff screen offers a control to write, and the API refuses the commands. The demo dataset turns every capability on and is synthetic.
+
+Today (**Verified**, `apps/api/src/modules/communications/__tests__/message-threads.spec.ts`, `message-threads-schema.spec.ts`; `apps/mobile/src/screens/messages/__tests__/`; `apps/staff/src/screens/crew/__tests__/TeamMessagesScreen.test.tsx`): the behaviour above, in tests against the in-process database and rendered screens. Not verified: delivery outside the app, behaviour on a phone, and use by a facility (§6.2, §6.3).
 
 ## 5. Found in the same review, not drafted
 

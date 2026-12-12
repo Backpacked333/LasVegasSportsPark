@@ -72,6 +72,9 @@ export const DEFAULT_COMMUNICATIONS_POLICY: CommunicationsPolicy = {
     team_waiting_list: 'operational',
     // S 4d: an injury report about a child is safety information for the guardians.
     injury_report: 'operational',
+    // SPK-COMMS-010 (proposed amendment PA-12): a message between a family and a coach concerns
+    // the participant's team, never marketing.
+    thread_message: 'operational',
     renewal_opportunity: 'promotional',
     staff_broadcast: 'choose',
   },

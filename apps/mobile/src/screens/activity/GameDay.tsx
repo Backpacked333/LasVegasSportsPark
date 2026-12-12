@@ -14,9 +14,10 @@
  *   going" with Change); Change, or no answer yet, shows the answer control (`GameAnswer`, the same
  *   as Home: one shared answer). "Enough to play" needs a players-needed figure per game:
  *   **Pending decision** (`PROPOSED.playersNeeded`), hidden.
- * - "Check in" opens the pass on that person (row 4); "Team chat" needs a messaging API:
- *   **Proposed** (`PROPOSED.teamChat`), shown disabled with the "Proposed" tag. "Message the coach"
- *   opens M 4d in its proposed state.
+ * - "Check in" opens the pass on that person (row 4). "Team chat" opens the team's thread
+ *   (`/messages/team`, SPK-COMMS-010 **Proposed**, PA-12) while the organization has messages with
+ *   the coach turned on, and is not shown while it is off. "Message the coach" opens M 4d, which
+ *   says so itself when the switch is off.
  * - Standings: the viewer's side's recent form (W/D/L, oldest first) and the division's table with
  *   the viewer's row highlighted and the playoff cut as a dashed line; the card opens the full
  *   standings and results (row 5, `/team/{entryId}/standings`).
@@ -26,6 +27,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useContext, useState } from 'react';
 import { Linking, Platform, Pressable, Share, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { answerSentence, recordedAnswer, type Answer } from '../../features/home/answers';
 import { GameAnswer } from '../../features/home/GameAnswer';
@@ -41,7 +43,6 @@ import { Avatar, initialsFor } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { personColorOf } from '../../ui/person-colors';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import {
   elevation,
@@ -194,6 +195,8 @@ export function GameDay({
   const side: FixtureSide | null =
     mine === 'home' ? fixture.home : mine === 'away' ? (fixture.away ?? null) : null;
   const person = answeringPerson(fixture, workspace, people);
+  // Team chat is offered only while the organization has it turned on (SPK-COMMS-010, proposed).
+  const teamChat = usePermissions().isCapabilityEnabled('coach_messaging') === true;
   const [changing, setChanging] = useState(false);
   const field = venue?.resources[0]?.name ?? 'Field not set yet';
   const query = mapsQuery(facility.data, venue?.facilityName ?? null);
@@ -430,19 +433,22 @@ export function GameDay({
             testID="game-day-check-in"
           />
         </View>
-        {PROPOSED.teamChat ? null : (
-          <View style={[styles.flex, styles.proposed]} testID="game-day-team-chat">
+        {side && teamChat ? (
+          <View style={styles.flex} testID="game-day-team-chat">
             <Button
               label="Team chat"
               icon="chat"
               variant="secondary"
               block
-              disabled
-              onPress={() => undefined}
+              onPress={() =>
+                router.push({
+                  pathname: '/messages/team',
+                  params: { teamEntryId: side.entryId },
+                } as Href)
+              }
             />
-            <StatusBadge tone="pending" label="Proposed" />
           </View>
-        )}
+        ) : null}
       </View>
       <Pressable
         onPress={() =>
@@ -598,7 +604,6 @@ const useStyles = makeStyles(({ colors }) => ({
     alignItems: 'flex-start',
   },
   flex: { flex: 1 },
-  proposed: { gap: spacing.xs, alignItems: 'center' },
   link: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,42 +1,37 @@
 /**
  * Handoff M 4d Message the coach (from "Message the coach" on Game day M 1i, or a cancelled game's
- * card M 3g; ADR-008 visual system v2). **Pending decision**: a messaging API (handoff open
- * decision 8: team threads, one-to-one through the park with phone numbers private, SMS fallback)
- * does not exist, so the screen is built as designed in its **Proposed** state, with nothing faked:
+ * card M 3g; ADR-008 visual system v2). SPK-COMMS-010, **Proposed** (PA-12; decision records
+ * DEC-108 to DEC-110): a conversation between an adult of the family and the coach of a team the
+ * family plays on, through the park.
  *
- * - The header names the coach (the team's captain, as a youth team's coach is recorded, from the
- *   team workspace `GET /v1/team-entries/{id}` roles, named through `GET /v1/person-names` when the account may read the name) and the team.
- * - The thread starts with the event it is about: the game's card (`GET /v1/fixtures/{id}`), with a
- *   cancelled game marked ✕ in words. No messages are shown: none can exist yet.
- * - Quick replies ("{child} will be late", "Thank you!", "Who has the ball?") and the message field
- *   are drawn disabled with the purple "Proposed" tag, and the screen says what to do meanwhile
- *   (write to the desk, which reaches the coach through the park).
+ * - `GET /v1/message-contexts?fixtureId=` (or `teamEntryId=`) says whom this account may write to
+ *   and about whom: the coach is whoever holds the team's coach role, read by the API, never an id
+ *   this screen supplies. With two children on the team the person picks whom it is about.
+ * - The conversation starts with the event it is about: the game's card, which the first message
+ *   carries. A cancelled game is marked ✕ in words.
+ * - Quick replies ("{child} will be late", "Thank you!", "Who has the ball?") send at once.
+ *   Messages on their way, "Read", withdrawing and "Going" on an event card are `ThreadView`'s.
+ * - While the organization has "Messages with the coach" turned off, the screen says so in the
+ *   app's turned-off state, keeps what was already written readable, and offers "Write to the
+ *   desk". Nothing is drawn as a mock.
+ * - "Text them" is not offered: SMS is a **Pending decision** (DEC-020, DEC-062).
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useContext } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
-import { useHousehold } from '../../features/home/household';
-import { fixtureTitle } from '../../features/today/fixture-model';
-import { usePersonNames } from '../../features/today/queries';
-import { formatWhen, zoneOf } from '../../features/today/time';
+import { holds, useHousehold } from '../../features/home/household';
+import { ThreadView, type GoingPerson } from '../../features/messages/ThreadView';
 import { RequireSession } from '../../session/RequireSession';
-import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
+import { CapabilityGate } from '../../ui/CapabilityGate';
+import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
-import { StatusBadge } from '../../ui/StatusBadge';
-import { Text } from '../../ui/Text';
-import {
-  fonts,
-  layout,
-  makeStyles,
-  MIN_TOUCH_SIZE,
-  radius,
-  spacing,
-  useTheme,
-} from '../../ui/theme';
+import { SegmentedControl } from '../../ui/SegmentedControl';
+import { makeStyles, spacing } from '../../ui/theme';
+
+export const COACH_MESSAGING = 'coach_messaging' as const;
 
 /** The quick replies of the design, with the child's name. */
 export function quickReplies(childName: string | null): string[] {
@@ -47,216 +42,171 @@ export function quickReplies(childName: string | null): string[] {
   ];
 }
 
-function Thread({ fixtureId }: { fixtureId: string | null }) {
+/** "Coach Ana Ruiz", "Coach Ana Ruiz and Coach Ben Ortiz", or "The coach" when none is named. */
+export function coachTitle(coaches: readonly { displayName: string }[]): string {
+  if (coaches.length === 0) return 'The coach';
+  return coaches.map((coach) => `Coach ${coach.displayName}`).join(' and ');
+}
+
+export interface MessageCoachProps {
+  fixtureId: string | null;
+  /** Without a game: the team the conversation is with (a notice about the conversation). */
+  teamEntryId?: string | null;
+  /** Whom the conversation is about, when the link names them. */
+  subjectPersonId?: string | null;
+}
+
+function Conversation({
+  fixtureId,
+  teamEntryId = null,
+  subjectPersonId = null,
+}: MessageCoachProps) {
   const styles = useStyles();
-  const theme = useTheme();
   const router = useRouter();
-  const insets = useContext(SafeAreaInsetsContext);
-  const { me, people } = useHousehold();
-  const fixture = useApiQuery({
-    path: '/fixtures/{id}',
-    request: { path: { id: fixtureId ?? '' } },
-    enabled: !!fixtureId,
+  const permissions = usePermissions();
+  const { people } = useHousehold();
+  const contexts = useApiQuery({
+    path: '/message-contexts',
+    request: { query: fixtureId ? { fixtureId } : { teamEntryId: teamEntryId ?? '' } },
+    enabled: !!fixtureId || !!teamEntryId,
   });
-  const entryId = fixture.data?.home.entryId ?? null;
-  const home = useApiQuery({
-    path: '/team-entries/{id}',
-    request: { path: { id: entryId ?? '' } },
-    enabled: !!entryId,
-  });
-  const awayId = fixture.data?.away?.entryId ?? null;
-  const away = useApiQuery({
-    path: '/team-entries/{id}',
-    request: { path: { id: awayId ?? '' } },
-    enabled: !!awayId && home.isError,
-  });
-  const workspace = home.data ?? away.data;
-  // A youth team's coach is the team's captain in the API (team roles: captain, co-captain).
-  const coachId =
-    workspace?.roles.find((r) => r.role === 'captain' && r.effectiveTo === null)?.personId ?? null;
-  const names = usePersonNames(coachId ? [coachId] : [], me.data);
-  const coachName = coachId ? names.get(coachId) : undefined;
-  const coach = coachName && coachName !== 'Family member' ? `Coach ${coachName}` : 'The coach';
-  const roster = new Set((workspace?.roster ?? []).map((m) => m.personId));
-  const child = people.find((p) => !p.self && roster.has(p.id)) ?? people.find((p) => !p.self);
-  const detail = fixture.data;
-  const zone = zoneOf(detail?.venue?.timezone).zone;
-  const cancelled = detail?.status === 'canceled';
+  const [chosen, setChosen] = useState<string | null>(subjectPersonId);
+  const on = permissions.isCapabilityEnabled(COACH_MESSAGING) === true;
+  const desk = (
+    <View style={styles.desk}>
+      <Button
+        label="Write to the desk"
+        variant="secondary"
+        onPress={() => router.push('/support')}
+        testID="message-desk"
+      />
+    </View>
+  );
 
   return (
-    <View style={styles.page} testID="message-coach">
-      <View style={[styles.bar, { paddingTop: (insets?.top ?? 0) + spacing.xs }]}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.barButton}
-        >
-          <Icon name="arrow_back" size={24} color={theme.colors.primary} />
-        </Pressable>
-        <Avatar name={coach} id={coachId ?? undefined} size={44} decorative />
-        <View style={styles.flex}>
-          <Text style={styles.coach} accessibilityRole="header">
-            {coach}
-          </Text>
-          <Text variant="footnote" tone="muted">
-            {workspace?.team.name ?? 'Your team'}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.thread}>
-        <Text variant="footnote" tone="muted" style={styles.day}>
-          Today
-        </Text>
-        {detail ? (
-          <View
-            style={[styles.event, cancelled ? styles.eventCancelled : null]}
-            accessible
-            accessibilityLabel={`${fixtureTitle(detail)}${cancelled ? ', cancelled' : ''}${detail.scheduledStart ? `, ${formatWhen(detail.scheduledStart, zone)}` : ''}`}
-            testID="message-event"
-          >
-            {cancelled ? <Text style={styles.cross}>✕</Text> : null}
-            <Icon name="sports_soccer" size={18} color={theme.colors.textMuted} />
-            <Text variant="callout" style={styles.flex}>
-              <Text style={styles.bold}>{fixtureTitle(detail)}</Text>
-              {cancelled ? ' cancelled' : ''}
-              {detail.scheduledStart ? ` · ${formatWhen(detail.scheduledStart, zone)}` : ''}
-            </Text>
-          </View>
-        ) : null}
-        <View style={styles.proposedBox} testID="message-proposed">
-          <StatusBadge tone="pending" label="Proposed" />
-          <Text variant="callout">
-            Messaging the coach through the park is coming: your number stays private both ways. For
-            now, write to the front desk and they will pass it on.
-          </Text>
-          <Button
-            label="Write to the desk"
-            variant="secondary"
-            onPress={() => router.push('/support')}
+    <QueryBoundary
+      query={contexts}
+      label="messages"
+      hideUpdated
+      isEmpty={(data) => data.items.length === 0}
+      empty={{
+        title: 'No coach to write to here',
+        description:
+          'You can write to the coach of a team you or your child plays on. For anything else, write to the front desk.',
+        actionLabel: 'Write to the desk',
+        onAction: () => router.push('/support'),
+      }}
+    >
+      {(data) => {
+        const context =
+          data.items.find((item) => item.subject.personId === chosen) ?? data.items[0];
+        if (!context) return null;
+        const person = people.find((p) => p.id === context.subject.personId);
+        const self = person?.self === true;
+        const given = person?.givenName ?? context.subject.displayName;
+        const going: GoingPerson[] = [
+          {
+            personId: context.subject.personId,
+            name: given,
+            self,
+            mayAnswer: self || holds(person, 'register'),
+          },
+        ];
+        const noCoach = context.coaches.length === 0;
+        const first = context.coaches[0];
+        return (
+          <ThreadView
+            testID="message-coach"
+            title={coachTitle(context.coaches)}
+            subtitle={self ? context.contextName : `${context.contextName} · about ${given}`}
+            avatarId={first?.personId}
+            avatarName={first?.displayName}
+            kind="direct"
+            viewerSide="family"
+            threadId={context.directThreadId}
+            target={{
+              threadId: context.directThreadId,
+              open: {
+                kind: 'direct',
+                contextType: context.contextType,
+                contextId: context.contextId,
+                subjectPersonId: context.subject.personId,
+              },
+            }}
+            canPost={on && context.canMessageCoach}
+            closedReason={
+              on && noCoach ? 'This team has no coach to write to yet. Write to the desk.' : null
+            }
+            maxBodyLength={context.maxBodyLength}
+            pendingAbout={context.about}
+            quick={quickReplies(self ? null : given)}
+            goingPeople={going}
+            placeholder={first ? `Message ${first.displayName}` : 'Message the coach'}
+            emptyText={
+              on
+                ? 'No messages yet. Write to the coach below.'
+                : 'No messages in this conversation.'
+            }
+            top={
+              <>
+                {on ? null : desk}
+                {on && noCoach ? desk : null}
+                {data.items.length > 1 ? (
+                  <SegmentedControl
+                    label="Who the conversation is about"
+                    pattern="radio"
+                    segments={data.items.map((item) => ({
+                      value: item.subject.personId,
+                      label:
+                        people.find((p) => p.id === item.subject.personId)?.label ??
+                        item.subject.displayName,
+                    }))}
+                    value={context.subject.personId}
+                    onChange={setChosen}
+                    testID="message-about-person"
+                  />
+                ) : null}
+              </>
+            }
           />
-        </View>
-      </View>
-
-      <View style={styles.composer}>
-        <View style={styles.replies} accessibilityLabel="Quick replies, proposed">
-          {quickReplies(child?.givenName ?? null).map((reply) => (
-            <View key={reply} style={styles.reply} accessibilityState={{ disabled: true }}>
-              <Text style={styles.replyText}>{reply}</Text>
-            </View>
-          ))}
-        </View>
-        <View style={styles.inputRow}>
-          <TextInput
-            editable={false}
-            placeholder={`Message ${coachName && coachName !== 'Family member' ? coachName : 'the coach'}`}
-            placeholderTextColor={theme.colors.textMuted}
-            accessibilityLabel="Message, proposed: not available yet"
-            accessibilityState={{ disabled: true }}
-            style={styles.input}
-          />
-          <View style={styles.send} accessibilityElementsHidden>
-            <Icon name="arrow_upward" size={22} color={theme.colors.primaryText} />
-          </View>
-        </View>
-      </View>
-    </View>
+        );
+      }}
+    </QueryBoundary>
   );
 }
 
-export function MessageCoachScreen({ fixtureId }: { fixtureId: string | null }) {
+export function MessageCoachScreen(props: MessageCoachProps) {
   return (
-    <Screen>
+    <Screen scroll={false}>
       <RequireSession what="messages">
-        <Thread fixtureId={fixtureId} />
+        <CapabilityGate
+          capability={COACH_MESSAGING}
+          whenOff="notice"
+          stillAvailable="What was already written stays readable here."
+        >
+          <Conversation {...props} />
+        </CapabilityGate>
       </RequireSession>
     </Screen>
   );
 }
 
-/** Route entry: `/messages/coach?fixtureId=<id>` (an opaque id only). */
+/** Route entry: `/messages/coach?fixtureId=<id>` (opaque ids only, §4.14). */
 export function MessageCoachRoute() {
-  const { fixtureId } = useLocalSearchParams<{ fixtureId?: string }>();
-  return <MessageCoachScreen fixtureId={typeof fixtureId === 'string' ? fixtureId : null} />;
+  const { fixtureId, teamEntryId, person } = useLocalSearchParams<{
+    fixtureId?: string;
+    teamEntryId?: string;
+    person?: string;
+  }>();
+  return (
+    <MessageCoachScreen
+      fixtureId={typeof fixtureId === 'string' ? fixtureId : null}
+      teamEntryId={typeof teamEntryId === 'string' ? teamEntryId : null}
+      subjectPersonId={typeof person === 'string' ? person : null}
+    />
+  );
 }
 
-const useStyles = makeStyles(({ colors }) => ({
-  page: { flex: 1 },
-  flex: { flex: 1 },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  barButton: {
-    minWidth: MIN_TOUCH_SIZE,
-    minHeight: MIN_TOUCH_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coach: { ...fonts.bold, fontSize: 17, lineHeight: 22, color: colors.text },
-  thread: { padding: layout.gutter, gap: spacing.md },
-  day: { textAlign: 'center' },
-  event: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  eventCancelled: { borderColor: colors.danger },
-  cross: { ...fonts.bold, color: colors.danger },
-  bold: { ...fonts.bold },
-  proposedBox: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'flex-start',
-  },
-  composer: {
-    marginTop: 'auto',
-    padding: spacing.md,
-    gap: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  replies: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  reply: {
-    paddingHorizontal: spacing.md,
-    minHeight: 36,
-    justifyContent: 'center',
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.control,
-    opacity: 0.6,
-  },
-  replyText: { ...fonts.semibold, fontSize: 14, color: colors.text },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  input: {
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    color: colors.text,
-  },
-  send: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.control,
-  },
+const useStyles = makeStyles(() => ({
+  desk: { alignItems: 'flex-start', gap: spacing.sm },
 }));

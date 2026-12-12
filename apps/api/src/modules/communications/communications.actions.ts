@@ -57,6 +57,13 @@ const SEQUENCE_MANAGER_ROLES: readonly StaffRole[] = [
 ];
 
 /**
+ * Staff who may read a team's threads for safeguarding (SPK-COMMS-010, proposed amendment PA-12):
+ * the general manager and the system administrator, each read audited with its reason. Proposed
+ * roles; who reviews, and whether a dedicated safeguarding role is wanted, is DEC-109.
+ */
+const THREAD_REVIEW_ROLES: readonly StaffRole[] = ['general_manager', 'system_administrator'];
+
+/**
  * Communications actions (specification §3.18). Customer-facing actions are self-only: a person
  * reads their own inbox, chooses their own channels and manages their own calendar feeds. Including
  * another person in a calendar feed requires `view` over that person (SPK-IAM-003, SPK-COMMS-008).
@@ -178,6 +185,35 @@ export const CommunicationsActions = defineActions({
     description: 'Skip a scheduled message so it is not sent',
     staffRoles: SEQUENCE_MANAGER_ROLES,
     requirements: ['SPK-COMMS-009'],
+  },
+  // SPK-COMMS-010 (proposed amendment PA-12, DEC-108): messages between a family and a coach
+  // through the park, and the team thread. Opening a thread and writing a message name the
+  // capability; reading, marking read and withdrawing never do.
+  messageCoach: {
+    id: 'communications.message_coach',
+    description:
+      'Write to and read the conversation with the coaches of a team, for oneself or for a participant one receives messages for',
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'receive_messages',
+    capability: 'coach_messaging',
+    requirements: ['SPK-COMMS-010', 'SPK-IAM-003', 'SPK-IAM-006'],
+  },
+  coachTeamMessages: {
+    id: 'communications.coach_team_messages',
+    description:
+      'As a team’s captain or co-captain (its coach): read and answer its families’ conversations and post to the team thread',
+    staffRoles: [],
+    teamRole: 'co_captain',
+    capability: 'coach_messaging',
+    requirements: ['SPK-COMMS-010', 'SPK-CAP-001'],
+  },
+  reviewMessageThreads: {
+    id: 'communications.review_message_threads',
+    description:
+      'Safeguarding review: read the threads of a team with their original text, giving a reason; every read is audited',
+    staffRoles: THREAD_REVIEW_ROLES,
+    requirements: ['SPK-COMMS-010', '§4.14'],
   },
   includeInCalendarFeed: {
     id: 'communications.include_in_calendar_feed',

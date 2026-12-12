@@ -508,7 +508,7 @@ issue (competition, migration 0472; workforce implements the `sessionCoverage` p
   are not in the API); a coach asking for a swap from the phone (the request is today the
   decline reason and the manager's proposed replacement).
 
-**Pending decisions and limits:** messaging (open decision 8) for the family texts beyond the
+**Pending decisions and limits:** text messages to families (DEC-020, DEC-062) beyond the
 injury notice; assessments reach families only after a program manager approves them
 (SPK-YOUTH-005); the demo's sales all fall on the seed day (payments cannot be backdated), so the
 chart shows one bar; approving a swap offers the slot: the session's coach changes once the person
@@ -542,8 +542,9 @@ language of the drawn phone screens (S 1d, S 2d, S 3g, S 4d, S 5c): a night head
   and then a place (tap, Enter / Space; Escape lets go; each move announced). "Auto-fill fairly"
   keeps the keeper and starts the fewest minutes. Save with Undo, Share. API added (competition
   migration 0475): `GET/POST /fixtures/{id}/lineup`, `POST /fixtures/{id}/lineup/share`; minutes
-  come from the coach's game logs. **Verified.** **Pending decision 8:** sharing is recorded and
-  announced (`competition.lineup_shared`), but no notice reaches families until messaging exists.
+  come from the coach's game logs. **Verified.** **Pending decision:** sharing is recorded and
+  announced (`competition.lineup_shared`), but no notice is composed for families from it yet; the
+  coach can post in the team's thread (Messages, **Proposed**, PA-12).
 - **Coach · Live game day** (`/workspace/fixtures/:id/game-day`, night): ± per team (our goal
   asks the scorer and assist), the timeline, Sub, Half time, Injury, "End game · 3–1". The game is
   kept on this phone (ids and minutes only) and sent as the side's game log with every player's
@@ -552,10 +553,19 @@ language of the drawn phone screens (S 1d, S 2d, S 3g, S 4d, S 5c): a night head
   referee's report, which is checked against it. **Verified.** **Proposed:** the Injury button
   opens `INJURY_REPORT_PATH` (`/workspace/report-problem?fixtureId=…&injury=1`), to be pointed at
   the injury report (S 4d) route when it is merged.
-- **Coach · Team messages** (`/workspace/messages`): **Pending decision 8** (a messaging API).
-  One thread per real team; private replies "to you only", read counts, event and poll cards and
-  "Text them" are drawn in the proposed state; every send control is disabled with the reason
-  (`TEAM_MESSAGING_AVAILABLE = false`). No messages, real or invented. Phone numbers never shown.
+- **Coach · Messages** (`/workspace/messages`, `src/screens/crew/TeamMessagesScreen.tsx`):
+  **Proposed** (SPK-COMMS-010, PA-12; DEC-108 to DEC-110), behind the organization's
+  `coach_messaging` switch; **Verified** by `crew/__tests__/TeamMessagesScreen.test.tsx`. For each
+  team the coach coaches: the team's thread and the families' conversations with what is unread
+  (`GET /v1/me/message-threads?side=coach`). A family's conversation is read (and marked read) and
+  answered in place. The team's thread posts to everyone, can carry a game as an event card, shows
+  "Read by 7 of 9", and lists a parent's answer under the post marked "to you only"; "Answer"
+  writes in that family's conversation. The writer can withdraw a message. A refused send keeps
+  what was typed and shows the error with "Try again" (same idempotency key). Names only: phone
+  numbers and email addresses are never read or shown. Off (the default): the turned-off state,
+  history readable, nothing to send (`CrewScreens.test.tsx`). **Pending decision** DEC-020,
+  DEC-062: "Text them" stays disabled with its pending tag. **Not built:** polls; a screen for the
+  safeguarding review (`POST /v1/message-thread-reviews` exists, with no screen).
 - **Referee home** (`/workspace/referee`): requests with Accept (at once, so Today's "no referee"
   issue clears on its next read; Undo withdraws) and Can't (one-tap reason, `POST
 /assignments/{id}/decline`), confirmed games with their fee, availability (`GET/POST

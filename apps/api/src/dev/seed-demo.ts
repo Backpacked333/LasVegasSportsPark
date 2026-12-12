@@ -29,6 +29,7 @@ import { seedSpaces } from './demo/spaces';
 import { seedStaffToday } from './demo/staff-today';
 import { seedStaffSchedule } from './demo/staff-schedule';
 import { seedStaffCoach } from './demo/staff-coach';
+import { seedCoachMessages } from './demo/coach-messages';
 import { seedStaffCrew } from './demo/staff-crew';
 import {
   assertSeedAllowed,
@@ -159,6 +160,8 @@ export async function seedDemo(
   await seedStaffSchedule(ctx, staff, spaces, catalog, families);
   await seedStaffCoach(ctx, staff);
   const crew = await seedStaffCrew(ctx, staff, spaces);
+  ctx.log('messages with coaches');
+  await seedCoachMessages(ctx, staff, base.child.personId);
   ctx.log('done');
 
   const slug = ctx.organizationSlug;
