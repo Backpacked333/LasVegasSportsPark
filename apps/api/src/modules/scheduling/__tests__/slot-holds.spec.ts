@@ -1,6 +1,7 @@
 import { DomainError, newId, type Principal, type SlotHold } from '@sportspark/contracts';
 import { tstzrange } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { UnitOfWork } from '../../../kernel';
 import { createTestApp, staffPrincipal, type TestApp } from '../../../testing';
 import { createPersonFixture } from '../../identity/testing/identity-fixtures';
 import { EventsService } from '../services/events.service';
@@ -27,10 +28,7 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
 
   const staff = async (roles: Parameters<typeof staffPrincipal>[1]): Promise<Principal> =>
     staffPrincipal(t.organizationId, roles, {
-      personId: await createPersonFixture(
-        { db: t.db, organizationId: t.organizationId },
-        { kind: 'adult' },
-      ),
+      personId: await createPersonFixture(t, { kind: 'adult' }),
     });
 
   beforeAll(async () => {
@@ -403,7 +401,7 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
   it('SPK-SCHED-011: a consumed hold releases its range to the consumer inside the same unit of work, and a failed unit leaves the hold standing', async () => {
     const hold = await holds.place(desk, slot('2026-11-13', '09:00', '10:30'), null);
     const bookingId = newId();
-    const uow = t.app.get((await import('../../../kernel')).UnitOfWork);
+    const uow = t.app.get(UnitOfWork);
     // the booking's unit fails after consuming: everything rolls back, the hold still holds
     await expect(
       uow.run(async ({ trx }) => {
