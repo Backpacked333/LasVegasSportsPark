@@ -567,6 +567,34 @@ describe('SCR-C-19 family calendar in Calendar (PA-11)', () => {
     ).toBeSelected();
   });
 
+  it('tour issue 11 (SPK-YOUTH-007): two children in the same session are two rows in "Everyone", one each', async () => {
+    const leo = calendarItem({
+      id: 'enrollment:leo:same-session',
+      personId: CHILD_TWO,
+      enrollmentId: '0192f1a0-0000-7000-8000-00000000d00a',
+    });
+    const app = createTestApp({
+      routes: familyRoutes({
+        'GET /me/family-calendar': (req) =>
+          fakeResponse(
+            200,
+            req.query.from === WINDOW_0.from
+              ? calendar([SKILLS, leo], { participants: [SELF, CHILD, CHILD_TWO] })
+              : calendar([], { participants: [SELF, CHILD, CHILD_TWO] }),
+          ),
+        'GET /person-names': names({ [CHILD]: 'Sam', [CHILD_TWO]: 'Leo' }),
+      }),
+    });
+    render(<ScheduleScreen />, { wrapper: app.wrapper });
+    const saturday = await screen.findByTestId('day-2026-10-24');
+    expect(await within(saturday).findByRole('button', { name: SKILLS_ROW })).toBeOnTheScreen();
+    expect(
+      await within(saturday).findByRole('button', {
+        name: 'Junior Skills. 10:00 AM to 11:00 AM PDT. For: Leo',
+      }),
+    ).toBeOnTheScreen();
+  });
+
   it('SPK-IAM-003: offers a filter only for people the API includes, and filters to one person', async () => {
     const app = createTestApp({ routes: familyRoutes() });
     render(<ScheduleScreen />, { wrapper: app.wrapper });
