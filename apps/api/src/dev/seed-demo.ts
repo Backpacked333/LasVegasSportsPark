@@ -16,6 +16,7 @@ import {
 } from './demo/context';
 import { seedCompetitions, seedLeague } from './demo/league';
 import { seedMessageSequence, seedSeasonSchedule } from './demo/messages';
+import { seedDeskRules } from './demo/desk-rules';
 import { seedFrontDesk } from './demo/front-desk';
 import { seedParentAccount } from './demo/parent-account';
 import { nameParentHousehold, seedParentCore } from './demo/parent-core';
@@ -165,6 +166,9 @@ export async function seedDemo(
   const crew = await seedStaffCrew(ctx, staff, spaces);
   ctx.log('messages with coaches');
   await seedCoachMessages(ctx, staff, base.child.personId);
+  ctx.log('desk and schedule rules');
+  // After every other stage: it adds to what they built and changes none of it.
+  await seedDeskRules(ctx, staff, spaces, catalog);
   ctx.log('done');
 
   const slug = ctx.organizationSlug;
