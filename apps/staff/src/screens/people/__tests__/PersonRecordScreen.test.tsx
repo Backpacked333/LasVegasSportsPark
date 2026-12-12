@@ -194,6 +194,37 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     expect(screen.getByText(/Rivera household \(3 members\)/)).toBeInTheDocument();
   });
 
+  it('tour issue 9 (SPK-IAM-003): on a guardian\'s own record the child they act for reads "this person is their guardian", never the other way round', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': {
+          status: 200,
+          body: authority({
+            // The record is the guardian's (PERSON_ID is the actor); Leo is the child.
+            grants: [
+              grantView('collect', GRANT_ID, {
+                actorPersonId: PERSON_ID,
+                actorDisplayName: 'Dana Ortiz',
+                subjectPersonId: OTHER_ID,
+                subjectDisplayName: 'Leo Ortiz',
+              }),
+            ],
+          }),
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const household = await screen.findByRole('list', { name: 'Household and pickup authority' });
+    const [row] = within(household).getAllByRole('listitem');
+    expect(within(row!).getByRole('link', { name: 'Leo Ortiz' })).toBeInTheDocument();
+    expect(within(row!).getByText('this person is their guardian · pickup')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('guardian of this person');
+    expect(within(row!).getByText('Picks up')).toBeInTheDocument();
+  });
+
   it('SPK-SUPPORT-001: lists the person’s activities from their enrollments, and says when they are not available', async () => {
     const app = createTestApp({
       routes: {

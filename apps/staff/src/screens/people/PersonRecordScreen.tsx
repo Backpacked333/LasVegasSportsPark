@@ -455,6 +455,17 @@ const PERMISSION_WORDS: Record<GrantPermission, string> = {
   collect: 'pickup',
 };
 
+const KIND_WORDS: Record<string, string> = {
+  guardian: 'guardian',
+  delegate: 'delegate',
+  caregiver: 'caregiver',
+  self_managed: 'self-managed',
+};
+
+function kindWords(kinds: ReadonlySet<string>): string {
+  return [...kinds].map((k) => KIND_WORDS[k] ?? k.replaceAll('_', ' ')).join(', ');
+}
+
 interface AuthorityPerson {
   personId: string;
   name: string;
@@ -503,9 +514,13 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
           {person.name}
         </Link>
         <span className="caption">
-          {[...person.kinds].join(', ')}
-          {mode === 'by' ? ' of this person' : ''} ·{' '}
-          {[...person.permissions].map((p) => PERMISSION_WORDS[p]).join(', ')}
+          {/* The relationship kind is the actor's role toward the subject: on a row of someone
+              this person acts for, this person holds it (tour issue 9: never "guardian of this
+              person" on the guardian's own record). */}
+          {mode === 'by'
+            ? `this person is their ${kindWords(person.kinds)}`
+            : kindWords(person.kinds)}{' '}
+          · {[...person.permissions].map((p) => PERMISSION_WORDS[p]).join(', ')}
         </span>
       </div>
       <span className="actions-row">
