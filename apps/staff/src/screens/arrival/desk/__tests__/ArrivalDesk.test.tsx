@@ -182,7 +182,7 @@ describe('S 2a arrival desk', () => {
     expect(within(household).getByText(/Scanned Sam's pass · 3 people/)).toBeInTheDocument();
     expect(alexCard()).toHaveAccessibleName('Alex Rivera: Cleared');
     expect(within(alexCard()).getByText('✓ Cleared')).toBeInTheDocument();
-    expect(within(alexCard()).getByText('9:00')).toBeInTheDocument();
+    expect(within(alexCard()).getByText('9:00 AM')).toBeInTheDocument();
     expect(blakeCard()).toHaveAccessibleName('Blake Rivera: Not cleared');
     expect(within(blakeCard()).getByText('Liability waiver not signed')).toBeInTheDocument();
     expect(

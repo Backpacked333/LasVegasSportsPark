@@ -59,7 +59,7 @@ describe('time (SPK-SCHED-008)', () => {
 
   it('names the zone when formatting and does not shift calendar dates', () => {
     expect(formatInstant('2026-11-02T01:00:00.000Z', 'America/Los_Angeles')).toMatch(
-      /Nov 1, 2026, 05:00 PM PST/,
+      /Nov 1, 2026, 5:00 PM PST/,
     );
     expect(formatInstant(null)).toBe('Not set');
     expect(formatDate('2026-11-02')).toBe('Nov 2, 2026');

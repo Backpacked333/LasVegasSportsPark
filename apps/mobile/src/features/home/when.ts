@@ -53,9 +53,12 @@ export function countdown(startIso: string, endIso: string, now: Date, zone: str
   return { state: 'upcoming', label: `${day} · ${formatTime(startIso, zone)}` };
 }
 
-/** "8:40": a clock time without the period, for "Arrive by 8:40". */
+/**
+ * "8:40 AM": a clock time in a sentence ("Ends 9:50 AM", "to 9:50 AM"). Always with AM or PM
+ * (tour issue 3-5): "Ends 9:50" could be morning or evening.
+ */
 export function shortTime(iso: string | Date, zone: string): string {
-  return formatTime(iso, zone).replace(/\s?[AP]M$/u, '');
+  return formatTime(iso, zone);
 }
 
 /** ["10:30", "AM"]: a row's time column. */

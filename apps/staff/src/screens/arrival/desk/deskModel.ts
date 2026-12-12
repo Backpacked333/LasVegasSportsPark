@@ -178,31 +178,17 @@ export function signableWaiver(issues: readonly ArrivalIssue[]): ArrivalIssue | 
   );
 }
 
-/** "9:00" on the facility's clock (the device zone when unknown). */
+/**
+ * "9:00 AM" on the facility's clock (the device zone when unknown); "4:03:12 PM" with seconds.
+ * Always with AM or PM (tour issue 3-5): "· 4:00" on a check-in at 3 AM could be either.
+ */
 export function deskClock(iso: string, timeZone?: string | null, seconds = false): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const parts = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    ...(seconds ? { second: '2-digit' } : {}),
-    hour12: true,
-    ...(timeZone ? { timeZone } : {}),
-  }).formatToParts(date);
-  return parts
-    .filter((p) => p.type !== 'dayPeriod')
-    .map((p) => p.value)
-    .join('')
-    .trim();
-}
-
-/** "4:00 PM" on the facility's clock: a time later in the day, where "4:00" could be read as night. */
-export function deskClockWithPeriod(iso: string, timeZone?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
     hour12: true,
     ...(timeZone ? { timeZone } : {}),
   }).format(date);

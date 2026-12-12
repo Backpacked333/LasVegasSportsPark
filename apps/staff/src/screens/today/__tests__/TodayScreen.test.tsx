@@ -349,7 +349,7 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(await kpis.findByText('142')).toBeInTheDocument();
     expect(kpis.getByText('of 310 expected today')).toBeInTheDocument();
     expect(await kpis.findByText(/of 4 · 1 closed/)).toBeInTheDocument();
-    expect(kpis.getByText(/blocks a 5:15 start/)).toBeInTheDocument();
+    expect(kpis.getByText(/blocks a 5:15 AM start/)).toBeInTheDocument();
   });
 
   it('tour issue 15 (§4.10, SPK-REPORT-004): a role without the financial reports (the front desk) never asks for sales; the tile says it is not available', async () => {

@@ -60,7 +60,6 @@ import {
   signableWaiver,
   verdictOf,
   startsLater,
-  deskClockWithPeriod,
   activitiesNowOrNextHour,
   type ArrivalLookup,
   type DeskOpening,
@@ -752,9 +751,7 @@ function PersonCard({
             ? '◷ Later today'
             : '● Not today'
           : '✓ Cleared';
-  const clock = later
-    ? deskClockWithPeriod(activity.scheduledStart, timezone)
-    : deskClock(activity.scheduledStart, timezone);
+  const clock = deskClock(activity.scheduledStart, timezone);
   const when = `${clock}${place ? ` · ${place}` : ''}`;
   return (
     <article className="desk-person" data-tone={tone} aria-label={`${name}: ${heading.slice(2)}`}>

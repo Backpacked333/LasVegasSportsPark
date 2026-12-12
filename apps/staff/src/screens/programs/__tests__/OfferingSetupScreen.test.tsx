@@ -87,7 +87,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     );
     const sessions = await screen.findByRole('list', { name: 'Sessions' });
     // 01:00 UTC on 2 November is 17:00 Pacific on 1 November, with the zone named.
-    expect(within(sessions).getByText(/Nov 1, 2026, 05:00 PM PST/)).toBeInTheDocument();
+    expect(within(sessions).getByText(/Nov 1, 2026, 5:00 PM PST/)).toBeInTheDocument();
     expect(within(sessions).getByText('scheduled')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'No price rule' })).toBeInTheDocument();
   });

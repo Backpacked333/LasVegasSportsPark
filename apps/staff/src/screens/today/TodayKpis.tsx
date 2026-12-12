@@ -206,9 +206,7 @@ export function TodayKpis({
                   hour: 'numeric',
                   minute: '2-digit',
                   timeZone: facility.timezone,
-                })
-                  .format(new Date(firstBlock.startAt!))
-                  .replace(/\s?[AP]M$/, '')}{' '}
+                }).format(new Date(firstBlock.startAt!))}{' '}
                 start
               </span>
             ) : cards.length === 0 ? (

@@ -86,7 +86,8 @@ export function formatInstant(iso: string | null | undefined, timeZone?: string 
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-      hour: '2-digit',
+      // Tour issue 3-5: "3:31 AM", never "03:31" (SPK-UX-010).
+      hour: 'numeric',
       minute: '2-digit',
       timeZone: timeZone ?? undefined,
       timeZoneName: 'short',

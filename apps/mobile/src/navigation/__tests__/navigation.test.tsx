@@ -183,7 +183,9 @@ describe('primary navigation (SPK-UX-002)', () => {
     });
     // The rendered destination: Calendar, with "Everyone" selected and the clash called out (M 1h).
     expect(
-      await screen.findByLabelText(/^✕ Clash: .* is busy until 11:00, but .* starts at 10:30\.$/),
+      await screen.findByLabelText(
+        /^✕ Clash: .* is busy until 11:00 AM, but .* starts at 10:30 AM\.$/,
+      ),
     ).toBeOnTheScreen();
     expect(router.getPathname()).toBe('/schedule');
     expect(router.getSearchParams()).toEqual({ people: 'everyone' });

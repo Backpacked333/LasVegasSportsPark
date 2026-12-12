@@ -161,7 +161,7 @@ function Tags({
 }) {
   const event = card.eventId ? context.events.get(card.eventId) : undefined;
   const space = spaceOf(event, context.spaceNames);
-  const time = card.startAt ? shortTime(card.startAt, context.timeZone, true) : null;
+  const time = card.startAt ? shortTime(card.startAt, context.timeZone) : null;
   let first: { tone: HandoffTone; label: string };
   if (escalated) first = { tone: 'error', label: 'No answer' };
   else if (card.kind === 'money') first = { tone: 'info', label: 'Money' };
@@ -475,8 +475,8 @@ function FieldNotReadyCard({ issue, timeZone }: { issue: FieldIssue; timeZone: s
         {issue.progress.done >= issue.progress.total
           ? 'All checks done, not marked ready yet'
           : `${issue.progress.done} of ${issue.progress.total} checks done`}
-        ; first use {shortTime(issue.use.scheduledStart, timeZone, true)}. The field crew marks it
-        ready on their phone.
+        ; first use {shortTime(issue.use.scheduledStart, timeZone)}. The field crew marks it ready
+        on their phone.
       </span>
       <span className="issue-actions">
         <Link className="button button-secondary button-sm" to="/workspace/fields">
@@ -631,7 +631,7 @@ export function NeedsAction({
                     <span className="issue-tags">
                       <StatusBadge
                         tone="warning"
-                        label={`Before ${shortTime(issue.event.scheduledStart, context.timeZone, true)}`}
+                        label={`Before ${shortTime(issue.event.scheduledStart, context.timeZone)}`}
                         size="sm"
                       />
                       {spaceOf(issue.event, context.spaceNames) ? (

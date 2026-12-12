@@ -7,7 +7,7 @@ import { todoBadge } from '../../../navigation/TabsNavigator';
 import { offersAlsoSign } from '../../waivers/SignSheet';
 import { answerCounts, answerSentence } from '../answers';
 import { feeWords, shortMoney, todoItems, todoSummary } from '../todo';
-import { countdown, dayWord, inWords } from '../when';
+import { countdown, dayWord, inWords, shortTime } from '../when';
 
 const LA = 'America/Los_Angeles';
 // Saturday, November 21, 2026, 6:45 AM in Las Vegas.
@@ -184,5 +184,13 @@ describe('"Also sign for Maya" (handoff 2c row 4)', () => {
       ),
     ).toBe(false);
     expect(offersAlsoSign(main, waiver({ policyKey: 'photo' }), NOW)).toBe(false);
+  });
+});
+
+describe('tour issue 3-5: a clock time in a sentence says AM or PM (SPK-UX-010, SPK-SCHED-008)', () => {
+  it('SPK-UX-010: "Ends 9:50 AM", never "Ends 9:50"', () => {
+    // 17:50 UTC on Dec 12 is 9:50 AM in Los Angeles; 01:50 UTC on Dec 13 is 5:50 PM.
+    expect(shortTime('2026-12-12T17:50:00.000Z', 'America/Los_Angeles')).toBe('9:50 AM');
+    expect(shortTime('2026-12-13T01:50:00.000Z', 'America/Los_Angeles')).toBe('5:50 PM');
   });
 });

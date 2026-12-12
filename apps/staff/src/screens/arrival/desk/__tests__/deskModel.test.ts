@@ -12,7 +12,7 @@ import {
   scanPerson,
   sessionActivity,
 } from '../../../../features/operations/testing';
-import { activitiesNowOrNextHour, deskClockWithPeriod, nowAndLater } from '../deskModel';
+import { activitiesNowOrNextHour, deskClock, nowAndLater } from '../deskModel';
 
 type People = Parameters<typeof activitiesNowOrNextHour>[0];
 
@@ -68,7 +68,7 @@ describe('now and later today at the desk (tour issue 2-4, SPK-SCHED-008)', () =
   });
 
   it('a later time carries AM or PM on the facility clock', () => {
-    expect(deskClockWithPeriod(afternoon.scheduledStart, 'America/Los_Angeles')).toBe('4:00 PM');
-    expect(deskClockWithPeriod(morning.scheduledStart, 'America/Los_Angeles')).toBe('9:00 AM');
+    expect(deskClock(afternoon.scheduledStart, 'America/Los_Angeles')).toBe('4:00 PM');
+    expect(deskClock(morning.scheduledStart, 'America/Los_Angeles')).toBe('9:00 AM');
   });
 });

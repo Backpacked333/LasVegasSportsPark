@@ -178,7 +178,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     await user.click(within(form).getByRole('button', { name: 'Offer the place' }));
     // SPK-SCHED-008: 01:00 UTC on 27 October is 18:00 PDT on 26 October.
     expect(
-      await within(form).findByText(/held until Mon, Oct 26, 2026, 06:00 PM PDT/),
+      await within(form).findByText(/held until Mon, Oct 26, 2026, 6:00 PM PDT/),
     ).toBeInTheDocument();
     const sent = app.fake.requests.find((r) => r.route === '/waitlist-entries/{id}/offer');
     expect(sent?.params).toEqual({ id: ENTRY_ID });

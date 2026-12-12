@@ -65,14 +65,16 @@ export function localClock(iso: string | Date, timeZone: string): { h: number; m
   return { h: h === 24 ? 0 : h, m };
 }
 
-/** "9:00" or "9:00 PM" style short time in the facility's zone ("9:00" when `bare`). */
-export function shortTime(iso: string, timeZone: string, bare = false): string {
-  const text = new Intl.DateTimeFormat('en-US', {
+/**
+ * "9:00 AM" in the facility's zone. Always with AM or PM (tour issue 3-5): a bare "4:00" read at
+ * 3 AM could be either.
+ */
+export function shortTime(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
     timeZone,
   }).format(new Date(iso));
-  return bare ? text.replace(/\s?[AP]M$/, '') : text;
 }
 
 /**

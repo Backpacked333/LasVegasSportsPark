@@ -4,37 +4,38 @@
  * mistaken for facility-local time.
  */
 
+/**
+ * "Dec 12, 3:31 AM PST": month first, the 12-hour clock without a leading zero, and the zone in US
+ * English, as every staff time is written (tour issues 2-7 and 3-5, SPK-UX-010).
+ */
 export function formatDateTime(iso: string, timeZone?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
+  const text = new Intl.DateTimeFormat('en-US', {
     day: 'numeric',
     month: 'short',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
-    timeZoneName: 'short',
     ...(timeZone ? { timeZone } : {}),
   }).format(date);
+  const zone = zoneAbbreviation(date, timeZone);
+  return zone ? `${text} ${zone}` : text;
 }
 
+/** "3:31 AM" (tour issue 3-5: never "03:31", never without AM or PM). */
 export function formatTime(iso: string, timeZone?: string | null): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
     minute: '2-digit',
     ...(timeZone ? { timeZone } : {}),
   }).format(date);
 }
 
-/** "10:00 to 11:30 PDT" in the facility's zone. */
+/** "10:00 AM to 11:30 AM PDT" in the facility's zone. */
 export function formatTimeRange(start: string, end: string, timeZone?: string | null): string {
-  const zone = new Intl.DateTimeFormat(undefined, {
-    timeZoneName: 'short',
-    ...(timeZone ? { timeZone } : {}),
-  })
-    .formatToParts(new Date(start))
-    .find((p) => p.type === 'timeZoneName')?.value;
+  const zone = zoneAbbreviation(new Date(start), timeZone);
   return `${formatTime(start, timeZone)} to ${formatTime(end, timeZone)}${zone ? ` ${zone}` : ''}`;
 }
 

@@ -104,7 +104,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     });
     render(app.at('/finance/obligations'));
     const list = await screen.findByRole('list', { name: 'Obligations' });
-    await waitFor(() => expect(list).toHaveTextContent(/due Thu, Dec 17, 2026, 06:00 PM PST/));
+    await waitFor(() => expect(list).toHaveTextContent(/due Thu, Dec 17, 2026, 6:00 PM PST/));
     expect(list).not.toHaveTextContent('Dec 18');
     expect(list).not.toHaveTextContent('UTC');
   });
@@ -233,7 +233,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     // Money records carry no facility: the time is in the viewer's facility zone, named, never
     // UTC (tour issue 4).
     expect(
-      within(live).getByText(/Outcome unknown since Sat, Oct 24, 2026, 03:00 AM PDT/),
+      within(live).getByText(/Outcome unknown since Sat, Oct 24, 2026, 3:00 AM PDT/),
     ).toBeInTheDocument();
     expect(within(live).getByRole('link', { name: 'Open the payment attempt' })).toHaveAttribute(
       'href',

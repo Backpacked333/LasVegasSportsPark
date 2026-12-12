@@ -266,8 +266,8 @@ export function SessionDrawer({
           </span>
           <h3 id="session-drawer-title">{event.title}</h3>
           <span className="drawer-sub">
-            {shortTime(event.scheduledStart, context.timeZone, true)}–
-            {shortTime(event.scheduledEnd, context.timeZone, true)}
+            {shortTime(event.scheduledStart, context.timeZone)}–
+            {shortTime(event.scheduledEnd, context.timeZone)}
             {space ? ` · ${space}` : ''} · {kindLine(event)}
           </span>
         </div>

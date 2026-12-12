@@ -126,9 +126,10 @@ describe('SCR-C-18 Calendar (ScheduleScreen)', () => {
         name: 'Adult Pickup Night. 6:00 PM to 7:30 PM PDT. For: You. Pickup session. Booking pending',
       }),
     ).toBeOnTheScreen();
-    // The start is drawn large with the end under it ("to 11:00"; "PM to 7:30" after noon).
-    expect(within(day).getByText('to 11:00')).toBeOnTheScreen();
-    expect(within(day).getByText('PM to 7:30')).toBeOnTheScreen();
+    // The start is drawn large with its period and the end under it, both periods said (tour
+    // issue 3-5: it was "to 11:00" in the morning).
+    expect(within(day).getByText('AM to 11:00 AM')).toBeOnTheScreen();
+    expect(within(day).getByText('PM to 7:30 PM')).toBeOnTheScreen();
     expect(within(day).getByText('Sam')).toBeOnTheScreen();
     // Every item states its facility's zone (ENR-02): no device-clock caveat anywhere.
     expect(screen.queryByTestId('zone-notice')).toBeNull();
@@ -554,7 +555,7 @@ describe('SCR-C-19 family calendar in Calendar (PA-11)', () => {
     // INTERACTIONS 1h row 2: a true overlap is ✕ red, not ▲ amber.
     expect(
       await within(saturday).findByLabelText(
-        '✕ Clash: Sam is busy until 11:00, but Sam starts at 10:30.',
+        '✕ Clash: Sam is busy until 11:00 AM, but Sam starts at 10:30 AM.',
       ),
     ).toBeOnTheScreen();
     // Empty days collapse into one line.
@@ -784,7 +785,7 @@ describe('SCR-C-19 family calendar in Calendar: pickup sessions, team fixtures a
     );
     expect(
       screen.getByLabelText(
-        '✕ Clash: Sam is busy until 11:00, but Sam starts at 10:30 on Pitch 3.',
+        '✕ Clash: Sam is busy until 11:00 AM, but Sam starts at 10:30 AM on Pitch 3.',
       ),
     ).toBeOnTheScreen();
     // The per-person filter keeps the child's fixture and drops the adult's booking.
@@ -816,7 +817,7 @@ describe('SCR-C-19 family calendar in Calendar: pickup sessions, team fixtures a
     render(<ScheduleScreen />, { wrapper: app.wrapper });
     expect(
       await screen.findByLabelText(
-        '▲ Back to back: Sam finishes at 11:00 on Field 2. You start at 11:20 on Indoor court 1.',
+        '▲ Back to back: Sam finishes at 11:00 AM on Field 2. You start at 11:20 AM on Indoor court 1.',
       ),
     ).toBeOnTheScreen();
     expect(screen.getByText('Sam · Field 2')).toBeOnTheScreen();
@@ -877,7 +878,7 @@ describe('SCR-C-19 family calendar in Calendar: pickup sessions, team fixtures a
     render(<ScheduleScreen />, { wrapper: app.wrapper });
     expect(
       await screen.findByLabelText(
-        '▲ Back to back: Sam finishes at 11:00 on Field 2. You start at 11:20 on Indoor court 1, a 4 min walk.',
+        '▲ Back to back: Sam finishes at 11:00 AM on Field 2. You start at 11:20 AM on Indoor court 1, a 4 min walk.',
       ),
     ).toBeOnTheScreen();
     // One read for the facility, by its id only.

@@ -80,9 +80,7 @@ function StripCard({
         onClick={() => onOpen(event)}
       />
       <span className="start-head">
-        <span className="start-time">
-          {shortTime(event.scheduledStart, context.timeZone, true)}
-        </span>
+        <span className="start-time">{shortTime(event.scheduledStart, context.timeZone)}</span>
         {space ? <span className="start-space">{space}</span> : null}
       </span>
       <span className="start-title" id={titleId}>

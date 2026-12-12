@@ -287,8 +287,9 @@ function CalendarRow({ row, first }: { row: RowModel; first: boolean }) {
   const { entry, person } = row;
   const z = entry.zone.zone;
   const [start, period] = timeParts(entry.start, z);
-  const until =
-    period === 'PM' ? `PM to ${shortTime(entry.end, z)}` : `to ${shortTime(entry.end, z)}`;
+  // "9:00" over "AM to 9:50 AM": the start's period and the end's are always said (tour issue
+  // 3-5; it was "PM to" in the afternoon and nothing in the morning).
+  const until = `${period ? `${period} ` : ''}to ${shortTime(entry.end, z)}`;
   const accent = person ? personColorOf(theme, person.slot).accent : theme.kindColors.league;
   const line = [row.who, row.place, row.pickup ? PICKUP_SESSION_LABEL : null]
     .filter(Boolean)

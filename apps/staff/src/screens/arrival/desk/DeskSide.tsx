@@ -39,7 +39,7 @@ import { Icon } from '../../../ui/Icon';
 import { useToast } from '../../../ui/Toast';
 import { sessionPlace, useSessionFill } from '../SessionsNow';
 import { DeskAvatar } from './DeskAvatar';
-import { deskClock, deskClockWithPeriod, nowAndLater, rememberedName } from './deskModel';
+import { deskClock, nowAndLater, rememberedName } from './deskModel';
 
 type NotComing = Schema<'NotComing'>;
 type ReasonCode = Schema<'ExpectedAbsenceReason'>;
@@ -135,10 +135,10 @@ export function DeskSessionsNow({
 function SessionFill({
   session,
   timezone,
-  later = false,
 }: {
   session: FacilitySession;
   timezone: string | null;
+  /** A session later today (listed under "Later today"); every time carries AM or PM. */
   later?: boolean;
 }) {
   const fill = useSessionFill(session);
@@ -163,9 +163,7 @@ function SessionFill({
         </span>
       </span>
       <span className="caption">
-        {later
-          ? deskClockWithPeriod(session.scheduledStart, zone)
-          : deskClock(session.scheduledStart, zone)}
+        {deskClock(session.scheduledStart, zone)}
         {place ? ` · ${place}` : ''}
       </span>
       <span className="desk-fill" aria-hidden="true">

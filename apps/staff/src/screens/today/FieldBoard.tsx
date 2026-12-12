@@ -263,7 +263,7 @@ export function FieldBoard({
                     ) : state.next ? (
                       <>
                         <span className="board-free">
-                          Free until {shortTime(state.next.scheduledStart, timeZone, true)}
+                          Free until {shortTime(state.next.scheduledStart, timeZone)}
                           {compact ? ` · next ${state.next.title}` : ''}
                         </span>
                         {compact ? null : (

@@ -241,9 +241,7 @@ export function RefereeFix({
             ) : pendingOffer || state === 'asked' ? (
               <span className="candidate-asked" role="status">
                 <span aria-hidden="true">◷</span> Asked{' '}
-                {pendingOffer?.offeredAt
-                  ? shortTime(pendingOffer.offeredAt, timeZone, true)
-                  : 'now'}
+                {pendingOffer?.offeredAt ? shortTime(pendingOffer.offeredAt, timeZone) : 'now'}
               </span>
             ) : (
               <Button

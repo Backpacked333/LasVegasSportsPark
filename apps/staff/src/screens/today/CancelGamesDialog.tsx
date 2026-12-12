@@ -349,8 +349,8 @@ export function CancelGamesDialog({
                     <label>
                       <input type="checkbox" checked={allOutdoor} onChange={toggleOutdoor} />
                       <b>
-                        All outdoor, {shortTime(origin.scheduledStart, timeZone, true)}–
-                        {shortTime(windowEnd, timeZone, true)}
+                        All outdoor, {shortTime(origin.scheduledStart, timeZone)}–
+                        {shortTime(windowEnd, timeZone)}
                       </b>
                     </label>
                     <span className="caption">
@@ -367,8 +367,7 @@ export function CancelGamesDialog({
                         onChange={() => toggle(c.event.id)}
                       />
                       <span>
-                        {listTitle(c.event.title)} ·{' '}
-                        {shortTime(c.event.scheduledStart, timeZone, true)}
+                        {listTitle(c.event.title)} · {shortTime(c.event.scheduledStart, timeZone)}
                         {c.space ? ` ${c.space}` : ''}
                         {c.indoor ? ' · indoor' : ''}
                       </span>

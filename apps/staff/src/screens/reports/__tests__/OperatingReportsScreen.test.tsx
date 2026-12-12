@@ -106,14 +106,14 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     );
     // Freshness per metric, in the facility's time zone (SPK-SCHED-008).
     expect(
-      within(report).getAllByText(/freshness F1 live read as of Oct 24, 2026, 05:00 AM PDT/).length,
+      within(report).getAllByText(/freshness F1 live read as of Oct 24, 2026, 5:00 AM PDT/).length,
     ).toBe(2);
     expect(
       within(report).getByText('Times are facility local (America/Los_Angeles).'),
     ).toBeInTheDocument();
     const table = within(report).getByRole('region', { name: 'Daily schedule table' });
     expect(within(table).getByRole('columnheader', { name: 'First start' })).toBeInTheDocument();
-    expect(within(table).getByText('Oct 24, 2026, 09:00 AM PDT')).toBeInTheDocument();
+    expect(within(table).getByText('Oct 24, 2026, 9:00 AM PDT')).toBeInTheDocument();
     expect(
       within(report).getByRole('region', { name: 'Definitions of the metrics in this report' }),
     ).toBeInTheDocument();

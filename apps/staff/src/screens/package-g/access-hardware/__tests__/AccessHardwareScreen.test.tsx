@@ -420,7 +420,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     const outage = await screen.findByTestId('state-device-outage');
     expect(outage).toHaveTextContent('the last one was 3 hours ago');
     // SPK-SCHED-008: once the facility directory answers, the time is the facility's, named.
-    await waitFor(() => expect(outage).toHaveTextContent('02:00 AM PDT'));
+    await waitFor(() => expect(outage).toHaveTextContent('2:00 AM PDT'));
     const facts = screen.getByLabelText('Access device');
     expect(within(facts).getByText('Deny-all: no approved policy')).toBeInTheDocument();
     const form = screen.getByRole('form', { name: 'Change the device' });
@@ -558,7 +558,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     expect(change).toHaveTextContent('entry.update_access_device');
     expect(change).toHaveTextContent('by Dana Cole · revision 1 to 2');
     // SPK-SCHED-008: the facility's zone, once the facility directory answers.
-    await waitFor(() => expect(change).toHaveTextContent('03:00 AM PDT'));
+    await waitFor(() => expect(change).toHaveTextContent('3:00 AM PDT'));
     expect(health).toHaveTextContent('entry.access_device_health');
     // A job's actor label reads as the system, not its id (tour issue 2-6).
     expect(health).toHaveTextContent('by The system');

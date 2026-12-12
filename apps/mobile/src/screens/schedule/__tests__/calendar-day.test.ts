@@ -59,7 +59,7 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
     expect(junctures([skills, game], whoOf, zone)).toEqual([
       expect.objectContaining({
         kind: 'back-to-back',
-        sentence: 'Maya finishes at 10:00 on Field 2. Leo starts at 10:30 on Indoor court 1.',
+        sentence: 'Maya finishes at 10:00 AM on Field 2. Leo starts at 10:30 AM on Indoor court 1.',
       }),
     ]);
   });
@@ -74,7 +74,7 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
       expect.objectContaining({
         kind: 'back-to-back',
         sentence:
-          'Maya finishes at 10:00 on Field 2. Leo starts at 10:30 on Indoor court 1, a 4 min walk.',
+          'Maya finishes at 10:00 AM on Field 2. Leo starts at 10:30 AM on Indoor court 1, a 4 min walk.',
         walkMinutes: 4,
       }),
     ]);
@@ -82,7 +82,7 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
     expect(asked).toEqual([['a', 'b']]);
     expect(junctures([skills, game], whoOf, zone, () => null)[0]).toEqual(
       expect.objectContaining({
-        sentence: 'Maya finishes at 10:00 on Field 2. Leo starts at 10:30 on Indoor court 1.',
+        sentence: 'Maya finishes at 10:00 AM on Field 2. Leo starts at 10:30 AM on Indoor court 1.',
         walkMinutes: null,
       }),
     );
@@ -98,7 +98,7 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
   it('the account holder reads in the second person', () => {
     const mine = entry('c', '2026-11-21T18:30:00Z', '2026-11-21T19:00:00Z', 'Court', 'me');
     expect(junctures([game, mine], whoOf, zone)[0]?.sentence).toBe(
-      'Maya finishes at 10:00 on Field 2. You start at 10:30 on Court.',
+      'Maya finishes at 10:00 AM on Field 2. You start at 10:30 AM on Court.',
     );
   });
 
@@ -142,7 +142,7 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
     expect(junctures([game, overlap], whoOf, zone)).toEqual([
       expect.objectContaining({
         kind: 'clash',
-        sentence: 'Maya is on Field 2 until 10:00, but Leo starts at 9:30 on Court.',
+        sentence: 'Maya is on Field 2 until 10:00 AM, but Leo starts at 9:30 AM on Court.',
       }),
     ]);
   });
