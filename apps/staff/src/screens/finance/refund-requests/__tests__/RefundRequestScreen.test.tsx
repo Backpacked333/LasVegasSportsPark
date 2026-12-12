@@ -46,7 +46,14 @@ const request = {
   actions: [],
 };
 
-function preview(refundMinor: number) {
+function preview(
+  refundMinor: number,
+  basis: { placeMinor: number; addonsMinor: number; uniformMinor: number } = {
+    placeMinor: 11_600,
+    addonsMinor: 0,
+    uniformMinor: 0,
+  },
+) {
   return {
     enrollmentId: ENROLLMENT,
     status: 'confirmed',
@@ -72,6 +79,7 @@ function preview(refundMinor: number) {
       currency: 'USD',
       explanation: 'full refund until Dec 8',
       policyVersionId: null,
+      basis,
     },
     requiredApproval: false,
     permitted: true,
@@ -190,6 +198,28 @@ describe('S 4b refund request', () => {
         acceptedConsequence: { kind: 'refund', amountMinor: 10_440, currency: 'USD' },
       }),
     );
+  });
+
+  it('S 4b SPK-PAY-014 (tour issue 2-11): add-ons bought with the place are listed, and what is kept is the share of place and add-ons the refund leaves', async () => {
+    // The tour's camp week: $145.00 place and $40.00 of early drop-off, half back: $92.50 back
+    // and $92.50 kept (never "$145.00, −$52.50 kept").
+    const base = routes();
+    const app = createTestApp({
+      routes: {
+        ...base,
+        'GET /enrollments/{id}/cancellation-preview': {
+          status: 200,
+          body: preview(9_250, { placeMinor: 14_500, addonsMinor: 4_000, uniformMinor: 0 }),
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    expect(await screen.findByText('$145.00')).toBeInTheDocument();
+    expect(screen.getByText('Add-ons bought with the place')).toBeInTheDocument();
+    expect(screen.getByText('$40.00')).toBeInTheDocument();
+    expect(screen.getByText('−$92.50')).toBeInTheDocument();
+    expect(screen.queryByText('−$52.50')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Refund $92.50' })).toBeInTheDocument();
   });
 
   it('S 4b: "Change amount" requires a note before anything can be sent', async () => {

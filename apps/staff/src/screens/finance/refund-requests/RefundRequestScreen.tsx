@@ -4,8 +4,9 @@
  *
  * The family's request is a support request (`GET /v1/cases/{id}`) naming the place and the
  * payment. The amount is worked out for staff by the cancellation preview
- * (`GET /v1/enrollments/{id}/cancellation-preview`): the item and its price, what the policy
- * gives back and whether it is permitted. Money is never optimistic: every button waits for the
+ * (`GET /v1/enrollments/{id}/cancellation-preview`): the item and its price, the add-ons bought
+ * with it and what the policy share was taken of (its `basis`, tour issue 2-11), what the policy
+ * gives back, what is kept, and whether it is permitted. Money is never optimistic: every button waits for the
  * service, the dialog is locked meanwhile, and each command carries its own idempotency key.
  *
  * - Refund: cancels the place under its policy (`POST /v1/enrollments/{id}/cancel` with the
@@ -148,11 +149,17 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
 
   const consequence = preview.data?.financialConsequence;
   const currency = consequence?.currency ?? preview.data?.existing.price?.currency ?? 'USD';
-  const price = preview.data?.existing.price?.basePriceMinor ?? null;
+  // What the share was taken of, as finance states it (tour issue 2-11): the place as charged and
+  // the add-ons bought with it. Without it, only the rule's price is known and nothing is said to
+  // be kept, so an add-on is never left out of the sum.
+  const basis = consequence?.basis ?? null;
+  const price = basis ? basis.placeMinor : (preview.data?.existing.price?.basePriceMinor ?? null);
+  const addons = basis?.addonsMinor ?? 0;
   const worked = consequence?.amountMinor ?? null;
   const changed = changing ? parseMinor(amountText, currency) : null;
   const amount = changing ? changed : worked;
-  const kept = price !== null && worked !== null ? price - worked : 0;
+  const kept =
+    basis && worked !== null ? Math.max(0, basis.placeMinor + basis.addonsMinor - worked) : 0;
   const mayRefund = permissions.isPermitted('finance.refund') === true;
   const mayCredit = permissions.isPermitted('finance.issue_credit') === true;
   const isManager = (me.data?.principal.staffRoles ?? []).some((r) => MANAGER_ROLES.includes(r));
@@ -313,6 +320,18 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               </span>
               <b>{price !== null ? formatMoney(price, currency) : '—'}</b>
             </div>
+            {addons > 0 ? (
+              <div className="rr-line">
+                <span>Add-ons bought with the place</span>
+                <b>{formatMoney(addons, currency)}</b>
+              </div>
+            ) : null}
+            {basis && basis.uniformMinor > 0 ? (
+              <div className="rr-line">
+                <span>Uniform (not in the share; finance reviews it)</span>
+                <b>{formatMoney(basis.uniformMinor, currency)}</b>
+              </div>
+            ) : null}
             {kept > 0 ? (
               <div className="rr-line" data-tone="warning">
                 <span>Kept under the cancellation policy</span>

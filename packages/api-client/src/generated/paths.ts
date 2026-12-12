@@ -66953,6 +66953,11 @@ export type components = {
             name: string;
             resourceIds: string[];
         };
+        ConsequenceBasis: {
+            addonsMinor: number;
+            placeMinor: number;
+            uniformMinor: number;
+        };
         ConstraintViolation: {
             constraint: string;
             gameKeys: string[];
@@ -69902,6 +69907,7 @@ export type components = {
         FieldPreparationStatus: "in_progress" | "ready";
         FinancialConsequence: {
             amountMinor: number | null;
+            basis?: components["schemas"]["ConsequenceBasis"];
             currency: string | null;
             explanation: string;
             /** @enum {string} */

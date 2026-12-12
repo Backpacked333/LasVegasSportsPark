@@ -32025,6 +32025,25 @@
           }
         }
       },
+      "ConsequenceBasis": {
+        "type": "object",
+        "properties": {
+          "placeMinor": {
+            "type": "integer"
+          },
+          "addonsMinor": {
+            "type": "integer"
+          },
+          "uniformMinor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "placeMinor",
+          "addonsMinor",
+          "uniformMinor"
+        ]
+      },
       "FinancialConsequence": {
         "type": "object",
         "properties": {
@@ -32062,6 +32081,9 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/ConsequenceBasis"
           }
         },
         "required": [

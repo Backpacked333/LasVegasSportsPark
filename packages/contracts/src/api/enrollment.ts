@@ -637,6 +637,21 @@ export type CompleteBasketInput = z.infer<typeof CompleteBasketBody>;
 // Enrollments (§4.4 Enrollment, SPK-REG-003/010)
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * What a cancellation's share was taken of (SPK-PAY-014, SPK-REG-010, SPK-REG-012): the place as
+ * charged and the add-ons bought with it (the policy share applies to both together); the uniform
+ * is named apart, never part of the share. Minor units in the consequence's currency. Lets staff
+ * and the family see the add-ons in what is given back and what is kept (tour issue 2-11).
+ */
+export const ConsequenceBasisSchema = z
+  .object({
+    placeMinor: z.number().int(),
+    addonsMinor: z.number().int(),
+    uniformMinor: z.number().int(),
+  })
+  .openapi('ConsequenceBasis');
+export type ConsequenceBasis = z.infer<typeof ConsequenceBasisSchema>;
+
 export const FinancialConsequenceSchema = z
   .object({
     kind: z.enum(['none', 'refund', 'credit', 'charge', 'review_required']),
@@ -644,6 +659,11 @@ export const FinancialConsequenceSchema = z
     currency: CurrencyCode.nullable(),
     explanation: z.string(),
     policyVersionId: z.uuid().nullable(),
+    /**
+     * A cancellation's basis, when finance worked one out from the lines charged; absent for a
+     * transfer, for a consequence recorded before it was stated, and when nothing was charged.
+     */
+    basis: ConsequenceBasisSchema.optional(),
   })
   .openapi('FinancialConsequence');
 export type FinancialConsequence = z.infer<typeof FinancialConsequenceSchema>;

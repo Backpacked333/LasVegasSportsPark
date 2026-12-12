@@ -221,6 +221,15 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
         : null;
     const uniformNote =
       extras.uniformMinor > 0 ? ' The uniform is not part of this amount; finance reviews it.' : '';
+    // What the share is taken of, stated so a screen shows the add-ons in it (tour issue 2-11).
+    const basis =
+      charged && charged.amountMinor > 0
+        ? {
+            placeMinor: place?.amountMinor ?? 0,
+            addonsMinor: extras.addonsMinor,
+            uniformMinor: extras.uniformMinor,
+          }
+        : null;
     if (!charged || charged.amountMinor === 0 || charged.currency === null) {
       if (extras.uniformMinor > 0) {
         return {
@@ -265,6 +274,7 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
               extras.addonsMinor > 0 ? ', the add-ons included' : ''
             }.` + uniformNote,
           policyVersionId: policy?.id ?? null,
+          ...(basis ? { basis } : {}),
         };
       }
     }
@@ -276,6 +286,7 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
         'The cancellation policy states no refund or credit share; finance reviews it.' +
         uniformNote,
       policyVersionId: policy?.id ?? input.cancellationPolicyVersionId,
+      ...(basis ? { basis } : {}),
     };
   }
 }
