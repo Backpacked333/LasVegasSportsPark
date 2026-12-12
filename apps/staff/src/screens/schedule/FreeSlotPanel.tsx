@@ -7,9 +7,12 @@
  *   14 days, with conflict units, buffers, closures and operating hours applied by scheduling).
  *   `schedule-model.slotMatches` keeps the days and hours asked for and the earliest start per
  *   space and day. Free is not a hold: the booking command checks again.
- * - Hold opens New booking prefilled (S 5a). **Proposed (pending decision 5, slot holds and staff
- *   prices):** the API has no slot hold, so the 15 minutes are kept on this screen only, and
- *   nothing is reserved on the server until the booking is made; no price is shown here.
+ * - Hold (SPK-SCHED-011, proposed amendment PA-18, DEC-120): with the organization's `slot_holds`
+ *   switch on, Hold places a server hold on the space and range (`POST /v1/slot-holds`, named by
+ *   "Hold for") and opens New booking prefilled (S 5a); how long it lasts is the API's policy,
+ *   read with the holds, never a number of this screen. With the switch off, the result's button
+ *   is "Book" and opens New booking without a hold (the booking command checks again). No price
+ *   is shown here: staff-side prices before booking are still a pending decision.
  * - No match: "No free 90-min 7v7 slot. Try 60 min or weekdays."
  * - ✕ closes the panel and clears the outlines.
  */
@@ -86,14 +89,24 @@ export function FreeSlotPanel({
   onClose,
   onHold,
   onMatches,
+  holdPolicy,
+  holding = null,
 }: {
   facility: FacilityContext;
   resources: readonly Resource[];
   fromDate: string;
   onClose: () => void;
-  onHold: (slot: { resourceId: string; start: number; end: number }) => void;
+  onHold: (slot: { resourceId: string; start: number; end: number }, purpose: string) => void;
   onMatches: (matches: readonly SlotMatch[]) => void;
+  /**
+   * The server's hold policy when the organization holds slots (`slot_holds` on); null when it
+   * does not, and the results open New booking without a hold.
+   */
+  holdPolicy: { minutes: number } | null;
+  /** The slot a hold is being placed on (its button shows progress). */
+  holding?: string | null;
 }) {
+  const [purpose, setPurpose] = useState('');
   const now = useNow();
   const tz = facility.timezone;
   const types = useMemo(() => spaceTypes(resources), [resources]);
@@ -202,6 +215,18 @@ export function FreeSlotPanel({
           </select>
         </label>
       </div>
+      {holdPolicy ? (
+        <label className="slot-purpose">
+          Hold for
+          <input
+            type="text"
+            value={purpose}
+            maxLength={120}
+            placeholder="Chen party"
+            onChange={(e) => setPurpose(e.target.value)}
+          />
+        </label>
+      ) : null}
       {availability.isPending ? (
         <SkeletonGroup label="free slots">
           <Skeleton height={56} radius={14} />
@@ -233,20 +258,27 @@ export function FreeSlotPanel({
                 <Button
                   variant={i === 0 ? 'primary' : 'secondary'}
                   className="button-sm"
-                  aria-label={`Hold ${m.resourceName}, ${slotLine(m, tz)}`}
-                  onClick={() => onHold({ resourceId: m.resourceId, start: m.start, end: m.end })}
+                  aria-label={`${holdPolicy ? 'Hold' : 'Book'} ${m.resourceName}, ${slotLine(m, tz)}`}
+                  busy={holding === `${m.resourceId}|${m.start}`}
+                  disabled={holding !== null}
+                  onClick={() =>
+                    onHold(
+                      { resourceId: m.resourceId, start: m.start, end: m.end },
+                      purpose.trim() || 'New booking',
+                    )
+                  }
                 >
-                  Hold
+                  {holdPolicy ? 'Hold' : 'Book'}
                 </Button>
               </li>
             ))}
           </ul>
         </>
       )}
-      <span className="proposed-tag">◷ Prices and holds proposed · not in the API yet</span>
       <p className="caption slot-foot">
-        A hold keeps the slot for 15 minutes on this screen while you take the customer’s details;
-        nothing is reserved until the booking is made.
+        {holdPolicy
+          ? `A hold keeps the slot for ${holdPolicy.minutes} minutes while you take the customer’s details. Nobody else can book it meanwhile.`
+          : 'Book opens a new booking for the slot. Nothing is reserved until the booking is made.'}
       </p>
     </aside>
   );

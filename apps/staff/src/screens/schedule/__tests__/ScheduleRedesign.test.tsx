@@ -20,7 +20,7 @@ import {
   page,
   scopedPermissions,
 } from '../../../features/schedule-facilities/test-fixtures';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 
 /** Saturday 2026-10-24 in Los Angeles; the test clock is 05:00 PDT that morning. */
 const GAME = event({
@@ -422,28 +422,163 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
     ],
   };
 
-  it('INTERACTIONS 2b rows 3 and 4: matches are listed; Hold opens New booking with the 15-minute screen hold', async () => {
-    const user = userEvent.setup();
-    const app = createTestApp({
-      routes: routes({
-        'GET /resource-availability': { status: 200, body: AVAILABILITY },
-        'GET /bookings': page([]),
-        'GET /offerings': page([]),
-      }),
+  /** A live server hold on Pitch 1 North, Sunday 25th 09:00 to 10:30 PDT, placed at the test clock. */
+  const HOLD = {
+    id: 'hold-1',
+    facilityId: FACILITY_A,
+    resourceId: INVENTORY[1]!.id,
+    start: '2026-10-25T16:00:00.000Z',
+    end: '2026-10-25T17:30:00.000Z',
+    purpose: 'Chen party',
+    heldByPersonId: 'p-me',
+    mine: true,
+    placedAt: '2026-10-24T12:00:00.000Z',
+    expiresAt: '2026-10-24T12:15:00.000Z',
+    status: 'active',
+    endedAt: null,
+    extensions: 0,
+    extensionsRemaining: 1,
+    warnSeconds: 120,
+    consumedBy: null,
+    revision: 1,
+  };
+  const HOLD_POLICY = { minutes: 15, extensionMinutes: 15, maxExtensions: 1, warnSeconds: 120 };
+  const holdRoutes = (overrides: Record<string, FakeHandler> = {}) =>
+    routes({
+      'GET /me/permissions': mePermissions({ enabled: ['slot_holds'] }),
+      'GET /resource-availability': { status: 200, body: AVAILABILITY },
+      'GET /bookings': page([]),
+      'GET /offerings': page([]),
+      'GET /slot-holds': { status: 200, body: { items: [], policy: HOLD_POLICY } },
+      'POST /slot-holds': { status: 201, body: HOLD },
+      ...overrides,
     });
+
+  it('INTERACTIONS 2b rows 3 and 4 (SPK-SCHED-011, PA-18): matches are listed; Hold places a server hold named by "Hold for" and opens New booking with its countdown', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: holdRoutes() });
     render(app.at('/schedule/calendar?view=week'));
     await user.click(await screen.findByRole('button', { name: 'Find a free slot' }));
     const panel = await screen.findByTestId('free-slot-panel');
     await user.selectOptions(within(panel).getByRole('combobox', { name: 'Space type' }), '7v7');
     expect(await within(panel).findByText('1 match, earliest first')).toBeInTheDocument();
-    expect(panel).toHaveTextContent('Prices and holds proposed · not in the API yet');
+    // The length is the API's policy, and nothing is marked proposed any more.
+    expect(panel).toHaveTextContent('A hold keeps the slot for 15 minutes');
+    expect(panel).not.toHaveTextContent('proposed');
+    await user.type(within(panel).getByRole('textbox', { name: 'Hold for' }), 'Chen party');
     await user.click(
       within(panel).getByRole('button', { name: /^Hold Pitch 1 North, Sun 25 · 9–10:30/ }),
     );
     const drawer = await screen.findByTestId('new-booking');
+    expect(
+      app.fake.requests.find((r) => r.route === '/slot-holds' && r.method === 'POST')?.body,
+    ).toEqual({
+      facilityId: FACILITY_A,
+      resourceId: INVENTORY[1]!.id,
+      start: '2026-10-25T16:00:00.000Z',
+      end: '2026-10-25T17:30:00.000Z',
+      purpose: 'Chen party',
+    });
     expect(drawer).toHaveTextContent('Sun 25 · 9–10:30 · Pitch 1 North held for you');
     expect(drawer).toHaveTextContent('15:00');
-    expect(drawer).toHaveTextContent('Proposed: kept on this screen only');
+    expect(drawer).not.toHaveTextContent('Proposed: kept on this screen only');
+    expect(within(drawer).getByRole('button', { name: 'Release hold' })).toBeInTheDocument();
+  });
+
+  it('SPK-SCHED-011: a hold the API refuses (a colleague got there first) opens nothing and says why', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: holdRoutes({
+        'POST /slot-holds': {
+          status: 409,
+          body: {
+            code: 'RESOURCE_CONFLICT',
+            message: 'The proposed schedule conflicts with existing commitments.',
+            correlationId: 'c-1',
+            nextAction: 'resolve_conflict',
+          },
+        },
+      }),
+    });
+    render(app.at('/schedule/calendar?view=week'));
+    await user.click(await screen.findByRole('button', { name: 'Find a free slot' }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Space type' }), '7v7');
+    await user.click(await screen.findByRole('button', { name: /^Hold Pitch 1 North/ }));
+    expect(
+      await screen.findAllByText(/That slot was not held: The proposed schedule conflicts/),
+    ).not.toHaveLength(0);
+    expect(screen.queryByTestId('new-booking')).not.toBeInTheDocument();
+  });
+
+  it('PA-18 (DEC-016): with slot_holds off the result says Book, opens New booking without a hold and places none', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: holdRoutes({ 'GET /me/permissions': mePermissions() }),
+    });
+    render(app.at('/schedule/calendar?view=week'));
+    await user.click(await screen.findByRole('button', { name: 'Find a free slot' }));
+    const panel = await screen.findByTestId('free-slot-panel');
+    await user.selectOptions(within(panel).getByRole('combobox', { name: 'Space type' }), '7v7');
+    expect(within(panel).queryByRole('textbox', { name: 'Hold for' })).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent('Nothing is reserved until the booking is made.');
+    await user.click(await within(panel).findByRole('button', { name: /^Book Pitch 1 North/ }));
+    const drawer = await screen.findByTestId('new-booking');
+    expect(drawer).toHaveTextContent('Sun 25 · 9–10:30 · Pitch 1 North');
+    expect(drawer).not.toHaveTextContent('held for you');
+    expect(app.fake.requests.some((r) => r.route === '/slot-holds' && r.method === 'POST')).toBe(
+      false,
+    );
+  });
+
+  it('S 1b (SPK-SCHED-011): a live hold is drawn on its space for every staff user; the holder opens its booking, a colleague is told who holds it', async () => {
+    const user = userEvent.setup();
+    const today = {
+      ...HOLD,
+      // Today 12:00 to 13:00 PDT on Pitch 1 North
+      start: '2026-10-24T19:00:00.000Z',
+      end: '2026-10-24T20:00:00.000Z',
+    };
+    const theirs = {
+      ...today,
+      id: 'hold-2',
+      mine: false,
+      purpose: 'Okafor rental',
+      resourceId: ROOM,
+    };
+    const app = createTestApp({
+      routes: holdRoutes({
+        'GET /events': page([GAME]),
+        'GET /slot-holds': { status: 200, body: { items: [today, theirs], policy: HOLD_POLICY } },
+      }),
+    });
+    render(app.at('/schedule/calendar'));
+    const mine = await screen.findByRole('button', {
+      name: /^Hold · Chen party · expires 5:15 AM, .*held by you/,
+    });
+    expect(mine).toHaveTextContent('Hold · Chen party');
+    expect(mine).toHaveTextContent('◷ expires 5:15 AM');
+    // The held hour is not offered as free time.
+    // 10:00 to 11:00 is the game on the whole pitch; the held hour is busy too.
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Free .* on Pitch 1 North: book/ })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      'Free 8–10 on Pitch 1 North: book',
+      'Free 11–12 on Pitch 1 North: book',
+      'Free 1–10 on Pitch 1 North: book',
+    ]);
+    await user.click(
+      screen.getByRole('button', { name: /^Hold · Okafor rental · .*held by a colleague/ }),
+    );
+    expect(
+      await screen.findByText(/Held by a colleague for Okafor rental until 5:15 AM/),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('new-booking')).not.toBeInTheDocument();
+    await user.click(mine);
+    const drawer = await screen.findByTestId('new-booking');
+    expect(drawer).toHaveTextContent('Pitch 1 North held for you');
+    expect(drawer).toHaveTextContent('15:00');
   });
 
   it('no match: says so and suggests an easier search', async () => {
@@ -460,17 +595,25 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
     ).toBeInTheDocument();
   });
 
-  it('the hold warns at 2:00 with Keep holding and is released at 0', async () => {
+  it("S 5a (SPK-SCHED-011): the hold warns at the policy's 2:00 with Keep holding, which asks the API for more time once; at 0 it reads as released", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let now = Date.parse('2026-10-24T12:00:00.000Z');
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const app = createTestApp({
         now: () => new Date(now),
-        routes: routes({
-          'GET /resource-availability': { status: 200, body: AVAILABILITY },
-          'GET /bookings': page([]),
-          'GET /offerings': page([]),
+        routes: holdRoutes({
+          'POST /slot-holds/{id}/extend': {
+            status: 200,
+            body: {
+              ...HOLD,
+              // kept at 12:13:05: fifteen more minutes from then, and no further extension
+              expiresAt: '2026-10-24T12:28:05.000Z',
+              extensions: 1,
+              extensionsRemaining: 0,
+              revision: 2,
+            },
+          },
         }),
       });
       render(app.at('/schedule/calendar?view=week'));
@@ -478,22 +621,65 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
       await user.selectOptions(await screen.findByRole('combobox', { name: 'Space type' }), '7v7');
       await user.click(await screen.findByRole('button', { name: /^Hold Pitch 1 North/ }));
       const drawer = await screen.findByTestId('new-booking');
+      expect(
+        within(drawer).queryByRole('button', { name: 'Keep holding' }),
+      ).not.toBeInTheDocument();
       now += 13 * 60_000 + 5_000;
       await act(async () => {
         vi.advanceTimersByTime(1_000);
       });
-      expect(within(drawer).getByRole('button', { name: 'Keep holding' })).toBeInTheDocument();
+      expect(within(drawer).getByRole('status')).toHaveAttribute('data-tone', 'warning');
+      await user.click(within(drawer).getByRole('button', { name: 'Keep holding' }));
+      await waitFor(() =>
+        expect(app.fake.requests.find((r) => r.route === '/slot-holds/{id}/extend')?.body).toEqual({
+          expectedRevision: 1,
+        }),
+      );
+      await waitFor(() => expect(drawer).toHaveTextContent('15:00'));
+      // Inside the new warning window the policy allows no second extension.
+      now += 13 * 60_000 + 30_000;
+      await act(async () => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(
+        within(drawer).queryByRole('button', { name: 'Keep holding' }),
+      ).not.toBeInTheDocument();
+      expect(drawer).toHaveTextContent('This hold cannot be kept any longer.');
       now += 2 * 60_000;
       await act(async () => {
         vi.advanceTimersByTime(1_000);
       });
       expect(drawer).toHaveTextContent('was released');
+      expect(drawer).toHaveTextContent('The hold ran out, so the slot is open to everyone again.');
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('S 5a: Enter picks the top customer; booking sends POST /bookings and shows the price the API quotes', async () => {
+  it('S 5a (SPK-SCHED-011): Release hold gives the slot back at once', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: holdRoutes({
+        'POST /slot-holds/{id}/release': {
+          status: 200,
+          body: { ...HOLD, status: 'released', endedAt: '2026-10-24T12:01:00.000Z', revision: 2 },
+        },
+      }),
+    });
+    render(app.at('/schedule/calendar?view=week'));
+    await user.click(await screen.findByRole('button', { name: 'Find a free slot' }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Space type' }), '7v7');
+    await user.click(await screen.findByRole('button', { name: /^Hold Pitch 1 North/ }));
+    const drawer = await screen.findByTestId('new-booking');
+    await user.click(within(drawer).getByRole('button', { name: 'Release hold' }));
+    await waitFor(() => expect(drawer).toHaveTextContent('Pitch 1 North is released'));
+    expect(app.fake.requests.find((r) => r.route === '/slot-holds/{id}/release')?.body).toEqual({
+      expectedRevision: 1,
+    });
+    expect(within(drawer).queryByRole('button', { name: 'Release hold' })).not.toBeInTheDocument();
+  });
+
+  it('S 5a: Enter picks the top customer; booking sends POST /bookings with the hold it consumes and shows the price the API quotes', async () => {
     const user = userEvent.setup();
     const OFFERING = {
       id: 'o-rent',
@@ -505,9 +691,7 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
       facility: { id: FACILITY_A, name: 'Facility A', timezone: 'America/Los_Angeles' },
     };
     const app = createTestApp({
-      routes: routes({
-        'GET /resource-availability': { status: 200, body: AVAILABILITY },
-        'GET /bookings': page([]),
+      routes: holdRoutes({
         'GET /offerings': page([OFFERING]),
         'GET /offerings/{id}/booking-availability': {
           status: 200,
@@ -572,6 +756,8 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
         start: '2026-10-25T16:00:00.000Z',
         end: '2026-10-25T17:30:00.000Z',
         resourceIds: [INVENTORY[1]!.id],
+        // the booking takes the held range in the same transaction (PA-18)
+        slotHoldId: 'hold-1',
       }),
     );
     expect(await within(drawer).findByText(/Booked · pending payment/)).toBeInTheDocument();

@@ -314,6 +314,24 @@
   font-weight: 400;
 }
 
+/* A live slot hold (S 1b "Hold · Chen party · expires 2:00 PM"; SPK-SCHED-011, PA-18) */
+.schedule-calendar .tl-hold {
+  background: var(--pending-wash);
+  border: 1.5px dashed var(--pending-dash) !important;
+  color: var(--tone-pending);
+  font-size: 12px;
+  line-height: 1.25;
+}
+.schedule-calendar .tl-hold .tl-block-title {
+  display: flex;
+  flex-direction: column;
+  font-weight: 400;
+  white-space: normal;
+}
+.tl-hold-note {
+  font-weight: 400;
+}
+
 /* Free time (INTERACTIONS 1b row 2) */
 .tl-gap {
   background: transparent;
@@ -730,6 +748,14 @@
   font-size: 12.5px;
   color: var(--ink-2);
 }
+.slot-purpose {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.slot-purpose input,
 .slot-filters select {
   min-height: 44px;
   border-radius: 12px;

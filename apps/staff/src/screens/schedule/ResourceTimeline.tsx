@@ -25,6 +25,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -44,6 +45,7 @@ import {
   lanesOf,
   closureCoversResource,
   fittingGaps,
+  fullClock,
   occupied,
   shortClock,
   snap,
@@ -57,6 +59,7 @@ import type { MoveAbility, MoveProposal, PendingMove } from './useScheduleMove';
 type Resource = Schema<'Resource'>;
 type Event = Schema<'Event'>;
 type Closure = Schema<'Closure'>;
+type SlotHold = Schema<'SlotHold'>;
 type EventKind = Event['kind'];
 
 export { KIND_TOKEN };
@@ -151,12 +154,14 @@ export function visibleRows(
   rows: readonly Row[],
   blocks: readonly TimelineBlock[],
   closures: readonly Closure[] = [],
+  holds: readonly { resourceId: string }[] = [],
 ): Row[] {
   return rows.filter(
     (r) =>
       r.depth === 0 ||
       blocks.some((b) => b.resourceIds.includes(r.resource.id)) ||
-      closures.some((c) => c.resourceId === r.resource.id),
+      closures.some((c) => c.resourceId === r.resource.id) ||
+      holds.some((h) => h.resourceId === r.resource.id),
   );
 }
 
@@ -207,6 +212,15 @@ export interface ResourceTimelineProps {
   /** Empty time or a free gap: book this space from `start` (to `end` for a whole gap). */
   onBook?: (resourceId: string, start: number, end: number) => void;
   move?: MoveControl;
+  /** Live slot holds, drawn on their space to every staff user (SPK-SCHED-011, PA-18). */
+  holds?: readonly SlotHold[];
+  /** A hold block was activated: its booking drawer (the holder) or what it is (a colleague). */
+  onHold?: (hold: SlotHold) => void;
+}
+
+/** "Hold · Chen party · expires 2:00 PM" (S 1b), for the block and its accessible name. */
+export function holdLabel(hold: SlotHold, tz: string): string {
+  return `Hold · ${hold.purpose} · expires ${fullClock(Date.parse(hold.expiresAt), tz)}`;
 }
 
 const LONG_PRESS_MS = 400;
@@ -249,7 +263,20 @@ export function ResourceTimeline({
   onSelect,
   onBook,
   move,
+  holds = [],
+  onHold,
 }: ResourceTimelineProps) {
+  const heldSlots = useMemo(
+    () =>
+      holds.map((h) => ({
+        id: h.id,
+        resourceId: h.resourceId,
+        start: Date.parse(h.start),
+        end: Date.parse(h.end),
+        purpose: h.purpose,
+      })),
+    [holds],
+  );
   const width = win.end - win.start;
   const pct = useCallback(
     (t: number) => Math.min(100, Math.max(0, ((t - win.start) / width) * 100)),
@@ -326,7 +353,14 @@ export function ResourceTimeline({
       d.mode === 'move' && resourceId !== d.block.resourceIds[0]
         ? [resourceId]
         : [...d.block.resourceIds];
-    const clash = clashAt(d.block, { start, end, resourceIds }, blocks, closures, resources);
+    const clash = clashAt(
+      d.block,
+      { start, end, resourceIds },
+      blocks,
+      closures,
+      resources,
+      heldSlots,
+    );
     return { ...d, start, end, resourceId, clash };
   };
 
@@ -580,6 +614,40 @@ export function ResourceTimeline({
                             <span className="tl-closure-note">
                               {' '}
                               · {c.status === 'pending' ? 'closure pending' : `back by ${back}`}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {holds.map((h) => {
+                      const style = place(Date.parse(h.start), Date.parse(h.end));
+                      if (!style) return null;
+                      if (h.resourceId !== resource.id) {
+                        const held = resources.find((r) => r.id === h.resourceId);
+                        return held && sharesSpace(held, resource) ? (
+                          <span
+                            key={`sh-${h.id}`}
+                            className="tl-shared"
+                            style={style}
+                            title={`Shared space held: ${h.purpose}`}
+                            aria-hidden="true"
+                          />
+                        ) : null;
+                      }
+                      return (
+                        <button
+                          type="button"
+                          key={`h-${h.id}`}
+                          className="tl-block tl-hold"
+                          style={style}
+                          data-mine={h.mine || undefined}
+                          aria-label={`${holdLabel(h, tz)}, ${formatRange(h.start, h.end, tz)}, ${h.mine ? 'held by you' : 'held by a colleague'}`}
+                          onClick={() => onHold?.(h)}
+                        >
+                          <span className="tl-block-title" aria-hidden="true">
+                            <b>Hold · {h.purpose}</b>
+                            <span className="tl-hold-note">
+                              ◷ expires {fullClock(Date.parse(h.expiresAt), tz)}
                             </span>
                           </span>
                         </button>
