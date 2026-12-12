@@ -339,8 +339,24 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
       end: at('2026-11-10', '00:00'),
     });
     expect(listed.items).toHaveLength(0);
-    // it cannot be kept any more
-    expect(await codeOf(holds.extend(desk, hold.id, {}, null))).toBe('INVALID_TRANSITION');
+    // it cannot be kept any more: a plain refusal that writes nothing (the record of the expiry
+    // is made by the next writer on its units or by the job, never by a unit that rolls back)
+    expect(await codeOf(holds.extend(desk, hold.id, {}, null))).toBe('RESOURCE_CONFLICT');
+    expect(await detailsOf(holds.extend(desk, hold.id, {}, null))).toMatchObject({
+      code: 'HOLD_EXPIRED',
+      slotHoldId: hold.id,
+    });
+    const kept = await post(deskAuth, `/v1/slot-holds/${hold.id}/extend`, {});
+    expect(kept.status).toBe(409);
+    expect(kept.body.message).toBe('This hold has expired.');
+    expect(
+      await t.db
+        .selectFrom('slot_holds')
+        .select(['status', 'extensions', 'revision'])
+        .where('id', '=', hold.id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'active', extensions: 0, revision: hold.revision });
+    expect((await holds.get(desk, hold.id)).status).toBe('expired');
     // a colleague takes the slot at once: their command releases the lapsed rows itself
     const other = await holds.place(colleague, slot('2026-11-09', '09:00', '10:30'), null);
     expect(other.status).toBe('active');
@@ -398,10 +414,15 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
     );
   });
 
-  it('SPK-SCHED-011: a consumed hold releases its range to the consumer inside the same unit of work, and a failed unit leaves the hold standing', async () => {
+  it('SPK-SCHED-011: a consumed hold releases its range to the consumer inside the same unit of work, only for a time inside the held range, and a failed unit leaves the hold standing', async () => {
     const hold = await holds.place(desk, slot('2026-11-13', '09:00', '10:30'), null);
     const bookingId = newId();
     const uow = t.app.get(UnitOfWork);
+    const time = (day: string, from: string, to: string) => ({
+      start: new Date(at(day, from)),
+      end: new Date(at(day, to)),
+    });
+    const held = time('2026-11-13', '09:00', '10:30');
     // the booking's unit fails after consuming: everything rolls back, the hold still holds
     await expect(
       uow.run(async ({ trx }) => {
@@ -409,7 +430,7 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
           trx,
           desk,
           hold.id,
-          { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId] },
+          { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId], ...held },
           null,
         );
         throw new Error('the booking was refused later');
@@ -425,7 +446,7 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
           trx,
           colleague,
           hold.id,
-          { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId] },
+          { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId], ...held },
           null,
         ),
       ),
@@ -436,11 +457,37 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
           trx,
           desk,
           hold.id,
-          { type: 'booking', id: bookingId, resourceIds: [newId()] },
+          { type: 'booking', id: bookingId, resourceIds: [newId()], ...held },
           null,
         ),
       ),
-    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { code: 'HOLD_SPACE_MISMATCH' },
+    });
+    // only for a time inside the held range: later the same day, or running past its end
+    for (const outside of [
+      time('2026-11-13', '15:00', '16:00'),
+      time('2026-11-13', '10:00', '11:00'),
+      time('2026-11-13', '08:30', '09:30'),
+    ]) {
+      await expect(
+        uow.run(({ trx }) =>
+          holds.consume(
+            trx,
+            desk,
+            hold.id,
+            { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId], ...outside },
+            null,
+          ),
+        ),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: { code: 'HOLD_RANGE_MISMATCH' },
+      });
+    }
+    expect((await holds.get(desk, hold.id)).status).toBe('active');
+    expect(await activeUnits(hold.id)).toBe(2);
 
     // consume and take the units in one transaction
     await uow.run(async ({ trx }) => {
@@ -448,7 +495,7 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
         trx,
         desk,
         hold.id,
-        { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId] },
+        { type: 'booking', id: bookingId, resourceIds: [pitch.pitchId], ...held },
         null,
       );
     });
@@ -465,7 +512,7 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
           trx,
           desk,
           hold.id,
-          { type: 'booking', id: newId(), resourceIds: [pitch.pitchId] },
+          { type: 'booking', id: newId(), resourceIds: [pitch.pitchId], ...held },
           null,
         ),
       ),
@@ -480,7 +527,12 @@ describe('slot holds kept by the server (SPK-SCHED-011, PA-18)', () => {
           trx,
           desk,
           late.id,
-          { type: 'booking', id: newId(), resourceIds: [pitch.pitchId] },
+          {
+            type: 'booking',
+            id: newId(),
+            resourceIds: [pitch.pitchId],
+            ...time('2026-11-13', '13:00', '14:00'),
+          },
           null,
         ),
       ),

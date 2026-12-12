@@ -1433,6 +1433,163 @@ describe('rental and party bookings (ENR-13, SPK-COND-003)', () => {
     expect(again.body.details).toMatchObject({ code: 'HOLD_ENDED' });
   });
 
+  it('SPK-SCHED-011 (PA-18): a request-mode booking cannot be made from a slot hold (a request reserves nothing, DEC-029): it is refused, the hold stands and still blocks the slot', async () => {
+    await t.enableCapability('slot_holds');
+    const requested = await rental({ mode: 'request' });
+    const instant = await rental();
+    const customer = await booker(requested);
+    await acknowledge(t, instant, customer.personId, customer.personId);
+    const desk = await staff(t, ['front_desk']);
+    const from = start(231, 15);
+    const range = {
+      start: from.toISOString(),
+      end: new Date(from.getTime() + 90 * 60_000).toISOString(),
+    };
+    const held = await post(t, '/v1/slot-holds', desk.header, {
+      facilityId: t.facilityId,
+      resourceId: fields[1],
+      purpose: 'Okafor party request',
+      ...range,
+    });
+    expect(held.status, JSON.stringify(held.body)).toBe(201);
+    const holdUnits = async () =>
+      (
+        await t.db
+          .selectFrom('reservation_units')
+          .select('id')
+          .where('slot_hold_id', '=', held.body.id as string)
+          .where('status', '=', 'active')
+          .execute()
+      ).length;
+    const unitsBefore = await holdUnits();
+    expect(unitsBefore).toBeGreaterThan(0);
+    const before = await counts();
+
+    const refused = await post(t, '/v1/bookings', desk.header, {
+      offeringId: requested.offeringId,
+      bookerPersonId: customer.personId,
+      resourceIds: [fields[1]],
+      slotHoldId: held.body.id,
+      ...range,
+    });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.code).toBe('VALIDATION_FAILED');
+    expect(refused.body.details).toMatchObject({
+      code: 'HOLD_NOT_FOR_REQUEST',
+      path: 'slotHoldId',
+    });
+    // nothing was written and the hold is exactly as it was
+    expect(await counts()).toEqual(before);
+    const still = await t.http.get(`/v1/slot-holds/${held.body.id as string}`).set(desk.header);
+    expect(still.body).toMatchObject({ status: 'active', consumedBy: null });
+    expect(await holdUnits()).toBe(unitsBefore);
+    // the slot is still protected: nobody else books it while the hold lives
+    const blocked = await post(t, '/v1/bookings', customer.header, {
+      offeringId: instant.offeringId,
+      resourceIds: [fields[1]],
+      ...range,
+    });
+    expect(blocked.status, JSON.stringify(blocked.body)).toBe(409);
+    expect(blocked.body.code).toBe('RESOURCE_CONFLICT');
+    // the request itself is sent once the hold is released: it reserves nothing, as before
+    const released = await post(
+      t,
+      `/v1/slot-holds/${held.body.id as string}/release`,
+      desk.header,
+      {},
+    );
+    expect(released.status, JSON.stringify(released.body)).toBe(200);
+    const request = await post(t, '/v1/bookings', desk.header, {
+      offeringId: requested.offeringId,
+      bookerPersonId: customer.personId,
+      resourceIds: [fields[1]],
+      ...range,
+    });
+    expect(request.status, JSON.stringify(request.body)).toBe(201);
+    expect(request.body).toMatchObject({ status: 'requested', basketId: null });
+  });
+
+  it('SPK-SCHED-011 (PA-18): a booking outside the range of its slot hold, or on another space, is refused and the hold stands; a booking inside the held range consumes it', async () => {
+    await t.enableCapability('slot_holds');
+    const setup = await rental();
+    const customer = await booker(setup);
+    const desk = await staff(t, ['front_desk']);
+    const from = start(238, 15);
+    const range = {
+      start: from.toISOString(),
+      end: new Date(from.getTime() + 2 * HOUR).toISOString(),
+    };
+    const held = await post(t, '/v1/slot-holds', desk.header, {
+      facilityId: t.facilityId,
+      resourceId: fields[1],
+      purpose: 'Nguyen rental',
+      ...range,
+    });
+    expect(held.status, JSON.stringify(held.body)).toBe(201);
+    const holdStatus = async () =>
+      (
+        await t.db
+          .selectFrom('slot_holds')
+          .select(['status', 'consumed_by_id'])
+          .where('id', '=', held.body.id as string)
+          .executeTakeFirstOrThrow()
+      ).status;
+    const book = (resourceId: string, startsAt: Date, endsAt: Date) =>
+      post(t, '/v1/bookings', desk.header, {
+        offeringId: setup.offeringId,
+        bookerPersonId: customer.personId,
+        resourceIds: [resourceId],
+        slotHoldId: held.body.id,
+        start: startsAt.toISOString(),
+        end: endsAt.toISOString(),
+      });
+    const before = await counts();
+
+    // three hours later the same day: the hold never protected that time
+    const later = await book(
+      fields[1]!,
+      new Date(from.getTime() + 3 * HOUR),
+      new Date(from.getTime() + 4 * HOUR),
+    );
+    expect(later.status, JSON.stringify(later.body)).toBe(400);
+    expect(later.body.details).toMatchObject({
+      code: 'HOLD_RANGE_MISMATCH',
+      path: 'slotHoldId',
+      heldStart: range.start,
+      heldEnd: range.end,
+    });
+    // starting inside the hold but running past its end
+    const overrun = await book(
+      fields[1]!,
+      new Date(from.getTime() + HOUR),
+      new Date(from.getTime() + 3 * HOUR),
+    );
+    expect(overrun.status, JSON.stringify(overrun.body)).toBe(400);
+    expect(overrun.body.details).toMatchObject({ code: 'HOLD_RANGE_MISMATCH' });
+    // the held time on another space
+    const elsewhere = await book(fields[2]!, from, new Date(from.getTime() + HOUR));
+    expect(elsewhere.status, JSON.stringify(elsewhere.body)).toBe(400);
+    expect(elsewhere.body.details).toMatchObject({ code: 'HOLD_SPACE_MISMATCH' });
+    expect(await counts()).toEqual(before);
+    expect(await holdStatus()).toBe('active');
+    const still = await t.http.get(`/v1/slot-holds/${held.body.id as string}`).set(desk.header);
+    expect(still.body).toMatchObject({ status: 'active', consumedBy: null });
+
+    // one hour inside the two held hours: the hold is consumed by this booking
+    const inside = await book(
+      fields[1]!,
+      new Date(from.getTime() + HOUR),
+      new Date(from.getTime() + 2 * HOUR),
+    );
+    expect(inside.status, JSON.stringify(inside.body)).toBe(201);
+    expect(inside.body.status).toBe('held');
+    const after = await t.http.get(`/v1/slot-holds/${held.body.id as string}`).set(desk.header);
+    expect(after.body).toMatchObject({
+      status: 'consumed',
+      consumedBy: { type: 'booking', id: inside.body.id },
+    });
+  });
+
   it('DEC-016: creating a rental while rentals is disabled answers CAPABILITY_DISABLED; cancellation still works', async () => {
     const setup = await rental();
     const customer = await booker(setup);
