@@ -111,7 +111,9 @@ describe('To do (INTERACTIONS 1b rows 6 to 8, 3a)', () => {
       personId: null,
     });
     expect(feeWords('Camp · Maya · Leo', people).personId).toBeNull();
-    expect(feeWords('Camp · Maya', [...people, { id: 'm2', givenName: 'Maya' }]).personId).toBeNull();
+    expect(
+      feeWords('Camp · Maya', [...people, { id: 'm2', givenName: 'Maya' }]).personId,
+    ).toBeNull();
     expect(feeWords('Camp · week 2', people)).toEqual({ title: 'Camp', personId: null });
 
     const [item] = todoItems({

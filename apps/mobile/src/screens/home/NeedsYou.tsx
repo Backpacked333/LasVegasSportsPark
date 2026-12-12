@@ -143,7 +143,9 @@ export function UrgentLine({ item, names }: { item: InboxItem; names: Map<string
       style={({ pressed }) => [styles.urgent, pressed ? styles.pressed : null]}
       testID={`home-notice-${item.attemptId}`}
     >
-      <Text style={styles.urgentGlyph}>{STATUS_GLYPHS[change?.kind === 'canceled' ? 'danger' : 'warning']}</Text>
+      <Text style={styles.urgentGlyph}>
+        {STATUS_GLYPHS[change?.kind === 'canceled' ? 'danger' : 'warning']}
+      </Text>
       <View style={styles.urgentWords}>
         <Text variant="callout" style={styles.urgentTitle} numberOfLines={1}>
           {item.title}
