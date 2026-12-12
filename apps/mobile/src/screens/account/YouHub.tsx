@@ -395,6 +395,7 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
     waivers: reads.waivers,
     invitations: reads.invitations,
     selfId,
+    people,
     now,
   });
   const flagged = needsSomething(todo);

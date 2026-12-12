@@ -33,7 +33,10 @@ export type TodoItem =
       kind: 'pay';
       id: string;
       personId: string;
+      /** The short name of what is owed ("Spring Rec League"); the row's one visible title. */
       title: string;
+      /** The API's whole description, read to screen readers ("… · instalment 2 of 3 · Maya"). */
+      label: string;
       obligation: Obligation;
       /** "$120" (whole amounts without cents, as the button shows them). */
       amount: string;
@@ -59,6 +62,29 @@ export function shortMoney(amountMinor: number, currency: string): string {
   return full.replace(/\.00$/u, '');
 }
 
+/**
+ * A fee's row words (handoff M 1b: "Spring Rec League" over "Maya · ▲ due Fri"). The API's
+ * description is one line of parts joined by " · " ("Spring Rec League · instalment 2 of 3 ·
+ * Maya"): the first part is the row's title, and a part that is exactly the given name of one
+ * person of the household says whom the fee is for. Nothing is guessed: with no such part the
+ * fee stays with the person who owes it. The whole description stays the row's spoken name.
+ */
+export function feeWords(
+  description: string,
+  people: readonly Pick<HouseholdPerson, 'id' | 'givenName'>[] = [],
+): { title: string; personId: string | null } {
+  const parts = description
+    .split(' · ')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return { title: description, personId: null };
+  const named = parts.slice(1).flatMap((part) => {
+    const matches = people.filter((p) => p.givenName === part);
+    return matches.length === 1 ? [(matches[0] as { id: string }).id] : [];
+  });
+  return { title: parts[0] as string, personId: named.length === 1 ? (named[0] as string) : null };
+}
+
 /** Rough minutes to clear the list ("about 2 min"): paying and signing take longer than answering. */
 const MINUTES: Readonly<Record<TodoItem['kind'], number>> = { pay: 0.75, sign: 0.75, join: 0.5 };
 
@@ -74,6 +100,8 @@ export function todoItems(input: {
   waivers: readonly { personId: string; waivers: readonly PersonWaiver[] }[];
   invitations: readonly TeamInvitationView[];
   selfId: string | null;
+  /** The household, to name whom a fee is for from its description (`feeWords`). */
+  people?: readonly Pick<HouseholdPerson, 'id' | 'givenName'>[];
   now: Date;
   /** Invitations hidden with "Not now" (id → until). */
   snoozed?: ReadonlyMap<string, number>;
@@ -83,14 +111,18 @@ export function todoItems(input: {
   const pay: TodoItem[] = input.obligations
     .filter((o) => o.status === 'open' && o.totals.remainingMinor > 0)
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
-    .map((o) => ({
-      kind: 'pay',
-      id: `pay:${o.id}`,
-      personId: o.debtor.personId ?? input.selfId ?? '',
-      title: o.description,
-      obligation: o,
-      amount: shortMoney(o.totals.remainingMinor, o.totals.currency),
-    }));
+    .map((o) => {
+      const words = feeWords(o.description, input.people);
+      return {
+        kind: 'pay',
+        id: `pay:${o.id}`,
+        personId: words.personId ?? o.debtor.personId ?? input.selfId ?? '',
+        title: words.title,
+        label: o.description,
+        obligation: o,
+        amount: shortMoney(o.totals.remainingMinor, o.totals.currency),
+      };
+    });
   const sign: TodoItem[] = input.waivers.flatMap(({ personId, waivers }) =>
     waivers
       .filter((w) => w.status !== 'current' && w.currentVersion !== null)
@@ -129,6 +161,7 @@ export function useTodoCount(): number {
     waivers: reads.waivers,
     invitations: reads.invitations,
     selfId,
+    people,
     now,
     snoozed: snoozedInvitations(),
   }).length;

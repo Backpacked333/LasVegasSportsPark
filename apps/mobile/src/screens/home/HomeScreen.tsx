@@ -11,7 +11,9 @@
  *    again"), and the failure of that read where it would be pinned.
  * 3. The household "who" chips (`PersonChipRow`, shared with Calendar and Explore): they filter
  *    the whole page. Hidden with one person.
- * 4. "Changes affecting you" (urgent schedule changes, SPK-UX-003).
+ * 4. An urgent schedule change (SPK-UX-003 keeps it first): on the hero card when it is about the
+ *    next activity; otherwise one line above the hero that opens it (`UrgentLine`), never a card
+ *    (the handoff's Home starts with the hero; the old and new details are in the Inbox).
  * 5. The hero (`TodayHero`): the next activity of the people shown, with its live countdown,
  *    kickoff and place, the game answer (`GameAnswer`, optimistic with Undo), Directions and Show
  *    pass. A game of today that was cancelled shows first as the red card (3g) until "See what's
@@ -82,7 +84,7 @@ import { RequireSession } from '../../session/RequireSession';
 import { EmptyState } from '../../ui/EmptyState';
 import { InfoCard } from '../../ui/InfoCard';
 import { LastUpdated } from '../../ui/LastUpdated';
-import { ListRow } from '../../ui/ListRow';
+import { ListRow, ListRowLayout } from '../../ui/ListRow';
 import { LoadMore } from '../../ui/LoadMore';
 import { personColorOf } from '../../ui/person-colors';
 import { PersonChipRow, usePersonFilter } from '../../ui/PersonFilter';
@@ -95,7 +97,7 @@ import { useToast } from '../../ui/Toast';
 import { fonts, layout, makeStyles, spacing, type, useTheme } from '../../ui/theme';
 import { FollowUp } from './FollowUp';
 import { HomePickedFor, pickedForPerson } from './HomePickedFor';
-import { NoticeRow, RegistrationRow } from './NeedsYou';
+import { NoticeRow, RegistrationRow, UrgentLine } from './NeedsYou';
 import { registrationVerb } from './home-layout';
 import { usePendingRegistrations } from './pending-registrations';
 import { CancelledHero, TodayHero } from './TodayHero';
@@ -112,7 +114,7 @@ type TeamInvitationView = Schema<'TeamInvitationView'>;
 
 /** Checkouts in `recovery_required` per page (FIN-01 `status` filter); "Load more" follows the cursor. */
 const CHECKOUTS_PAGE = 20;
-/** How many notices "Changes affecting you" shows before the inbox. */
+/** How many urgent changes Home lists above the hero before the inbox. */
 const URGENT_SHOWN = 3;
 /** How many rows "This week" lists under the strip. */
 const WEEK_ROWS = 3;
@@ -333,6 +335,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
     waivers: todo.waivers,
     invitations: todo.invitations,
     selfId,
+    people,
     now,
     snoozed: snoozedInvitations(),
     // Re-read after "Not now": the snooze list is kept outside React state.
@@ -342,6 +345,8 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
     (d) => !items.some((i) => i.id === d.item.id) && shown([d.item.personId]),
   );
   const needsWaiver = new Set(items.filter((i) => i.kind === 'sign').map((i) => i.personId));
+  /** Rows of the To do card that act in place (the rows that open an item follow them). */
+  const inPlace = items.length + doneOnly.length;
 
   if (me.data === undefined) {
     return me.error ? (
@@ -385,7 +390,11 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
     presentationForError(checkouts.error) !== 'unavailable'
       ? checkouts
       : null;
-  const urgent = notices('urgent');
+  // A change to the next game is on the hero card itself; the others get a line above it.
+  const heroEventId = next?.type === 'fixture' ? next.fixture.schedulingEventId : null;
+  const urgent = notices('urgent').filter(
+    (n) => !(heroEventId && n.subject?.type === 'event' && n.subject.id === heroEventId),
+  );
   const fixturesFailed =
     fixtures.error !== null && !fixturesHidden && fixtures.data === undefined ? fixtures : null;
   const nothingAtAll =
@@ -575,13 +584,16 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
       />
 
       {urgent.length > 0 ? (
-        <Section title="Changes affecting you" testID="home-urgent">
-          <View accessibilityRole="list">
-            {urgent.slice(0, URGENT_SHOWN).map((item) => (
-              <NoticeRow key={item.attemptId} item={item} names={names} />
-            ))}
-          </View>
-        </Section>
+        <View
+          style={styles.urgent}
+          accessibilityRole="list"
+          accessibilityLabel="Changes affecting you"
+          testID="home-urgent"
+        >
+          {urgent.slice(0, URGENT_SHOWN).map((item) => (
+            <UrgentLine key={item.attemptId} item={item} names={names} />
+          ))}
+        </View>
       ) : null}
 
       {nothingAtAll ? (
@@ -668,50 +680,66 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
               {todoSummary(items)}
             </Text>
           </View>
-          {items.length + doneOnly.length > 0 ? (
-            <TodoCard testID="home-todo-rows">
-              {[...doneOnly.map((d) => d.item), ...items].map((item, index) => (
-                <TodoRow
-                  key={item.id}
-                  item={item}
-                  first={index === 0}
-                  done={done.get(item.id) ?? null}
-                  line={todoLine(item, whoOf(item.personId), zone, contextFor(item.personId))}
-                  disabled={offline}
-                  onAct={() => act(item)}
-                />
-              ))}
-            </TodoCard>
-          ) : null}
+          <TodoCard testID="home-todo-rows">
+            {[...doneOnly.map((d) => d.item), ...items].map((item, index) => (
+              <TodoRow
+                key={item.id}
+                item={item}
+                first={index === 0}
+                done={done.get(item.id) ?? null}
+                line={todoLine(item, whoOf(item.personId), zone, contextFor(item.personId))}
+                disabled={offline}
+                onAct={() => act(item)}
+              />
+            ))}
+            {registrations.pending.length + actionNotices.length > 0 ? (
+              <View
+                accessibilityRole="list"
+                testID="home-actions"
+                style={inPlace > 0 && registrations.pending.length > 0 ? styles.divided : null}
+              >
+                <ListRowLayout layout="flat">
+                  {registrations.pending.map((row) => (
+                    <RegistrationRow
+                      key={row.enrollment.id}
+                      row={row}
+                      names={names}
+                      offeringNames={offeringNames}
+                      verb={registrationVerb(row.enrollment.pendingReason)}
+                      onPress={() => router.push(`/enrollments/${row.enrollment.id}` as Href)}
+                      testID="home-registration"
+                    />
+                  ))}
+                </ListRowLayout>
+                {actionNotices.map((item, index) => (
+                  <NoticeRow
+                    key={item.attemptId}
+                    item={item}
+                    names={names}
+                    first={inPlace + registrations.pending.length + index === 0}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {inviteNotices.length > 0 ? (
+              <View accessibilityRole="list" testID="home-invitations">
+                {inviteNotices.map((item, index) => (
+                  <NoticeRow
+                    key={item.attemptId}
+                    item={item}
+                    names={names}
+                    first={
+                      inPlace + registrations.pending.length + actionNotices.length + index === 0
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
+          </TodoCard>
           {offline && items.length > 0 ? (
             <Text variant="footnote" tone="muted" style={styles.gutter}>
               Paying, signing and answering need a connection.
             </Text>
-          ) : null}
-          {registrations.pending.length + actionNotices.length > 0 ? (
-            <View accessibilityRole="list" testID="home-actions" style={styles.gutterless}>
-              {registrations.pending.map((row) => (
-                <RegistrationRow
-                  key={row.enrollment.id}
-                  row={row}
-                  names={names}
-                  offeringNames={offeringNames}
-                  verb={registrationVerb(row.enrollment.pendingReason)}
-                  onPress={() => router.push(`/enrollments/${row.enrollment.id}` as Href)}
-                  testID="home-registration"
-                />
-              ))}
-              {actionNotices.map((item) => (
-                <NoticeRow key={item.attemptId} item={item} names={names} />
-              ))}
-            </View>
-          ) : null}
-          {inviteNotices.length > 0 ? (
-            <View accessibilityRole="list" testID="home-invitations" style={styles.gutterless}>
-              {inviteNotices.map((item) => (
-                <NoticeRow key={item.attemptId} item={item} names={names} />
-              ))}
-            </View>
           ) : null}
         </View>
       ) : null}
@@ -877,7 +905,8 @@ function HomeGreeting({ now, zone, note }: { now: Date; zone: string; note: stri
 
 const useStyles = makeStyles(({ colors }) => ({
   gutter: { paddingHorizontal: layout.gutter, marginTop: spacing.sm },
-  gutterless: { marginHorizontal: layout.gutter },
+  urgent: { marginTop: spacing.sm },
+  divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   stack: { gap: spacing.sm },
   skeleton: { paddingHorizontal: layout.gutter, gap: spacing.md, marginTop: spacing.lg },
   greeting: {

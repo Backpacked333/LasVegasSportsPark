@@ -6,7 +6,9 @@
  * header count drops with it. Offline, every action is disabled and the rows say why (3f).
  *
  * Registrations that need something and the inbox's other action notices follow in the same card
- * (the existing rows, SPK-UX-003 order), so nothing the family must do is only in the inbox.
+ * as `TodoLinkRow` (SPK-UX-003 order), so nothing the family must do is only in the inbox: the
+ * same tile, two lines and pill, but the whole row is one button that opens the item (its name
+ * reads title, whom it is for and the notice's words, its verb and whether it is unread).
  */
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -102,9 +104,9 @@ export function TodoRow({
       <View
         style={styles.words}
         accessible
-        accessibilityLabel={`${item.title}. ${done ? done.line : line}`}
+        accessibilityLabel={`${item.kind === 'pay' ? item.label : item.title}. ${done ? done.line : line}`}
       >
-        <Text variant="callout" style={styles.title}>
+        <Text variant="callout" style={styles.title} numberOfLines={2}>
           {item.title}
         </Text>
         <Text variant="footnote" tone={done ? 'accent' : 'muted'}>
@@ -125,7 +127,7 @@ export function TodoRow({
           onPress={onAct}
           disabled={disabled}
           accessibilityRole="button"
-          accessibilityLabel={`${label}, ${item.title}`}
+          accessibilityLabel={`${label}, ${item.kind === 'pay' ? item.label : item.title}`}
           accessibilityHint={ACTION_HINTS[item.kind]}
           accessibilityState={{ disabled }}
           style={({ pressed }) => [
@@ -148,6 +150,68 @@ export function TodoRow({
         </Pressable>
       )}
     </View>
+  );
+}
+
+/**
+ * A To do row that opens an item elsewhere (a registration, a notice): drawn like `TodoRow`, one
+ * button. `line` is kept to one line on screen; `label` is the row's whole spoken name.
+ */
+export function TodoLinkRow({
+  icon,
+  tone,
+  title,
+  line,
+  verb,
+  label,
+  hint,
+  onPress,
+  first,
+  testID,
+}: {
+  icon: string;
+  tone: StatusTone;
+  title: string;
+  line: string;
+  verb: string;
+  label: string;
+  hint?: string;
+  onPress: () => void;
+  first: boolean;
+  testID?: string;
+}) {
+  const styles = useStyles();
+  const { colors, toneBackgrounds } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      style={({ pressed }) => [
+        styles.row,
+        first ? null : styles.divider,
+        pressed ? styles.pressed : null,
+      ]}
+      testID={testID}
+    >
+      <View style={[styles.tile, { backgroundColor: toneBackgrounds[tone] }]}>
+        <Icon name={icon} size={20} color={colors[tone]} />
+      </View>
+      <View style={styles.words}>
+        <Text variant="callout" style={styles.title} numberOfLines={2}>
+          {title}
+        </Text>
+        {line ? (
+          <Text variant="footnote" tone="muted" numberOfLines={1}>
+            {line}
+          </Text>
+        ) : null}
+      </View>
+      <View style={[styles.action, styles.tonal]}>
+        <Text style={[styles.actionText, styles.tonalText]}>{verb}</Text>
+      </View>
+    </Pressable>
   );
 }
 

@@ -159,7 +159,13 @@ export function WeekRows({
           entry.type === 'fixture'
             ? ({ pathname: '/fixtures/[id]', params: { id: entry.fixture.id } } as Href)
             : (sessionHref(entry.item) as Href | null);
-        const when = day === 'Today' ? time : `${day} ${time}`;
+        // Another day of this week is its short weekday over the time ("Sun" / "1:00" / "PM").
+        const weekday =
+          day === 'Today'
+            ? null
+            : new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: entryZone }).format(
+                new Date(entry.start),
+              );
         return (
           <Pressable
             key={entry.id}
@@ -175,7 +181,8 @@ export function WeekRows({
             testID={`week-row-${entry.id}`}
           >
             <View style={styles.time}>
-              <Text style={styles.timeText}>{when}</Text>
+              {weekday ? <Text style={styles.timeText}>{weekday}</Text> : null}
+              <Text style={styles.timeText}>{time}</Text>
               <Text style={styles.period}>{period}</Text>
             </View>
             <View style={[styles.stripe, { backgroundColor: kindColor }]} />

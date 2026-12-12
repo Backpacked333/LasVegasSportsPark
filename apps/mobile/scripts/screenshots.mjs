@@ -36,7 +36,8 @@
 // --themes classic,legends, --viewports 390x844,375x667, --only <name,...> (route names or board
 // ids: "home", "1b" and "1b-home" are the same route; "offline" is Home offline),
 // --before <dir> (a previous run's output: adds the before/after sheet), --dev-payments (also
-// captures 3b, the declined card), --offline-routes <name,...> (the offline pass; "none" skips it).
+// captures 3b, the declined card), --offline-routes <name,...> (the offline pass; "none" skips it),
+// --timezone <IANA zone> (the browser's clock; default America/Los_Angeles, the demo facility's).
 import { chromium } from '@playwright/test';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -71,6 +72,7 @@ const only = option('only', '')
 const outDir = path.join(appDir, 'screenshots', label);
 const beforeDir = option('before', '');
 const devPayments = process.argv.includes('--dev-payments');
+const timezone = option('timezone', 'America/Los_Angeles');
 const offlineRoutes = option(
   'offline-routes',
   'discover,offering,schedule,teams,team,account,payments,pass,inbox',
@@ -135,7 +137,14 @@ const ROUTES = [
   },
   { name: 'onboarding', path: '/onboarding' },
   // Explore (J2; handoff 1d): the list, a filter, the two filter sheets and a search with no results.
-  { name: 'discover', board: '1d', path: '/discover', pages: 2 },
+  // 1d is Explore for one child: the first child in "Looking for" (remembered on the device).
+  {
+    name: 'discover',
+    board: '1d',
+    path: '/discover',
+    act: (page) => tapRadioIn(page, 'Looking for', 0),
+    pages: 2,
+  },
   {
     name: 'discover-filtered',
     path: '/discover',
@@ -786,6 +795,9 @@ async function captureSet(browser, theme, viewport, withOfflinePass) {
     reducedMotion: 'reduce',
     isMobile: true,
     hasTouch: true,
+    // The phone is on the facility's clock, as a family at the park is: "today" is the same day
+    // on the device and at the facility.
+    timezoneId: timezone,
   });
   if (!devPayments) await context.route(/\/entry\.bundle\?/, servePatchedBundle);
   // The web theme store reads localStorage (src/ui/secure-theme-store.web.ts).

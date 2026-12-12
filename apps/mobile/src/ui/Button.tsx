@@ -173,7 +173,8 @@ const styles = StyleSheet.create({
   textVariant: { paddingHorizontal: spacing.md },
   block: { alignSelf: 'stretch', flexGrow: 1 },
   inactive: { opacity: 0.5 },
-  label: { ...type.body, ...fonts.extrabold, textAlign: 'center', flexShrink: 1 },
+  // Handoff type scale: a 48 pt button reads 15/600, the 56 pt call to action 17/600.
+  label: { ...type.callout, ...fonts.semibold, textAlign: 'center', flexShrink: 1 },
 });
 
 // Half the usual height: a capsule until the label wraps.

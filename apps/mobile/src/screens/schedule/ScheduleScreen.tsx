@@ -13,8 +13,9 @@
  *   who has something that day (read out as "Saturday, November 21, today, Maya, Leo"), previous
  *   and next week, and "Today", hidden while today is selected in the shown week (row 5). Picking
  *   a day scrolls the agenda to it.
- * - The agenda (`calendar-day.ts`): each day with something on it under "Today · Saturday 21",
- *   runs of empty days collapsed into one line ("Mon 23 – Tue 24 · nothing scheduled"). A
+ * - The agenda (`calendar-day.ts`): in the current week it starts at Today (earlier days come
+ *   back when one is picked on the strip); each day with something on it under "Today ·
+ *   Saturday 21", runs of empty days collapsed into one line ("Mon 23 – Tue 24 · nothing scheduled"). A
  *   back-to-back pair (less than 45 minutes between family events at different spaces) gets one
  *   ▲ amber sentence naming both places; overlapping events get ✕ red (row 2). Walk times between
  *   spaces are not in the API: the sentence names the places only.
@@ -535,7 +536,11 @@ function CalendarContent() {
     const key = localDayKey(e.start, dayZone.zone);
     byDay.set(key, [...(byDay.get(key) ?? []), e]);
   }
-  const blocks = dayBlocks(days, byDay);
+  // Handoff M 1h: this week's list starts at Today. Days already gone are left out until one of
+  // them is picked on the strip, which brings the list back to that day.
+  const agendaFrom = days.includes(todayIso) && selectedDay < todayIso ? selectedDay : todayIso;
+  const agendaDays = days.includes(todayIso) ? days.filter((day) => day >= agendaFrom) : days;
+  const blocks = dayBlocks(agendaDays, byDay);
 
   // The strip's dots: one per person with something that day, in their colour (row 1).
   const dayDots: Record<string, { color: string; selectedColor: string }[]> = {};

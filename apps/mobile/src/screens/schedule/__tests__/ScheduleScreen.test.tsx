@@ -136,13 +136,19 @@ describe('SCR-C-18 Calendar (ScheduleScreen)', () => {
     expect(request?.query).toEqual(WINDOW_0);
   });
 
-  it('handoff M 1h row 1: empty days collapse into one line, and each person keeps a dot on the strip', async () => {
+  it('handoff M 1h row 1: the list starts at Today, empty days collapse into one line, and each person keeps a dot on the strip', async () => {
     const app = createTestApp({ routes: routes() });
     render(<ScheduleScreen />, { wrapper: app.wrapper });
     await screen.findByTestId('day-2026-10-24');
-    // Monday 19 to Friday 23 have nothing: one line; Sunday 25 is its own run.
-    expect(screen.getByText('Mon 19 – Fri 23 · nothing scheduled')).toBeOnTheScreen();
+    // Today is Saturday 24: the days of this week already gone are not listed; Sunday 25 is
+    // its own run.
+    expect(screen.queryByText(/Mon 19/)).toBeNull();
     expect(screen.getByText('Sun 25 · nothing scheduled')).toBeOnTheScreen();
+    // Picking an earlier day brings the list back to it: Monday 19 to Friday 23 have nothing,
+    // one line.
+    fireEvent.press(screen.getByRole('button', { name: 'Monday 19 October' }));
+    expect(await screen.findByText('Mon 19 – Fri 23 · nothing scheduled')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: /^Saturday 24 October, today/ }));
     // The day is read with who has something on it, never by the dots alone.
     expect(
       await screen.findByRole('button', { name: 'Saturday 24 October, today, Sam, You' }),
@@ -344,16 +350,18 @@ describe('SCR-C-18 Calendar (ScheduleScreen)', () => {
     await screen.findByTestId('day-2026-10-24');
     // Nothing moves until a day is picked: the strip stays in view on arrival.
     expect(scroll).not.toHaveBeenCalled();
-    // Blocks: Mon 19 – Fri 23 (empty), Sat 24, Sun 25 (empty): Sunday is the third.
+    // Blocks from Today: Sat 24, Sun 25 (empty): Sunday is the second.
     fireEvent.press(screen.getByRole('button', { name: 'Sunday 25 October' }));
     expect(scroll).toHaveBeenLastCalledWith({
-      sectionIndex: 2,
+      sectionIndex: 1,
       itemIndex: 0,
       viewOffset: 0,
       animated: false,
     });
-    // Wednesday is inside the first run: the run's line.
+    // Wednesday has gone by: the list comes back to it, the first line of its empty run
+    // (Wed 21 – Fri 23).
     fireEvent.press(screen.getByRole('button', { name: 'Wednesday 21 October' }));
+    expect(await screen.findByText('Wed 21 – Fri 23 · nothing scheduled')).toBeOnTheScreen();
     expect(scroll).toHaveBeenLastCalledWith({
       sectionIndex: 0,
       itemIndex: 0,

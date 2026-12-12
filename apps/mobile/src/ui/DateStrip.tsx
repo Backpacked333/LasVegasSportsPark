@@ -179,9 +179,9 @@ export function DateStrip({
   };
 
   return (
-    <View style={[styles.strip, style]} testID={testID}>
+    <View style={[styles.strip, card ? styles.stripCard : null, style]} testID={testID}>
       <View style={styles.header}>
-        <Text style={styles.month} accessibilityRole="header">
+        <Text style={[styles.month, card ? styles.monthCard : null]} accessibilityRole="header">
           {weekTitle(start)}
         </Text>
         {hideTodayWhenShown && value === todayIso && days.includes(todayIso) ? null : (
@@ -296,6 +296,10 @@ const useStyles = makeStyles(({ colors }) => ({
   strip: { gap: spacing.sm, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   month: { ...type.heading, color: colors.text, flex: 1 },
+  // The card strip (Calendar, handoff M 1h): the month is a small label over the week, and the
+  // header row sits close to it; previous week, next week and Today keep their 44 pt targets.
+  stripCard: { gap: 0 },
+  monthCard: { ...type.eyebrow, color: colors.textMuted },
   todayButton: {
     minHeight: MIN_TOUCH_SIZE,
     minWidth: MIN_TOUCH_SIZE,

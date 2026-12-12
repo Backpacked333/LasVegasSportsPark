@@ -331,8 +331,8 @@ function ChangeLine({ item, about }: { item: InboxItem; about: string }) {
   const facts = change && change.kind === 'changed' ? changedFacts(change) : [];
   if (!change || facts.length === 0) {
     return (
-      <Text variant="callout" tone="muted" numberOfLines={2}>
-        {item.body}
+      <Text variant="footnote" tone="muted" numberOfLines={2}>
+        {[about.replace(/^For: /u, ''), item.body].filter(Boolean).join(' · ')}
       </Text>
     );
   }
@@ -343,13 +343,19 @@ function ChangeLine({ item, about }: { item: InboxItem; about: string }) {
     .map((f) => `was ${f.before}, now ${f.after}`)
     .join('; ')}${sameTime ? '. Same time.' : '.'}`;
   return (
-    <Text variant="callout" style={styles.changeLine} accessibilityLabel={spoken}>
+    <Text variant="footnote" style={styles.changeLine} accessibilityLabel={spoken}>
       {who ? `${who} · ` : ''}
       {what} moved{' '}
       {facts.map((f, index) => (
-        <Text key={index}>
-          {index > 0 ? ' and ' : ''}from <Text style={styles.struck}>{f.before}</Text> to{' '}
-          <Text style={styles.bold}>{f.after}</Text>
+        <Text key={index} variant="footnote">
+          {index > 0 ? ' and ' : ''}from{' '}
+          <Text variant="footnote" style={styles.struck}>
+            {f.before}
+          </Text>{' '}
+          to{' '}
+          <Text variant="footnote" style={styles.bold}>
+            {f.after}
+          </Text>
         </Text>
       ))}
       {sameTime ? '. Same time.' : '.'}
@@ -451,9 +457,13 @@ function NoticeRow({
         {tile ? (
           <View style={[styles.tile, { backgroundColor: theme.toneBackgrounds[tile.tone] }]}>
             <Icon name={tile.icon} size={22} color={colors[tile.tone]} />
+            {unread ? <View style={styles.tileDot} accessibilityLabel="Unread" /> : null}
           </View>
         ) : (
-          <View style={[styles.dot, unread ? styles.dotUnread : null]} />
+          <View
+            style={[styles.dot, unread ? styles.dotUnread : null]}
+            accessibilityLabel={unread ? 'Unread' : undefined}
+          />
         )}
         <View style={styles.rowText}>
           <View style={styles.rowTop}>
@@ -469,16 +479,11 @@ function NoticeRow({
           {look === 'change' ? (
             <ChangeLine item={item} about={about} />
           ) : (
-            <>
-              {about ? (
-                <Text variant="footnote" tone="muted">
-                  {about}
-                </Text>
-              ) : null}
-              <Text variant="callout" tone="muted" numberOfLines={2}>
-                {item.body}
-              </Text>
-            </>
+            // Handoff M 2d: one line of two, whom it is for and then the notice's words (the
+            // row's name still reads "For: Maya").
+            <Text variant="footnote" tone="muted" numberOfLines={2}>
+              {[about.replace(/^For: /u, ''), item.body].filter(Boolean).join(' · ')}
+            </Text>
           )}
           <View style={styles.badges}>
             {item.kind === 'schedule_changed' || item.kind === 'cancellation' ? (
@@ -487,7 +492,10 @@ function NoticeRow({
                 label={item.kind === 'cancellation' ? 'Cancelled' : 'Change'}
               />
             ) : null}
-            {status.label !== 'Read' ? <StatusBadge {...status} /> : null}
+            {/* The dot says unread (its name reads "Unread"); other states keep their badge. */}
+            {status.label !== 'Read' && status.label !== 'Unread' ? (
+              <StatusBadge {...status} />
+            ) : null}
           </View>
           {look === 'offer' && target.kind === 'subject' ? (
             <View style={styles.offer}>
@@ -820,9 +828,21 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: colors.background,
   },
   pressed: { backgroundColor: colors.surface },
-  // The unread dot is decorative: the status badge says "Unread" in words.
+  // Unread is the dot being there (handoff M 2d), named "Unread" for screen readers; the row's
+  // own name says it too.
   dot: { width: 8, height: 8, marginTop: 7, borderRadius: radius.pill },
   dotUnread: { backgroundColor: colors.info },
+  tileDot: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    width: 12,
+    height: 12,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    borderColor: colors.background,
+    backgroundColor: colors.info,
+  },
   tile: {
     width: 40,
     height: 40,
@@ -832,7 +852,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   rowText: { flex: 1, gap: spacing.xs },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  rowTitle: { flex: 1, ...fonts.bold, fontSize: 16, lineHeight: 21, color: colors.text },
+  rowTitle: { flex: 1, ...fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
   rowTitleRead: { color: colors.textMuted },
   changeLine: { color: colors.text },
   struck: { textDecorationLine: 'line-through', color: colors.textMuted },
