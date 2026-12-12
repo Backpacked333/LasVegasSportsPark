@@ -163,9 +163,11 @@ export function useSessionRoster(activity: ActivityRef | null) {
     })),
   });
 
+  const notComing = attendance.data?.notComing;
+  const waiverStamp = waivers.map((q) => q.dataUpdatedAt).join(',');
   const children: RosterChild[] = useMemo(() => {
     const kinds = new Map((flags.data?.items ?? []).map((i) => [i.personId, i.kinds]));
-    const away = new Set((attendance.data?.notComing ?? []).map((n) => n.personId));
+    const away = new Set((notComing ?? []).map((n) => n.personId));
     const missing = new Map<string, string[]>();
     waiverIds.forEach((personId, i) => {
       const data = waivers[i]?.data as PersonWaivers | undefined;
@@ -192,14 +194,7 @@ export function useSessionRoster(activity: ActivityRef | null) {
     });
     return byName(list);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- waivers is a fresh array each render
-  }, [
-    base,
-    names,
-    flags.data,
-    attendance.data,
-    requiredKeys,
-    waivers.map((q) => q.dataUpdatedAt).join(','),
-  ]);
+  }, [base, names, flags.data, notComing, requiredKeys, waiverStamp]);
 
   const session = sessions.data?.find((s) => s.id === sessionId) ?? null;
   return {
