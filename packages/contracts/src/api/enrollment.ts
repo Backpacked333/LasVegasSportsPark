@@ -1571,6 +1571,13 @@ export const FamilyCalendarItemSchema = z
      * session's own place label else the offering's; null when neither names one.
      */
     place: z.string().nullable(),
+    /**
+     * The scheduling resource of that space, when the place names exactly one (the session's own
+     * place first, else the offering's), so a client can match the facility's wayfinding by id
+     * rather than by the label's wording. Null when no single space is named; absent from an
+     * older server. The label stays the fallback.
+     */
+    spaceResourceId: z.uuid().nullable().optional(),
     start: Instant,
     end: Instant,
     status: z.string(),

@@ -88,11 +88,16 @@ export function placeOf(entry: TodayEntry): string | null {
 
 /**
  * The space an entry is in, as the facility's wayfinding can match it: a game's field by id, a
- * session by its place label (the calendar item carries no space id).
+ * session by the id of its space when the calendar item carries one, with its place label as the
+ * fallback.
  */
 export function spaceRefOf(entry: TodayEntry): SpaceRef {
   if (entry.type === 'session') {
-    return { facilityId: entry.item.facilityId, name: entry.item.place };
+    return {
+      facilityId: entry.item.facilityId,
+      resourceId: entry.item.spaceResourceId ?? null,
+      name: entry.item.place,
+    };
   }
   const venue = venueOf(entry.fixture);
   return { facilityId: venue?.facilityId ?? null, resourceId: venue?.resources[0]?.id ?? null };

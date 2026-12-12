@@ -68579,6 +68579,8 @@ export type components = {
             sessionBookingId: string | null;
             /** Format: uuid */
             sessionId: string | null;
+            /** Format: uuid */
+            spaceResourceId?: string | null;
             /** Format: date-time */
             start: string;
             status: string;

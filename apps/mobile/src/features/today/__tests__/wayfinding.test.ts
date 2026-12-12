@@ -83,6 +83,38 @@ describe('handoff M 1b: the gate a space is reached through', () => {
     expect(gateOf(data, { facilityId: FACILITY, name: 'Annex · Field 2' })).toBeNull();
   });
 
+  it('a session with the id of its space matches by id, whatever its label says; the label is the fallback', () => {
+    // The id decides: a label reworded by staff ("Pitch two") no longer matters.
+    expect(
+      spaceOf(data, { facilityId: FACILITY, resourceId: FIELD_2, name: 'Pitch two' })?.resourceId,
+    ).toBe(FIELD_2);
+    // The id wins over a label that names another recorded space.
+    expect(
+      spaceOf(data, { facilityId: FACILITY, resourceId: FIELD_2, name: 'Field 5' })?.resourceId,
+    ).toBe(FIELD_2);
+    // An id the facility's wayfinding does not record falls back to the label; so does no id.
+    expect(
+      spaceOf(data, { facilityId: FACILITY, resourceId: OTHER, name: 'Field 5' })?.resourceId,
+    ).toBe(FIELD_5);
+    expect(
+      spaceOf(data, { facilityId: FACILITY, resourceId: null, name: 'Field 5' })?.resourceId,
+    ).toBe(FIELD_5);
+    expect(spaceOf(data, { facilityId: FACILITY, resourceId: OTHER, name: 'Nowhere' })).toBeNull();
+    expect(
+      walkMinutesBetween(
+        data,
+        { facilityId: FACILITY, resourceId: FIELD_2, name: 'Pitch two' },
+        { facilityId: FACILITY, resourceId: null, name: 'Field 5' },
+      ),
+    ).toBe(
+      walkMinutesBetween(
+        data,
+        { facilityId: FACILITY, resourceId: FIELD_2 },
+        { facilityId: FACILITY, resourceId: FIELD_5 },
+      ),
+    );
+  });
+
   it('shows no gate when none is recorded, the read is missing, or it is another facility’s', () => {
     expect(gateOf(data, { facilityId: FACILITY, resourceId: COURT_1 })).toBeNull();
     expect(gateOf(undefined, { facilityId: FACILITY, resourceId: FIELD_2 })).toBeNull();

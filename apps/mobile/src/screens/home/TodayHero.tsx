@@ -406,9 +406,11 @@ function SessionHero({
   const art = artworkFor(offering ?? { title: model.title }, 'wide');
   const blocked = needsWaiver.has(item.personId);
   const name = person?.self ? 'You' : (person?.givenName ?? participant);
-  // A session names its space by its place label only: the gate shows when that label is a space.
+  // A session names its space by id when its place is one space, else by its place label: the
+  // gate shows when either is a recorded space.
   const space: SpaceRef = {
     facilityId: item.facilityId ?? offering?.facilityId ?? null,
+    resourceId: item.spaceResourceId ?? null,
     name: item.place,
   };
   return (

@@ -522,6 +522,16 @@ PostgreSQL) unless marked **proposed** or **pending**.
   time), `placement` (team name), `registration_outcome` (an application decided, or a waitlist
   entry retired because it could never be accepted).
 
+### Family calendar space id (handoff M 1h, SPK-YOUTH-007) — verified
+
+Each `FamilyCalendarItem` carries `place` (the session's own place label, else the offering's) and
+`spaceResourceId`: the scheduling resource of that place when it names exactly one space, from the
+same source as the label (the session's own place first), else null. A place in words only, or one
+spanning several spaces, names no single space. The parent app matches the facility's recorded
+gates and walk times by this id and falls back to the label. The id is read from catalog's
+offering lookup and session list (no scheduling query). `__tests__/youth.spec.ts` "a calendar item
+carries the id of its space when its place names exactly one".
+
 ### Family calendar booking kind (ENR-15)
 
 - **Verified** (`youth.spec.ts`, "SPK-YOUTH-007: one calendar … each booking says its kind
