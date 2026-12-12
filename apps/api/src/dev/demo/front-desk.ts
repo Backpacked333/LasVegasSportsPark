@@ -82,7 +82,11 @@ function localTime(timezone: string, at: Date): string {
   }).format(at);
 }
 
-/** The next quarter hour at least `leadMinutes` from now, as local "HH:MM" today (null after 22:00). */
+/**
+ * The next quarter hour at least `leadMinutes` from now, as local "HH:MM" today; null after 22:00
+ * and before the park opens at 07:00 (a session then is outside opening hours and would be
+ * refused, which took the camp week and its refund request with it; tour issue 2-3).
+ */
 function soonSlot(ctx: DemoContext, leadMinutes: number): string | null {
   const at = new Date(ctx.clock.now().getTime() + leadMinutes * 60_000);
   const quarter = 15 * 60_000;
@@ -90,7 +94,7 @@ function soonSlot(ctx: DemoContext, leadMinutes: number): string | null {
   const time = localTime(ctx.timezone, rounded);
   const [hour] = time.split(':').map(Number) as [number];
   // A session has to start and end on today's facility-local date.
-  if (hour >= 22 || time < localTime(ctx.timezone, ctx.clock.now())) return null;
+  if (hour >= 22 || time < '07:00' || time < localTime(ctx.timezone, ctx.clock.now())) return null;
   return time;
 }
 
@@ -465,9 +469,9 @@ async function ensureOfferings(
   const first = soonSlot(ctx, 15);
   const second = soonSlot(ctx, 75);
   if (!first || !second) {
-    // Late in the facility day there is no "next hour" to show: the family is still seeded, with
-    // its fees, credit and camp week, and the desk shows them without a session today.
-    ctx.log("  the desk family's sessions today: too late in the facility day, skipped");
+    // Late in the facility day, or at night, there is no "next hour" to show: the family is still
+    // seeded, with its fees, credit and camp week, and the desk shows them without a session today.
+    ctx.log("  the desk family's sessions today: outside the facility day's hours, skipped");
   }
   return {
     formVersionId,

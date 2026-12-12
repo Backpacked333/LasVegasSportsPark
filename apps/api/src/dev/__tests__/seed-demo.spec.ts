@@ -90,7 +90,9 @@ describe('demo dataset (ADR-007)', () => {
   const tokens = new Map<string, string>();
   const as = async (subject: string) => {
     if (!tokens.has(subject)) {
-      const account = first.accounts.find((a) => a.subject === subject);
+      const account =
+        first.accounts.find((a) => a.subject === subject) ??
+        first.demo.accounts.find((a) => a.subject === subject);
       const minted = await t.http.post('/v1/dev/tokens').send({ accountId: account?.accountId });
       expect(minted.status).toBe(201);
       tokens.set(subject, minted.body.token as string);
@@ -823,6 +825,50 @@ describe('demo dataset (ADR-007)', () => {
     expect((await parentReads<{ items: Json[] }>('/v1/me/pos-receipts')).items).toHaveLength(1);
   });
 
+  it('tour issue 2-3 (SPK-SCHED-001, SPK-ENTRY-001): the class running now reserves a space, so Today counts it in use, and the children the coach sees arrived and checked in at the desk', async () => {
+    const managerRead = await as('demo-manager');
+    const facility = first.facility.id;
+    const now = t.clock.now().getTime();
+    type Session = {
+      sessionId: string;
+      offeringName: string;
+      scheduledStart: string;
+      scheduledEnd: string;
+      schedulingEventId: string | null;
+      location: { source: string; resources: Array<{ id: string; name: string | null }> };
+    };
+    const day = await managerRead<{ items: Session[] }>(
+      `/v1/sessions?facilityId=${facility}&from=${new Date(now - 3_600_000).toISOString()}&to=${new Date(now + 3_600_000).toISOString()}&limit=100`,
+    );
+    const kickers = day.items.find((s) => s.offeringName === 'Little Kickers');
+    expect(kickers).toBeDefined();
+    expect(Date.parse(kickers!.scheduledStart)).toBeLessThanOrEqual(now);
+    expect(Date.parse(kickers!.scheduledEnd)).toBeGreaterThan(now);
+    // The space is the scheduling event's: the court, or the first other space free for it.
+    expect(kickers!.schedulingEventId).not.toBeNull();
+    expect(kickers!.location.source).toBe('scheduling_event');
+    expect(kickers!.location.resources).toHaveLength(1);
+    const event = await managerRead<{ status: string; kind: string; resourceIds: string[] }>(
+      `/v1/events/${kickers!.schedulingEventId}`,
+    );
+    expect(event).toMatchObject({ status: 'published', kind: 'session' });
+    expect(event.resourceIds).toEqual([kickers!.location.resources[0]!.id]);
+
+    // The ten the coach marked here or late are facility arrivals today (the Today "Checked in"
+    // tile reads this count) and are checked in to the session.
+    const occupancy = await managerRead<{ arrivals: { people: number } }>(
+      `/v1/facilities/${facility}/occupancy`,
+    );
+    expect(occupancy.arrivals.people).toBeGreaterThanOrEqual(10);
+    const admitted = await t.db
+      .selectFrom('session_checkins')
+      .select(['person_id'])
+      .where('activity_id', '=', kickers!.sessionId)
+      .where('status', '=', 'admitted')
+      .execute();
+    expect(admitted).toHaveLength(10);
+  });
+
   it('PA-18, PA-19 (proposed): the desk holds a slot, a call about the open waitlist offer is logged, and a child of the next class is noted not coming', async () => {
     const now = t.clock.now().getTime();
     // SPK-SCHED-011: one live hold, placed by the desk, on a space of the facility.
@@ -878,6 +924,38 @@ describe('demo dataset (ADR-007)', () => {
       withdrawnAt: null,
     });
   });
+});
+
+describe('demo dataset in the middle of the night (tour issue 2-3)', () => {
+  it('SPK-SCHED-001: seeded at 1:30 AM, when the park is closed, no class runs now and nothing is refused', async () => {
+    // 01:30 on a Saturday at the facility, outside the 07:00 to 23:00 opening hours.
+    const t = await createTestApp({
+      imports: DOMAIN_MODULES,
+      principalResolver: 'module',
+      capabilities: [],
+      clockStart: '2026-11-21T09:30:00Z',
+    });
+    try {
+      const summary = await seedDemo(t.app);
+      // The desk family's sessions today are left out too (front-desk.ts): their camp week and
+      // the refund request on it are still built.
+      expect(summary.demo.notCreated).toEqual([]);
+      const request = await t.db
+        .selectFrom('cases')
+        .select('title')
+        .where('title', 'like', 'Cancel a week:%')
+        .execute();
+      expect(request).toHaveLength(1);
+      const kickers = await t.db
+        .selectFrom('offerings')
+        .select('id')
+        .where('name', '=', 'Little Kickers')
+        .execute();
+      expect(kickers).toEqual([]);
+    } finally {
+      await t.close();
+    }
+  }, 300_000);
 });
 
 describe('demo dataset late on a Sunday evening', () => {

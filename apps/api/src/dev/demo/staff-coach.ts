@@ -16,8 +16,9 @@ import {
 } from '../../modules/catalog';
 import { BasketsService, EnrollmentsService } from '../../modules/enrollment';
 import { YouthProgressionService } from '../../modules/enrollment/services/youth-progression.service';
-import { AttendanceService } from '../../modules/entry';
+import { AttendanceService, CheckinsService, VisitsService } from '../../modules/entry';
 import { CheckoutService, QuotesService } from '../../modules/finance';
+import { EventsService, ResourcesService } from '../../modules/scheduling';
 import {
   ALL_PERMISSIONS,
   AuthorityReadsService,
@@ -51,10 +52,15 @@ import type { DemoAdult, DemoStaff } from './people';
  * seed's clock in the facility zone. Every name is invented and every number synthetic.
  *
  * - "Little Kickers": a class with one session running now (it started 12 minutes ago, 45
- *   minutes long, at "Court 1") and fourteen children, among them Leo and Maya Ortiz. The coach
- *   (the coach sign-in) holds the accepted assignment and has taken most of the attendance: nine
- *   here, one late, two absent, two still to mark. Noah has an allergy care note (Maya already has
- *   hers); the class requires the demo waiver, which Leo and Maya have not signed (a form flag).
+ *   minutes long) and fourteen children, among them Leo and Maya Ortiz. The session reserves a
+ *   space through its scheduling event, the court or else the first of the other spaces free for
+ *   it, so Today counts the space in use and the field board shows the class (tour issue 2-3).
+ *   The coach (the coach sign-in) holds the accepted assignment and has taken most of the
+ *   attendance: nine here, one late, two absent, two still to mark; the ten here or late came in
+ *   through the front desk first (a facility arrival and a session check-in each), so "Checked
+ *   in" on Today agrees with the coach (SPK-ENTRY-001 keeps the two records apart). Noah has an
+ *   allergy care note (Maya already has hers); the class requires the demo waiver, which Leo and
+ *   Maya have not signed (a form flag).
  * - Leo can be collected by Dana (his parent), Carlos Ortiz (parent) and Rosa Ortiz (grandmother,
  *   pickup only): the adults the release screen shows.
  * - An approved end-of-term assessment template (Dribbling, Passing, Listening and teamwork on a
@@ -66,7 +72,9 @@ import type { DemoAdult, DemoStaff } from './people';
  *
  * Every part is optional: a refusal is reported in the summary and the rest is still built.
  * Idempotent by names and titles. The session "now" is skipped when it would cross the facility's
- * midnight.
+ * midnight or fall outside the park's opening hours (07:00 to 23:00): the park is closed then and
+ * no space can be reserved for it, so a demo seeded at night has no class running, as Today has
+ * no busy hour (demo/staff-today.ts).
  */
 export const COACH_DEMO = {
   kickers: 'Little Kickers',
@@ -77,6 +85,34 @@ export const COACH_DEMO = {
 } as const;
 
 const MINUTE = 60_000;
+/** The park's opening hours (demo/spaces.ts), as local "HH:MM". */
+const OPENS = '07:00';
+const CLOSES = '23:00';
+
+/**
+ * Where Little Kickers may play, in order: the court, the second court, then the halves and the
+ * pitches (the busy hour on Today may hold the court; the first free one is taken).
+ */
+const KICKERS_SPACES = [
+  'Court',
+  'Court 2',
+  'Field 1 south half',
+  'Field 1 north half',
+  'Field 5',
+  'Field 2',
+  'Field 3',
+] as const;
+
+async function kickersSpaces(
+  ctx: DemoContext,
+  manager: Principal,
+): Promise<Array<{ id: string; name: string }>> {
+  const known = await service(ctx, ResourcesService).listResources(manager, ctx.facilityId);
+  return KICKERS_SPACES.flatMap((name) => {
+    const found = known.find((r) => r.name === name);
+    return found ? [{ id: found.id, name }] : [];
+  });
+}
 
 /** Children of the class, by household: [given name, age]. The Ortiz children come from the parent seed. */
 const HOUSEHOLDS: ReadonlyArray<{
@@ -427,6 +463,38 @@ async function ensureOfferings(
   )?.id;
   if (!seat) throw new Error('the seat entitlement of the demo catalog is missing');
 
+  // A session's space is reserved by a scheduling event of the offering (scheduling is the
+  // authority for reserved space, SPK-SCHED-001): the first candidate the conflict check accepts.
+  const events = service(ctx, EventsService);
+  const reserve = async (
+    offering: Offering,
+    when: { start: Date; end: Date },
+    spaces: ReadonlyArray<{ id: string; name: string }>,
+  ): Promise<{ eventId: string; name: string } | null> => {
+    for (const space of spaces) {
+      try {
+        const event = await events.createEvent(manager, {
+          facilityId: ctx.facilityId,
+          kind: 'session',
+          title: offering.name,
+          sport: 'soccer',
+          scheduledStart: when.start.toISOString(),
+          scheduledEnd: when.end.toISOString(),
+          resourceIds: [space.id],
+          sourceType: 'offering',
+          sourceId: offering.id,
+          status: 'published',
+          reason: 'Demo dataset: the class running now',
+        });
+        return { eventId: event.id, name: space.name };
+      } catch (error) {
+        if (DomainError.is(error) && error.code === 'RESOURCE_CONFLICT') continue;
+        throw error;
+      }
+    }
+    return null;
+  };
+
   const ensure = async (spec: {
     name: string;
     label: string;
@@ -434,6 +502,11 @@ async function ensureOfferings(
     endsOn: string;
     sessions: Array<{ start: Date; end: Date }>;
     priceMinor: number;
+    /**
+     * Spaces a session may reserve, in order of preference: each session's scheduling event takes
+     * the first one free for it (a clash or closed hours refuse the others). None: a label only.
+     */
+    spaces?: ReadonlyArray<{ id: string; name: string }>;
   }): Promise<{ offering: Offering; sessionIds: string[] }> => {
     const existing = listed.find((o) => o.name === spec.name);
     if (existing) {
@@ -467,13 +540,15 @@ async function ensureOfferings(
     );
     const sessionIds: string[] = [];
     for (const s of spec.sessions) {
+      const space = await reserve(created, s, spec.spaces ?? []);
       const session = await sessions.create(
         manager,
         created.id,
         {
           scheduledStart: s.start.toISOString(),
           scheduledEnd: s.end.toISOString(),
-          location: { label: spec.label },
+          ...(space ? { schedulingEventId: space.eventId } : {}),
+          location: { label: space?.name ?? spec.label },
           policyReferences: [],
         },
         null,
@@ -506,19 +581,26 @@ async function ensureOfferings(
   const start = new Date(Math.floor((now - 12 * MINUTE) / (5 * MINUTE)) * 5 * MINUTE);
   const end = new Date(start.getTime() + 45 * MINUTE);
   const sameDay = localDate(ctx.timezone, start) === localDate(ctx.timezone, end);
+  // The spaces open 07:00 to 23:00 (demo/spaces.ts): at night no class runs (tour issue 2-3).
+  const open = localTime(ctx.timezone, start) >= OPENS && localTime(ctx.timezone, end) <= CLOSES;
   let kickers: { offering: Offering; sessionIds: string[] } | null = null;
-  if (sameDay) {
+  if (sameDay && open) {
     const day = localDate(ctx.timezone, start);
     kickers = await ensure({
       name: COACH_DEMO.kickers,
-      label: 'Court 1',
+      label: 'Court',
       startsOn: day,
       endsOn: day,
       sessions: [{ start, end }],
       priceMinor: 9_000,
+      spaces: await kickersSpaces(ctx, manager),
     });
   } else {
-    ctx.log(`  Little Kickers now: ${localTime(ctx.timezone, start)} crosses midnight, skipped`);
+    ctx.log(
+      `  Little Kickers now: ${localTime(ctx.timezone, start)} ${
+        sameDay ? 'is outside opening hours' : 'crosses midnight'
+      }, skipped`,
+    );
   }
 
   // Goalkeeper Basics: Sunday of this week, 09:00-12:00 on Field 2; the next Sunday when this
@@ -754,6 +836,43 @@ async function recordAttendance(
       );
     }
   };
+  // The children the coach sees came in through the front desk first: a facility arrival and a
+  // check-in to the session each (SPK-ENTRY-001 keeps arrival, check-in and the coach's
+  // observation apart), so "Checked in" on Today counts them (tour issue 2-3).
+  const visits = service(ctx, VisitsService);
+  const checkins = service(ctx, CheckinsService);
+  const desk = staff.desk.principal;
+  const onSite = new Map(
+    (await visits.list(desk, { facilityId: ctx.facilityId, status: 'on_site', limit: 200 })).items
+      .filter((v) => v.personId !== null)
+      .map((v) => [v.personId as string, v.id]),
+  );
+  for (const child of children.filter((c) => [...HERE, ...LATE].includes(c.givenName))) {
+    if (recorded.has(child.personId)) continue;
+    let visitId = onSite.get(child.personId);
+    if (!visitId) {
+      const arrived = await visits.record(
+        desk,
+        {
+          facilityId: ctx.facilityId,
+          arrivals: [{ personId: child.personId, visitorCategory: 'participant' }],
+          policyReferences: [],
+        },
+        null,
+      );
+      visitId = arrived.visits[0]?.id;
+    }
+    await checkins.create(
+      desk,
+      {
+        personId: child.personId,
+        activity,
+        ...(visitId ? { visitId } : {}),
+        policyReferences: [],
+      },
+      null,
+    );
+  }
   await mark(HERE, 'present', 1);
   await mark(LATE, 'late', 5);
   await mark(ABSENT, 'absent', 8);
