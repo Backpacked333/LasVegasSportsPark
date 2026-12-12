@@ -30,7 +30,12 @@ export function formatDateOnly(date: string): string {
  * issue 4-6): the age an activity counts on its reference date (SPK-REG-002), never phrased as
  * still to come when the date is behind `today` (a local `YYYY-MM-DD`).
  */
-export function ageOnDate(name: string, ageYears: number, referenceDate: string, today: string): string {
+export function ageOnDate(
+  name: string,
+  ageYears: number,
+  referenceDate: string,
+  today: string,
+): string {
   const verb = referenceDate < today ? 'was' : 'is';
   return `${name} ${verb} ${ageYears} on ${formatDateOnly(referenceDate)}`;
 }
