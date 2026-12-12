@@ -83,6 +83,11 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   'DEC-116': 'Pay with a card at the front desk for now.',
   'DEC-117': 'Ask the front desk about paying in parts.',
   'DEC-118': 'Ask the front desk for a printed receipt or a summary of the year.',
+  // People and account: notification topics, a child's colour, care note flags, the pass symbol.
+  'DEC-124': 'Check your inbox in the app for reminders and results.',
+  'DEC-125': 'Each child keeps the colour they were given when they were added.',
+  'DEC-126': 'Every care note is shown to staff at check-in.',
+  'DEC-127': 'Show or read out the reference at the front desk.',
 };
 
 /** What the customer can do while `decision` (a DEC-### or POL-### id) is open. */

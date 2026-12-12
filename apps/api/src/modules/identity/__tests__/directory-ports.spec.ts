@@ -89,13 +89,15 @@ describe('person directory and authority lookup ports (ID-01, ID-09, IF-01, IF-0
       'not-a-uuid',
     ]);
     expect([...names.keys()]).toEqual([mine]);
-    // §4.14: names only, never date of birth, contacts or household
+    // §4.14: names only, never date of birth, contacts or household. The family's chosen colour
+    // travels with the name (SPK-IAM-008, Proposed; PA-21); none is chosen here.
     expect(names.get(mine)).toEqual({
       personId: mine,
       givenName: 'Robin',
       familyName: 'Vale',
       displayName: 'Robin Vale',
       kind: 'child',
+      colour: null,
     });
   });
 

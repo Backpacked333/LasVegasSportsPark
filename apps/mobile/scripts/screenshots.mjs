@@ -244,6 +244,28 @@ const ROUTES = [
   { name: 'pass', path: '/pass' },
   { name: 'pass-issued', path: '/pass', act: (page) => tap(page, 'Get my pass') },
   { name: 'inbox', path: '/inbox' },
+  // People and account (handoff M 4c, M 3e, M 5c, M 3h; PA-20, PA-21).
+  { name: 'notification-settings', path: '/notifications', pages: 2 },
+  { name: 'child-profile', needs: 'child', path: (ids) => `/people/${ids.child}`, pages: 2 },
+  {
+    name: 'child-edit',
+    needs: 'child',
+    path: (ids) => `/people/${ids.child}`,
+    act: async (page) => {
+      await page
+        .getByRole('button', { name: /^Edit .+ details$/ })
+        .first()
+        .click({ timeout: 15_000 });
+      await settle(page);
+    },
+  },
+  {
+    name: 'care-notes',
+    needs: 'child',
+    path: (ids) => `/people/${ids.child}/care-notes`,
+    pages: 2,
+  },
+  { name: 'add-child', path: '/people/new' },
   // Empty states the demo data reaches.
   { name: 'empty-waitlists', path: '/registration/waitlists' },
   { name: 'empty-invitations', path: '/invitations' },
@@ -416,6 +438,12 @@ async function readIds(page) {
       obligations: await read(`/obligations?debtorPersonId=${personId}`),
       checkouts: await read('/me/registration-checkouts?limit=20'),
       payments: await read('/me/payments?status=succeeded&limit=5'),
+      // The first person the account acts for (ids are in creation order).
+      child:
+        (me?.authorities ?? [])
+          .map((a) => a.subjectPersonId)
+          .filter((id) => id && id !== personId)
+          .sort()[0] ?? null,
     };
   }, api);
   const open = (o) => o.publicationState === 'registration_open';
@@ -444,6 +472,7 @@ async function readIds(page) {
     obligation: firstId(answers.obligations, undefined, (o) => o.totals?.remainingMinor > 0),
     checkout: firstId(answers.checkouts, undefined, (c) => c.status === 'completed'),
     payment: firstId(answers.payments),
+    child: answers.child,
   };
 }
 
