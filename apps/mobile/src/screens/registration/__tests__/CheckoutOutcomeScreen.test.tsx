@@ -97,7 +97,8 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     });
     expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
     expect(screen.getByLabelText('Confirmed')).toBeOnTheScreen();
-    expect(screen.getByRole('header', { name: 'Ada and Ben are in.' })).toBeOnTheScreen();
+    // The names arrive after the checkout does.
+    expect(await screen.findByRole('header', { name: 'Ada and Ben are in.' })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText('2 Saturdays added to Calendar. First: Sat, Nov 7, 9:00 AM'),
     ).toBeOnTheScreen();
