@@ -39,6 +39,7 @@ import {
 } from './RsvpControl';
 import { rsvpStatus, type RsvpState } from './status';
 import { useTentativeOffered } from './tentative';
+import { a11yState } from '../../ui/a11y-state';
 
 /** The two inline choices and the answer each one sends. */
 export const INLINE_RSVP_CHOICES: readonly { state: RsvpState; label: string }[] = [
@@ -130,7 +131,7 @@ export function RsvpInline({
                 accessibilityRole="radio"
                 accessibilityLabel={label}
                 accessibilityHint={offline ? 'Needs a connection' : undefined}
-                accessibilityState={{ checked: selected, disabled, busy: rsvp.isProcessing }}
+                {...a11yState({ checked: selected, disabled, busy: rsvp.isProcessing })}
                 disabled={disabled}
                 haptic="selection"
                 onPress={() => choose(state)}

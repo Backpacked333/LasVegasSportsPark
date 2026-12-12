@@ -25,6 +25,7 @@ import {
   type,
   useTheme,
 } from './theme';
+import { a11yState } from './a11y-state';
 
 export interface Segment<V extends string = string> {
   value: V;
@@ -95,9 +96,9 @@ export function SegmentedControl<V extends string>({
             ]
               .filter(Boolean)
               .join(', ')}
-            accessibilityState={
-              tabs ? { selected, disabled } : { checked: selected, selected, disabled }
-            }
+            {...a11yState(
+              tabs ? { selected, disabled } : { checked: selected, selected, disabled },
+            )}
             disabled={disabled}
             onPress={() => {
               if (selected) return;

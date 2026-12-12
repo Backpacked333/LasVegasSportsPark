@@ -41,6 +41,7 @@ import { fonts, makeStyles, MIN_TOUCH_SIZE, radius, spacing, type } from '../../
 import { CommandError } from '../../ui/CommandError';
 import { fixtureAcceptsRsvp, rsvpStatus, type RsvpState } from './status';
 import { useTentativeOffered } from './tentative';
+import { a11yState } from '../../ui/a11y-state';
 
 type FixtureStatus = Schema<'FixtureStatus'>;
 
@@ -214,7 +215,7 @@ export function RsvpControl({
                 accessibilityRole="radio"
                 accessibilityLabel={label}
                 accessibilityHint={offline ? 'Needs a connection' : undefined}
-                accessibilityState={{ checked: selected, disabled, busy: rsvp.isProcessing }}
+                {...a11yState({ checked: selected, disabled, busy: rsvp.isProcessing })}
                 disabled={disabled}
                 onPress={() => choose(state)}
                 style={[styles.choice, selected && styles.selected, disabled && styles.disabled]}

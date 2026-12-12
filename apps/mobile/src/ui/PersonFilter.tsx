@@ -22,6 +22,7 @@ import { useSelectionHaptic } from './ChoiceList';
 import { Icon } from './Icon';
 import { MemoryPersonFilterStore, type PersonFilterStore } from './person-filter-store';
 import { fonts, layout, makeStyles, radius, spacing, useTheme, type PersonColor } from './theme';
+import { a11yState } from './a11y-state';
 
 export interface FilterPerson {
   id: string;
@@ -155,7 +156,7 @@ function PersonChip({
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ checked: selected, selected }}
+      {...a11yState({ checked: selected, selected })}
       hitSlop={{ top: 4, bottom: 4 }}
       onPress={() => {
         if (selected) return;

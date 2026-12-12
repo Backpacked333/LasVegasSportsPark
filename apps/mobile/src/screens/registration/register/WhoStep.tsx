@@ -37,6 +37,7 @@ import {
   useTheme,
 } from '../../../ui/theme';
 import { StepBar } from './StepChrome';
+import { a11yState } from '../../../ui/a11y-state';
 
 type Offering = Schema<'Offering'>;
 
@@ -161,7 +162,7 @@ export function WhoStep({
                 <Pressable
                   key={row.personId}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on, disabled: !row.tickable }}
+                  {...a11yState({ checked: on, disabled: !row.tickable })}
                   accessibilityLabel={`${row.name}. ${words}`}
                   disabled={!row.tickable}
                   onPress={() => onToggle(row.personId)}
