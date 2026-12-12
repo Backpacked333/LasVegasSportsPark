@@ -23,7 +23,7 @@
  * while their capability is on and their area is visible.
  */
 import type { CapabilityId, NavigationAreaId, Schema } from '@sportspark/api-client';
-import { NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import { usePermissions } from '../api/permissions';
 import { useApiQuery } from '../api/useApiQuery';
 import { STAFF_AREAS, STAFF_AREA_GROUPS, type StaffAreaGroup } from '../navigation/areas';
@@ -145,6 +145,35 @@ function NavState({
   );
 }
 
+/**
+ * An area's rail link: it opens the area's landing page (`landing`, else `path`) and is marked
+ * current on every page under the area's `path`, so the Staff and Reports rail items stay current
+ * on their other tabs (tour issue 17).
+ */
+function AreaLink({
+  area,
+  onNavigate,
+}: {
+  area: (typeof STAFF_AREAS)[number];
+  onNavigate?: () => void;
+}) {
+  const { pathname } = useLocation();
+  const isActive = pathname === area.path || pathname.startsWith(`${area.path}/`);
+  return (
+    <Link
+      to={area.landing ?? area.path}
+      onClick={onNavigate}
+      title={area.title}
+      aria-label={area.railTitle ? area.title : undefined}
+      aria-current={isActive ? 'page' : undefined}
+      className={isActive ? 'active' : undefined}
+    >
+      <Icon name={area.icon} filled={isActive} />
+      <span>{area.railTitle ?? area.title}</span>
+    </Link>
+  );
+}
+
 export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
   const permissions = usePermissions();
   const { online } = useApp();
@@ -223,19 +252,7 @@ export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
                 <ul aria-labelledby={labelId}>
                   {inGroup.map((area) => (
                     <li key={area.id} className="nav-item">
-                      <NavLink
-                        to={area.path}
-                        onClick={onNavigate}
-                        title={area.title}
-                        aria-label={area.railTitle ? area.title : undefined}
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <Icon name={area.icon} filled={isActive} />
-                            <span>{area.railTitle ?? area.title}</span>
-                          </>
-                        )}
-                      </NavLink>
+                      <AreaLink area={area} onNavigate={onNavigate} />
                       <AttentionPill
                         title={area.title}
                         area={area.id}

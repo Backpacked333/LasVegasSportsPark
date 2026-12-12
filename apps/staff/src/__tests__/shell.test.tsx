@@ -107,6 +107,22 @@ describe('staff shell (SCR-S-01, SPK-UX-005)', () => {
     );
   });
 
+  it('tour issue 17 (redesign handoff S 5b, S 4e): the rail opens Staff on Team week and Reports on This week, and keeps each area current on its other tabs', async () => {
+    const app = createTestApp();
+    render(app.at('/staff'));
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const staff = await within(nav).findByRole('link', { name: 'Staff and officials' });
+    expect(staff).toHaveAttribute('href', '/staff/week');
+    // On the Assignments tab (/staff) the Staff area is still the current one.
+    expect(staff).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Reports' })).toHaveAttribute(
+      'href',
+      '/reports/week',
+    );
+    expect(within(nav).getByRole('link', { name: 'Finance' })).toHaveAttribute('href', '/finance');
+    expect(within(nav).getByRole('link', { name: 'Reports' })).not.toHaveAttribute('aria-current');
+  });
+
   it('every area opens with its inventory screen ids, reachable by keyboard', async () => {
     const user = userEvent.setup();
     const app = createTestApp();

@@ -26,6 +26,12 @@ export interface StaffArea {
    */
   railTitle?: string;
   path: string;
+  /**
+   * Where the rail opens the area when that is not `path` itself (redesign handoff: rail › Team
+   * opens the staff week, S 5b; rail › Reports opens the manager's week, S 4e). The area stays
+   * marked current on every page under `path`.
+   */
+  landing?: string;
   icon: IconName;
   group: StaffAreaGroup;
   screenIds: string;
@@ -137,6 +143,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     railTitle: 'Staff & officials',
     title: 'Staff and officials',
     path: '/staff',
+    landing: '/staff/week',
     icon: 'sports',
     group: 'Compete',
     screenIds: 'SCR-S-32 to SCR-S-34',
@@ -179,6 +186,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     id: 'reports',
     title: 'Reports',
     path: '/reports',
+    landing: '/reports/week',
     icon: 'monitoring',
     group: 'Business',
     screenIds: 'SCR-S-43 to SCR-S-45',
