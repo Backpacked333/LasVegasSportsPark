@@ -528,7 +528,8 @@ built, waiting on a decision or another module.
   roster is not specified).
 - Invitation lifetime 7 days (`TEAM_INVITATION_DEFAULT_HOURS`); the raw token is returned once to
   the inviter because no messaging provider is selected (§5.2).
-- The `tentative` RSVP state is accepted (DEC-064 pending).
+- The `tentative` RSVP state is accepted only while the organization's switch `tentative_rsvp` is
+  on (PA-14; DEC-064 pending). See "Game answers behind capability switches" at the end.
 - Result publication authority: `league_manager` plus the rule set's `approveRoles`; review of a
   correction against published history: league manager or general manager (DEC-065).
 - Discipline managers: league manager and general manager; rule-set card suspensions are scoped
@@ -991,3 +992,28 @@ dispatch.
   league.
 - **Pending decision 8 (messaging):** nothing delivers `competition.lineup_shared` to families
   yet; the share is recorded. **Verified:** `__tests__/lineups.spec.ts`.
+
+## Game answers behind capability switches (proposed amendments PA-14 and PA-15) — 2026-12-12
+
+Two rules the game-day redesign draws (parent app M 1b, M 1i; staff coach week and lineup). Both
+are **Proposed** and off by default (core migration `0022_core_game_answer_capabilities.sql` adds
+the two capability ids; ADR-002). No table of this module changed.
+
+- **`tentative_rsvp`** (SPK-CAP-003 "Tentative, if enabled"; **Pending decision** DEC-064).
+  `POST /v1/fixtures/{id}/availability` calls `CapabilityService.require` only for a _new_
+  tentative answer: off, it is refused with ACCESS_DENIED and `details.code: CAPABILITY_DISABLED`,
+  and nothing is recorded. An answer that is already tentative may be saved again and changed to
+  either other answer, and every read keeps counting and showing it. Who may answer is unchanged
+  (DEC-090). An organization that relied on "maybe" before migration 0022 turns the switch on to
+  keep offering it.
+- **`enough_to_play`** (new SPK-CAP-006; **Pending decision** DEC-112). `FixtureDetail.playersNeeded`
+  (`GET /v1/fixtures/{id}`, `GET /v1/me/fixtures`) and `TeamSheet.playersNeeded`
+  (`GET /v1/fixtures/{id}/lineup`) carry the season rule set's `forfeit.minimumPlayersToStart`
+  while the switch is on, and null while it is off (`FixturesService.playersNeeded`). Advice only:
+  no command reads it, readiness and forfeits are untouched. The number is edited where rule sets
+  are (a new immutable version by the league manager); no number is stored per fixture, which is
+  an open value of DEC-112.
+
+**Verified:** `__tests__/game-answers.spec.ts` (4 tests). The existing suites that record a
+tentative answer (`fixtures.spec.ts`, `team-workspace.spec.ts`, the journey
+`spk-cap-001-availability-request.spec.ts`) turn the switch on first.

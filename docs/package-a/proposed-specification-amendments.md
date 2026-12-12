@@ -6,6 +6,8 @@ Status of this document: every requirement text below is **Proposed**. None is p
 
 The facility's current system was reviewed read-only. Ten things the facility depends on are absent from the master specification or only implied by it. Seven are ordinary features of the current system (PA-01 to PA-07). Three exist today only as workarounds, where staff bend a feature to a purpose it was not built for (PA-08 to PA-10); for those the amendment specifies the purpose, not the workaround.
 
+PA-14 and PA-15 come from the second pass of that redesign (ADR-009, 2026-12-12): rules its screens draw that the first pass could only mark as proposed. Other lanes of that pass hold PA-12, PA-13 and PA-16 to PA-22.
+
 PA-11 has a different origin: the product owner asked for it on 2026-11-16, in the redesign of the customer app, after finding the app hard to navigate and its wording internal. It changes the wording of SPK-UX-002 and adds a customer-language requirement; it does not come from the legacy review and has no questionnaire row.
 
 "Observed" below means seen in the facility's current system during that review and recorded in the third column of the questionnaire. It is evidence of how the facility works today, not of what it wants; the facility confirms or corrects it by answering.
@@ -33,6 +35,8 @@ PA-11 has a different origin: the product owner asked for it on 2026-11-16, in t
 | PA-09 | SPK-COND-005           | §3.16      | Rental-group rosters with waivers              | Absent                                                                                              | D18, J1, I2          | DEC-103  |
 | PA-10 | SPK-COMP-006           | §3.4       | Team waiting list                              | Absent; a full division refuses the team (`facility-league.spec.ts`)                                | D10                  | DEC-104  |
 | PA-11 | SPK-UX-002, SPK-UX-011 | §2.2, §2.5 | Customer destinations and plain pending states | Tabs Home, Discover, Schedule, Teams, Account; pending panels name decision codes (`StateView.tsx`) | none (owner request) | DEC-107  |
+| PA-14 | SPK-CAP-003            | §3.5       | Whether "maybe" is an answer                   | All three answers always accepted (`fixtures.spec.ts`, before migration 0022)                       | none (redesign)      | DEC-064  |
+| PA-15 | SPK-CAP-006            | §3.5       | "Enough to play" against a game's answers      | Answers counted; never compared with a number                                                       | none (redesign)      | DEC-112  |
 
 ## 4. Amendments
 
@@ -206,6 +210,30 @@ Before acceptance: renaming tab labels and moving codes into a support fold chan
 Open values (**Pending decision**, DEC-107): accept, edit or reject the new labels; whether the family calendar may stop being a separate screen (SCR-C-19); the vocabulary list; whether error codes and correlation references may move into the support fold or must stay visible (§4.10 requires them to be available, not prominent).
 
 Today (**Verified** by inspection, 2026-11-16): the tab titles are Home, Discover, Schedule, Teams and Account (`apps/mobile/src/navigation/destinations.ts`); the pending-decision state of `apps/mobile/src/ui/StateView.tsx` reads "… is not available yet: it depends on DEC-…, which has not been decided (owner: …)", and 30 places in `apps/mobile/src` render it outside tests; the turned-off state names DEC-016 and the capability's own record; the open cart is reachable from Discover only.
+
+### PA-14. Whether "maybe" is an answer
+
+From the redesign of the customer app (handoff M 1b and M 1i draw a three-way answer "Going, Maybe, Not going" and mark "Maybe" as proposed). **Proposed**; it adds no requirement and settles how SPK-CAP-003's "if enabled" is carried.
+
+**SPK-CAP-003** (unchanged wording; **Proposed** mechanism for "Tentative, if enabled")
+
+"Enabled" is a switch per organization (`tentative_rsvp`, §1.6 style, DEC-016). While it is off, a customer and a coach are offered "going" and "not going" only, and recording a new tentative answer is refused with a plain reason; an answer recorded as tentative while the switch was on is still shown, still counted as "maybe", and can be changed to either other answer. While it is on, "maybe" is a third answer wherever an answer is given. Who may answer for a child is unchanged and is not part of this amendment (DEC-090).
+
+Open values (**Pending decision**, DEC-064): whether the facility uses the tentative answer at all, and from when.
+
+Today (**Verified**, `apps/api/src/modules/competition/__tests__/game-answers.spec.ts`: "PA-14 / SPK-CAP-003: with tentative_rsvp off a new tentative answer is refused as turned off; the other answers are recorded", "PA-14 / DEC-064: turned on, the tentative answer is recorded; turned off again it still reads, can be saved again and changed, but not given anew"): the switch exists and is off unless an administrator turns it on citing DEC-016 or DEC-064; the demo dataset turns it on. Before migration `0022_core_game_answer_capabilities.sql` every organization accepted all three answers, so an organization that relied on "maybe" must turn the switch on to keep offering it: answers already recorded are kept either way.
+
+### PA-15. "Enough to play"
+
+From the same redesign (handoff M 1i "Who's playing": "✓ Enough to play"; staff coach week and lineup). **Proposed**.
+
+**SPK-CAP-006** (new, **Proposed**)
+
+Where a game's rule set says how many players a team needs to start, the team's answers are shown against that number: "Enough to play" once at least that many have answered that they are going, otherwise how many more are needed. It is shown to the people who already see the team's answers (the team, its guardians and its coach) and to staff who run the game. It is advice only: it blocks no answer, changes no eligibility (SPK-READY-002) and decides no forfeit, which stays with the rule set and the official result. Without a number nothing is shown.
+
+Open values (**Pending decision**, DEC-112): whether the number is the rule set's players needed to start (as built), a number a coach or league manager sets per game, or another; who sees the shortfall; whether a shortfall should prompt anyone.
+
+Today (**Verified**, same spec: "PA-15 / SPK-CAP-006: playersNeeded is null while enough_to_play is off, on the fixture and on the team sheet", "PA-15 / SPK-CAP-006, SPK-COMP-002: turned on, both reads carry the players the season’s rule-set version needs to start; another season reads its own"): behind the switch `enough_to_play` (off by default; on in the demo dataset), `GET /v1/fixtures/{id}`, `GET /v1/me/fixtures` and `GET /v1/fixtures/{id}/lineup` carry `playersNeeded` from the season's rule set (`forfeit.minimumPlayersToStart`, edited by the league manager as a new rule-set version); the parent app's game day and the staff coach week and lineup show the line. No number is stored per game: the design asked for one "on the fixture specification", and the rule set already holds it with its own authority and history; a per-game number is one of the open values.
 
 ## 5. Found in the same review, not drafted
 

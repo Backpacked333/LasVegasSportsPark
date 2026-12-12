@@ -271,7 +271,7 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     enforcement: 'commands',
     owningModules: ['competition'],
     description:
-      'Availability answers compared with the players the rule set needs to start a game, shown to the team and its coach (SPK-CAP-006, proposed amendment PA-15)',
+      'Availability answers compared with the players the rule set needs to start a game, shown to the team and its coach; checked on the fixture reads, which carry no number while it is off (SPK-CAP-006, proposed amendment PA-15)',
   },
 };
 
