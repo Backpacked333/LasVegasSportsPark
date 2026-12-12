@@ -177,6 +177,11 @@ export function CareNotesCard({ personId, merged }: { personId: string; merged: 
                   <span className="row-title">
                     <b>{CARE_NOTE_KIND[n.kind]}:</b> {n.body}
                   </span>
+                  {n.flagAtCheckIn ? null : (
+                    <span className="caption">
+                      Not flagged for check-in (the family chose this).
+                    </span>
+                  )}
                 </span>
                 {canChange ? <RetireNote note={n} onDone={setOutcome} /> : null}
               </li>

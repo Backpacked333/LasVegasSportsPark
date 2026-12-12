@@ -858,3 +858,35 @@ source event (a replay composes nothing). It says that a report was made and whe
 restricted narrative is never copied. Migration 1072 adds the kind to the check constraint (a
 parallel branch adding another kind must merge both lists). Tested in
 `apps/api/src/modules/competition/__tests__/session-incidents.spec.ts`.
+
+## Notification topics, a mute per participant, quiet hours (SPK-COMMS-011, proposed amendment PA-20) — 2026-12-12
+
+**Proposed** rule behind the capability `notification_topics` (off by default; DEC-124). **Verified**
+by `__tests__/notification-settings.spec.ts`, `__tests__/notification-settings-schema.spec.ts` and
+`services/quiet-hours.spec.ts`.
+
+- **Model.** Every notice kind maps to at most one topic (`communications.policy.ts` `topicByKind`):
+  `changes` (locked on), `reminders`, `coach_requests`, `results`, `new_programs`. Kinds with no
+  topic (payment attention, injury report, waiting-list offer, thread message, and others) are
+  never affected. `new_programs` is the promotional category of SPK-COMMS-007: it is read from and
+  written to those rows (`PreferencesService.setPromotionalIn`), never stored twice.
+- **Tables (migration `1077`).** `notification_topic_preferences`, `notification_participant_mutes`,
+  `notification_quiet_hours` (minutes of the day and the facility whose clock they follow) and the
+  append-only `delivery_preference_decisions` (`not_sent` for `topic_off` or `participant_muted`;
+  `held` for `quiet_hours` with its attempt and release time).
+- **Endpoints.** `GET /v1/me/notification-settings` (defaults when nothing is stored; open while
+  the switch is off) and `PATCH /v1/me/notification-settings` (idempotent; refused
+  `CAPABILITY_DISABLED` while off; a mute needs `receive_messages` over the participant, else the
+  participant is "not found"). `GET /v1/notifications/{id}/deliveries` carries
+  `preferenceDecisions`.
+- **Delivery.** `NotificationsService.dispatch` asks `NotificationSettingsService.rulingFor` per
+  recipient: a topic switched off, or a notice whose every subject is muted, creates no attempt on
+  a channel the person can turn off, and writes the fact; the in-app notice is always written
+  (SPK-COMMS-007). Inside quiet hours an external attempt is queued with `ready_at` at the
+  window's end and a `held` fact. `DeliveryWorker` asks again at the hand-off, so a choice made
+  after dispatch is honoured (`CHANNEL_DISABLED` plus the fact, or back to waiting), and
+  `DeliveryRetryService` refuses to retry what the person has since switched off. Replays write
+  each fact once (partial unique indexes).
+- **Known gaps.** Choices are not carried when two person records are merged. Quiet hours follow
+  one facility's clock per person. No staff screen lists the facts. Channels stay **Pending
+  decision** DEC-062 and DEC-020.

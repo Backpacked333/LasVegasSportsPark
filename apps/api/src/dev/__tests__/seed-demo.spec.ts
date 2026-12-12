@@ -83,12 +83,19 @@ describe('demo dataset (ADR-007)', () => {
     if (!resolved) throw new Error(`no account ${subject}`);
     return resolved;
   };
-  /** Signs in the way the role picker does and reads a route as that account. */
+  /**
+   * Signs in the way the role picker does and reads a route as that account. One sign-in per
+   * account for the file: the token route is rate limited (`dev_tokens`), as a person's is.
+   */
+  const tokens = new Map<string, string>();
   const as = async (subject: string) => {
-    const account = first.accounts.find((a) => a.subject === subject);
-    const minted = await t.http.post('/v1/dev/tokens').send({ accountId: account?.accountId });
-    expect(minted.status).toBe(201);
-    const header = { Authorization: `Bearer ${minted.body.token as string}` };
+    if (!tokens.has(subject)) {
+      const account = first.accounts.find((a) => a.subject === subject);
+      const minted = await t.http.post('/v1/dev/tokens').send({ accountId: account?.accountId });
+      expect(minted.status).toBe(201);
+      tokens.set(subject, minted.body.token as string);
+    }
+    const header = { Authorization: `Bearer ${tokens.get(subject) as string}` };
     return async <T = Json>(path: string): Promise<T> => {
       const res = await t.http.get(path).set(header);
       expect(res.status, `${path} ${JSON.stringify(res.body)}`).toBe(200);
@@ -555,6 +562,51 @@ describe('demo dataset (ADR-007)', () => {
         coachesTeamsOf: [{ personId: child, teamName: 'Desert Foxes U9' }],
       },
     ]);
+  });
+
+  it("people and account (M 3e, M 4c, M 5c; PA-20, PA-21): Maya's colour is chosen, one of her care notes is left off the check-in flags, results are off, Leo is muted and quiet hours are on", async () => {
+    const parentReads = await as('dev-parent');
+    const maya = first.child.personId;
+
+    // M 3e: a colour chosen by the family, read with the names every screen reads.
+    const names = await parentReads<{ items: Array<{ personId: string; colour: string | null }> }>(
+      `/v1/person-names?ids=${maya}`,
+    );
+    expect(names.items).toEqual([expect.objectContaining({ personId: maya, colour: 'pink' })]);
+
+    // M 5c: three notes, one of them left off the flags (this read is the family's own, audited).
+    const notes = await parentReads<{
+      notes: Array<{ kind: string; body: string; flagAtCheckIn: boolean }>;
+    }>(`/v1/people/${maya}/care-notes`);
+    expect(notes.notes.map((n) => [n.kind, n.flagAtCheckIn])).toEqual([
+      ['allergy', true],
+      ['care_instruction', true],
+      ['care_instruction', false],
+    ]);
+    expect(notes.notes.at(-1)?.body).toMatch(/^Asthma/);
+
+    // M 4c: topics, a muted child and quiet hours on the facility's clock.
+    type Settings = {
+      topics: Array<{ topic: string; enabled: boolean; locked: boolean }>;
+      participants: Array<{ personId: string; muted: boolean }>;
+      quietHours: { enabled: boolean; start: string; end: string; timezone: string | null };
+    };
+    const settings = await parentReads<Settings>('/v1/me/notification-settings');
+    expect(Object.fromEntries(settings.topics.map((x) => [x.topic, x.enabled]))).toEqual({
+      changes: true,
+      reminders: true,
+      coach_requests: true,
+      results: false,
+      new_programs: true,
+    });
+    expect(settings.participants.find((p) => p.personId === maya)?.muted).toBe(false);
+    expect(settings.participants.filter((p) => p.muted)).toHaveLength(1);
+    expect(settings.quietHours).toMatchObject({
+      enabled: true,
+      start: '21:00',
+      end: '07:00',
+      timezone: first.facility.timezone,
+    });
   });
 
   it('gives each staff role rows on its main screens and the seeded parent a populated app', async () => {

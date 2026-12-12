@@ -22,8 +22,12 @@
  *   phone) are listed under "Other active passes" with "Withdraw this pass" (`POST
  *   /v1/passes/{id}/revoke` with reason and the listed revision), so a lost reference can be
  *   stopped by its holder. The reference itself can never be shown again (only its hash is kept).
- * - The scannable symbol depends on the desk scanners, which are DEC-023 (Technical lead/account
- *   owners): until then the reference is shown as text, and that is labelled as pending.
+ * - The scannable symbol (SPK-ENTRY-010 **Proposed**, amendment PA-22, capability `pass_symbol`,
+ *   DEC-127): with the organization's switch on, the card draws a QR Code of the reference and
+ *   nothing else, made on this device (PassCard.tsx, qr-code.ts); the last known state of the
+ *   switch is kept with the stored pass, so the symbol also shows offline. With the switch off the
+ *   reference is shown as text and the code as pending. Which scanners the desk buys is DEC-023
+ *   (Technical lead/account owners); the staff camera scan reads the symbol today.
  * - A failed issue or withdrawal is shown by the shared `ui/CommandError` (§4.9, SPK-UX-008):
  *   no definite answer (`mayHaveTakenEffect`) reads "No answer yet" with "Check again", which
  *   resends the same request under the same key; IDEMPOTENCY_OUTCOME_UNAVAILABLE reads "This may
@@ -64,6 +68,7 @@ import {
   secretWithheldOf,
   tookEffectOutcomeLost,
 } from '../../api/command-outcome';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery, type ApiQueryResult } from '../../api/useApiQuery';
 import { useMe } from '../../features/today/queries';
@@ -189,6 +194,21 @@ function PassContent({ personFor }: { personFor: string | null }) {
       active = false;
     };
   }, [store, accountKey]);
+
+  // The scannable symbol follows the organization's switch; its last known state is kept with
+  // the pass so the symbol still shows when the switches cannot be read (offline, §4.15).
+  const symbolNow = usePermissions().isCapabilityEnabled(PASS_SYMBOL_CAPABILITY);
+  const symbol = symbolNow ?? stored.pass?.symbol ?? false;
+  useEffect(() => {
+    const current = stored.pass;
+    if (symbolNow === undefined || !current || !accountKey) return;
+    if ((current.symbol ?? false) === symbolNow) return;
+    const { symbol: _was, ...rest } = current;
+    const next: StoredPass = symbolNow ? { ...rest, symbol: true } : rest;
+    setStored({ loaded: true, pass: next });
+    // A failed save only means the symbol needs a connection next time.
+    void store.save(accountKey, next).catch(() => undefined);
+  }, [symbolNow, stored.pass, accountKey, store]);
 
   const personId = me.data?.principal.personId ?? null;
 
@@ -366,6 +386,7 @@ function PassContent({ personFor }: { personFor: string | null }) {
                 <PassCard
                   who={who}
                   reference={pass.reference}
+                  symbol={symbol}
                   issued={`Issued ${formatWhen(pass.issuedAt, zone.zone)} (${formatAge(new Date(pass.issuedAt), now)}).`}
                 />
               )}
@@ -420,13 +441,19 @@ function PassContent({ personFor }: { personFor: string | null }) {
               The pass carries no name or family details. At the front desk, staff choose who is
               arriving.
             </Text>
-            <StateView
-              variant="pending-decision"
-              subject="A scannable code for this pass"
-              decisions={['DEC-023']}
-              owner="Technical lead/account owners"
-              message={SCANNABLE_CODE_MESSAGE}
-            />
+            {symbol ? (
+              <Text variant="callout" tone="muted" testID="pass-symbol-note">
+                {SYMBOL_NOTE}
+              </Text>
+            ) : (
+              <StateView
+                variant="pending-decision"
+                subject="A scannable code for this pass"
+                decisions={['DEC-023']}
+                owner="Technical lead/account owners"
+                message={SCANNABLE_CODE_MESSAGE}
+              />
+            )}
             {canAct && !confirmReplace ? (
               <Button
                 label="Replace pass"
@@ -564,6 +591,13 @@ function PassContent({ personFor }: { personFor: string | null }) {
 const NO_PASS_TITLE = 'No pass on this device';
 const NO_PASS_TEXT =
   'Get your own pass to show at the front desk. A pass for your whole family comes from the front desk.';
+/** The organization shows the pass as a scannable symbol (PA-22, DEC-127). */
+export const PASS_SYMBOL_CAPABILITY = 'pass_symbol';
+
+/** What the symbol is, in the "More" fold. */
+export const SYMBOL_NOTE =
+  'The code on the pass holds the same reference that is written under it, and nothing else. The front desk can scan it or type the reference.';
+
 /** The scanner decision (DEC-023) is open: what the person does at the desk until then. */
 export const SCANNABLE_CODE_MESSAGE = pendingMessage('DEC-023');
 

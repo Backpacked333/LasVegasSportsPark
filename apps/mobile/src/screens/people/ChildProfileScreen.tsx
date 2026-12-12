@@ -6,7 +6,10 @@
  *   their initials; the camera badge opens "Add a photo", which is **Proposed**: the API stores no
  *   profile photos yet, so nothing is uploaded. The name, age, birth date and their colour in
  *   words (`GET /v1/people/{id}`). Edit changes the name and birth date
- *   (`PATCH /v1/people/{id}` with the record's revision; STALE_REVISION reloads).
+ *   (`PATCH /v1/people/{id}` with the record's revision; STALE_REVISION reloads) and, while the
+ *   organization has the `person_colours` capability on (SPK-IAM-008 **Proposed**, amendment
+ *   PA-21, DEC-125), the child's colour: one of the five person colours, the ones siblings have
+ *   faded and named, stored with the child and used everywhere their dot or ring is drawn.
  * - Activities: the child's registrations (`GET /v1/enrollments?participantPersonId=`), each with
  *   its kind stripe and when, and their waitlist places (`GET /v1/me/waitlist-entries`, "#1 in
  *   line"); a row opens the registration.
@@ -23,10 +26,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { SignSheet } from '../../features/waivers/SignSheet';
+import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
 import { formatDay } from '../../features/today/time';
 import { useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
@@ -36,7 +41,8 @@ import { CommandError } from '../../ui/CommandError';
 import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
-import { personColorOf } from '../../ui/person-colors';
+import { colourOfSlot, personColorOf, type PersonColourKey } from '../../ui/person-colors';
+import { PersonColourPicker } from '../../ui/PersonColourPicker';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
@@ -54,12 +60,11 @@ import {
   useTheme,
 } from '../../ui/theme';
 import { peopleRoutes } from '../account/YouHub';
+import { coloursInUse } from './AddChildScreen';
 import { careSummary } from './care-notes-model';
 
 type Person = Schema<'Person'>;
 type PersonWaiver = Schema<'PersonWaiver'>;
-
-const COLOUR_WORDS = ['pink', 'blue', 'orange', 'teal', 'purple'];
 
 /** Whole years on `today` for a birth date. */
 export function ageOn(birth: string, today: Date): number {
@@ -107,16 +112,23 @@ function EditSheet({
   person,
   open,
   onClose,
+  colour,
 }: {
   person: Person;
   open: boolean;
   onClose: () => void;
+  /**
+   * The colour choice, offered only while the organization has person colours on (SPK-IAM-008
+   * **Proposed**, PA-21): the colour shown for the child now and who else has each colour.
+   */
+  colour: { shown: PersonColourKey; usedBy: Partial<Record<PersonColourKey, string[]>> } | null;
 }) {
   const styles = useStyles();
   const queryClient = useQueryClient();
   const [given, setGiven] = useState(person.givenName);
   const [family, setFamily] = useState(person.familyName);
   const [birth, setBirth] = useState<string | null>(person.dateOfBirth);
+  const [picked, setPicked] = useState<PersonColourKey | null>(null);
   const save = useApiCommand('patch', '/people/{id}', {
     invalidate: [['api', '/people/{id}'], ['api', '/me'], ['person-names']],
   });
@@ -128,6 +140,8 @@ function EditSheet({
           givenName: given.trim(),
           familyName: family.trim(),
           dateOfBirth: birth,
+          // Sent only when the family picked one: the derived colour is never stored by itself.
+          ...(colour && picked && picked !== person.colour ? { colour: picked } : {}),
           expectedRevision: person.revision,
         },
       });
@@ -147,6 +161,16 @@ function EditSheet({
         <TextField label="First name" value={given} onChangeText={setGiven} />
         <TextField label="Last name" value={family} onChangeText={setFamily} />
         <DateField label="Birth date" value={birth} onChange={setBirth} />
+        {colour ? (
+          <PersonColourPicker
+            label={`${person.givenName}'s colour in your calendar`}
+            value={picked ?? colour.shown}
+            onChange={setPicked}
+            usedBy={colour.usedBy}
+            disabled={save.isProcessing}
+            testID="child-colour"
+          />
+        ) : null}
         <Button
           label="Save"
           block
@@ -223,9 +247,11 @@ function Profile({ person }: { person: Person }) {
     ),
   ];
   const age = person.dateOfBirth ? ageOn(person.dateOfBirth, now) : null;
-  const colourWord =
-    member && typeof member.slot === 'number'
-      ? COLOUR_WORDS[member.slot % COLOUR_WORDS.length]
+  const colourWord = member ? colourOfSlot(member.slot) : null;
+  const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
+  const colourChoice =
+    coloursOn && colourWord
+      ? { shown: colourWord, usedBy: coloursInUse(people.filter((p) => p.id !== person.id)) }
       : null;
   const facts = [
     age !== null ? `${age} ${age === 1 ? 'year' : 'years'}` : null,
@@ -405,7 +431,12 @@ function Profile({ person }: { person: Person }) {
         </View>
       </ProfileCard>
 
-      <EditSheet person={person} open={editing} onClose={() => setEditing(false)} />
+      <EditSheet
+        person={person}
+        open={editing}
+        onClose={() => setEditing(false)}
+        colour={colourChoice}
+      />
       <Sheet open={photo} onClose={() => setPhoto(false)} title="Add a photo">
         <View style={styles.sheet} testID="child-photo-proposed">
           <StatusBadge tone="pending" label="Proposed" />

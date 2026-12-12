@@ -675,11 +675,13 @@ export class AttendanceService implements AttendancePort {
 
 function nameFields(
   name: PersonDisplayName | undefined,
-): Pick<PersonAttendance, 'givenName' | 'familyName' | 'displayName'> {
+): Pick<PersonAttendance, 'givenName' | 'familyName' | 'displayName' | 'colour'> {
   return {
     givenName: name?.givenName ?? null,
     familyName: name?.familyName ?? null,
     displayName: name?.displayName ?? null,
+    // The family's colour travels with the name (SPK-IAM-008, Proposed; PA-21).
+    colour: name?.colour ?? null,
   };
 }
 

@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ThemeProvider } from '../theme/ThemeProvider';
+import { PersonColoursProvider } from '../ui/person-colours';
 import { memoryPreferences, type PreferenceStore } from './preferences';
 import type { StaffServices } from './services';
 
@@ -220,7 +221,9 @@ export function AppProviders({
   return (
     <QueryClientProvider client={client}>
       <AppContext.Provider value={value}>
-        <ThemeProvider store={preferences}>{children}</ThemeProvider>
+        <ThemeProvider store={preferences}>
+          <PersonColoursProvider>{children}</PersonColoursProvider>
+        </ThemeProvider>
       </AppContext.Provider>
     </QueryClientProvider>
   );

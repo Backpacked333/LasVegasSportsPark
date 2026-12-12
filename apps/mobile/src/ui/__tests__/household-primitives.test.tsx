@@ -11,7 +11,7 @@ import { renderUi } from '../../testing/ui-actions';
 import { Avatar } from '../Avatar';
 import { useOptimisticWrite, type OptimisticWrite } from '../optimistic';
 import { MemoryPersonFilterStore } from '../person-filter-store';
-import { personColorOf, personColorSlots } from '../person-colors';
+import { colourOfSlot, personColorOf, personColorSlots, slotOfColour } from '../person-colors';
 import {
   PersonChipRow,
   PersonFilterProvider,
@@ -38,6 +38,31 @@ describe('person colours (handoff "Person colours")', () => {
     expect(personColorOf(classicTheme, 1).accent).toBe('#1D409E');
     expect(personColorOf(classicTheme, 5)).toEqual(personColorOf(classicTheme, 0));
     expect(personColorOf(legendsTheme, 0)).not.toEqual(personColorOf(classicTheme, 0));
+  });
+
+  it('SPK-IAM-008 (Proposed): a colour the family chose keeps its slot; the others take the free colours in order', () => {
+    const C = '0192f1a0-0000-7000-8000-00000000a003';
+    // Nothing chosen: exactly the numbering above.
+    expect([...personColorSlots([A, B, C], SELF, new Map())]).toEqual([
+      ...personColorSlots([A, B, C], SELF),
+    ]);
+    // B chose pink (slot 0): A moves to the next free colour, C to the one after.
+    const slots = personColorSlots([A, B, C], SELF, new Map([[B, 'pink' as const]]));
+    expect(slots.get(B)).toBe(slotOfColour('pink'));
+    expect(slots.get(A)).toBe(slotOfColour('blue'));
+    expect(slots.get(C)).toBe(slotOfColour('orange'));
+    expect(colourOfSlot(slots.get(C) as number)).toBe('orange');
+    expect(colourOfSlot('self')).toBeNull();
+    // Two children may share a colour when the family says so.
+    const shared = personColorSlots(
+      [A, B],
+      SELF,
+      new Map([
+        [A, 'teal' as const],
+        [B, 'teal' as const],
+      ]),
+    );
+    expect(shared.get(A)).toBe(shared.get(B));
   });
 });
 

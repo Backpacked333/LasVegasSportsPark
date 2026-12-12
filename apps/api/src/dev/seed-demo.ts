@@ -21,6 +21,7 @@ import { seedFrontDesk } from './demo/front-desk';
 import { seedParentAccount } from './demo/parent-account';
 import { nameParentHousehold, seedParentCore } from './demo/parent-core';
 import { seedMoneyAtPaying } from './demo/money-at-paying';
+import { seedPeopleAndAccount } from './demo/people-and-account';
 import { seedParentRegister } from './demo/parent-register';
 import { seedWayfinding } from './demo/wayfinding';
 import { seedFamilies, seedStaff } from './demo/people';
@@ -162,6 +163,8 @@ export async function seedDemo(
   // After every stage that makes spaces: the gates and walk times between them.
   await seedWayfinding(ctx, staff);
   await seedMoneyAtPaying(ctx);
+  // After the stages that give Maya her other care notes and the household its second child.
+  await seedPeopleAndAccount(ctx, base.child.personId);
   // Last: it fills the free time it finds and skips anything that would clash.
   await seedStaffSchedule(ctx, staff, spaces, catalog, families);
   await seedStaffCoach(ctx, staff);

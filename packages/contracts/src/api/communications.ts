@@ -440,11 +440,33 @@ export const DeliveryAttemptSchema = z
   .openapi('DeliveryAttempt');
 export type DeliveryAttempt = z.infer<typeof DeliveryAttemptSchema>;
 
+/**
+ * SPK-COMMS-011 (proposed amendment PA-20): delivery followed the recipient's own choice. A
+ * channel the notice was not sent on (its topic switched off, or the participant muted), or an
+ * attempt held until the end of the recipient's quiet hours. A fact: never changed.
+ */
+export const DeliveryPreferenceDecisionSchema = z
+  .object({
+    id: z.uuid(),
+    recipientId: z.uuid(),
+    channel: DeliveryChannelSchema,
+    decision: z.enum(['not_sent', 'held']),
+    reason: z.enum(['topic_off', 'participant_muted', 'quiet_hours']),
+    topic: z.enum(['reminders', 'coach_requests', 'results', 'new_programs']),
+    attemptId: z.uuid().nullable(),
+    heldUntil: Instant.nullable(),
+    decidedAt: Instant,
+  })
+  .openapi('DeliveryPreferenceDecision');
+export type DeliveryPreferenceDecision = z.infer<typeof DeliveryPreferenceDecisionSchema>;
+
 export const NotificationDeliveriesSchema = z
   .object({
     notification: NotificationSchema,
     recipients: z.array(NotificationRecipientSchema),
     attempts: z.array(DeliveryAttemptSchema),
+    /** Empty unless the organization uses notice topics (capability `notification_topics`). */
+    preferenceDecisions: z.array(DeliveryPreferenceDecisionSchema),
   })
   .openapi('NotificationDeliveries');
 export type NotificationDeliveries = z.infer<typeof NotificationDeliveriesSchema>;

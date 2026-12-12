@@ -4,6 +4,7 @@ import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { Instant } from '../time';
 import { ActorSnapshotSchema } from './facilities';
+import { PersonColourSchema } from './identity';
 import { ScanCareNoteSchema } from './identity-staff-access';
 
 /**
@@ -478,6 +479,8 @@ export const PersonAttendanceSchema = z
     givenName: z.string().nullable(),
     familyName: z.string().nullable(),
     displayName: z.string().nullable(),
+    /** The colour the family chose, read with the name (SPK-IAM-008, Proposed; PA-21). */
+    colour: PersonColourSchema.nullable().optional(),
     /** The single current state, or null when nothing is recorded or the current heads conflict. */
     effectiveState: ObservedStateSchema.nullable(),
     status: z.enum(['recorded', 'conflict']),
@@ -498,6 +501,7 @@ export const ExpectedParticipantSchema = z
     givenName: z.string().nullable(),
     familyName: z.string().nullable(),
     displayName: z.string().nullable(),
+    colour: PersonColourSchema.nullable().optional(),
     enrollmentId: z.uuid(),
     addons: z.array(z.object({ addonId: z.uuid(), code: z.string(), name: z.string() })),
   })

@@ -323,6 +323,16 @@ scanning staff role may read them at the facility (identity's `identity.read_car
 `null` otherwise; identity audits every shown note in the scan's transaction
 (`__tests__/scan-care-notes.spec.ts`). The scan still records nobody.
 
+With identity's capability `care_note_flags` on (**Proposed**, PA-21, SPK-IAM-009, DEC-126), the
+scan carries only the notes flagged for check-in, and `GET /v1/attendance/care-flags` only their
+kinds; `GET /v1/attendance/care-notes` (audited) still returns every active note, each with
+`flagAtCheckIn` (`__tests__/scan-care-notes.spec.ts`, `__tests__/participant-care.spec.ts`).
+`GET /v1/attendance` names carry the family's `colour` (PA-21, SPK-IAM-008) when one is stored.
+
+The pass symbol (**Proposed**, PA-22, SPK-ENTRY-010, capability `pass_symbol`, DEC-127) is drawn by
+the parent app from the reference it holds; this module has no route, table or command for it, and
+`POST /v1/passes/scan` receives the same reference whether it was typed or read from the symbol.
+
 ## Known gaps
 
 - Waiver actions on a held check-in (`missing_acknowledgment`): forms and acknowledgments belong to

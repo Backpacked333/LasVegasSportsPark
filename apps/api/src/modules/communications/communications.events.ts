@@ -246,3 +246,17 @@ export const ThreadMessageWithdrawn = defineEvent(
   'communications.thread_message_withdrawn',
   z.object({ threadId: z.uuid(), messageId: z.uuid(), withdrawnByPersonId: z.uuid() }),
 );
+
+/**
+ * SPK-COMMS-011 (proposed amendment PA-20): a person changed their notice topics, muted
+ * participants or quiet hours. Which participant, and the hours themselves, stay out of the event.
+ */
+export const NotificationSettingsChanged = defineEvent(
+  'communications.notification_settings_changed',
+  z.object({
+    personId: z.uuid(),
+    topics: z.array(z.string()),
+    participants: z.number().int().min(0),
+    quietHours: z.boolean(),
+  }),
+);

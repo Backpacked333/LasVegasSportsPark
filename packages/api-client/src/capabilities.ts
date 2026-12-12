@@ -194,6 +194,30 @@ export const CAPABILITY_PRESENTATION: Readonly<Record<CapabilityId, CapabilityPr
     decisions: ['DEC-016', 'DEC-123'],
     owner: PRODUCT_OWNER,
   },
+  notification_topics: {
+    label: 'Notice topics, muted participants and quiet hours',
+    customerLabel: 'Notification choices and quiet hours',
+    decisions: ['DEC-016', 'DEC-124'],
+    owner: PRODUCT_OWNER,
+  },
+  person_colours: {
+    label: 'Person colours chosen by the family',
+    customerLabel: 'Choosing a colour',
+    decisions: ['DEC-016', 'DEC-125'],
+    owner: PRODUCT_OWNER,
+  },
+  care_note_flags: {
+    label: 'Care notes flagged for check-in',
+    customerLabel: 'Choosing what shows at check-in',
+    decisions: ['DEC-016', 'DEC-126'],
+    owner: PRODUCT_OWNER,
+  },
+  pass_symbol: {
+    label: 'Scannable symbol on the facility pass',
+    customerLabel: 'A code to scan on your pass',
+    decisions: ['DEC-016', 'DEC-127'],
+    owner: PRODUCT_OWNER,
+  },
 };
 
 export const CAPABILITY_IDS = Object.keys(CAPABILITY_PRESENTATION) as readonly CapabilityId[];

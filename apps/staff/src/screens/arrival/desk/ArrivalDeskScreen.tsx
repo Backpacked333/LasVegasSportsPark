@@ -899,6 +899,9 @@ function CareNoteDetail({
           {notes.data.notes.map((n) => (
             <li key={n.id}>
               <b>{n.kind === 'allergy' ? 'Allergy' : 'Care instruction'}:</b> {n.body}
+              {n.flagAtCheckIn ? null : (
+                <span className="caption"> (not flagged for check-in)</span>
+              )}
             </li>
           ))}
         </ul>

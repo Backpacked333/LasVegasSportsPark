@@ -6,8 +6,8 @@ import { z } from './zod';
  * is pending: DEC-016 decides applicability for all of them, and most have their own Register E
  * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10;
  * DEC-108 for PA-12; DEC-064 and DEC-112 for PA-14 and PA-15; DEC-116 to DEC-118 for PA-16 and
- * PA-17; DEC-120 to DEC-123 for PA-18 and PA-19). A capability is a per-organization switch that
- * defaults to off; only
+ * PA-17; DEC-120 to DEC-123 for PA-18 and PA-19; DEC-124 to DEC-127 for PA-20 to PA-22). A
+ * capability is a per-organization switch that defaults to off; only
  * a system administrator changes it, naming one of its applicability references, and every change
  * is audited and kept in an append-only history (migration 0011).
  *
@@ -54,6 +54,10 @@ export const CAPABILITY_IDS = [
   'waitlist_offer_rules',
   'contact_log',
   'expected_absence',
+  'notification_topics',
+  'person_colours',
+  'care_note_flags',
+  'pass_symbol',
 ] as const;
 
 export const CapabilityIdSchema = z.enum(CAPABILITY_IDS).openapi('CapabilityId');
@@ -350,6 +354,39 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     owningModules: ['entry'],
     description:
       'A staff-recorded note that an expected participant is not coming to a session, with who said so; distinct from an absence observed at the session (SPK-ENTRY-009, proposed amendment PA-19)',
+  },
+  // The second redesign's people and account rules (ADR-009; PA-20 to PA-22). Off until decided.
+  notification_topics: {
+    applicabilityReferences: ['DEC-016', 'DEC-124'],
+    relatedDecisions: ['DEC-062', 'DEC-012', 'DEC-020'],
+    enforcement: 'commands',
+    owningModules: ['communications'],
+    description:
+      'Notice topics a person switches, a mute per participant they receive notices for, and quiet hours on the facility clock, honoured by delivery; changes and cancellations are never switched off or held (SPK-COMMS-011, proposed amendment PA-20)',
+  },
+  person_colours: {
+    applicabilityReferences: ['DEC-016', 'DEC-125'],
+    relatedDecisions: [],
+    enforcement: 'commands',
+    owningModules: ['identity'],
+    description:
+      "A person's colour chosen by the family from a closed list and kept with the person; off, the apps derive one as before (SPK-IAM-008, proposed amendment PA-21)",
+  },
+  care_note_flags: {
+    applicabilityReferences: ['DEC-016', 'DEC-126'],
+    relatedDecisions: ['DEC-005'],
+    enforcement: 'commands',
+    owningModules: ['identity', 'entry'],
+    description:
+      'Whether each care note shows as a flag at check-in and on attendance; off, every active note does, as before. The full notes stay behind the audited read (SPK-IAM-009, proposed amendment PA-21)',
+  },
+  pass_symbol: {
+    applicabilityReferences: ['DEC-016', 'DEC-127'],
+    relatedDecisions: ['DEC-023'],
+    enforcement: 'commands',
+    owningModules: ['entry'],
+    description:
+      "The facility pass drawn on the phone as a QR symbol of the pass's own reference and nothing else; checked by the parent app, which shows the reference alone while it is off. No command or stored record changes (SPK-ENTRY-010, proposed amendment PA-22)",
   },
 };
 

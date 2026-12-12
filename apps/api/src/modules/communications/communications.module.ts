@@ -78,6 +78,7 @@ import { InboxService } from './services/inbox.service';
 import { NotificationsService } from './services/notifications.service';
 import { MergedPersons } from './services/merged-persons';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
+import { NotificationSettingsService } from './services/notification-settings.service';
 import { PreferencesService } from './services/preferences.service';
 import { PushDevicesService } from './services/push-devices.service';
 import { RecipientAddresses } from './services/recipient-addresses';
@@ -135,6 +136,7 @@ const providers: Provider[] = [
   MergedPersons,
   RecipientAddresses,
   PreferencesService,
+  NotificationSettingsService,
   NotificationsService,
   DeliveryWorker,
   InboxService,
@@ -198,6 +200,7 @@ const providers: Provider[] = [
     MESSAGING_POLICY,
     NotificationsService,
     PreferencesService,
+    NotificationSettingsService,
     InboxService,
     CalendarFeedsService,
     CalendarEntriesService,

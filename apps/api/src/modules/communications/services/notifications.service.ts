@@ -77,6 +77,7 @@ import {
 } from '../communications.shared';
 import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
 import { AudienceResolver, type ResolvedRecipient } from './audience-resolver';
+import { NotificationSettingsService } from './notification-settings.service';
 import { PreferencesService } from './preferences.service';
 
 /**
@@ -140,6 +141,7 @@ export class NotificationsService {
     private readonly resolver: AudienceResolver,
     private readonly preferences: PreferencesService,
     private readonly people: PeopleService,
+    private readonly settings: NotificationSettingsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -449,6 +451,10 @@ export class NotificationsService {
     let authorized = 0;
     let revoked = 0;
     let attempts = 0;
+    // SPK-COMMS-011 (proposed amendment PA-20): channels the recipient's own topic, mute or
+    // quiet-hours choice kept a notice off, or held it on.
+    let notSent = 0;
+    let held = 0;
     const audience = audienceOf(row);
     for (const recipient of recipients) {
       // Invariant 10: a protected notice is re-checked against current authority at dispatch time,
@@ -495,7 +501,25 @@ export class NotificationsService {
         recipient.person_id,
         row.category,
       );
+      // SPK-COMMS-011: the recipient's topic switches, muted participants and quiet hours. Null
+      // for a change or cancellation, for a notice outside every topic, and while the
+      // organization has not turned the rule on.
+      const ruling = await this.settings.rulingFor(trx, organizationId, row, recipient, now);
       for (const channel of channels) {
+        if (this.settings.withholds(ruling, row.category, channel)) {
+          await this.settings.recordNotSent(trx, {
+            organizationId,
+            notificationId: row.id,
+            recipientId: recipient.id,
+            personId: recipient.person_id,
+            channel,
+            topic: ruling.topic,
+            attemptId: null,
+            reason: ruling.notSent.reason,
+          });
+          notSent += 1;
+          continue;
+        }
         const attemptId = newId();
         if (channel === 'in_app') {
           // The platform delivers its own in-app channel: delivered is confirmed, not inferred.
@@ -540,6 +564,7 @@ export class NotificationsService {
         } else {
           const provider = this.providers.find((p) => p.channel === channel);
           if (!provider) continue; // channel approved for nobody until a provider exists (DEC-020)
+          const holdUntil = this.settings.holds(ruling, channel) ? ruling.holdUntil : null;
           await trx
             .insertInto('delivery_attempts')
             .values({
@@ -552,7 +577,9 @@ export class NotificationsService {
               provider_message_id: null,
               status: 'queued',
               queued_at: now,
-              ready_at: now,
+              // Inside the recipient's quiet hours the attempt waits for their end; the delivery
+              // worker releases it then like any attempt whose time has come.
+              ready_at: holdUntil ?? now,
               locked_until: null,
               attempted_at: null,
               accepted_at: null,
@@ -565,6 +592,19 @@ export class NotificationsService {
               error: null,
             })
             .execute();
+          if (holdUntil && ruling) {
+            await this.settings.recordHold(trx, {
+              organizationId,
+              notificationId: row.id,
+              recipientId: recipient.id,
+              personId: recipient.person_id,
+              channel,
+              topic: ruling.topic,
+              attemptId,
+              heldUntil: holdUntil,
+            });
+            held += 1;
+          }
         }
         attempts += 1;
       }
@@ -601,7 +641,13 @@ export class NotificationsService {
       afterRevision: row.revision + 1,
       correlationId,
       operationId: row.operation_id,
-      details: { authorized, revoked, superseded: replaced.length, attempts },
+      details: {
+        authorized,
+        revoked,
+        superseded: replaced.length,
+        attempts,
+        ...(notSent > 0 || held > 0 ? { notSentByChoice: notSent, heldForQuietHours: held } : {}),
+      },
     });
     await this.outbox.enqueue(trx, NotificationDispatched, {
       organizationId,
@@ -849,6 +895,7 @@ export class NotificationsService {
         toRecipient(r, names.get(r.person_id)?.displayName ?? null),
       ),
       attempts: attempts.map(toAttempt),
+      preferenceDecisions: await this.settings.decisionsOf(reader, organizationId, id),
     };
   }
 

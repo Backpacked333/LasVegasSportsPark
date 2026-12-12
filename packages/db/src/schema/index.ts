@@ -3,6 +3,7 @@ import type { AutomationTables } from './automation';
 import type { CatalogExtrasTables } from './catalog-extras';
 import type { CatalogWaiversTables } from './catalog-waivers';
 import type { CatalogTables } from './catalog';
+import type { CommunicationsNotificationSettingsTables } from './communications-notification-settings';
 import type { CommunicationsSequencesTables } from './communications-sequences';
 import type { CommunicationsThreadsTables } from './communications-threads';
 import type { CommunicationsTables } from './communications';
@@ -35,6 +36,7 @@ export * from './automation';
 export * from './catalog-extras';
 export * from './catalog-waivers';
 export * from './catalog';
+export * from './communications-notification-settings';
 export * from './communications-sequences';
 export * from './communications-threads';
 export * from './communications';
@@ -73,6 +75,7 @@ export interface Database
     CatalogExtrasTables,
     CatalogWaiversTables,
     CatalogTables,
+    CommunicationsNotificationSettingsTables,
     CommunicationsSequencesTables,
     CommunicationsThreadsTables,
     CommunicationsTables,

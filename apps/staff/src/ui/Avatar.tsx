@@ -4,11 +4,13 @@
  * Decorative when the name is written next to it (`decorative`); otherwise it is an image named
  * after the person (SPK-UX-009).
  *
- * The person colour is steady for a person: `personColour(id)` picks one of the five handoff
- * colours (`--person-1` to `--person-5` in styles.css) from the id, so a child keeps the same
- * colour on every screen without the API storing one.
+ * The person colour is steady for a person: the colour their family chose when the organization
+ * has person colours on (SPK-IAM-008 **Proposed**, PA-21; `person-colours.tsx`), else
+ * `personColour(id)` picks one of the five handoff colours (`--person-1` to `--person-5` in
+ * styles.css) from the id, so a child keeps the same colour on every screen.
  */
 import { useState, type CSSProperties } from 'react';
+import { indexOfColour, useChosenPersonColour } from './person-colours';
 import './primitives.css';
 
 export const PERSON_COLOURS = 5;
@@ -53,7 +55,8 @@ export function Avatar({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  const colour = personColour(personKey ?? name);
+  const chosen = useChosenPersonColour(personKey);
+  const colour = chosen ? indexOfColour(chosen) : personColour(personKey ?? name);
   const style = {
     '--avatar-size': `${size}px`,
     '--avatar-bg': `var(--person-${colour}-bg)`,

@@ -11,6 +11,11 @@
  * Saving changes the notes the way the API corrects them: a note whose text changed or was removed
  * is retired (with its revision and a reason) and the new text is recorded as a new note
  * (`POST /v1/care-notes/{id}/retire`, `POST /v1/people/{id}/care-notes`). Pure: no requests here.
+ *
+ * Each note also says whether it shows as a flag at check-in (SPK-IAM-009 **Proposed**, amendment
+ * PA-21, capability `care_note_flags`): a note whose flag alone changed is changed in place
+ * (`POST /v1/care-notes/{id}/check-in-flag` with its revision); a new note is recorded with its
+ * flag. With `flags: false` (the capability is off) the flag is neither sent nor changed.
  */
 import type { Schema } from '@sportspark/api-client';
 
@@ -26,10 +31,15 @@ export interface AllergyChip {
   severity: Severity | null;
   /** The note's full text as recorded (kept unchanged when the chip is). */
   text: string;
+  /** Whether staff see it as a flag at check-in. */
+  flag: boolean;
 }
 
 /** "Peanuts · severe" or "Peanuts. Carries a pen…": the chip's name and severity. */
-export function allergyChip(note: Pick<CareNote, 'id' | 'body'>): AllergyChip {
+export function allergyChip(
+  note: Pick<CareNote, 'id' | 'body'> & { flagAtCheckIn?: boolean },
+): AllergyChip {
+  const flag = note.flagAtCheckIn ?? true;
   const text = note.body.trim();
   const match = /^(.*?)\s·\s(mild|moderate|severe)\b/iu.exec(text);
   if (match) {
@@ -38,10 +48,11 @@ export function allergyChip(note: Pick<CareNote, 'id' | 'body'>): AllergyChip {
       name: (match[1] as string).trim(),
       severity: (match[2] as string).toLowerCase() as Severity,
       text,
+      flag,
     };
   }
   const name = (text.split(/[.;\n]/u)[0] ?? text).trim();
-  return { noteId: note.id, name: name || text, severity: null, text };
+  return { noteId: note.id, name: name || text, severity: null, text, flag };
 }
 
 /** The text a new allergy is recorded with: "Peanuts · severe". */
@@ -53,6 +64,9 @@ export interface CareDraft {
   allergies: AllergyChip[];
   ifItHappens: string;
   other: string;
+  /** Whether each instruction shows as a flag at check-in. */
+  ifItHappensFlag: boolean;
+  otherFlag: boolean;
 }
 
 /** The active notes, oldest first, as the editor's draft. */
@@ -65,6 +79,8 @@ export function draftOf(notes: readonly CareNote[]): CareDraft {
     allergies: active.filter((n) => n.kind === 'allergy').map(allergyChip),
     ifItHappens: instructions[0]?.body ?? '',
     other: instructions[1]?.body ?? '',
+    ifItHappensFlag: instructions[0]?.flagAtCheckIn ?? true,
+    otherFlag: instructions[1]?.flagAtCheckIn ?? true,
   };
 }
 
@@ -72,42 +88,79 @@ export function sameDraft(a: CareDraft, b: CareDraft): boolean {
   return (
     a.ifItHappens.trim() === b.ifItHappens.trim() &&
     a.other.trim() === b.other.trim() &&
+    // An empty instruction has no note, so its flag is not a change.
+    (!a.ifItHappens.trim() || a.ifItHappensFlag === b.ifItHappensFlag) &&
+    (!a.other.trim() || a.otherFlag === b.otherFlag) &&
     a.allergies.length === b.allergies.length &&
     a.allergies.every(
-      (x, i) => x.noteId === b.allergies[i]?.noteId && x.text === b.allergies[i]?.text,
+      (x, i) =>
+        x.noteId === b.allergies[i]?.noteId &&
+        x.text === b.allergies[i]?.text &&
+        x.flag === b.allergies[i]?.flag,
     )
   );
 }
 
 export type CareChange =
-  { kind: 'retire'; note: CareNote } | { kind: 'record'; noteKind: CareNote['kind']; body: string };
+  | { kind: 'retire'; note: CareNote }
+  | { kind: 'record'; noteKind: CareNote['kind']; body: string; flagAtCheckIn?: boolean }
+  | { kind: 'flag'; note: CareNote; flagAtCheckIn: boolean };
 
-/** What saving `draft` sends, in order: retirements first, then new notes. */
-export function careChanges(notes: readonly CareNote[], draft: CareDraft): CareChange[] {
+/**
+ * What saving `draft` sends, in order: retirements first, then new notes, then flags changed on
+ * notes that stay. `flags` is whether the organization lets the family choose (off: no flag is
+ * sent, so the API keeps its default and every note flags).
+ */
+export function careChanges(
+  notes: readonly CareNote[],
+  draft: CareDraft,
+  options: { flags?: boolean } = {},
+): CareChange[] {
+  const flags = options.flags === true;
   const active = notes.filter((n) => n.status === 'active');
   const before = draftOf(notes);
   const retire: CareChange[] = [];
   const record: CareChange[] = [];
-  const keptAllergies = new Set(draft.allergies.flatMap((a) => (a.noteId ? [a.noteId] : [])));
+  const flag: CareChange[] = [];
+  const flagOf = (value: boolean) => (flags ? { flagAtCheckIn: value } : {});
+  const kept = new Map(draft.allergies.flatMap((a) => (a.noteId ? [[a.noteId, a] as const] : [])));
   for (const note of active.filter((n) => n.kind === 'allergy')) {
-    if (!keptAllergies.has(note.id)) retire.push({ kind: 'retire', note });
+    const chip = kept.get(note.id);
+    if (!chip) retire.push({ kind: 'retire', note });
+    else if (flags && chip.flag !== note.flagAtCheckIn) {
+      flag.push({ kind: 'flag', note, flagAtCheckIn: chip.flag });
+    }
   }
   for (const chip of draft.allergies) {
-    if (!chip.noteId) record.push({ kind: 'record', noteKind: 'allergy', body: chip.text });
+    if (!chip.noteId) {
+      record.push({ kind: 'record', noteKind: 'allergy', body: chip.text, ...flagOf(chip.flag) });
+    }
   }
   const instructions = active
     .filter((n) => n.kind === 'care_instruction')
     .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
-  const fields: [string, string, CareNote | undefined][] = [
-    [before.ifItHappens, draft.ifItHappens, instructions[0]],
-    [before.other, draft.other, instructions[1]],
+  const fields: [string, string, boolean, CareNote | undefined][] = [
+    [before.ifItHappens, draft.ifItHappens, draft.ifItHappensFlag, instructions[0]],
+    [before.other, draft.other, draft.otherFlag, instructions[1]],
   ];
-  for (const [was, now, note] of fields) {
-    if (was.trim() === now.trim()) continue;
+  for (const [was, now, shows, note] of fields) {
+    if (was.trim() === now.trim()) {
+      if (flags && note && shows !== note.flagAtCheckIn) {
+        flag.push({ kind: 'flag', note, flagAtCheckIn: shows });
+      }
+      continue;
+    }
     if (note) retire.push({ kind: 'retire', note });
-    if (now.trim()) record.push({ kind: 'record', noteKind: 'care_instruction', body: now.trim() });
+    if (now.trim()) {
+      record.push({
+        kind: 'record',
+        noteKind: 'care_instruction',
+        body: now.trim(),
+        ...flagOf(shows),
+      });
+    }
   }
-  return [...retire, ...record];
+  return [...retire, ...record, ...flag];
 }
 
 /** "Peanut allergy · EpiPen in bag": one line for the child profile (M 3e). */
