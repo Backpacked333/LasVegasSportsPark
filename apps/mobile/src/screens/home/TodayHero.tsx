@@ -27,6 +27,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { artworkFor } from '../../artwork/artworkFor';
+import type { ActivityForm } from '../../features/home/activity-forms';
 import { GameAnswer } from '../../features/home/GameAnswer';
 import { holds, type HouseholdPerson } from '../../features/home/household';
 import { PROPOSED } from '../../features/home/proposed';
@@ -290,6 +291,12 @@ export interface TodayHeroProps {
    */
   blocksCheckIn?: ReadonlySet<string>;
   onSign: (personId: string) => void;
+  /**
+   * Forms coming activities ask for, not signed yet (tour issue 4-1): the hero names the one its
+   * activity asks for, and `onSignForm` opens it. Absent: none is shown.
+   */
+  missingForms?: readonly ActivityForm[];
+  onSignForm?: (form: ActivityForm) => void;
   onPass: (personId: string | null) => void;
 }
 
@@ -418,6 +425,8 @@ function SessionHero({
   needsWaiver,
   blocksCheckIn,
   onSign,
+  missingForms,
+  onSignForm,
   onPass,
 }: TodayHeroProps & { item: FamilyCalendarItem }) {
   const router = useRouter();
@@ -433,6 +442,10 @@ function SessionHero({
   const art = artworkFor(offering ?? { title: model.title }, 'wide');
   const unsigned = needsWaiver.has(item.personId);
   const blocked = unsigned && (blocksCheckIn?.has(item.personId) ?? false);
+  // The activity's own form (SPK-REG-009): always holds the child at the desk until signed.
+  const form =
+    missingForms?.find((f) => f.personId === item.personId && f.offeringId === item.offeringId) ??
+    null;
   const name = person?.self ? 'You' : (person?.givenName ?? participant);
   // A session names its space by id when its place is one space, else by its place label: the
   // gate shows when either is a recorded space.
@@ -494,6 +507,21 @@ function SessionHero({
             label="Sign"
             onPress={() => onSign(item.personId)}
             accessibilityLabel={`Sign the waiver for ${name}`}
+          />
+        </View>
+      ) : null}
+      {form && onSignForm ? (
+        <View style={styles.blocked} testID="hero-form-blocked">
+          <Text variant="caption" style={styles.blockedText}>
+            <Text variant="caption" style={styles.bold}>
+              {`▲ ${name === 'You' ? 'You' : name} can't check in yet.`}
+            </Text>
+            {` ${form.offeringName} asks for a form of its own: ${form.title ?? 'a form'}, not signed yet.`}
+          </Text>
+          <Button
+            label="Sign"
+            onPress={() => onSignForm(form)}
+            accessibilityLabel={`Sign ${form.title ?? `the ${form.offeringName} form`} for ${name}`}
           />
         </View>
       ) : null}

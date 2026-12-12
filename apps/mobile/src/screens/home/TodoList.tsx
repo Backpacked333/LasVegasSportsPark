@@ -33,12 +33,14 @@ export interface DoneRow {
 const TILES: Readonly<Record<TodoItem['kind'], { icon: string; tone: StatusTone }>> = {
   pay: { icon: 'payments', tone: 'warning' },
   sign: { icon: 'signature', tone: 'warning' },
+  form: { icon: 'signature', tone: 'warning' },
   join: { icon: 'group_add', tone: 'info' },
 };
 
 const ACTION_HINTS: Readonly<Record<TodoItem['kind'], string>> = {
   pay: 'Opens the payment sheet',
   sign: 'Opens the form to sign',
+  form: 'Opens the form to sign',
   join: 'Opens the invitation',
 };
 
@@ -53,6 +55,9 @@ export function todoLine(
       return `${who} · ▲ due ${formatDay(item.obligation.dueAt, zone)}`;
     case 'sign':
       return `${who} · ▲ ${context ? `before ${context}` : 'needed to check in'}`;
+    case 'form':
+      // The activity's own form (tour issue 4-1): said with the activity it belongs to.
+      return `${who} · ▲ for ${item.form.offeringName}, needed to check in`;
     default:
       return `${who} · ℹ invited to the team`;
   }
@@ -63,6 +68,7 @@ export function actionLabel(item: TodoItem): string {
     case 'pay':
       return `Pay ${item.amount}`;
     case 'sign':
+    case 'form':
       return 'Sign';
     default:
       return 'Answer';

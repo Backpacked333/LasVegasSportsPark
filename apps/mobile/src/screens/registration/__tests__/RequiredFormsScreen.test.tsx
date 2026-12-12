@@ -274,4 +274,40 @@ describe('SCR-C-13 RequiredFormsScreen', () => {
     ).toBeGreaterThan(0);
     expect(screen.getByRole('checkbox', { name: AGREE_ADA })).toBeChecked();
   });
+
+  it('SPK-REG-009 (tour issue 4-1): the forms an activity asks of a registered child are signed from its own page, as the desk asks for them', async () => {
+    const acks = acknowledgmentsStore();
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}': {
+          status: 200,
+          body: offering({ name: 'Junior Skills', requiredFormPolicyVersionIds: [IDS.formPolicy] }),
+        },
+        'GET /acknowledgments': acks.handler,
+        'POST /acknowledgments': (req) => {
+          acks.signed.add((req.body as { subjectPersonId: string }).subjectPersonId);
+          return fakeResponse(201, acknowledgment(IDS.childA, IDS.formPolicy));
+        },
+      }),
+    });
+    render(<RequiredFormsScreen offeringId={IDS.offering} participantPersonId={IDS.childA} />, {
+      wrapper: app.wrapper,
+    });
+    expect(await screen.findByRole('header', { name: 'Forms for Ada' })).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: 'Forms for Ben' })).toBeNull();
+    expect(await screen.findByLabelText('0 of 1 forms signed')).toBeOnTheScreen();
+    await openForm();
+    fireEvent.press(await screen.findByRole('checkbox', { name: AGREE_ADA }));
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: SIGN_ADA }));
+    });
+    expect(
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/acknowledgments')?.body,
+    ).toEqual({
+      subjectPersonId: IDS.childA,
+      policyVersionId: IDS.formPolicy,
+      evidence: { channel: 'customer_app', appVersion: '0.1.0' },
+    });
+    expect(await screen.findByLabelText('All required forms are signed')).toBeOnTheScreen();
+  });
 });

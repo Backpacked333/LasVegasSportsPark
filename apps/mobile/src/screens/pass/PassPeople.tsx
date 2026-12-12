@@ -9,7 +9,8 @@
  * - Under it: the person's given name, what they have today (from the family calendar and the
  *   team games the app has read) and their arrival status from their waivers
  *   (`GET /v1/people/{id}/waivers`): "✓ Cleared to play" when every waiver is current,
- *   "▲ Waiver needed first" otherwise. Offline, the last known status with "as of 8:41".
+ *   "▲ Waiver needed first" otherwise, and "▲ Form needed first · Junior Skills" while a form
+ *   today's activity asks for is not signed. Offline, the last known status with "as of 8:41".
  * - The code below stays the holder's own opaque reference (SPK-ENTRY-002): one pass for the
  *   family; the desk's scan opens the household and staff choose who arrived (SPK-ENTRY-003). A
  *   separate code per person, the scannable symbol and Wallet are **Pending decision** DEC-023.
@@ -18,6 +19,7 @@ import { formatAge, type Schema } from '@sportspark/api-client';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useActivityForms, type ActivityForm } from '../../features/home/activity-forms';
 import { useHousehold, type HouseholdPerson } from '../../features/home/household';
 import { calendarWindowQuery } from '../../features/today/calendar';
 import { entryPersonIds, mergeEntries } from '../../features/today/entries';
@@ -31,14 +33,20 @@ import { fonts, layout, makeStyles, radius, spacing } from '../../ui/theme';
 
 type PersonWaivers = Schema<'PersonWaivers'>;
 
-export type Readiness = 'cleared' | 'unsigned' | 'waiver' | 'unknown';
+export type Readiness = 'cleared' | 'unsigned' | 'waiver' | 'form' | 'unknown';
 
 /**
  * The arrival status from a person's waivers (SPK-REG-011), judged as the desk's arrival check
  * judges it: an unsigned waiver whose approved rule blocks is "needed first"; one that only warns
- * still clears the person, and says it is not signed (tour issue 7).
+ * still clears the person, and says it is not signed (tour issue 7). A form today's activity asks
+ * for and the person has not signed (`formsToday`, SPK-REG-009) always holds them at the desk, so
+ * the pass never says "Cleared" then, even with every waiver accepted (tour issue 4-1).
  */
-export function readinessOf(waivers: PersonWaivers | undefined): Readiness {
+export function readinessOf(
+  waivers: PersonWaivers | undefined,
+  formsToday: readonly ActivityForm[] = [],
+): Readiness {
+  if (formsToday.length > 0) return 'form';
   if (!waivers) return 'unknown';
   const open = waivers.waivers.filter((w) => w.status !== 'current');
   if (open.some((w) => w.rule?.enforcement === 'block')) return 'waiver';
@@ -50,17 +58,34 @@ export const READINESS_WORDS: Readonly<Record<Readiness, string>> = {
   cleared: '✓ Cleared to play',
   unsigned: '✓ Cleared · ▲ waiver not signed yet',
   waiver: '▲ Waiver needed first',
+  form: '▲ Form needed first',
   unknown: '● Status not checked',
 };
 
-function Readiness({ person, now }: { person: HouseholdPerson; now: Date }) {
+/** "▲ Form needed first · Junior Skills": the words, with the activity whose form it is. */
+export function readinessWords(state: Readiness, formsToday: readonly ActivityForm[] = []): string {
+  if (state !== 'form') return READINESS_WORDS[state];
+  const activities = [...new Set(formsToday.map((f) => f.offeringName))];
+  return `${READINESS_WORDS.form} · ${activities.join(', ')}`;
+}
+
+function Readiness({
+  person,
+  now,
+  formsToday,
+}: {
+  person: HouseholdPerson;
+  now: Date;
+  formsToday: readonly ActivityForm[];
+}) {
   const styles = useStyles();
   const offline = useConnectivity().reachable === false;
   const waivers = useApiQuery({
     path: '/people/{id}/waivers',
     request: { path: { id: person.id } },
   });
-  const state = readinessOf(waivers.data);
+  const state = readinessOf(waivers.data, formsToday);
+  const words = readinessWords(state, formsToday);
   const asOf = offline && waivers.updatedAt ? ` · as of ${formatAge(waivers.updatedAt, now)}` : '';
   return (
     <View
@@ -68,12 +93,12 @@ function Readiness({ person, now }: { person: HouseholdPerson; now: Date }) {
         styles.status,
         state === 'cleared' || state === 'unsigned'
           ? styles.cleared
-          : state === 'waiver'
+          : state === 'waiver' || state === 'form'
             ? styles.warn
             : styles.neutral,
       ]}
       accessible
-      accessibilityLabel={`${READINESS_WORDS[state].slice(2)}${asOf}`}
+      accessibilityLabel={`${words.slice(2)}${asOf}`}
       testID="pass-readiness"
     >
       <Text
@@ -81,12 +106,12 @@ function Readiness({ person, now }: { person: HouseholdPerson; now: Date }) {
           styles.statusText,
           state === 'cleared' || state === 'unsigned'
             ? styles.clearedText
-            : state === 'waiver'
+            : state === 'waiver' || state === 'form'
               ? styles.warnText
               : styles.neutralText,
         ]}
       >
-        {`${READINESS_WORDS[state]}${asOf}`}
+        {`${words}${asOf}`}
       </Text>
     </View>
   );
@@ -152,6 +177,11 @@ function PassPeopleSwitch({
     return `${title} · today ${formatTime(entry.start, entry.zone.zone)}`;
   };
   const shown = current === 'all' ? ordered : ordered.filter((p) => p.id === current);
+  // Forms today's activities ask for and nobody has signed (tour issue 4-1).
+  const todayItems = (calendar.data?.items ?? []).filter(
+    (i) => localDayKey(i.start, i.timezone ?? zone) === today,
+  );
+  const { forms } = useActivityForms(people, todayItems, now);
   // One person alone: no switch and no name on the card (SPK-ENTRY-002), as before.
   if (ordered.length <= 1) return <View>{card(null)}</View>;
   const who = (
@@ -162,7 +192,7 @@ function PassPeopleSwitch({
             {p.givenName}
           </Text>
           <Text style={styles.line}>{lineFor(p.id)}</Text>
-          <Readiness person={p} now={now} />
+          <Readiness person={p} now={now} formsToday={forms.filter((f) => f.personId === p.id)} />
         </View>
       ))}
       {current === 'all' ? (

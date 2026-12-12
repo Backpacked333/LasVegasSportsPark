@@ -339,6 +339,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   const items = todoItems({
     obligations: todo.obligations,
     waivers: todo.waivers,
+    forms: todo.forms,
     invitations: todo.invitations,
     selfId,
     people,
@@ -463,6 +464,9 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
       });
     } else if (item.kind === 'sign') {
       setSheet({ kind: 'sign', personId: item.personId, itemId: item.id });
+    } else if (item.kind === 'form') {
+      // An activity's own form is signed on its forms page (tour issue 4-1).
+      router.push(registrationRoutes.activityForms(item.form.offeringId, item.personId) as Href);
     } else {
       setSheet({ kind: 'join', invitation: item.invitation, itemId: item.id });
     }
@@ -644,6 +648,12 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
               blocksCheckIn={blocksCheckIn}
               onSign={(personId) =>
                 setSheet({ kind: 'sign', personId, itemId: `sign:${personId}` })
+              }
+              missingForms={todo.forms}
+              onSignForm={(form) =>
+                router.push(
+                  registrationRoutes.activityForms(form.offeringId, form.personId) as Href,
+                )
               }
               onPass={(personId) =>
                 router.push(

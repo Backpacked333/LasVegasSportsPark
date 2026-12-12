@@ -19,6 +19,12 @@ export const registrationRoutes = {
   quote: (quoteId: string) => `/registration/quote/${quoteId}` as const,
   basketForms: (basketId: string) => `/registration/forms?basketId=${basketId}` as const,
   waitlistForms: (entryId: string) => `/registration/forms?waitlistEntryId=${entryId}` as const,
+  /**
+   * The forms an activity asks of one participant after they registered (an activity may add a
+   * form of its own later; tour issue 4-1): signed here, as on a cart's Review.
+   */
+  activityForms: (offeringId: string, personId: string) =>
+    `/registration/forms?offeringId=${offeringId}&personId=${personId}` as const,
   checkout: (quoteId: string) => `/registration/checkout/${quoteId}` as const,
   outcome: (checkoutId: string) => `/registration/outcome/${checkoutId}` as const,
   waitlist: (entryId: string) => `/registration/waitlist/${entryId}` as const,

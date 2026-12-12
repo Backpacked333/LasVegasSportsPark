@@ -9,7 +9,9 @@
  *   the account holds `pay` over (SPK-PAY-004/005); a balance with nothing left to pay is not a
  *   to-do;
  * - forms: `GET /v1/people/{id}/waivers` for each person the account may complete forms for
- *   (SPK-REG-011): a waiver `missing` or `lapsed` with a version in force;
+ *   (SPK-REG-011): a waiver `missing` or `lapsed` with a version in force; and the forms a coming
+ *   activity asks for that the person has not signed (`activity-forms.ts`, SPK-REG-009: an
+ *   activity's own form, which a waiver accepted elsewhere does not cover; tour issue 4-1);
  * - invitations: `GET /v1/me/team-invitations?status=pending` (CMP-03), the ones still open.
  *
  * A read that fails or is not available leaves its rows out (never guessed); the screen shows the
@@ -19,8 +21,15 @@ import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { formatMoney } from '../money/format';
-import { useApiReads, useSignedIn } from '../today/queries';
+import {
+  useApiReads,
+  useCalendarWindow,
+  SCHEDULE_WINDOW_DAYS,
+  useSignedIn,
+} from '../today/queries';
+import { useKnownFacilityZone } from '../today/known-zone';
 import { useNow } from '../../providers/AppProviders';
+import { useActivityForms, type ActivityForm } from './activity-forms';
 import { snoozedInvitations } from '../teams/JoinTeamSheet';
 import { holds, useHousehold, type HouseholdPerson } from './household';
 
@@ -47,6 +56,14 @@ export type TodoItem =
       personId: string;
       title: string;
       waiver: PersonWaiver;
+    }
+  | {
+      kind: 'form';
+      id: string;
+      personId: string;
+      /** The form's title ("Liability waiver"), else "<activity> form" until it is read. */
+      title: string;
+      form: ActivityForm;
     }
   | {
       kind: 'join';
@@ -86,7 +103,12 @@ export function feeWords(
 }
 
 /** Rough minutes to clear the list ("about 2 min"): paying and signing take longer than answering. */
-const MINUTES: Readonly<Record<TodoItem['kind'], number>> = { pay: 0.75, sign: 0.75, join: 0.5 };
+const MINUTES: Readonly<Record<TodoItem['kind'], number>> = {
+  pay: 0.75,
+  sign: 0.75,
+  form: 0.75,
+  join: 0.5,
+};
 
 export function todoSummary(items: readonly TodoItem[]): string {
   if (items.length === 0) return '✓ All done';
@@ -98,6 +120,8 @@ export function todoSummary(items: readonly TodoItem[]): string {
 export function todoItems(input: {
   obligations: readonly Obligation[];
   waivers: readonly { personId: string; waivers: readonly PersonWaiver[] }[];
+  /** Forms coming activities ask for, not signed yet (`useActivityForms`). */
+  forms?: readonly ActivityForm[];
   invitations: readonly TeamInvitationView[];
   selfId: string | null;
   /** The household, to name whom a fee is for from its description (`feeWords`). */
@@ -134,6 +158,13 @@ export function todoItems(input: {
         waiver: w,
       })),
   );
+  const forms: TodoItem[] = (input.forms ?? []).map((f) => ({
+    kind: 'form',
+    id: `form:${f.personId}:${f.policyVersionId}`,
+    personId: f.personId,
+    title: f.title ?? `${f.offeringName} form`,
+    form: f,
+  }));
   const join: TodoItem[] = input.invitations
     .filter((i) => i.effectiveStatus === 'pending')
     .filter((i) => (input.snoozed?.get(i.id) ?? 0) <= input.now.getTime())
@@ -144,7 +175,7 @@ export function todoItems(input: {
       title: i.teamName,
       invitation: i,
     }));
-  return [...pay, ...sign, ...join];
+  return [...pay, ...sign, ...forms, ...join];
 }
 
 /**
@@ -159,6 +190,7 @@ export function useTodoCount(): number {
   return todoItems({
     obligations: reads.obligations,
     waivers: reads.waivers,
+    forms: reads.forms,
     invitations: reads.invitations,
     selfId,
     people,
@@ -190,12 +222,18 @@ export function useTodoReads(people: readonly HouseholdPerson[], selfId: string 
     request: { query: { status: 'pending', limit: 50 } },
     enabled: signedIn && !!selfId,
   });
+  // The forms coming activities ask for (tour issue 4-1): the calendar read Home already makes.
+  const now = useNow(30_000);
+  const zone = useKnownFacilityZone().zone;
+  const calendar = useCalendarWindow(now, SCHEDULE_WINDOW_DAYS, zone);
+  const activityForms = useActivityForms(people, calendar.data?.items ?? [], now);
   const reads = [...obligations, ...waivers];
   return {
     obligations: obligations.flatMap((r) => r.data?.items ?? []),
     waivers: waivers.flatMap((r, index) =>
       r.data ? [{ personId: signers[index]?.id ?? r.data.personId, waivers: r.data.waivers }] : [],
     ),
+    forms: activityForms.forms,
     invitations: invitations.data?.items ?? [],
     loading:
       reads.some((r) => r.isPending) ||
@@ -203,22 +241,23 @@ export function useTodoReads(people: readonly HouseholdPerson[], selfId: string 
     updatedAt: [...reads.map((r) => r.updatedAt), invitations.updatedAt],
     refetch: () => {
       reads.forEach((r) => r.refetch());
+      activityForms.refetch();
       void invitations.refetch();
     },
   };
 }
 
 /**
- * The people whose waiver to sign keeps them from checking in: only a waiver whose approved rule
- * blocks (`enforcement: 'block'`, SPK-REG-011), as the desk's arrival check judges it. A "warn"
+ * The people whose waiver or form to sign keeps them from checking in: a waiver whose approved
+ * rule blocks (`enforcement: 'block'`, SPK-REG-011), as the desk's arrival check judges it, and a
+ * form an activity requires (always held at the desk, SPK-REG-009; tour issue 4-1). A "warn"
  * waiver is still a To do, but the person may check in (tour issue 7).
  */
 export function waiverBlocksCheckIn(items: readonly TodoItem[]): Set<string> {
   return new Set(
     items
       .filter(
-        (i): i is Extract<TodoItem, { kind: 'sign' }> =>
-          i.kind === 'sign' && i.waiver.rule?.enforcement === 'block',
+        (i) => (i.kind === 'sign' && i.waiver.rule?.enforcement === 'block') || i.kind === 'form',
       )
       .map((i) => i.personId),
   );
