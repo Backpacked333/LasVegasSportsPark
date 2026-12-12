@@ -497,6 +497,13 @@ div.facility-switcher:focus-within {
 p.facility-switcher {
   padding-right: 12px;
 }
+/* The one facility's name on a phone's menu group: one line, cut with an ellipsis. */
+p.facility-switcher > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
 /* ---------- Main ---------- */
 .shell-main {

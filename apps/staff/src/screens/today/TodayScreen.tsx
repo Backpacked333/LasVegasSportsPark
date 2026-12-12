@@ -13,7 +13,8 @@
  * - the session drawer and the weather cancellation (`SessionDrawer`, `CancelGamesDialog`).
  *
  * Reads refresh every 60 s and when the window regains focus; a changed number flashes for 1 s.
- * On a phone (under 600 px) the issues come first and the top one is fixed with one 44 px tap
+ * On a phone (under 600 px) the issues come first and the top one is fixed with one 44 px tap;
+ * two issues show before "Show all", so the KPI tiles and the field board stay on the first screen
  * (S 1d). Times are the facility's (SPK-SCHED-008). Sources the viewer may not read are named, not
  * hidden (§4.10). The optional assistant (SCR-S-50) stays behind its own button.
  */

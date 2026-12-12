@@ -157,3 +157,29 @@
     max-height: min(60vh, calc(100dvh - 180px));
   }
 }
+
+/*
+ * On a phone the banner is one row (S 1d: the issues stay on the first screen): "Demo mode" and its
+ * mark beside the two buttons; the details stay in the accessible name of the text, not on screen.
+ */
+@media (max-width: 600px) {
+  .demo-bar > .glass__content {
+    flex-wrap: nowrap;
+    padding: 6px 8px 6px 14px;
+  }
+  .demo-bar p {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .demo-bar-detail {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .demo-bar-actions {
+    flex-wrap: nowrap;
+  }
+}

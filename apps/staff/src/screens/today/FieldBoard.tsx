@@ -414,6 +414,10 @@ export function FieldBoard({
               );
             })}
           </ul>
+          {compact && shown.length === 0 ? (
+            // S 1d: the phone's board lists what is in use or needs a hand; say so when nothing is.
+            <p className="board-quiet">All {rows.length} spaces are free and ready.</p>
+          ) : null}
           {compact ? (
             <Link className="board-more" to="/schedule">
               Open schedule →

@@ -485,6 +485,12 @@ function FieldNotReadyCard({ issue, timeZone }: { issue: FieldIssue; timeZone: s
   );
 }
 
+/**
+ * Issues shown on a phone before "Show all" (S 1d: two issues, then the KPI tiles and the field
+ * board on the first screen).
+ */
+export const PHONE_ISSUES = 2;
+
 export function NeedsAction({
   cards,
   waiverIssues,
@@ -506,6 +512,7 @@ export function NeedsAction({
   const local = useTodayLocal();
   const toast = useToast();
   const api = useApi();
+  const [showAll, setShowAll] = useState(false);
   // The offers of each staffing issue's target (the same reads its card makes): an offer
   // unanswered for 15 minutes moves the issue to the top (INTERACTIONS 1a row 6).
   const staffing = cards
@@ -572,119 +579,128 @@ export function NeedsAction({
         </div>
       ) : (
         <ul className="issue-list" aria-label="Needs action">
-          {fields.map((issue) => (
-            <IssueShell
-              key={issue.id}
-              id={issue.id}
-              edge="danger"
-              resolvedLabel={null}
-              snooze={null}
-            >
-              <span className="issue-tags">
-                <StatusBadge
-                  tone="danger"
-                  label={
-                    new Date(issue.use.scheduledStart).getTime() <= now.getTime()
-                      ? 'Under way'
-                      : `Starts in ${Math.max(0, Math.ceil((new Date(issue.use.scheduledStart).getTime() - now.getTime()) / 60_000))} min`
-                  }
-                  size="sm"
-                />
-                <StatusBadge tone="neutral" label={issue.pitch.name} size="sm" />
-              </span>
-              <FieldNotReadyCard issue={issue} timeZone={context.timeZone} />
-            </IssueShell>
-          ))}
-          {rows.map((row) => {
-            if (row.kind === 'waiver') {
-              const issue = row.issue;
+          {[
+            ...fields.map((issue) => (
+              <IssueShell
+                key={issue.id}
+                id={issue.id}
+                edge="danger"
+                resolvedLabel={null}
+                snooze={null}
+              >
+                <span className="issue-tags">
+                  <StatusBadge
+                    tone="danger"
+                    label={
+                      new Date(issue.use.scheduledStart).getTime() <= now.getTime()
+                        ? 'Under way'
+                        : `Starts in ${Math.max(0, Math.ceil((new Date(issue.use.scheduledStart).getTime() - now.getTime()) / 60_000))} min`
+                    }
+                    size="sm"
+                  />
+                  <StatusBadge tone="neutral" label={issue.pitch.name} size="sm" />
+                </span>
+                <FieldNotReadyCard issue={issue} timeZone={context.timeZone} />
+              </IssueShell>
+            )),
+            ...rows.map((row) => {
+              if (row.kind === 'waiver') {
+                const issue = row.issue;
+                return (
+                  <IssueShell
+                    key={issue.id}
+                    id={issue.id}
+                    edge="warning"
+                    resolvedLabel={null}
+                    snooze={
+                      <SnoozeButton
+                        card={null}
+                        now={now}
+                        onSnooze={() => {
+                          local.snooze(issue.id, now);
+                          toast.show({
+                            message: 'Snoozed for 30 min',
+                            onUndo: () => local.unsnooze(issue.id),
+                          });
+                        }}
+                      />
+                    }
+                  >
+                    <span className="issue-tags">
+                      <StatusBadge
+                        tone="warning"
+                        label={`Before ${shortTime(issue.event.scheduledStart, context.timeZone, true)}`}
+                        size="sm"
+                      />
+                      {spaceOf(issue.event, context.spaceNames) ? (
+                        <StatusBadge
+                          tone="neutral"
+                          label={spaceOf(issue.event, context.spaceNames)!}
+                          size="sm"
+                        />
+                      ) : null}
+                    </span>
+                    <WaiverCard
+                      issue={issue}
+                      onFlag={() => {
+                        local.flag(issue.id, issue.event.scheduledEnd);
+                        toast.show({
+                          tone: 'success',
+                          message: `Flagged: the arrival desk asks for ${issue.names.length === 1 ? 'the waiver' : 'the waivers'} at check-in`,
+                          onUndo: () => local.unflag(issue.id),
+                        });
+                      }}
+                    />
+                  </IssueShell>
+                );
+              }
+              const card = row.card;
+              if (card.kind === 'staffing') {
+                return (
+                  <StaffingIssue
+                    key={card.id}
+                    card={card}
+                    context={context}
+                    now={now}
+                    phone={phone}
+                  />
+                );
+              }
               return (
                 <IssueShell
-                  key={issue.id}
-                  id={issue.id}
-                  edge="warning"
+                  key={card.id}
+                  id={card.id}
+                  edge={card.kind === 'money' ? 'info' : EDGE[card.blocking ? 'error' : 'warning']!}
                   resolvedLabel={null}
                   snooze={
                     <SnoozeButton
-                      card={null}
+                      card={card}
                       now={now}
                       onSnooze={() => {
-                        local.snooze(issue.id, now);
+                        local.snooze(card.id, now);
                         toast.show({
                           message: 'Snoozed for 30 min',
-                          onUndo: () => local.unsnooze(issue.id),
+                          onUndo: () => local.unsnooze(card.id),
                         });
                       }}
                     />
                   }
                 >
-                  <span className="issue-tags">
-                    <StatusBadge
-                      tone="warning"
-                      label={`Before ${shortTime(issue.event.scheduledStart, context.timeZone, true)}`}
-                      size="sm"
-                    />
-                    {spaceOf(issue.event, context.spaceNames) ? (
-                      <StatusBadge
-                        tone="neutral"
-                        label={spaceOf(issue.event, context.spaceNames)!}
-                        size="sm"
-                      />
-                    ) : null}
-                  </span>
-                  <WaiverCard
-                    issue={issue}
-                    onFlag={() => {
-                      local.flag(issue.id, issue.event.scheduledEnd);
-                      toast.show({
-                        tone: 'success',
-                        message: `Flagged: the arrival desk asks for ${issue.names.length === 1 ? 'the waiver' : 'the waivers'} at check-in`,
-                        onUndo: () => local.unflag(issue.id),
-                      });
-                    }}
-                  />
+                  <Tags card={card} context={context} escalated={false} />
+                  <GenericBody card={card} context={context} />
                 </IssueShell>
               );
-            }
-            const card = row.card;
-            if (card.kind === 'staffing') {
-              return (
-                <StaffingIssue
-                  key={card.id}
-                  card={card}
-                  context={context}
-                  now={now}
-                  phone={phone}
-                />
-              );
-            }
-            return (
-              <IssueShell
-                key={card.id}
-                id={card.id}
-                edge={card.kind === 'money' ? 'info' : EDGE[card.blocking ? 'error' : 'warning']!}
-                resolvedLabel={null}
-                snooze={
-                  <SnoozeButton
-                    card={card}
-                    now={now}
-                    onSnooze={() => {
-                      local.snooze(card.id, now);
-                      toast.show({
-                        message: 'Snoozed for 30 min',
-                        onUndo: () => local.unsnooze(card.id),
-                      });
-                    }}
-                  />
-                }
-              >
-                <Tags card={card} context={context} escalated={false} />
-                <GenericBody card={card} context={context} />
-              </IssueShell>
-            );
-          })}
+            }),
+          ].slice(0, phone && !showAll ? PHONE_ISSUES : undefined)}
         </ul>
       )}
+      {phone && total > PHONE_ISSUES ? (
+        <div className="card-foot">
+          <button type="button" className="link-button" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? 'Show fewer' : `Show all ${total}`}
+          </button>
+        </div>
+      ) : null}
       {limited.length > 0 ? (
         <div className="card-foot sources-note">
           <p className="caption">
