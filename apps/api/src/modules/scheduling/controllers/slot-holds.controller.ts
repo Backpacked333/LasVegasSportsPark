@@ -12,7 +12,14 @@ import {
   type SlotHold,
   type SlotHoldList,
 } from '@sportspark/contracts';
-import { CurrentPrincipal, Idempotent, ZodBody, ZodParams, ZodQuery } from '../../../kernel';
+import {
+  CurrentPrincipal,
+  Idempotent,
+  RecordAuthority,
+  ZodBody,
+  ZodParams,
+  ZodQuery,
+} from '../../../kernel';
 import { SlotHoldsService } from '../services/slot-holds.service';
 import { CorrelationId } from './correlation.decorator';
 
@@ -25,6 +32,7 @@ export class SlotHoldsController {
 
   @Post()
   @Idempotent()
+  @RecordAuthority('future_schedule')
   place(
     @CurrentPrincipal() principal: Principal,
     @ZodBody(CreateSlotHoldBody) body: CreateSlotHoldInput,
@@ -52,6 +60,7 @@ export class SlotHoldsController {
   @Post(':id/extend')
   @HttpCode(200)
   @Idempotent()
+  @RecordAuthority('future_schedule')
   extend(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
@@ -64,6 +73,7 @@ export class SlotHoldsController {
   @Post(':id/release')
   @HttpCode(200)
   @Idempotent()
+  @RecordAuthority('future_schedule')
   release(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,

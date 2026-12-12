@@ -18,12 +18,14 @@ import { IdentityEvents, IdentityModule } from '../identity';
 import { EventChanged, SchedulingModule } from '../scheduling';
 import { WorkforceModule } from '../workforce';
 import { CasesController } from './controllers/cases.controller';
+import { ContactLogController } from './controllers/contact-log.controller';
 import { ExceptionsController } from './controllers/exceptions.controller';
 import { MySupportController } from './controllers/my-support.controller';
 import { WorkspaceController } from './controllers/workspace.controller';
 import { AuditEvidence } from './services/audit-evidence';
 import { CaseActionsService } from './services/case-actions.service';
 import { CasesService } from './services/cases.service';
+import { ContactLogService } from './services/contact-log.service';
 import { ExceptionQueuesService } from './services/exception-queues.service';
 import { ExceptionsService } from './services/exceptions.service';
 import { NextActions } from './services/next-actions';
@@ -47,6 +49,7 @@ const providers: Provider[] = [
   RelatedRecordsVerifier,
   CasesService,
   CaseActionsService,
+  ContactLogService,
   ExceptionsService,
   TodayService,
   TimelineService,
@@ -79,7 +82,13 @@ const providers: Provider[] = [
     FinanceModule,
   ],
   providers,
-  controllers: [WorkspaceController, CasesController, MySupportController, ExceptionsController],
+  controllers: [
+    WorkspaceController,
+    CasesController,
+    MySupportController,
+    ExceptionsController,
+    ContactLogController,
+  ],
   exports: [
     SUPPORT_POLICY,
     ExceptionQueuesService,
@@ -89,6 +98,7 @@ const providers: Provider[] = [
     TodayService,
     TimelineService,
     TimelineBackfillService,
+    ContactLogService,
     SUPPORT_CASES_PORT,
   ],
 })

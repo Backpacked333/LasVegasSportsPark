@@ -19,6 +19,7 @@ import {
 import {
   CurrentPrincipal,
   Idempotent,
+  NoRecordAuthority,
   RecordAuthority,
   ZodBody,
   ZodParams,
@@ -158,6 +159,7 @@ export class WaitlistController {
   @Post('waitlist-settings')
   @HttpCode(200)
   @Idempotent()
+  @NoRecordAuthority('An organization setting of the waitlist; not a §5.3 record category.')
   changeSettings(
     @CurrentPrincipal() principal: Principal,
     @ZodBody(UpdateWaitlistSettingsBody) body: z.infer<typeof UpdateWaitlistSettingsBody>,

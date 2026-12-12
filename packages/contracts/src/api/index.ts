@@ -34,6 +34,7 @@ export * from './reporting';
 export * from './scheduling-public';
 export * from './scheduling-slot-holds';
 export * from './scheduling';
+export * from './support-contact-log';
 export * from './support';
 export * from './workforce-offering-coaches';
 export * from './workforce';
