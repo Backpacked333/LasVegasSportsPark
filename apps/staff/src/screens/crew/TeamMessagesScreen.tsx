@@ -125,10 +125,12 @@ function ReplyView({
   reply,
   onAnswer,
   canPost,
+  timeZone,
 }: {
   reply: ThreadReply;
   onAnswer: () => void;
   canPost: boolean;
+  timeZone: string | null;
 }) {
   const fromFamily = reply.authorSide === 'family';
   const about = reply.subject ? ` about ${reply.subject.displayName}` : '';
@@ -142,7 +144,7 @@ function ReplyView({
       </span>
       <span className="msg-body">{reply.withdrawn ? <em>Message withdrawn</em> : reply.body}</span>
       <span className="msg-meta">
-        <span className="crew-meta">{when(reply.createdAt)}</span>
+        <span className="crew-meta">{when(reply.createdAt, timeZone)}</span>
         {fromFamily && canPost ? (
           <button type="button" className="msg-link" onClick={onAnswer}>
             Answer {reply.author.displayName}
@@ -219,6 +221,10 @@ function Conversation({
     );
   }, [threadId, newestOther, submitRead]);
 
+  // Times read on the clock of the place the team plays at (SPK-SCHED-008), from its games.
+  const zone =
+    fixtures.find((f) => f.home.entryId === teamEntryId || f.away?.entryId === teamEntryId)?.venue
+      ?.timezone ?? null;
   const maxLength = thread?.maxBodyLength ?? 1000;
   const text = draft.trim();
   const tooLong = text.length > maxLength;
@@ -313,7 +319,7 @@ function Conversation({
               </span>
               <span className="msg-meta">
                 <span className="crew-meta">
-                  {when(message.createdAt)}
+                  {when(message.createdAt, zone)}
                   {message.readCount !== null && message.audienceCount !== null
                     ? ` · Read by ${message.readCount} of ${message.audienceCount}`
                     : message.mine && message.readByOtherSide
@@ -331,6 +337,7 @@ function Conversation({
                       key={reply.id}
                       reply={reply}
                       canPost={enabled}
+                      timeZone={zone}
                       onAnswer={() =>
                         setAnswering({
                           threadId: reply.threadId,

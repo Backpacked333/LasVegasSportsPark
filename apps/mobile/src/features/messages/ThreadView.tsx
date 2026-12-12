@@ -30,7 +30,7 @@ import {
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
-import { useConnectivity, useNow } from '../../providers/AppProviders';
+import { useApp, useConnectivity, useNow } from '../../providers/AppProviders';
 import { LiveRegion } from '../../ui/announce';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -63,6 +63,8 @@ type ThreadReply = Schema<'ThreadReply'>;
 type EventCardData = Schema<'ThreadEventCard'>;
 type FixtureDetail = Schema<'FixtureDetail'>;
 
+/** Room for the demo banner over the bottom of the screen (src/demo/DemoOverlay.tsx). */
+const DEMO_BANNER_ROOM = 104;
 export const SENDING_NEEDS_CONNECTION = 'Sending needs a connection.';
 export const WITHDRAWN_WORDS = 'Message withdrawn';
 export const PRIVATE_BOTH_WAYS =
@@ -110,7 +112,16 @@ function dayLabel(iso: string, now: Date, zone: string): string {
   return formatDay(iso, zone);
 }
 
-function GoingRow({ fixture, person }: { fixture: FixtureDetail; person: GoingPerson }) {
+function GoingRow({
+  fixture,
+  person,
+  named,
+}: {
+  fixture: FixtureDetail;
+  person: GoingPerson;
+  /** Name the person on the control (more than one person can be answered for). */
+  named: boolean;
+}) {
   const styles = useStyles();
   const theme = useTheme();
   const offline = useConnectivity().reachable === false;
@@ -131,15 +142,19 @@ function GoingRow({ fixture, person }: { fixture: FixtureDetail; person: GoingPe
       </View>
     );
   }
+  const disabled = offline || !person.mayAnswer;
   return (
-    <Button
-      label="Going"
-      variant="tonal"
-      accessibilityLabel={person.self ? 'Going' : `Going, ${person.name}`}
-      disabled={offline || !person.mayAnswer}
+    <Pressable
       onPress={() => answer('available')}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={person.self ? 'Going' : `Going, ${person.name}`}
+      accessibilityState={{ disabled }}
+      style={[styles.going, disabled ? styles.dim : null]}
       testID="message-event-going"
-    />
+    >
+      <Text style={styles.goingText}>{named ? `${person.name}: Going` : 'Going'}</Text>
+    </Pressable>
   );
 }
 
@@ -191,15 +206,18 @@ export function EventCard({
           ) : null}
         </View>
       </Pressable>
-      {open && fixture.data
-        ? people.map((person) => (
+      {open && fixture.data ? (
+        <View style={styles.goingRow}>
+          {people.map((person) => (
             <GoingRow
               key={person.personId}
               fixture={fixture.data as FixtureDetail}
               person={person}
+              named={people.length > 1}
             />
-          ))
-        : null}
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -381,6 +399,9 @@ export function ThreadView({
   const router = useRouter();
   const insets = useContext(SafeAreaInsetsContext);
   const bottomBar = useContext(BottomBarInsetContext);
+  // The demo banner lies over the bottom of every screen (development demo mode only): the
+  // composer keeps clear of it so a presenter can write.
+  const demoBanner = useApp().services.config.appMode === 'demo' ? DEMO_BANNER_ROOM : 0;
   const now = useNow();
   const offline = useConnectivity().reachable === false;
   const outgoing = useOutgoing(target);
@@ -392,7 +413,11 @@ export function ThreadView({
     refetchInterval: 20_000,
   });
   const items: ThreadMessage[] = messages.data?.items ?? [];
-  const zone = zoneOf(pendingAbout?.timezone).zone;
+  // Times read on the clock of the place the team plays at, when a game in the thread names it.
+  const zone = zoneOf(
+    pendingAbout?.timezone,
+    items.find((m) => m.about?.timezone)?.about?.timezone,
+  ).zone;
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<{ messageId: string; who: string } | null>(null);
   const scroller = useRef<ScrollView>(null);
@@ -620,7 +645,9 @@ export function ThreadView({
       <View
         style={[
           styles.composer,
-          { paddingBottom: spacing.md + (bottomBar > 0 ? 0 : (insets?.bottom ?? 0)) },
+          {
+            paddingBottom: spacing.md + demoBanner + (bottomBar > 0 ? 0 : (insets?.bottom ?? 0)),
+          },
         ]}
       >
         {familyInTeam && canPost ? (
@@ -760,7 +787,21 @@ const useStyles = makeStyles(({ colors }) => ({
     minHeight: MIN_TOUCH_SIZE,
   },
   cross: { ...fonts.bold, color: colors.danger },
-  goingDone: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  goingRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm },
+  going: {
+    minHeight: MIN_TOUCH_SIZE,
+    paddingHorizontal: spacing.lg,
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    backgroundColor: colors.tonal,
+  },
+  goingText: { ...fonts.bold, fontSize: 14, color: colors.onTonal },
+  goingDone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: MIN_TOUCH_SIZE,
+  },
   confirm: {
     gap: spacing.sm,
     padding: spacing.md,
