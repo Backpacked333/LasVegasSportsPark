@@ -212,7 +212,16 @@ facility's time zone (America/Los_Angeles):
 **At night.** The spaces open 07:00 to 23:00 at the facility. Seeded outside those hours, the demo
 leaves out what would run "now" (the coach's class in progress, the busy hour on Today and the
 desk family's sessions today): no space can be reserved then, so Today and the arrival desk are
-quiet, as a park is at night. Seed during opening hours for the busy screens.
+quiet, as a park is at night. Seed during opening hours for the busy screens, or choose the
+time of day: `pnpm demo --fresh --at 10:30` runs the demo's clock at 10:30 AM facility time
+(24-hour `HH:MM`, America/Los_Angeles, today). The launcher computes the offset from now once and
+passes it to the seed and the API as `SPORTSPARK_DEMO_TIME_SHIFT_MS` (development only: the API
+refuses to boot with it in production, like the fake providers); the clock keeps moving from
+there, and the seed, the workers and every read agree on it. The banner prints the demo time.
+The browsers keep their own clock, which the apps read for "now" in places (countdowns, "Next
+up"): a recording tool should set the browser clock to the instant the banner prints, with
+Playwright `page.clock.install({ time })` or `page.clock.setSystemTime(time)`. Without `--at`,
+real time.
 
 **Starting it.** `pnpm demo` (about a minute: it builds the API and seeds). It prints the address
 of the dashboard and three pages that need no sign-in: the lobby display, the public schedule of
