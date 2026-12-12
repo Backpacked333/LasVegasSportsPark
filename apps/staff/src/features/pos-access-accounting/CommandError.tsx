@@ -84,7 +84,7 @@ const EXPLAINED: Readonly<Record<string, (error: ApiError, ctx: Context) => Expl
   }),
   CHARGE_POLICY_NOT_APPROVED: (e) => ({
     title: 'A tax or fee of this product is not approved',
-    advice: `${detailString(e, 'policyKey') ?? 'A charge policy'} has no approved version in effect (DEC-057). Nothing was added. Finance approves the tax or fee, or the product is changed.`,
+    advice: `${detailString(e, 'policyKey') ?? 'A charge policy'} has no approved version in effect. Nothing was added. Finance approves the tax or fee, or the product is changed.`,
   }),
   CHARGE_POLICY_INVALID: (e) => ({
     title: 'A tax or fee of this product cannot be applied',
@@ -101,7 +101,7 @@ const EXPLAINED: Readonly<Record<string, (error: ApiError, ctx: Context) => Expl
   CARD_TENDER_NEEDS_CUSTOMER: () => ({
     title: 'A card tender needs the customer',
     advice:
-      'The payer of a card payment is a person (DEC-019). Start the sale with its customer to take a card.',
+      'The payer of a card payment is a person. Start the sale with its customer to take a card.',
   }),
   SALE_HAS_CARD_TENDER: () => ({
     title: 'A card was charged or is being charged',
@@ -212,8 +212,8 @@ const EXPLAINED: Readonly<Record<string, (error: ApiError, ctx: Context) => Expl
     title: 'Unmapped accounts: nothing was prepared',
     advice: (
       <>
-        No account is exported under an assumed mapping (SPK-PAY-011, DEC-022). Propose a mapping
-        for each account below; another person approves it, then prepare again.
+        No account is exported under an assumed mapping. Propose a mapping for each account below;
+        another person approves it, then prepare again.
         <ul aria-label="Accounts without an approved mapping">
           {detailStrings(e, 'accounts').map((account) => (
             <li key={account}>

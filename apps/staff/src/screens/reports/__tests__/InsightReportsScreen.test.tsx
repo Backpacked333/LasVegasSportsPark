@@ -17,6 +17,7 @@ import {
   uuid,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const COST_INPUT = {
   id: uuid(1001),
@@ -73,7 +74,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     render(app().at('/reports/insight'));
     const notes = await screen.findAllByTestId('pending-note');
     expect(notes[0]).toHaveTextContent('No improvement target or benchmark is shown');
-    expect(notes[0]).toHaveTextContent('DEC-045');
+    expectDecisions(notes[0]!, 'DEC-045');
   });
 
   it('SPK-REPORT-003/006: the weekday and hour report shows a heatmap with the rate written in every cell', async () => {
@@ -191,7 +192,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     await ready();
     const group = screen.getByRole('radiogroup', { name: 'Allocation method (required)' });
     for (const radio of within(group).getAllByRole('radio')) expect(radio).not.toBeChecked();
-    expect(screen.getAllByTestId('pending-note')[1]).toHaveTextContent('DEC-085');
+    expectDecisions(screen.getAllByTestId('pending-note')[1]!, 'DEC-085');
 
     await user.click(screen.getByRole('button', { name: 'Show report' }));
     expect(await screen.findByTestId('allocation-withheld')).toHaveTextContent(
@@ -428,9 +429,9 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     expect(screen.queryByLabelText(/Leave out members who could not return/)).toBeNull();
     const note = screen
       .getAllByTestId('pending-note')
-      .find((n) => n.textContent?.includes('DEC-076')) as HTMLElement;
+      .find((n) => n.getAttribute('data-decisions')?.includes('DEC-076')) as HTMLElement;
     expect(note).toHaveTextContent('counted whether or not rentals and parties are turned on');
-    expect(note).toHaveTextContent('DEC-077');
+    expectDecisions(note, 'DEC-077');
     await user.type(screen.getByLabelText('Anchor period first date (required)'), '2025-09-01');
     await user.type(screen.getByLabelText('Anchor period last date (required)'), '2025-12-31');
     await user.type(screen.getByLabelText('Comparison period first date (required)'), '2026-09-01');

@@ -335,7 +335,7 @@ function CloseSession({ session, onReload }: { session: Session; onReload: () =>
       <h4>Close the session</h4>
       <p>
         Count the drawer and enter what is there. Any difference from the expected cash is recorded
-        and raised for finance; no tolerance is approved (POL-018).
+        and raised for finance; no tolerance is approved.
       </p>
       <MoneyField
         label="Counted cash"

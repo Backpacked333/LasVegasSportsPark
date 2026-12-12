@@ -26,6 +26,7 @@ import {
   scopedPermissions,
   task,
 } from '../test-fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const without = (...ids: string[]) =>
   scopedPermissions(SCHEDULE_FACILITY_ACTIONS.filter((a) => !ids.includes(a)));
@@ -449,7 +450,7 @@ describe('CommandError on the schedule and facilities screens', () => {
     render(<CommandError error={error} action="Booking the space" />);
     const state = screen.getByTestId('state-turned-off');
     expect(state).toHaveTextContent('Rentals turned off');
-    expect(state).toHaveTextContent('(DEC-016, DEC-076)');
+    expectDecisions(state, 'DEC-016', 'DEC-076');
     expect(screen.queryByText('Not available to you')).toBeNull();
   });
 

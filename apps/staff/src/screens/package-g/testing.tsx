@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../testing/test-app';
 import type { PackageGScreen } from './registry';
+import { expectDecisions } from '../../testing/decisions';
 
 export interface AreaEntry {
   /** Where the area's navigation is shown. */
@@ -37,7 +38,7 @@ export function describePackageGPlaceholder(screenMeta: PackageGScreen, entry: A
       expect(page).toHaveAccessibleName(screenMeta.title);
       const state = await within(page).findByTestId('state-turned-off');
       expect(state).toHaveTextContent(`${screenMeta.title} turned off`);
-      expect(state).toHaveTextContent(`(${decisions.join(', ')})`);
+      expectDecisions(state, ...decisions);
       expect(within(page).queryByText(`Not built yet (${screenMeta.id}).`)).toBeNull();
     });
 
@@ -52,8 +53,9 @@ export function describePackageGPlaceholder(screenMeta: PackageGScreen, entry: A
       ).toBeInTheDocument();
       expect(within(page).queryByTestId('state-turned-off')).toBeNull();
       if (screenMeta.pending) {
-        expect(within(page).getByTestId('state-pending-decision')).toHaveTextContent(
-          `depends on ${screenMeta.pending.decisions.join(', ')}`,
+        expectDecisions(
+          within(page).getByTestId('state-pending-decision'),
+          ...screenMeta.pending.decisions,
         );
       }
     });

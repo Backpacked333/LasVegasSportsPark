@@ -97,8 +97,7 @@ export function PaymentAttemptList({
             {items.some((a) => a.status === 'unknown') ? (
               <p data-testid="state-recovery">
                 <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" /> Do
-                not take payment again: reconcile the attempt from provider evidence first
-                (SPK-PAY-007).
+                not take payment again: reconcile the attempt from provider evidence first.
               </p>
             ) : null}
             <ul className="list" aria-label={label}>

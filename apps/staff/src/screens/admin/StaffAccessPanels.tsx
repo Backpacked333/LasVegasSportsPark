@@ -219,11 +219,10 @@ function IssuedToken({ issued }: { issued: StaffInvitationIssued }) {
   return (
     <div className="ia-issued" role="status">
       <StatusBadge tone="pending" label={`Invitation pending for ${issued.recipientEmail}`} />
-      <p className="caption">
-        No messaging channel is approved yet (DEC-012, DEC-062), so nothing is sent automatically.
-        Hand the invitation reference and one-time code to {issued.recipientEmail}; the code is
-        shown only now. They accept signed in with that verified email address, until{' '}
-        {formatInstant(issued.expiresAt)}.
+      <p className="caption" data-decisions="DEC-012 DEC-062">
+        No messaging channel is approved yet, so nothing is sent automatically. Hand the invitation
+        reference and one-time code to {issued.recipientEmail}; the code is shown only now. They
+        accept signed in with that verified email address, until {formatInstant(issued.expiresAt)}.
       </p>
       <dl className="ia-dl">
         <dt>Invitation reference</dt>

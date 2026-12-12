@@ -34,6 +34,7 @@ import {
   page,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const STAFF_ACTIONS = [
   'enrollment.read_booking',
@@ -117,7 +118,7 @@ describe('SCR-S-51 Rentals', () => {
     expect(pageEl).toHaveAccessibleName('Rentals');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Rentals turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-076)');
+    expectDecisions(off, 'DEC-016', 'DEC-076');
     expect(off).toHaveTextContent('Existing rentals stay listed');
     const list = await within(pageEl).findByRole('list', { name: 'Rental bookings' });
     expect(within(list).getByRole('link', { name: 'Pitch 1 hourly rental' })).toHaveAttribute(
@@ -311,7 +312,7 @@ describe('SCR-S-51 Rentals', () => {
     });
     render(app.at(DETAIL));
     const decision = await screen.findByRole('group', { name: 'Approve the rental' });
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent('DEC-029, DEC-030');
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'DEC-029', 'DEC-030');
     await user.click(within(decision).getByRole('button', { name: 'Approve the rental' }));
     expect(await screen.findByText('Approved: now held')).toBeInTheDocument();
     const call = app.fake.requests.find((r) => r.route === '/bookings/{id}/approve');
@@ -487,9 +488,7 @@ describe('SCR-S-51 Rentals', () => {
     expect(await within(list).findByText(/1 of/)).toBeInTheDocument();
     expect(within(list).getByText('No staff required by the definition')).toBeInTheDocument();
     expect(within(list).getByText('Price: Not priced')).toBeInTheDocument();
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent(
-      'POL-040, DEC-029, DEC-030',
-    );
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-040', 'DEC-029', 'DEC-030');
     expect(screen.queryByRole('button', { name: /Save|Edit|Approve/ })).toBeNull();
   });
 

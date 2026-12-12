@@ -43,10 +43,21 @@ export function CrewHero({
   );
 }
 
-/** "◷ Proposed": waits on an open decision; `id` lets a disabled control describe itself by it. */
-export function ProposedTag({ id, label = 'Proposed' }: { id?: string; label?: string }) {
+/**
+ * "◷ Proposed": waits on an open decision; `id` lets a disabled control describe itself by it.
+ * The decision is said in words; its codes, when given, stay on the element (tour issue 4-4).
+ */
+export function ProposedTag({
+  id,
+  label = 'Proposed',
+  decisions,
+}: {
+  id?: string;
+  label?: string;
+  decisions?: string;
+}) {
   return (
-    <span className="crew-proposed" id={id}>
+    <span className="crew-proposed" id={id} data-decisions={decisions}>
       <span aria-hidden="true">◷</span> {label}
     </span>
   );

@@ -319,8 +319,8 @@ export function OfferingAddons({ offering }: { offering: Offering }) {
       <p className="caption">
         Optional extras with their own price, such as lunch or early drop-off: chosen once for the
         registration or for each day, with an optional capacity of their own. Each is its own line
-        on the quote and the receipt. A price is never edited: retire the add-on and add it again
-        (SPK-PAY-002). Proposed, pending {PENDING.priceTiersAddons.ids.join(', ')} (owner:{' '}
+        on the quote and the receipt. A price is never edited: retire the add-on and add it again .
+        Proposed, pending {PENDING.priceTiersAddons.ids.join(', ')} (owner:{' '}
         {PENDING.priceTiersAddons.owner}).
       </p>
       <QueryBoundary

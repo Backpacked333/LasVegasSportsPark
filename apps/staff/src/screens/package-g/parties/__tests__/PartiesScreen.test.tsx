@@ -35,6 +35,7 @@ import {
   page,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const ACTIONS = [
   'enrollment.read_booking',
@@ -106,7 +107,7 @@ describe('SCR-S-52 Parties', () => {
     expect(pageEl).toHaveAccessibleName('Parties');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Parties turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-077)');
+    expectDecisions(off, 'DEC-016', 'DEC-077');
     const list = await within(pageEl).findByRole('list', { name: 'Party bookings' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     expect(within(list).getByText('awaiting staff')).toBeInTheDocument();
@@ -175,7 +176,7 @@ describe('SCR-S-52 Parties', () => {
     const consequence = await screen.findByRole('group', { name: 'Financial consequence' });
     expect(within(consequence).getByText('Refund')).toBeInTheDocument();
     expect(within(consequence).getByText(/\$150\.00/)).toBeInTheDocument();
-    expect(within(consequence).getByText(/pending DEC-009 and DEC-030/)).toBeInTheDocument();
+    expectDecisions(consequence, 'DEC-009', 'DEC-030');
     const form = screen.getByRole('form', { name: 'Cancel the party' });
     const submit = within(form).getByRole('button', { name: 'Cancel the party' });
     expect(submit).toBeDisabled();

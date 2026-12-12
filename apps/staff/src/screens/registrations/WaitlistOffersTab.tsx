@@ -506,7 +506,7 @@ export function WaitlistOffersTab() {
                                   </span>
                                 ) : !rules.rulesEnabled ? (
                                   <span className="proposed-tag">
-                                    ◷ Proposed · turned off (waitlist offer rules, DEC-121)
+                                    ◷ Proposed · turned off (waitlist offer rules)
                                   </span>
                                 ) : !rules.extension.stepsHours.some((h) => stepFits(offer, h)) ? (
                                   <span className="caption">
@@ -569,10 +569,10 @@ export function WaitlistOffersTab() {
                   ? 'The setting could not be read.'
                   : 'Reading the setting…'
                 : !rules.rulesEnabled
-                  ? '◷ Proposed · changing it is turned off (waitlist offer rules, DEC-121)'
+                  ? '◷ Proposed · changing it is turned off (waitlist offer rules)'
                   : rules.canChange
-                    ? '◷ Proposed (DEC-121) · you may change it'
-                    : '◷ Proposed (DEC-121) · a general manager or system administrator sets it'}
+                    ? '◷ Proposed · you may change it'
+                    : '◷ Proposed · a general manager or system administrator sets it'}
             </span>
           </span>
           <button

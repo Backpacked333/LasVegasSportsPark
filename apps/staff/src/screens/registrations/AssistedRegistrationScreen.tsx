@@ -150,8 +150,8 @@ function StartBasket() {
       <h3 id="start-basket-title">Start a household basket</h3>
       <p className="caption">
         Name the household adult the registration belongs to. The participant, payer and any form
-        signer stay distinct from you, the staff actor, who is recorded separately (SPK-REG-009).
-        Search by name or contact, or find people in <Link to="/people">People and families</Link>.
+        signer stay distinct from you, the staff actor, who is recorded separately. Search by name
+        or contact, or find people in <Link to="/people">People and families</Link>.
       </p>
       <form
         noValidate
@@ -264,7 +264,7 @@ function LineItem({ basket, line }: { basket: Basket; line: Basket['lines'][numb
         {forms > 0 ? (
           <span className="caption">
             {forms} required form(s): signed by the participant or a guardian in the customer app.
-            Staff never sign a guardian acknowledgment (SPK-REG-009).
+            Staff never sign a guardian acknowledgment.
           </span>
         ) : null}
         {line.enrollmentId ? (
@@ -609,8 +609,7 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
         <div data-testid="state-recovery">
           <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" />
           <p>
-            Do not take payment again. The attempt must be reconciled from provider evidence first
-            (SPK-PAY-007).
+            Do not take payment again. The attempt must be reconciled from provider evidence first.
           </p>
           <Link to={`/finance/payments/${checkout.payment.id}`}>Reconcile the payment attempt</Link>
         </div>
@@ -797,7 +796,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       <h3 id="price-pay-title">Price and payment</h3>
       {basket.approvalPending ? (
         <p>
-          A line needs approval before payment is captured (SPK-REG-007). It is in the{' '}
+          A line needs approval before payment is captured. It is in the{' '}
           <Link to="/registrations/queue">approval queue</Link>.
         </p>
       ) : null}
@@ -810,8 +809,8 @@ function PriceAndPay({ basket }: { basket: Basket }) {
             </Button>
           </div>
           <p className="caption">
-            Prices come from the server&apos;s price rules, never from this screen (SPK-PAY-001).
-            Installment plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
+            Prices come from the server&apos;s price rules, never from this screen. Installment
+            plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
             {PENDING.installments.owner}).
           </p>
         </>
@@ -918,8 +917,8 @@ function PriceAndPay({ basket }: { basket: Basket }) {
                     owner={PENDING.refundsCreditsCash.owner}
                   />
                   <p className="caption">
-                    Recording a tender never bypasses eligibility, approval or capacity checks
-                    (SPK-PAY-012); the API checks your tender permissions.
+                    Recording a tender never bypasses eligibility, approval or capacity checks ; the
+                    API checks your tender permissions.
                   </p>
                 </>
               ) : null}

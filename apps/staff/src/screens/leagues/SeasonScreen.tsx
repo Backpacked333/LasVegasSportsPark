@@ -193,7 +193,7 @@ function CreateDivisionForm({ season }: { season: Season }) {
         error={errors.name ?? apiErrors.name}
       />
       <fieldset>
-        <legend>Documented criteria (SPK-COMP-003)</legend>
+        <legend>Documented criteria</legend>
         <div className="field-grid">
           <NumberField
             label="Minimum age"

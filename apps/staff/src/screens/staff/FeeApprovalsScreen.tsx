@@ -354,7 +354,7 @@ function ExportBatch({ currencies }: { currencies: string[] }) {
       <h3 id="export-title">Export approved fees</h3>
       <p className="caption">
         Every approved or adjusted submission in the currency not yet exported. The export target is
-        pending (DEC-022).
+        pending.
       </p>
       <form
         className="ops-form"

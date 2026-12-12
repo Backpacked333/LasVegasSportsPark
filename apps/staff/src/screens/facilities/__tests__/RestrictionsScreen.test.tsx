@@ -22,6 +22,7 @@ import {
   task,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const ACTIVE = restriction({
   id: 'r-1',
@@ -171,7 +172,7 @@ describe('SCR-S-42 RestrictionsScreen', () => {
     expect(
       await within(form).findByRole('link', { name: 'Torn net on north goal' }),
     ).toBeInTheDocument();
-    expect(within(form).getByText(/depends on DEC-001/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-001');
     await user.click(within(form).getByRole('button', { name: 'Propose for approval' }));
     const problems = within(form).getByRole('list', { name: 'Problems to correct' });
     expect(problems).toHaveTextContent('Choose the kind of restriction.');

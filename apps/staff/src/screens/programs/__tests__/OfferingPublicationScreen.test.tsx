@@ -15,6 +15,7 @@ import {
   offering,
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const CANCELLATION_MISSING = {
   code: 'cancellation_policy_missing',
@@ -64,7 +65,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Not ready to publish')).toBeInTheDocument();
     expect(screen.getByText(/Checked against revision 4/)).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-007/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-007');
     expect(screen.getByRole('button', { name: 'Validate and publish' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open registration' })).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/offerings/{id}/price-rules')).toBe(false);

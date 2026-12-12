@@ -178,7 +178,7 @@ describe('SCR-S-55 SalePage', () => {
     await user.click(within(form).getByRole('button', { name: 'Add to the sale' }));
     const refusal = await within(form).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('A tax or fee of this product is not approved');
-    expect(refusal).toHaveTextContent('sales-tax has no approved version in effect (DEC-057)');
+    expect(refusal).toHaveTextContent('sales-tax has no approved version in effect.');
   });
 
   it('SPK-PAY-012: a cash tender that covers the total pays the sale and offers the receipt', async () => {

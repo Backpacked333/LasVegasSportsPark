@@ -168,7 +168,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
         <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" />
         <p>
           The outcome of an earlier payment is not known yet. Do not take payment again: reconcile
-          the attempt from the provider&apos;s evidence first (SPK-PAY-007).
+          the attempt from the provider&apos;s evidence first.
         </p>
         <Reference error={error} />
         {attempt ? (
@@ -215,7 +215,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
         <StatusBadge tone="warning" label="Recovery required: a refund is pending" />
         <p>
           A refund already reserves these funds. The reservation stays until that refund is
-          reconciled, so the same money is never refunded twice (SPK-PAY-008).
+          reconciled, so the same money is never refunded twice.
         </p>
         {reserved !== null ? (
           <p>

@@ -423,7 +423,7 @@ function Pay({ personId }: { personId: string }) {
           </div>
         </div>
       )}
-      <p className="crew-meta">Fee rates are set by the facility (pending decision DEC-011).</p>
+      <p className="crew-meta">Fee rates are set by the facility (a decision still pending).</p>
     </section>
   );
 }

@@ -22,6 +22,7 @@ import {
   restriction,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 function affected(id: string, title: string, over: Record<string, unknown> = {}) {
   return {
@@ -260,7 +261,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
       }),
     });
     render(app.at('/schedule/closures/c1'));
-    expect(await screen.findByText(/depends on POL-041, DEC-009/)).toBeInTheDocument();
+    expectDecisions(await screen.findByTestId('state-pending-decision'), 'POL-041', 'DEC-009');
     const first = screen.getByRole('group', { name: /^U12 Red v Blue:/ });
     await user.click(within(first).getByLabelText('Relocate to another space'));
     const spaces = within(first).getByRole('group', { name: 'Spaces for U12 Red v Blue' });

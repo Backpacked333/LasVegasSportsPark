@@ -30,6 +30,7 @@ import {
   workspaceItem,
 } from '../../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const TEMPLATE = '0192f1a0-0000-7000-8000-0000000008a1';
 const PROGRAM = '0192f1a0-0000-7000-8000-0000000008b1';
@@ -814,7 +815,7 @@ describe('SCR-W-07 progression recommendations (SPK-YOUTH-006)', () => {
     });
     render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
-    expect(screen.getByText(/DEC-055/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-055');
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(
       within(form).getByRole('button', { name: 'Save the recommendation as a draft' }),
@@ -1035,7 +1036,7 @@ describe('SCR-W-07 templates for program managers (DEC-054)', () => {
       ),
     });
     render(app.at('/workspace/assessments/records'));
-    expect(await screen.findByText(/DEC-054/)).toBeInTheDocument();
+    expectDecisions(await screen.findByTestId('state-pending-decision'), 'DEC-054');
     await user.click(screen.getByRole('button', { name: 'Draft a template' }));
     const form = screen.getByRole('form', { name: 'Draft an assessment template' });
     const program = within(form).getByLabelText('Program');

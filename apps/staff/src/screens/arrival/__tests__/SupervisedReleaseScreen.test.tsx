@@ -25,6 +25,7 @@ import {
   visit,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const RELEASE_ID = '0192f1a0-0000-7000-8000-0000000000ab';
 
@@ -238,7 +239,7 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     act(() => app.connectivity.set(false));
     const offline = await screen.findByTestId('release-offline');
     expect(within(offline).getByText('Release needs a connection')).toBeInTheDocument();
-    expect(within(offline).getByText(/DEC-005, DEC-034/)).toBeInTheDocument();
+    expectDecisions(offline, 'DEC-005', 'DEC-034');
     expect(screen.queryByRole('button', { name: 'Check authority and release' })).toBeNull();
   });
 

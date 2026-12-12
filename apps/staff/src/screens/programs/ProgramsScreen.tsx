@@ -546,7 +546,7 @@ export function ProgramsScreen() {
         eyebrow={eyebrow}
         title="Programs and camps"
         titleId="programs-title"
-        intro="Reusable program definitions. Dated offerings, sessions, prices and publication are set up inside each program (SPK-CAT-001)."
+        intro="Reusable program definitions. Dated offerings, sessions, prices and publication are set up inside each program."
         actions={
           <span className="programs-head-actions">
             <Segmented

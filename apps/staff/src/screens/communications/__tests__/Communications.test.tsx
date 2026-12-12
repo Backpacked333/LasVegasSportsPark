@@ -20,6 +20,7 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const NOTICE = '0192f1a0-0000-7000-8000-0000000003a1';
 const RECIPIENT_A = '0192f1a0-0000-7000-8000-0000000003b1';
@@ -196,7 +197,7 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     render(app.at('/communications/compose'));
     const form = await screen.findByRole('form', { name: 'Compose a message' });
-    expect(within(form).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-012', 'DEC-062');
 
     await user.click(within(form).getByRole('button', { name: 'Preview recipients' }));
     expect(within(form).getByText('Choose essential or promotional.')).toBeInTheDocument();

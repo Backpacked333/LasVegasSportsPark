@@ -25,6 +25,7 @@ import {
 } from '../../../features/operations/testing';
 import { TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 import { formatHistoryStart, workspaceHistoryFrom } from '../MyAssignment';
+import { expectDecisions } from '../../../testing/decisions';
 
 const BASE = `/workspace/assignments/${ASSIGNMENT_1}`;
 const SESSION_ASSIGNMENT = assignmentRecord({
@@ -287,7 +288,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     );
     // No match sheet for this viewer: cards are not offered.
     expect(within(form).getByText('Cards are not available')).toBeInTheDocument();
-    expect(within(form).getByText(/DEC-065/)).toBeInTheDocument();
+    expectDecisions(form, 'DEC-065');
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
     expect(await within(form).findByTestId('command-success')).toHaveTextContent(
       'Submitted (provisional)',
@@ -361,7 +362,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     act(() => app.connectivity.set(false));
     expect(within(form).getByRole('button', { name: 'Submit report' })).toBeDisabled();
     expect(within(form).getByRole('radio', { name: 'Forfeit' })).toBeChecked();
-    expect(within(form).getByText(/queued submission is pending DEC-032/)).toBeInTheDocument();
+    expect(within(form).getByText(/queued submission\s+waits on a decision/)).toBeInTheDocument();
   });
 });
 
@@ -503,7 +504,7 @@ describe('SCR-W-06 not offered by the API', () => {
     const app = createTestApp({ routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])]) });
     render(app.at(`${BASE}/message`));
     expect(await screen.findByText('Messaging is not available here yet')).toBeInTheDocument();
-    expect(screen.getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-012', 'DEC-062');
   });
 });
 

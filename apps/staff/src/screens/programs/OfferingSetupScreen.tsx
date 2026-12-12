@@ -426,9 +426,9 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
       <h3 id="price-rules-title">Price and obligations</h3>
       <p className="caption">
         Prices are versioned: an effective rule is never edited, a change is a new version, and
-        historical purchases keep their price basis (SPK-PAY-001, SPK-PAY-002). Approved taxes, fees
-        and rounding are pending {PENDING.pricesAndTaxes.ids.join(', ')} (owner:{' '}
-        {PENDING.pricesAndTaxes.owner}); only what finance enters here is applied.
+        historical purchases keep their price basis. Approved taxes, fees and rounding are pending{' '}
+        {PENDING.pricesAndTaxes.ids.join(', ')} (owner: {PENDING.pricesAndTaxes.owner}); only what
+        finance enters here is applied.
       </p>
       <QueryBoundary
         query={rules}
@@ -704,7 +704,7 @@ function CopyOffering({ offering }: { offering: Offering }) {
       <summary>Copy as a new draft</summary>
       <p className="caption">
         The copy is a draft. Payments, attendance, enrollments, results and permissions are never
-        copied (SPK-CAT-003).
+        copied.
       </p>
       <form
         noValidate

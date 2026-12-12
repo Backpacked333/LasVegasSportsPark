@@ -166,7 +166,11 @@ export function ApiGap({ title, children }: { title: string; children: ReactNode
   );
 }
 
-/** A value or behaviour that waits on an operator decision; names it and its owner, invents nothing. */
+/**
+ * A value or behaviour that waits on an operator decision: says so in words with its owner and
+ * invents nothing. The decision codes stay on the element (`data-decisions`), never in the text
+ * (PA-11 applied to staff screens, tour issue 4-4).
+ */
 export function PendingNote({
   decisions,
   owner,
@@ -177,10 +181,10 @@ export function PendingNote({
   children: ReactNode;
 }) {
   return (
-    <div className="ia-pending" data-testid="pending-note">
+    <div className="ia-pending" data-testid="pending-note" data-decisions={decisions.join(' ')}>
       <StatusBadge tone="pending" label="Waiting on a decision" />
       <p className="caption">
-        {children} Pending {decisions.join(', ')} (owner: {owner}).
+        {children} Waiting on {decisions.length > 1 ? 'decisions' : 'a decision'} (owner: {owner}).
       </p>
     </div>
   );

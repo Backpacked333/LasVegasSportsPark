@@ -33,6 +33,7 @@ import {
   mePermissions,
   staffMe,
 } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const MANAGER = mePermissions({
   staffRoles: ['system_administrator'],
@@ -146,7 +147,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     render(app().at('/admin/accounts'));
     const note = await screen.findByTestId('pending-note');
     expect(note).toHaveTextContent('Multifactor status for privileged staff is not shown');
-    expect(note).toHaveTextContent('DEC-018');
+    expectDecisions(note, 'DEC-018');
     expect(screen.getByRole('link', { name: 'audit records' })).toHaveAttribute(
       'href',
       '/admin/audit',

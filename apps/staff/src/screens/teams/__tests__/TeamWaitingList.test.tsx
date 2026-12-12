@@ -122,10 +122,10 @@ describe('SPK-COMP-006 team waiting list (staff screens)', () => {
     expect(within(rows[0]!).getByText('1. Red')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('2. Blue')).toBeInTheDocument();
     expect(within(panel).getByText('7 of 8 places used, 1 free.')).toBeInTheDocument();
-    // The undecided rule is named with its decision record, never invented.
+    // The undecided rule is said to wait on a decision, in words, never invented (tour issue 4-4).
     expect(
       within(panel).getByText(
-        /an offer stands for 48 hours\. Proposed rule, pending decision DEC-104\./,
+        /an offer stands for 48 hours\. Proposed rule, waiting on a decision about waiting lists\./,
       ),
     ).toBeInTheDocument();
     // Staff choose the second team; the command names the entry's revision and the division.

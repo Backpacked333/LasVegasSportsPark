@@ -425,7 +425,7 @@ export function PaymentExceptionsScreen() {
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <p>
         A timeout is not proof of failure. Reconcile an unknown outcome from the provider&apos;s
-        evidence before anything else risks charging the customer again (SPK-PAY-007).
+        evidence before anything else risks charging the customer again.
       </p>
       <div className="rf-actions" role="group" aria-label="Show">
         {VIEWS.map((v) => (

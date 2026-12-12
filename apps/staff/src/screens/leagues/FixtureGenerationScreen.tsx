@@ -749,7 +749,7 @@ export function FixtureGenerationScreen() {
       <LeaguesNav />
       <p className="caption">
         A generated proposal is a draft: it is published through the normal schedule publication
-        with current conflict checks (SPK-FIX-005).
+        with current conflict checks.
       </p>
       <QueryBoundary
         query={division}

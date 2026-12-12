@@ -461,7 +461,7 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
         </p>
       ) : null}
       <p className="crew-note">
-        <ProposedTag label="Pending decision 8" /> Sharing is recorded now; the notice reaches
+        <ProposedTag label="Pending decision" /> Sharing is recorded now; the notice reaches
         families once a messaging service is chosen.
       </p>
 

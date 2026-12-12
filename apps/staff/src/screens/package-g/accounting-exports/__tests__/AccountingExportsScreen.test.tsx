@@ -28,6 +28,7 @@ import {
   permissions,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const BASE = '/finance/accounting-exports';
 const BATCH_PATH = `${BASE}/batches/${BATCH_ID}`;
@@ -75,13 +76,11 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     expect(pageEl).toHaveAccessibleName('Accounting export batches');
     const notice = await within(pageEl).findByTestId('state-turned-off');
     expect(notice).toHaveTextContent('Accounting export turned off');
-    expect(notice).toHaveTextContent(
-      `(${CAPABILITY_PRESENTATION.accounting.decisions.join(', ')})`,
-    );
+    expectDecisions(notice, ...CAPABILITY_PRESENTATION.accounting.decisions);
     expect(await screen.findByRole('list', { name: 'Export batches' })).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
     // DEC-022: the connection itself stays a pending decision.
-    expect(within(pageEl).getByTestId('state-pending-decision')).toHaveTextContent('DEC-022');
+    expectDecisions(within(pageEl).getByTestId('state-pending-decision'), 'DEC-022');
   });
 
   it('SPK-PAY-010: lists batches with their UTC period, status and per-currency totals', async () => {

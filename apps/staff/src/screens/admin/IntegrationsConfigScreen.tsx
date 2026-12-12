@@ -290,8 +290,8 @@ function FacilitySettingsRow({ facility }: { facility: Schema<'AdminFacilitySett
         </span>
         <span className="caption">
           {valid
-            ? `Local date ${localDateOf(now, facility.timezone)}; facility-local times on every screen use this zone (SPK-SCHED-008).`
-            : 'Facility-local times cannot be shown until the time zone is a valid IANA name (SPK-SCHED-008).'}
+            ? `Local date ${localDateOf(now, facility.timezone)}; facility-local times on every screen use this zone.`
+            : 'Facility-local times cannot be shown until the time zone is a valid IANA name.'}
         </span>
         <span className="caption">
           {facility.slug} · revision {facility.revision} · address{' '}
@@ -351,9 +351,7 @@ function OrganizationSettings() {
         {DECISIONS.facilityInventory.ids.join(', ')}. They are read-only here.
       </ApiGap>
       <p className="caption">
-        <Link to="/admin/capabilities">
-          Capability switches (conditional capabilities, DEC-016)
-        </Link>
+        <Link to="/admin/capabilities">Capability switches (conditional capabilities)</Link>
       </p>
     </section>
   );

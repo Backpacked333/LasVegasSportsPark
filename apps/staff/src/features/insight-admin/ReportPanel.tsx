@@ -57,7 +57,7 @@ function StoreRun({
     <section className="ia-section" aria-label="Store this run">
       <p className="caption">
         A stored run keeps the definitions, parameters, as-of instant and figures exactly as
-        produced, so it can be reproduced after corrections and exported (SPK-REPORT-007).
+        produced, so it can be reproduced after corrections and exported.
       </p>
       <Button
         variant="secondary"
@@ -95,8 +95,8 @@ function ValidationProblem({ error, onRetry }: { error: ApiError; onRetry: () =>
           <StatusBadge tone="warning" label="Margin withheld" /> Contribution margin needs agreed
           cost inputs for every space and event day
           {Array.isArray(details?.missing) ? ` (${details.missing.length} missing)` : ''}; it is
-          never inferred from collections (SPK-REPORT-004). Record the agreed cost inputs below, or
-          show the report without margin.
+          never inferred from collections. Record the agreed cost inputs below, or show the report
+          without margin.
         </p>
       ) : null}
       {code === 'live_only' ? (

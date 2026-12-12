@@ -564,7 +564,7 @@ function PersonSelection({
               onChange={onCategory}
               options={CATEGORY_OPTIONS}
               placeholder="Choose a category"
-              hint="Which categories this facility uses is pending (DEC-071)."
+              hint="Which categories this facility uses is pending."
               error={categoryMissing ? 'Choose a visitor category.' : undefined}
             />
           ) : null}

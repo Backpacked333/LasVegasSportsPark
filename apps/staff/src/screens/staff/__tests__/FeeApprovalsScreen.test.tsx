@@ -17,6 +17,7 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
@@ -56,7 +57,7 @@ describe('SCR-S-34 FeeApprovalsScreen', () => {
     ).toBeInTheDocument();
     expect(within(item).getByText('Export: not exported')).toBeInTheDocument();
     expect(screen.queryByText(/\bPaid\b/)).toBeNull();
-    expect(screen.getByText(/DEC-011, DEC-052/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-011', 'DEC-052');
     await user.click(
       within(item).getByRole('button', { name: 'Approve Jordan Lee: U12 Red v Blue: Referee' }),
     );

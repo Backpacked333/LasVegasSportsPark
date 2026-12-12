@@ -19,6 +19,7 @@ import { createTestApp, mePermissions } from '../../testing/test-app';
 import { CapabilityGate } from '../CapabilityGate';
 import { CommandError } from '../CommandFeedback';
 import { StateView } from '../StateView';
+import { expectDecisions } from '../../testing/decisions';
 
 function Content() {
   return <p>Rental bookings</p>;
@@ -51,8 +52,10 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     expect(state).toHaveAttribute('aria-live', 'polite');
     expect(state).toHaveTextContent('Rentals turned off');
     expect(state).toHaveTextContent(
-      'This is turned off for this organization. Whether it is used is decided by the product owner (DEC-016, DEC-076); a system administrator turns it on by naming one of these decisions. Everything else works without it.',
+      'This is turned off for this organization. Whether it is used is decided by the product owner; a system administrator turns it on in Capability switches once it is decided. Everything else works without it.',
     );
+    // The decisions stay on the element, never in the words (tour issue 4-4).
+    expectDecisions(state, 'DEC-016', 'DEC-076');
     // Status is glyph plus text, never colour alone.
     expect(state.querySelector('[data-tone="neutral"]')).toHaveTextContent('●Rentals turned off');
     expect(screen.queryByText('Rental bookings')).toBeNull();
@@ -99,7 +102,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     );
     const state = await screen.findByTestId('state-turned-off');
     expect(state).toHaveTextContent('Rentals and Parties turned off');
-    expect(state).toHaveTextContent('(DEC-016, DEC-076, DEC-077)');
+    expectDecisions(state, 'DEC-016', 'DEC-076', 'DEC-077');
   });
 
   it('shows loading while the switches are read, never a guess', async () => {
@@ -204,7 +207,7 @@ describe('a command refused with CAPABILITY_DISABLED (K-12)', () => {
     render(<StateView variant="error" error={error} />);
     const state = screen.getByTestId('state-turned-off');
     expect(state).toHaveTextContent('Point of sale turned off');
-    expect(state).toHaveTextContent('(DEC-016, DEC-079)');
+    expectDecisions(state, 'DEC-016', 'DEC-079');
     expect(state).toHaveTextContent(
       'Error code: ACCESS_DENIED (CAPABILITY_DISABLED). Reference: corr-9',
     );

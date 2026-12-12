@@ -87,11 +87,11 @@ export function ConsequenceView({ consequence }: { consequence: Consequence }) {
           : null}
       </span>
       <span>{consequence.explanation}</span>
-      <span className="caption">
+      <span className="caption" data-decisions="DEC-009 DEC-030">
         Cancellation policy{' '}
         {consequence.policyVersionId ? shortRef(consequence.policyVersionId) : 'none stated'}.
-        Refund, credit and deposit rules are pending DEC-009 and DEC-030 (owner: Finance); the
-        amount is the API&apos;s.
+        Refund, credit and deposit rules wait on decisions (owner: Finance); the amount is the
+        API&apos;s.
       </span>
     </div>
   );

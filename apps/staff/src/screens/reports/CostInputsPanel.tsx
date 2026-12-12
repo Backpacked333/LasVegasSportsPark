@@ -276,7 +276,7 @@ export function CostInputsPanel({ facilityId }: { facilityId: string }) {
       <h3 id="cost-inputs-title">Agreed cost inputs</h3>
       <p className="caption">
         Contribution margin is shown only when agreed cost inputs cover every space and event day of
-        the period; it is never inferred from collections (SPK-REPORT-004).
+        the period; it is never inferred from collections.
       </p>
       <InsightQueryBoundary
         query={inputs}

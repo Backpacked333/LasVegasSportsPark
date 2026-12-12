@@ -36,6 +36,7 @@ import {
   sessionBooking,
   suspension,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const ACTIONS = [
   'enrollment.manage_membership_suspension',
@@ -78,7 +79,7 @@ describe('SCR-S-53 Memberships', () => {
     expect(pageEl).toHaveAccessibleName('Memberships');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Memberships turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-072)');
+    expectDecisions(off, 'DEC-016', 'DEC-072');
     expect(off).toHaveTextContent('suspensions can still be recorded and ended');
     expect(
       await within(pageEl).findByRole('list', { name: 'Membership offerings' }),
@@ -103,7 +104,7 @@ describe('SCR-S-53 Memberships', () => {
         /\$120\.00 \(as the catalog prices it; member pricing is not built, DEC-007\)/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent('POL-038, DEC-007');
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-038', 'DEC-007');
 
     await user.click(
       within(first).getByRole('button', { name: 'Show members of Adult membership' }),

@@ -19,6 +19,7 @@ import {
   program,
   reconciliationReport,
 } from './fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 function expectNamedControls(container: HTMLElement) {
   const controls = container.querySelectorAll('input, select, textarea');
@@ -80,7 +81,7 @@ describe('registration and finance areas', () => {
       ['Accounting export batches', '/finance/accounting-exports'],
     ]);
     expect(screen.queryByText(/Not built yet/)).toBeNull();
-    expect(screen.getByText(/depends on DEC-022/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-022');
   });
 
   it('SPK-UX-009: every control on the offering setup screen has an accessible name', async () => {

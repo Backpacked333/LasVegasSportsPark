@@ -321,7 +321,7 @@ function OfferingGroups({ offeringId }: { offeringId: string }) {
         <StateView
           variant="unavailable"
           title="Assigning a child to a group: not available"
-          description="Group places are capacity, not a membership record, so children are not placed in a named group from here. Whether they should be is pending DEC-003 (Program manager)."
+          description="Group places are capacity, not a membership record, so children are not placed in a named group from here. Whether they should be waits on a decision by the program manager."
         />
         <QueryBoundary
           query={enrollments}

@@ -25,6 +25,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useDivisionZones } from '../../features/competition/facilities';
 import { useSeasonForm } from '../../features/competition/form';
 import { READINESS_STATUS, humanizeCode } from '../../features/competition/labels';
+import { codeLabel } from '../../ui/codes';
 import { effectiveCounts, effectiveReadiness } from '../../features/competition/readiness';
 import { useStandingsDivision } from '../../features/competition/standings-division';
 import { useApp, useNow } from '../../providers/AppProviders';
@@ -49,7 +50,7 @@ function CheckBadges({ checks, overall }: { checks: readonly Check[]; overall: R
           <StatusBadge
             key={check.name}
             tone={READINESS_STATUS[shown].tone}
-            label={`${humanizeCode(check.name)}${check.issueCount > 0 ? ` · ${check.issueCount}` : ''}`}
+            label={`${codeLabel(check.name)}${check.issueCount > 0 ? ` · ${check.issueCount}` : ''}`}
           />
         );
       })}

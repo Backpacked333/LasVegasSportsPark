@@ -16,6 +16,7 @@ import {
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const GAME = event({ id: 'e-game', title: 'U12 Red v Blue' });
 const DRAFT = draft({
@@ -118,7 +119,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
         /one schedule notice per changed event \(1\) is queued with the old and new details/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-012', 'DEC-062');
     expect(
       screen.getByRole('list', { name: 'Publication steps' }).querySelectorAll('li'),
     ).toHaveLength(7);

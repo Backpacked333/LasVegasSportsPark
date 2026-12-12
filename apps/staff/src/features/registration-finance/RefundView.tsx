@@ -36,7 +36,7 @@ export function RefundView({
       {refund.status === 'unknown' ? (
         <p>
           Recovery required: the provider&apos;s result is unknown. The reserved amount stays held
-          until the refund is reconciled, so the same funds are never refunded twice (SPK-AT-007).
+          until the refund is reconciled, so the same funds are never refunded twice.
         </p>
       ) : null}
       <Facts

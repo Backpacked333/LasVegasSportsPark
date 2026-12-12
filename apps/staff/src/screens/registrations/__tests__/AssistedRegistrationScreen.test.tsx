@@ -35,6 +35,7 @@ import {
   program,
   quote,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const HELD = basket({ status: 'held', holds: [hold()], holdExpiresAt: '2026-10-24T12:10:00.000Z' });
 
@@ -149,12 +150,12 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
 
     const pay = screen.getByRole('form', { name: 'Take payment' });
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'provider');
-    expect(within(pay).getByText(/depends on DEC-019/)).toBeInTheDocument();
+    expectDecisions(pay, 'DEC-019');
     expect(
       within(pay).getByRole('button', { name: 'Record payment and check out' }),
     ).toBeDisabled();
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
-    expect(within(pay).getByText(/depends on DEC-009/)).toBeInTheDocument();
+    expectDecisions(pay, 'DEC-009');
     await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
     await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));

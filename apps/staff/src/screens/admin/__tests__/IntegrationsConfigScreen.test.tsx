@@ -106,7 +106,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     render(app().at('/admin/integrations'));
     expect(
       await screen.findByRole('link', {
-        name: 'Capability switches (conditional capabilities, DEC-016)',
+        name: 'Capability switches (conditional capabilities)',
       }),
     ).toHaveAttribute('href', '/admin/capabilities');
     expect(

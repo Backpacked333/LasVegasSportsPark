@@ -32,6 +32,7 @@ import {
   session,
   sessionBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const ACTIONS = [
   'enrollment.read_package_entitlement',
@@ -70,7 +71,7 @@ describe('SCR-S-54 Session packages', () => {
     expect(pageEl).toHaveAccessibleName('Session packages');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Session packages turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-074)');
+    expectDecisions(off, 'DEC-016', 'DEC-074');
     const item = await packageItem();
     expect(within(item).getByText('7 of 10 left (3 used)')).toBeInTheDocument();
     // New redemptions are not offered while off; reversal stays available.
@@ -93,7 +94,7 @@ describe('SCR-S-54 Session packages', () => {
     expect(within(item).getByText('Mon, Mar 1, 12:00 AM PST')).toBeInTheDocument();
     expect(await within(item).findByText('Friday pickup')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load more session packages' })).toBeInTheDocument();
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent('POL-039, POL-007');
+    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-039', 'POL-007');
 
     await user.selectOptions(screen.getByLabelText('State'), 'expired');
     await waitFor(() =>

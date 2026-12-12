@@ -333,7 +333,7 @@ function WaiverCard({ issue, onFlag }: { issue: WaiverIssue; onFlag: () => void 
         >
           Send reminder
           <span className="proposed-tag" id={`dec-012-${issue.id}`}>
-            <span aria-hidden="true">◷</span> DEC-012
+            <span aria-hidden="true">◷</span> Decision pending
           </span>
         </Button>
       </span>

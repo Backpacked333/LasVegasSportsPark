@@ -209,7 +209,7 @@ export function WaiversCard({ personId, merged }: { personId: string; merged: bo
     <section className="card" aria-labelledby="waivers-title">
       <div className="card-head">
         <h4 id="waivers-title">Waivers</h4>
-        <StatusBadge tone="info" label="Proposed rule, DEC-095 pending" />
+        <StatusBadge tone="info" label="Proposed rule, decision pending" />
       </div>
       <div className="card-body">
         {body}

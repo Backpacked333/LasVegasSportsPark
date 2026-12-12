@@ -16,6 +16,7 @@ import {
   ruleSetContent,
 } from '../../../features/competition/__tests__/fixtures';
 import { buildContent, contentFieldErrors, draftFromContent, emptyDraft } from '../rule-set-form';
+import { expectDecisions } from '../../../testing/decisions';
 
 describe('SCR-S-08 rule-set form model (SPK-COMP-002)', () => {
   it('round-trips a stored version into the next version unchanged', () => {
@@ -69,7 +70,7 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
     expect(app.fake.requests.find((r) => r.route === '/rule-sets')?.query).toEqual({
       latestOnly: 'true',
     });
-    expect(screen.getByText(/depends on DEC-002/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-002');
   });
 
   it('disables the sections that do not apply to the chosen format', async () => {

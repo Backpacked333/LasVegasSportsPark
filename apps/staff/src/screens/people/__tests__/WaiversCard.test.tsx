@@ -142,7 +142,7 @@ describe('SCR-S-20 waivers card', () => {
     expect(
       within(overrides).getByText('Override: Renewal form is in the post'),
     ).toBeInTheDocument();
-    expect(within(card).getByText('Proposed rule, DEC-095 pending')).toBeInTheDocument();
+    expect(within(card).getByText('Proposed rule, decision pending')).toBeInTheDocument();
   });
 
   it('SPK-REG-009: a paper acceptance reads as recorded from paper by staff with the paper date, never as a digital signature', async () => {

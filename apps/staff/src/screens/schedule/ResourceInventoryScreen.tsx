@@ -817,7 +817,7 @@ function FacilityFacts({ facility }: { facility: FacilityContext }) {
       )}
       <p className="caption">
         Facility details cannot be changed here: the API has no facility settings command yet
-        (proposed), and the actual facilities and hours are DEC-001.
+        (proposed), and the actual facilities and hours wait on an operations decision.
       </p>
     </section>
   );

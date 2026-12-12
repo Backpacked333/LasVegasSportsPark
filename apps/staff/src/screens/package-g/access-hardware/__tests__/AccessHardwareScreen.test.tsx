@@ -37,6 +37,7 @@ import {
   providerEvent,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../../testing/test-app';
+import { expectDecisions } from '../../../../testing/decisions';
 
 const BASE = '/admin/access-hardware';
 const DEVICE_PATH = `${BASE}/facilities/${FACILITY_A}/devices/${DEVICE_ID}`;
@@ -118,9 +119,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     expect(pageEl).toHaveAccessibleName('Access hardware');
     const notice = await within(pageEl).findByTestId('state-turned-off');
     expect(notice).toHaveTextContent('Access hardware turned off');
-    expect(notice).toHaveTextContent(
-      `(${CAPABILITY_PRESENTATION.access_hardware.decisions.join(', ')})`,
-    );
+    expectDecisions(notice, ...CAPABILITY_PRESENTATION.access_hardware.decisions);
     await chooseFacility(user);
     expect(await screen.findByRole('list', { name: 'Access devices' })).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Register a device' })).toBeNull();

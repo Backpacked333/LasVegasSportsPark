@@ -104,7 +104,7 @@ function ReportView({ report }: { report: Report }) {
     <>
       <p className="caption">
         Each category is reported on its own and never netted. Payment volume is not revenue:
-        revenue appears only as posted to the subledger (SPK-PAY-011).
+        revenue appears only as posted to the subledger.
       </p>
       <div className="rf-grid">
         <section className="rf-panel" aria-label="Orders">
@@ -214,7 +214,7 @@ function ReportView({ report }: { report: Report }) {
         <h3 id="ledger-title">Subledger balances</h3>
         <p className="caption">
           Append-only: corrections are reversing or adjusting entries, and balances cannot be edited
-          here (SPK-PAY-010).
+          here.
         </p>
         <div className="rf-table-wrap">
           <table className="rf-table" aria-label="Subledger balances">
@@ -484,7 +484,7 @@ function RecordTender({ obligationId }: { obligationId: string }) {
       />
       <p className="caption">
         A tender needs evidence and the permission to record it, and never bypasses registration or
-        capacity checks (SPK-PAY-012).
+        capacity checks.
       </p>
       <form
         noValidate

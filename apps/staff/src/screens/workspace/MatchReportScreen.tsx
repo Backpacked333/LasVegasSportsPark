@@ -504,7 +504,7 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
             {!online ? (
               <span className="caption">
                 Submitting needs a connection; your report stays here as entered (queued submission
-                is pending DEC-032).
+                waits on a decision).
               </span>
             ) : null}
           </div>

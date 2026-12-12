@@ -611,7 +611,7 @@ function DraftEditor({
         </p>
         <StateView
           variant="pending-decision"
-          subject="Checking participant conflicts (SPK-SCHED-004)"
+          subject="Checking participant conflicts"
           decisions={['DEC-050']}
           owner="Operations (scheduling acceptance); Program manager"
         />

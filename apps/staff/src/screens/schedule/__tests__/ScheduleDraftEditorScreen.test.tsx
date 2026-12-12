@@ -23,6 +23,7 @@ import {
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { createTestApp } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const GAME = event({ id: 'e-game', title: 'U12 Red v Blue' });
 const MOVE = {
@@ -151,7 +152,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     expect(
       screen.getByText('Not published. Customers see nothing from this draft.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-050/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-050');
   });
 
   it('autosaves a new event entered in facility local time, with expectedRevision and an idempotency key', async () => {

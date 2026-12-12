@@ -24,6 +24,7 @@ import {
   reconciliationReport,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 function app(batch: ReturnType<typeof importBatch>, routes: Record<string, FakeHandler> = {}) {
   return createTestApp({
@@ -315,9 +316,7 @@ describe('SCR-S-48 ImportBatchScreen', () => {
     const discrepancies = screen.getByRole('region', { name: 'Discrepancies' });
     expect(within(discrepancies).getByText('AMOUNT_MISMATCH')).toBeInTheDocument();
     expect(within(discrepancies).getByText('-$1.00')).toBeInTheDocument();
-    expect(
-      screen.getAllByTestId('pending-note').some((n) => n.textContent?.includes('DEC-067')),
-    ).toBe(true);
+    expectDecisions(document.body, 'DEC-067');
     expect(
       screen.getByRole('link', { name: `Open reconciliation report ${REPORT_1.slice(0, 8)}` }),
     ).toBeInTheDocument();

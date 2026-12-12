@@ -430,9 +430,9 @@ function Conversation({
             />
           ) : null}
           <p className="crew-note">
-            <ProposedTag id={pendingId} label={`Pending decision · ${TEXT_THEM_DECISIONS}`} /> Text
-            them (an SMS to families who have not opened the app) waits for the messaging decisions.
-            Messages here reach families in the app and its inbox.
+            <ProposedTag id={pendingId} label="Pending decision" decisions={TEXT_THEM_DECISIONS} />{' '}
+            Text them (an SMS to families who have not opened the app) waits for the messaging
+            decisions. Messages here reach families in the app and its inbox.
           </p>
         </section>
       ) : null}

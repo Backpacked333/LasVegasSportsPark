@@ -8,6 +8,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const ME = '0192f1a0-0000-7000-8000-0000000000dd';
 const PARENT = '0192f1a0-0000-7000-8000-0000000000e1';
@@ -223,7 +224,8 @@ describe('Coach · Messages (SPK-COMMS-010, proposed)', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Dana Sample · about/ }));
     const text = await screen.findByRole('button', { name: /Text them/ });
     expect(text).toBeDisabled();
-    expect(text).toHaveAccessibleDescription(/Pending decision · DEC-020, DEC-062/);
+    expect(text).toHaveAccessibleDescription(/Pending decision/);
+    expectDecisions(document.body, 'DEC-020', 'DEC-062');
     expect(screen.queryByRole('button', { name: /Poll/ })).toBeNull();
   });
 

@@ -942,7 +942,7 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
           value={engagement}
           onChange={setEngagement}
           options={ENGAGEMENT_OPTIONS}
-          hint="Temporary and substitute work receives time-bounded access (SPK-STAFF-004)."
+          hint="Temporary and substitute work receives time-bounded access."
         />
         <TextField
           label="Turnaround minutes (optional)"

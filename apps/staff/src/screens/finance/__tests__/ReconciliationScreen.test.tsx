@@ -15,6 +15,7 @@ import {
   ok,
   reconciliationReport,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return { 'GET /finance/reconciliation-report': ok(reconciliationReport()), ...extra };
@@ -58,7 +59,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     expect(
       screen.getByRole('link', { name: 'Open the refunds with an unknown result' }),
     ).toHaveAttribute('href', '/finance/credits');
-    expect(screen.getByText(/depends on DEC-022/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-022');
     // No inventory screen id in the text (tour issue 4).
     expect(screen.getByText(/a conditional screen \(in the Finance/)).toBeInTheDocument();
     expect(
@@ -182,7 +183,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     const form = await screen.findByRole('form', { name: 'Record a cash or external tender' });
     const f = within(form);
     expect(f.getByLabelText(/^Obligation reference/)).toHaveValue(OBLIGATION_ID);
-    expect(screen.getAllByText(/depends on DEC-009/).length).toBeGreaterThan(0);
+    expectDecisions(document.body, 'DEC-009');
     await user.click(f.getByRole('button', { name: 'Record the tender' }));
     expect(f.getByText('Enter the evidence reference.')).toBeInTheDocument();
     await user.selectOptions(await f.findByLabelText(/^Tender facility/), FACILITY_A);
