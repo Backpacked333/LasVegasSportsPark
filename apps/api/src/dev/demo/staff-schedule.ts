@@ -19,6 +19,7 @@ import {
 import type { DemoCatalog } from './catalog';
 import { calendarOf, optional, service, settle, type DemoContext } from './context';
 import { seedAdults, type DemoFamily, type DemoStaff } from './people';
+import { bookedParty, bookParty } from './parties';
 import type { DemoSpaces } from './spaces';
 
 /**
@@ -28,7 +29,8 @@ import type { DemoSpaces } from './spaces';
  * clock in the facility zone (every part is synthetic):
  *
  * - today, a full day across the spaces from 08:00 to 22:00: league games and practices, program
- *   sessions on the court, rentals and a party;
+ *   sessions on the court and rentals; the parties are booked and paid through the party package
+ *   (this afternoon's Chen party and the weekends', `parties.ts`, tour issue 4-3);
  * - two open schedule drafts: a make-up game in a free hour, and a skills clinic that overlaps a
  *   rental (the conflict the "1 conflict" chip filters to);
  * - the other days of the week with a varied load, and a closure for a field repair tomorrow, so
@@ -281,14 +283,6 @@ export async function seedStaffSchedule(
       from: '20:30',
       to: '22:00',
     },
-    {
-      title: 'Chen party',
-      kind: 'party',
-      resourceId: spaces.partyRoom,
-      day: 0,
-      from: '15:00',
-      to: '17:00',
-    },
   ];
   for (const p of today) await create(p);
 
@@ -331,13 +325,6 @@ export async function seedStaffSchedule(
       to: '21:00',
     },
     {
-      title: 'Birthday party',
-      kind: 'party',
-      resourceId: spaces.partyRoom,
-      from: '13:00',
-      to: '15:00',
-    },
-    {
       title: 'Afternoon practice',
       kind: 'practice',
       resourceId: spaces.field3,
@@ -369,9 +356,49 @@ export async function seedStaffSchedule(
     // 4 to 10 activities a day, more at weekends; the same day of the week gets the same load.
     const count = weekend ? load.length : 4 + ((weekday * 2) % 6);
     for (const item of load.slice(0, count)) {
-      if (!weekend && item.kind === 'party') continue;
       await create({ ...item, day: offset });
     }
+  }
+
+  // Parties (SPK-COND-003, tour issue 4-3): booked and paid through the party package, so
+  // Bookings & parties › Parties lists every party the timeline shows. The Chen party this
+  // afternoon (tomorrow once the afternoon has passed), and one on each weekend day ahead.
+  const hosts = await seedAdults(ctx, [
+    { key: 'party-host-chen', givenName: 'Wei', familyName: 'Chen-Sample' },
+    { key: 'party-host-okafor', givenName: 'Ngozi', familyName: 'Okafor-Sample' },
+    { key: 'party-host-lind', givenName: 'Erik', familyName: 'Lind-Sample' },
+  ]);
+  const party = async (key: string, day: number, time: string, guests: number) => {
+    const host = hosts.get(key);
+    const start = calendar.iso(day, time);
+    const end = new Date(Date.parse(start) + 120 * 60_000).toISOString();
+    if (!host) return false;
+    // Booked by an earlier run: nothing more (the room is busy with this very party).
+    if (await bookedParty(ctx, staff, host, start)) return true;
+    // A booking starts in the future; a party room already held keeps what holds it.
+    if (Date.parse(start) <= ctx.clock.now().getTime() + 10 * 60_000) return false;
+    if (busy(spaces.partyRoom, start, end)) return false;
+    const booked = await optional(ctx, `the party (${calendar.day(day)} ${time})`, () =>
+      bookParty(ctx, staff, spaces, catalog, host, start, guests),
+    );
+    if (booked) {
+      listed.push({
+        title: catalog.party.name,
+        scheduledStart: start,
+        scheduledEnd: end,
+        status: 'published',
+        resourceIds: [spaces.partyRoom],
+      });
+    }
+    return booked !== null;
+  };
+  if (!(await party('party-host-chen', 0, '15:00', 12))) {
+    await party('party-host-chen', 1, '15:00', 12);
+  }
+  for (let offset = 1; offset < calendar.weekStart + 14; offset += 1) {
+    const weekday = new Date(`${calendar.day(offset)}T12:00:00Z`).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) continue;
+    await party(offset % 2 === 0 ? 'party-host-okafor' : 'party-host-lind', offset, '13:00', 16);
   }
 
   // Tomorrow, Field 4 is closed all day for a repair (hatched on the week).

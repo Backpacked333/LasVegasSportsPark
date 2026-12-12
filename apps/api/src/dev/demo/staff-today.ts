@@ -11,6 +11,7 @@ import {
 import type { DemoCatalog } from './catalog';
 import { optional, service, settle, type DemoContext } from './context';
 import type { DemoLeague } from './league';
+import { bookParty } from './parties';
 import { ensureStaff, seedAdults, type DemoAdult, type DemoStaff } from './people';
 import type { DemoSpaces } from './spaces';
 
@@ -29,8 +30,8 @@ import type { DemoSpaces } from './spaces';
  *   children include families without a current waiver);
  * - a practice on Field 1's north half running now (ends T0 + 15) and drop-in on the court (ends
  *   T0 + 5), so the field board has things in progress;
- * - a rental on Field 5 at T0 + 30 for two hours and a birthday party in the party room at T0 + 45,
- *   as scheduled events on their spaces.
+ * - a rental on Field 5 at T0 + 30 for two hours, as a scheduled event on its space, and Sofia's
+ *   birthday party in the party room at T0 + 45, booked and paid (`parties.ts`, tour issue 4-3).
  *
  * Every part is optional: a refusal (a clash with another part of the dataset on the day it runs)
  * is reported in the summary and the rest is still built. When the busy hour would fall outside the
@@ -44,7 +45,6 @@ export const TODAY_DEMO_TITLES = {
   practice: 'U12 Strikers practice',
   dropIn: 'Open gym (drop-in)',
   rental: 'Garcia rental',
-  party: "Sofia's 9th birthday",
   repair: 'Irrigation repair',
 } as const;
 
@@ -114,7 +114,7 @@ export async function seedStaffToday(
 
   const direct = async (
     title: string,
-    kind: 'practice' | 'pickup' | 'rental' | 'party',
+    kind: 'practice' | 'pickup' | 'rental',
     resourceId: string,
     from: number,
     to: number,
@@ -124,7 +124,7 @@ export async function seedStaffToday(
       facilityId: ctx.facilityId,
       kind,
       title,
-      sport: kind === 'party' ? null : 'soccer',
+      sport: 'soccer',
       scheduledStart: from > 0 ? at(from) : new Date(now + from * MINUTE).toISOString(),
       scheduledEnd: at(to),
       resourceIds: [resourceId],
@@ -149,9 +149,16 @@ export async function seedStaffToday(
   await optional(ctx, 'the rental on Field 5', () =>
     direct(TODAY_DEMO_TITLES.rental, 'rental', field5, 30, 150),
   );
-  await optional(ctx, 'the birthday party', () =>
-    direct(TODAY_DEMO_TITLES.party, 'party', spaces.partyRoom, 45, 165),
-  );
+  // Sofia's 9th birthday: a party booked and paid for her parent, so Bookings & parties lists the
+  // party the timeline shows (tour issue 4-3).
+  await optional(ctx, 'the birthday party', async () => {
+    const hosts = await seedAdults(ctx, [
+      { key: 'party-host-sofia', givenName: 'Lucia', familyName: 'Ferro-Sample' },
+    ]);
+    const host = hosts.get('party-host-sofia');
+    if (!host) throw new Error("Sofia's parent was not created");
+    await bookParty(ctx, staff, spaces, catalog, host, at(45), 14);
+  });
 
   // Field 4 is closed for a repair until T0 + 4 h (approved, so it is in effect now).
   await optional(ctx, 'the Field 4 restriction', async () => {

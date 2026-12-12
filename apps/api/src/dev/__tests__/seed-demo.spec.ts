@@ -997,6 +997,32 @@ describe('demo dataset (ADR-007)', () => {
     expect(stored.description).toContain(`the week of ${month} ${d}`);
   });
 
+  it('tour issue 4-3 (SPK-COND-003): every party on the day timeline is a party booking the Parties list shows, paid and confirmed', async () => {
+    const managerReads = await as('demo-manager');
+    const parties = await managerReads<{
+      items: Array<{
+        status: string;
+        guestCount: number | null;
+        occurrences: Array<{ eventId: string | null }>;
+      }>;
+    }>(`/v1/bookings?kind=party&limit=50`);
+    // This afternoon's Chen party and Sofia's birthday in the busy hour, at least.
+    expect(parties.items.length).toBeGreaterThanOrEqual(2);
+    expect(parties.items.every((b) => b.status === 'confirmed' && (b.guestCount ?? 0) > 0)).toBe(
+      true,
+    );
+    const booked = new Set(parties.items.flatMap((b) => b.occurrences.map((o) => o.eventId)));
+    const partyEvents = await t.db
+      .selectFrom('events')
+      .select(['id', 'title'])
+      .where('kind', '=', 'party')
+      .where('status', '<>', 'canceled')
+      .execute();
+    expect(partyEvents.length).toBeGreaterThanOrEqual(2);
+    // No party on the timeline that is not a booking (a bare scheduling event is not listed).
+    expect(partyEvents.filter((e) => !booked.has(e.id)).map((e) => e.title)).toEqual([]);
+  });
+
   it('PA-18, PA-19 (proposed): the desk holds a slot, a call about the open waitlist offer is logged, and a child of the next class is noted not coming', async () => {
     const now = t.clock.now().getTime();
     // SPK-SCHED-011: one live hold, placed by the desk, on a space of the facility.

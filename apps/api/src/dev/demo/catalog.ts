@@ -32,6 +32,7 @@ import type { DemoSpaces } from './spaces';
  */
 export const WAIVER_KEY = 'demo-liability-waiver';
 export const RENTAL_TERMS_KEY = 'demo-field-rental-terms';
+export const PARTY_TERMS_KEY = 'demo-party-terms';
 
 export interface DemoSession {
   id: string;
@@ -63,6 +64,8 @@ export interface DemoCatalog {
   };
   membership: DemoOffering;
   rental: DemoOffering;
+  /** A birthday party in the party room (tour issue 4-3): the parties the timeline shows are booked. */
+  party: DemoOffering;
   draftOffering: DemoOffering;
 }
 
@@ -224,7 +227,7 @@ export async function seedCatalog(
   const knownDefinitions = await definitions.list(manager, {});
   const ensureDefinition = async (
     name: string,
-    kind: 'seat' | 'membership_benefit' | 'rental_resource',
+    kind: 'seat' | 'membership_benefit' | 'rental_resource' | 'party_package',
     scope: Record<string, unknown>,
     equivalenceScope: 'offering' | 'none',
   ): Promise<string> =>
@@ -277,6 +280,37 @@ export async function seedCatalog(
         installmentPolicyKey: null,
         accessConditions: 'Check in at the front desk before going to the field.',
         hostResponsibilities: 'The renter is responsible for everyone on the roster.',
+      },
+    },
+    calendar.iso(-60, '00:00'),
+  );
+
+  // A birthday party (SPK-COND-003, tour issue 4-3): the party room for two hours, up to 20
+  // guests, booked at once under its terms like the field rental.
+  const partyDefinition = await ensureDefinition(
+    'Birthday party package',
+    'party_package',
+    {
+      durationMinutes: 120,
+      guestLimit: 20,
+      resources: { resourceIds: [spaces.partyRoom], count: 1 },
+      staffing: [],
+      equipmentAssetIds: [],
+    },
+    'none',
+  );
+  await ensurePolicy(
+    ctx,
+    manager,
+    {
+      kind: 'booking_terms',
+      key: PARTY_TERMS_KEY,
+      title: 'Party terms (sample)',
+      content: {
+        confirmationMode: 'instant',
+        installmentPolicyKey: null,
+        accessConditions: 'Check in at the front desk; the party room is ready ten minutes before.',
+        hostResponsibilities: 'The host is responsible for every guest.',
       },
     },
     calendar.iso(-60, '00:00'),
@@ -832,6 +866,39 @@ export async function seedCatalog(
     await publish(rental.offering);
   }
 
+  // 6b. Birthday parties in the party room (SPK-COND-003, tour issue 4-3).
+  const party = await ensureOffering(community, {
+    name: 'Birthday party',
+    description: 'Two hours in the party room for up to 20 guests.',
+    kind: 'party',
+    locationLabel: 'Party room',
+    resourceIds: [spaces.partyRoom],
+    startsOn: calendar.day(-30),
+    endsOn: calendar.day(150),
+    seats: 1,
+    capacityUnit: 'rental_resources',
+    entitlementDefinitionId: partyDefinition,
+    bookingTermsKey: PARTY_TERMS_KEY,
+    publish: true,
+  });
+  if (party.created) {
+    await priceRules.create(
+      manager,
+      party.offering.id,
+      {
+        effectiveFrom: await priceFrom(),
+        basePriceMinor: 25_000,
+        currency: 'USD',
+        chargeLines: [],
+        pricingBasis: 'term',
+        tiers: [],
+        policyReferences: [],
+      },
+      null,
+    );
+    await publish(party.offering);
+  }
+
   // 7. A class still being set up, so Programs shows a draft beside the published ones.
   const draft = await ensureOffering(youth, {
     name: 'Spring term: mini kickers (draft)',
@@ -876,6 +943,7 @@ export async function seedCatalog(
     },
     membership: await describe(membership.offering),
     rental: await describe(rental.offering),
+    party: await describe(party.offering),
     draftOffering: await describe(draft.offering),
   };
 }
