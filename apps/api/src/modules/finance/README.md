@@ -1157,6 +1157,9 @@ controller `controllers/money-documents.controller.ts`; the database-free render
   received in the calendar year, and the refunds returned in it, on the clock the money summary
   uses (the facilities' shared zone, else UTC), with totals per currency: the same facts as "Paid
   this year". The current year is stated up to the day the document was made.
+- **Amounts** print with the minor-unit exponent of their currency (contracts'
+  `currencyMinorDigits`, the one `formatMoney` and the clients use): "$120.00", "1,000 JPY",
+  "1.500 KWD" (`documents/money-documents.spec.ts`).
 - **Never on a document**: a person's name or contact details, a provider reference, an account or
   person id, a staff reason, card data beyond network and last four. The facility's name is the
   only issuer detail, and only when the organization has one facility.

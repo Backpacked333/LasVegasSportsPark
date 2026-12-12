@@ -42,6 +42,26 @@ describe('SPK-PAY-019 money documents are rendered from recorded facts alone', (
     expect(localYearOf('2027-01-01T08:00:00.000Z', ZONE)).toBe(2027);
   });
 
+  it('SPK-PAY-001: amounts print with the minor-unit exponent of their currency (JPY none, KWD three)', () => {
+    expect(documentMoney(1_000, 'JPY')).toBe('1,000 JPY');
+    expect(documentMoney(1_234_567, 'JPY')).toBe('1,234,567 JPY');
+    expect(documentMoney(-500, 'JPY')).toBe('-500 JPY');
+    expect(documentMoney(0, 'JPY')).toBe('0 JPY');
+    expect(documentMoney(1_500, 'KWD')).toBe('1.500 KWD');
+    expect(documentMoney(1_234_005, 'KWD')).toBe('1,234.005 KWD');
+    expect(documentMoney(-7, 'KWD')).toBe('-0.007 KWD');
+    // Two-decimal currencies are unchanged.
+    expect(documentMoney(1_250, 'EUR')).toBe('12.50 EUR');
+    const yen = renderReceiptPdf({
+      ...receipt,
+      currency: 'JPY',
+      amountMinor: 3_000,
+      lines: [{ description: 'Court hire', amountMinor: 3_000 }],
+    });
+    expect(shownText(yen)).toContain('3,000 JPY');
+    expect(shownText(yen)).not.toContain('30.00 JPY');
+  });
+
   it('a receipt states the payment as recorded: what, when, how much, and the card by network and last four', () => {
     const pdf = renderReceiptPdf(receipt);
     const shown = shownText(pdf);
