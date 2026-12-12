@@ -85,6 +85,8 @@ function CoachNowSession({
   const [flag, setFlag] = useState<Flag | null>(null);
   const views = roster.children.map((c) => ({ child: c, view: tiles.view(c.personId) }));
   const counts = countTiles(views.map((v) => v.view.state));
+  // PA-19 (SPK-ENTRY-009): told to the desk, and not marked at the session yet.
+  const notComing = views.filter((v) => v.child.notComing && v.view.state === 'unmarked').length;
   const phase = phaseText(item.activity.scheduledStart, item.activity.scheduledEnd, now);
   const loading = roster.attendance.isLoading;
   const shown = expanded ? views : views.slice(0, FIRST_TILES);
@@ -118,8 +120,14 @@ function CoachNowSession({
             <b>{counts.absent}</b>
             <span>Absent</span>
           </li>
+          {notComing > 0 ? (
+            <li data-tone="away">
+              <b>{notComing}</b>
+              <span>Not coming</span>
+            </li>
+          ) : null}
           <li>
-            <b>{counts.unmarked}</b>
+            <b>{counts.unmarked - notComing}</b>
             <span>Unmarked</span>
           </li>
         </ul>
@@ -228,8 +236,11 @@ function ChildTile({
   const held = useRef(false);
   const label = TILE_LABEL[view.state];
   const short = tileName(child.name);
-  const stateText =
-    view.state === 'late' && view.at
+  // An expectation told to the desk shows only until the coach marks the child at the session.
+  const away = child.notComing && view.state === 'unmarked';
+  const stateText = away
+    ? '⊘ Not coming'
+    : view.state === 'late' && view.at
       ? `${label.glyph} Late ${clockText(view.at, zone)}`
       : `${label.glyph ? `${label.glyph} ` : ''}${label.word}`;
   const next: Record<TileState, string> = {
@@ -272,10 +283,11 @@ function ChildTile({
         type="button"
         className="coach-tile"
         data-state={view.state}
+        data-away={away || undefined}
         data-waiting={view.waiting || undefined}
         data-conflict={view.conflict || undefined}
         disabled={view.conflict}
-        aria-label={`${child.name}, ${stateText.replace(/^[✓◷✕] /, '')}${view.queued ? ', queued on this device' : ''}. ${view.conflict ? 'Conflicting marks: review in corrections and history.' : `${next[view.state]}; hold or press A for absent.`}`}
+        aria-label={`${child.name}, ${away ? 'not coming, as told to the front desk' : stateText.replace(/^[✓◷✕] /, '')}${view.queued ? ', queued on this device' : ''}. ${view.conflict ? 'Conflicting marks: review in corrections and history.' : `${next[view.state]}; hold or press A for absent.`}`}
         onPointerDown={onPointerDown}
         onPointerUp={clear}
         onPointerLeave={clear}

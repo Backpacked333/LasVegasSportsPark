@@ -141,6 +141,7 @@ export function attendance(people: ReturnType<typeof person>[]) {
         eventId: null,
       },
       people,
+      notComing: null,
       expected: null,
     },
   };

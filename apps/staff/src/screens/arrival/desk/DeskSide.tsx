@@ -6,13 +6,20 @@
  *   never verified occupancy.
  * - "Still expected by 9:00": people expected in the sessions starting within the hour who are not
  *   recorded present yet, by name as the viewer's role may read it (`GET /v1/person-names`). Each
- *   row's menu: "Call parent" opens the family's household record; "Mark not coming" needs a staff
- *   attendance intent for sessions, which the API does not have: shown as proposed and disabled.
+ *   row's menu: "Call parent" opens the family's household record; "Mark not coming" notes what
+ *   the family told the desk (`POST /v1/expected-absences` with a reason code and who told staff;
+ *   **Proposed**, PA-19, SPK-ENTRY-009, behind the `expected_absence` switch): the row leaves the
+ *   list, the coach's tile reads "Not coming", and the note can be taken back ("Coming after
+ *   all", a new row). It is never an attendance mark. With the switch off the item is shown as
+ *   proposed and disabled.
  * - "Waiting to sync": the desk's check-ins queued on this device while offline, in the order they
  *   will be sent, and any the API kept for review after sending, in red with the way to fix it.
  */
+import type { Schema } from '@sportspark/api-client';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../../api/permissions';
+import { asApiError, useIntentSend } from '../../../api/useIntentSend';
 import { nameOf, usePersonNames } from '../../../features/operations/context';
 import {
   useCheckinsForReview,
@@ -23,11 +30,43 @@ import {
   useTodaySessions,
   type FacilitySession,
 } from '../../../features/operations/sessions';
-import { useNow } from '../../../providers/AppProviders';
+import { useApp, useNow } from '../../../providers/AppProviders';
+import { Button } from '../../../ui/Button';
+import { Dialog } from '../../../ui/Dialog';
+import { SelectField } from '../../../ui/FormFields';
 import { Icon } from '../../../ui/Icon';
+import { useToast } from '../../../ui/Toast';
 import { sessionPlace, useSessionFill } from '../SessionsNow';
 import { DeskAvatar } from './DeskAvatar';
 import { deskClock, rememberedName } from './deskModel';
+
+type NotComing = Schema<'NotComing'>;
+type ReasonCode = Schema<'ExpectedAbsenceReason'>;
+type ToldBy = Schema<'ExpectedAbsenceToldBy'>;
+
+/** What a probe reports for one session: who is still waiting and who is noted not coming. */
+interface SessionWaiting {
+  waiting: string[];
+  away: NotComing[];
+}
+
+const ATTENDANCE_INVALIDATE = [
+  ['api', '/attendance'],
+  ['api', '/expected-absences'],
+];
+const REASONS: ReadonlyArray<{ value: ReasonCode; label: string }> = [
+  { value: 'illness', label: 'Unwell' },
+  { value: 'family', label: 'Family reason' },
+  { value: 'travel', label: 'Away or travelling' },
+  { value: 'transport', label: 'No ride' },
+  { value: 'other', label: 'Something else' },
+];
+const TOLD_BY: ReadonlyArray<{ value: ToldBy; label: string }> = [
+  { value: 'guardian', label: 'A parent or guardian' },
+  { value: 'participant', label: 'The participant' },
+  { value: 'coach', label: 'The coach' },
+  { value: 'other', label: 'Someone else' },
+];
 
 const SHOWN_SESSIONS = 4;
 const SHOWN_EXPECTED = 3;
@@ -135,23 +174,53 @@ function StillExpected({
 
 function ExpectedList({ sessions }: { sessions: FacilitySession[] }) {
   // Each session's fill is read by its own probe (a fixed set of hooks per component), which
-  // reports who is still waiting; the list is put together here.
-  const [waiting, setWaiting] = useState<Record<string, string[] | null>>({});
+  // reports who is still waiting and who is noted not coming; the list is put together here.
+  const [waiting, setWaiting] = useState<Record<string, SessionWaiting | null>>({});
   const shown = sessions.slice(0, 6);
-  const report = useCallback((sessionId: string, ids: string[] | null) => {
+  const report = useCallback((sessionId: string, next: SessionWaiting | null) => {
     setWaiting((prev) => {
       const before = prev[sessionId];
-      if (before !== undefined && (before?.join(',') ?? null) === (ids?.join(',') ?? null)) {
-        return prev;
-      }
-      return { ...prev, [sessionId]: ids };
+      if (before !== undefined && JSON.stringify(before) === JSON.stringify(next)) return prev;
+      return { ...prev, [sessionId]: next };
     });
   }, []);
+  const { online } = useApp();
+  const toast = useToast();
+  const permissions = usePermissions();
+  const { send } = useIntentSend(ATTENDANCE_INVALIDATE);
+  // PA-19 (SPK-ENTRY-009): proposed, behind the organization's switch.
+  const notesOn = permissions.isCapabilityEnabled('expected_absence') === true;
+  const [marking, setMarking] = useState<{ personId: string; session: FacilitySession } | null>(
+    null,
+  );
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const takeBack = async (note: NotComing, name: string, reason: string) => {
+    setBusy(note.expectedAbsenceId);
+    try {
+      await send(`coming:${note.expectedAbsenceId}`, 'post', '/expected-absences/{id}/withdraw', {
+        path: { id: note.expectedAbsenceId },
+        body: { reason },
+      });
+      toast.show({ tone: 'success', message: `${name} is expected again.` });
+    } catch (cause) {
+      toast.show({ tone: 'error', message: `Not changed: ${asApiError(cause).message}` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const rows = shown.flatMap((session) =>
-    (waiting[session.sessionId] ?? []).map((personId) => ({ personId, session })),
+    (waiting[session.sessionId]?.waiting ?? []).map((personId) => ({ personId, session })),
+  );
+  const away = shown.flatMap((session) =>
+    (waiting[session.sessionId]?.away ?? []).map((note) => ({ note, session })),
   );
   const names = usePersonNames(rows.slice(0, SHOWN_EXPECTED).map((r) => r.personId));
   const loading = shown.some((s) => waiting[s.sessionId] === undefined);
+  const awayName = (note: NotComing) =>
+    note.displayName ??
+    ([note.givenName, note.familyName].filter(Boolean).join(' ') || 'Participant');
   return (
     <>
       {shown.map((s) => (
@@ -164,7 +233,11 @@ function ExpectedList({ sessions }: { sessions: FacilitySession[] }) {
           ))}
         </ul>
       ) : rows.length === 0 ? (
-        <p className="caption">Everyone expected in the next hour is here.</p>
+        <p className="caption">
+          {away.length > 0
+            ? 'Everyone else expected in the next hour is here.'
+            : 'Everyone expected in the next hour is here.'}
+        </p>
       ) : (
         <ul className="desk-expected" aria-label="Still expected">
           {rows.slice(0, SHOWN_EXPECTED).map((r) => (
@@ -173,6 +246,12 @@ function ExpectedList({ sessions }: { sessions: FacilitySession[] }) {
               personId={r.personId}
               name={nameOf(names, r.personId)}
               session={r.session}
+              canMark={
+                notesOn &&
+                permissions.isPermitted('entry.record_expected_absence', r.session.facilityId) !==
+                  false
+              }
+              onMark={() => setMarking({ personId: r.personId, session: r.session })}
             />
           ))}
         </ul>
@@ -182,23 +261,73 @@ function ExpectedList({ sessions }: { sessions: FacilitySession[] }) {
           + {rows.length - SHOWN_EXPECTED} more
         </Link>
       ) : null}
+      {away.length > 0 ? (
+        <ul className="desk-expected desk-away" aria-label="Not coming">
+          {away.map(({ note, session }) => (
+            <li key={note.expectedAbsenceId} className="desk-expected-row">
+              <DeskAvatar personId={note.personId} name={awayName(note)} size={30} />
+              <span className="desk-expected-text">
+                <b>{awayName(note)}</b> · {session.offeringName}
+              </span>
+              <span className="desk-expected-state" data-away>
+                ⊘ Not coming
+              </span>
+              {notesOn ? (
+                <button
+                  type="button"
+                  className="desk-link-button"
+                  disabled={!online || busy === note.expectedAbsenceId}
+                  onClick={() => void takeBack(note, awayName(note), 'Coming after all (desk)')}
+                >
+                  Coming after all
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {marking ? (
+        <NotComingDialog
+          name={nameOf(names, marking.personId)}
+          session={marking.session}
+          personId={marking.personId}
+          onClose={() => setMarking(null)}
+          onMarked={(note, name) => {
+            setMarking(null);
+            toast.show({
+              tone: 'success',
+              message: `${name} marked not coming. The coach sees it.`,
+              onUndo: () =>
+                void takeBack(
+                  { ...note, givenName: null, familyName: null, displayName: name },
+                  name,
+                  'Marked by mistake at the desk',
+                ),
+            });
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
-/** Reads one session's fill and reports who is still waiting (null when it cannot be read). */
+/** Reads one session's fill and reports who is waiting and who is not coming (null: unreadable). */
 function FillProbe({
   session,
   report,
 }: {
   session: FacilitySession;
-  report: (sessionId: string, waiting: string[] | null) => void;
+  report: (sessionId: string, next: SessionWaiting | null) => void;
 }) {
   const fill = useSessionFill(session);
-  const key = fill.known ? fill.waiting.join(',') : fill.error ? '!' : null;
+  const key = fill.known
+    ? JSON.stringify({ waiting: fill.waiting, away: fill.notComing })
+    : fill.error
+      ? '!'
+      : null;
   useEffect(() => {
     if (key === null) return;
-    report(session.sessionId, key === '!' ? null : key ? key.split(',') : []);
+    report(session.sessionId, key === '!' ? null : (JSON.parse(key) as SessionWaiting));
   }, [key, report, session.sessionId]);
   return null;
 }
@@ -207,10 +336,15 @@ function ExpectedRow({
   personId,
   name,
   session,
+  canMark,
+  onMark,
 }: {
   personId: string;
   name: string;
   session: FacilitySession;
+  /** The switch is on and the role may note it (PA-19). */
+  canMark: boolean;
+  onMark: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const menuId = `expected-menu-${personId}-${session.sessionId}`;
@@ -234,17 +368,29 @@ function ExpectedRow({
       {open ? (
         <ul className="desk-menu" id={menuId} aria-label={`Actions for ${name}`}>
           <li>
-            <button
-              type="button"
-              disabled
-              aria-describedby={`${menuId}-proposed`}
-              title="Staff can't record that someone isn't coming yet (proposed)."
-            >
-              Mark not coming{' '}
-              <span className="desk-proposed" id={`${menuId}-proposed`}>
-                ◷ Proposed
-              </span>
-            </button>
+            {canMark ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onMark();
+                }}
+              >
+                Mark not coming
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-describedby={`${menuId}-proposed`}
+                title="Staff can't record that someone isn't coming yet (proposed)."
+              >
+                Mark not coming{' '}
+                <span className="desk-proposed" id={`${menuId}-proposed`}>
+                  ◷ Proposed
+                </span>
+              </button>
+            )}
           </li>
           <li>
             <Link to={`/people/${personId}/household`}>Call parent</Link>
@@ -252,6 +398,103 @@ function ExpectedRow({
         </ul>
       ) : null}
     </li>
+  );
+}
+
+/** "Mark not coming": a reason code and who told the desk; nothing else is written down. */
+function NotComingDialog({
+  personId,
+  name,
+  session,
+  onClose,
+  onMarked,
+}: {
+  personId: string;
+  name: string;
+  session: FacilitySession;
+  onClose: () => void;
+  onMarked: (
+    note: Pick<NotComing, 'personId' | 'expectedAbsenceId' | 'recordedAt'>,
+    name: string,
+  ) => void;
+}) {
+  const { online } = useApp();
+  const { send } = useIntentSend(ATTENDANCE_INVALIDATE);
+  const [reasonCode, setReasonCode] = useState<string>('');
+  const [toldBy, setToldBy] = useState<string>('guardian');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await send(
+        `not-coming:${session.sessionId}:${personId}`,
+        'post',
+        '/expected-absences',
+        {
+          body: {
+            personId,
+            activity: {
+              type: 'session',
+              offeringId: session.offeringId,
+              sessionId: session.sessionId,
+            },
+            reasonCode: reasonCode as ReasonCode,
+            toldBy: toldBy as ToldBy,
+          },
+        },
+      );
+      onMarked({ personId, expectedAbsenceId: saved.id, recordedAt: saved.recordedAt }, name);
+    } catch (cause) {
+      setError(asApiError(cause).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      labelledBy="not-coming-title"
+      onClose={onClose}
+      locked={busy}
+      width={440}
+      header={<h3 id="not-coming-title">{name} is not coming</h3>}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button busy={busy} disabled={!online || reasonCode === ''} onClick={() => void save()}>
+            Mark not coming
+          </Button>
+        </>
+      }
+    >
+      <p className="caption">
+        {session.offeringName}. The coach sees “Not coming”; it is not an attendance mark, and{' '}
+        {name} is checked in as usual if they turn up.
+      </p>
+      <SelectField
+        label="Reason"
+        required
+        value={reasonCode}
+        onChange={setReasonCode}
+        options={REASONS}
+        placeholder="Choose a reason"
+      />
+      <SelectField
+        label="Who told the desk"
+        required
+        value={toldBy}
+        onChange={setToldBy}
+        options={TOLD_BY}
+      />
+      {error ? (
+        <p className="desk-form-error" role="alert">
+          Not marked: {error}
+        </p>
+      ) : null}
+    </Dialog>
   );
 }
 

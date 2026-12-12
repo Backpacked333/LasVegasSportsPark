@@ -902,3 +902,33 @@
   padding: 0 28px;
   border-radius: 999px;
 }
+
+/* PA-19 (SPK-ENTRY-009): told to the desk, not observed. Quiet and neutral, never the absent red. */
+.desk-away {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.desk-expected-state[data-away] {
+  color: var(--tone-neutral);
+  font-weight: 700;
+}
+.desk-link-button {
+  min-height: 32px;
+  border: 0;
+  background: none;
+  color: var(--tone-info);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.desk-link-button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.desk-form-error {
+  color: var(--tone-danger);
+  margin: 8px 0 0;
+}

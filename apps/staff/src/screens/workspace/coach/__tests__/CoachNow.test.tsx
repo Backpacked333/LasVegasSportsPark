@@ -13,7 +13,7 @@ import { OFFLINE_QUEUE_STORAGE_KEY } from '../../../../features/operations/offli
 import { createTestApp } from '../../../../testing/test-app';
 import { HOLD_MS } from '../CoachNow';
 import { CORRECTION_REASON } from '../useTileAttendance';
-import { AVA, BEN, LEO, NOAH, coachRoutes } from './coach-fixtures';
+import { AVA, BEN, DEFAULT_PEOPLE, LEO, NOAH, attendance, coachRoutes } from './coach-fixtures';
 
 const tile = (name: RegExp) => screen.findByRole('button', { name });
 const counts = () => screen.getByRole('list', { name: 'Attendance so far' });
@@ -44,6 +44,44 @@ describe('S 2d coach attendance tiles', () => {
       'href',
       expect.stringContaining('/pickup'),
     );
+  });
+
+  it('SPK-ENTRY-009 (PA-19): a child the desk was told is not coming reads "Not coming", never "Absent"; a tap still marks them here', async () => {
+    const user = userEvent.setup();
+    const read = attendance(DEFAULT_PEOPLE());
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /attendance': {
+          status: 200,
+          body: {
+            ...read.body,
+            notComing: [
+              {
+                personId: BEN,
+                givenName: 'Ben',
+                familyName: 'Tran',
+                displayName: 'Ben Tran',
+                expectedAbsenceId: 'note-1',
+                recordedAt: '2026-10-24T11:40:00.000Z',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at('/workspace'));
+    const ben = await tile(/^Ben Tran, not coming, as told to the front desk/);
+    expect(ben).toHaveAttribute('data-away', 'true');
+    expect(ben).toHaveAttribute('data-state', 'unmarked');
+    expect(ben).toHaveTextContent('⊘ Not coming');
+    const c = counts();
+    expect(within(c).getByText('Not coming').previousSibling).toHaveTextContent('1');
+    expect(within(c).getByText('Absent').previousSibling).toHaveTextContent('0');
+    expect(within(c).getByText('Unmarked').previousSibling).toHaveTextContent('1');
+    // Ben turns up after all: the coach marks him here as any other child.
+    await user.click(ben);
+    expect(await tile(/^Ben Tran, Here/)).not.toHaveAttribute('data-away');
+    expect(within(counts()).queryByText('Not coming')).toBeNull();
   });
 
   it('SPK-ENTRY-005: a tap cycles Unmarked → Here → Late → Unmarked on the device, and Undo sends nothing', async () => {

@@ -4,7 +4,8 @@
  *
  * - `GET /v1/attendance` gives each person's current state and history, named (ENT-01), and the
  *   participants the session expects (`expected`, when the read carries it); otherwise confirmed
- *   enrollments and session bookings name who is expected, through `GET /v1/person-names`;
+ *   enrollments and session bookings name who is expected, through `GET /v1/person-names`; and
+ *   who the desk was told is not coming (`notComing`, PA-19, SPK-ENTRY-009), by name only;
  * - the offering's name and the session's place (`GET /v1/offerings/{id}`,
  *   `GET /v1/offerings/{id}/sessions`), read as the coach may (child-safe view);
  * - flags: which children have care notes, by kind only (`GET /v1/attendance/care-flags`, nothing
@@ -32,6 +33,8 @@ export interface RosterChild extends TileChild {
   careKinds: ReadonlyArray<'allergy' | 'care_instruction'>;
   /** Titles of required waivers that are missing or lapsed. */
   missingForms: readonly string[];
+  /** The desk was told this child is not coming (an expectation, not an observation). */
+  notComing: boolean;
 }
 
 export function useSessionRoster(activity: ActivityRef | null) {
@@ -97,6 +100,16 @@ export function useSessionRoster(activity: ActivityRef | null) {
         name: known?.name ?? e.displayName,
       });
     }
+    // PA-19 (SPK-ENTRY-009): a child noted not coming still has a tile, named by the read.
+    for (const n of attendance.data?.notComing ?? []) {
+      const known = byId.get(n.personId);
+      byId.set(n.personId, {
+        record: known?.record ?? null,
+        given: known?.given ?? n.givenName,
+        family: known?.family ?? n.familyName,
+        name: known?.name ?? n.displayName,
+      });
+    }
     for (const e of enrollments.data?.items ?? []) {
       if (!byId.has(e.participantPersonId)) {
         byId.set(e.participantPersonId, { record: null, given: null, family: null, name: null });
@@ -152,6 +165,7 @@ export function useSessionRoster(activity: ActivityRef | null) {
 
   const children: RosterChild[] = useMemo(() => {
     const kinds = new Map((flags.data?.items ?? []).map((i) => [i.personId, i.kinds]));
+    const away = new Set((attendance.data?.notComing ?? []).map((n) => n.personId));
     const missing = new Map<string, string[]>();
     waiverIds.forEach((personId, i) => {
       const data = waivers[i]?.data as PersonWaivers | undefined;
@@ -173,11 +187,19 @@ export function useSessionRoster(activity: ActivityRef | null) {
         record: v.record,
         careKinds: kinds.get(personId) ?? [],
         missingForms: missing.get(personId) ?? [],
+        notComing: away.has(personId),
       };
     });
     return byName(list);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- waivers is a fresh array each render
-  }, [base, names, flags.data, requiredKeys, waivers.map((q) => q.dataUpdatedAt).join(',')]);
+  }, [
+    base,
+    names,
+    flags.data,
+    attendance.data,
+    requiredKeys,
+    waivers.map((q) => q.dataUpdatedAt).join(','),
+  ]);
 
   const session = sessions.data?.find((s) => s.id === sessionId) ?? null;
   return {
