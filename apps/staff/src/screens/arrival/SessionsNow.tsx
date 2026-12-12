@@ -177,8 +177,8 @@ export function SessionsNow({
  * A session's observed fill (also the arrival desk's "Sessions now", staff S 2a): people recorded
  * present or late of the expected participants (confirmed enrollments and session bookings, plus
  * anyone with an observation), from the same reads (and cache entries) as the attendance screen.
- * `expected` holds their person ids; `waiting` those not yet recorded present or late and not
- * noted "not coming" by the desk (`notComing`, PA-19, SPK-ENTRY-009: an expectation the attendance
+ * `expected` holds their person ids; `waiting` those not yet recorded present, late or absent and
+ * not noted "not coming" by the desk (`notComing`, PA-19, SPK-ENTRY-009: an expectation the attendance
  * read carries; someone who turns up anyway counts as here).
  */
 export function useSessionFill(session: FacilitySession) {
@@ -207,7 +207,14 @@ export function useSessionFill(session: FacilitySession) {
   const present = here.size;
   const notComing = (attendance.data?.notComing ?? []).filter((n) => !here.has(n.personId));
   const away = new Set(notComing.map((n) => n.personId));
-  const waiting = [...expected].filter((id) => !here.has(id) && !away.has(id));
+  // Someone the coach already recorded absent is not still expected: the desk does not offer
+  // "Not coming" for them, so the coach's tile and the desk never disagree (tour issue 8).
+  const absent = new Set(
+    (attendance.data?.people ?? [])
+      .filter((p) => p.effectiveState === 'absent')
+      .map((p) => p.personId),
+  );
+  const waiting = [...expected].filter((id) => !here.has(id) && !away.has(id) && !absent.has(id));
   const pct = expected.size > 0 ? Math.min(100, Math.round((present / expected.size) * 100)) : 0;
   return {
     activity,

@@ -656,7 +656,9 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
     expectedAbsenceId: NOTE,
     recordedAt: '2026-10-24T12:00:00.000Z',
   };
-  function expectedRoutes(options: { enabled?: boolean; alreadyAway?: boolean } = {}) {
+  function expectedRoutes(
+    options: { enabled?: boolean; alreadyAway?: boolean; blakeAbsent?: boolean } = {},
+  ) {
     let away: Array<Record<string, unknown>> = options.alreadyAway ? [ALEX_AWAY] : [];
     return routes({
       'GET /me/permissions': mePermissions({
@@ -693,7 +695,10 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
               sessionId: SESSION_1,
               eventId: null,
             },
-            people: [],
+            // The coach recorded Blake absent (tour issue 8).
+            people: options.blakeAbsent
+              ? [{ personId: CHILD_2, effectiveState: 'absent', history: [] }]
+              : [],
             notComing: away,
             expected: null,
           }),
@@ -801,6 +806,15 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
     expect(
       await within(screen.getByRole('list', { name: 'Still expected' })).findByText('Alex Rivera'),
     ).toBeInTheDocument();
+  });
+
+  it('tour issue 8 (SPK-ENTRY-009): a child the coach recorded absent is not still expected, so the desk offers no "Not coming" for them', async () => {
+    const app = createTestApp({ routes: expectedRoutes({ blakeAbsent: true }) });
+    render(app.at('/arrival'));
+    const list = await screen.findByRole('list', { name: 'Still expected' });
+    expect(await within(list).findByText('Alex Rivera')).toBeInTheDocument();
+    expect(within(list).queryByText('Blake Rivera')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More for Blake Rivera' })).toBeNull();
   });
 
   it('with the switch off "Mark not coming" stays proposed and disabled', async () => {
