@@ -119,6 +119,24 @@ function waiver(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const POLICY = {
+  id: version.policyVersionId,
+  kind: 'form',
+  key: 'liability',
+  version: 4,
+  title: 'Liability waiver',
+  content: { text: '1. Assumption of risk. I understand that participation involves risks.' },
+  effectiveFrom: '2026-01-01T00:00:00.000Z',
+  effectiveTo: null,
+  approvalStatus: 'approved',
+  approvedAt: '2026-01-01T00:00:00.000Z',
+  retiredAt: null,
+  retiredReason: null,
+  revision: 1,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
 const fee = obligation({
   id: '0192f1a0-0000-7000-8000-00000000b0b1',
   description: 'Spring Rec League',
@@ -273,6 +291,72 @@ describe('handoff M 2f You', () => {
     const forms = await screen.findByRole('button', { name: 'Forms, 1 to sign' });
     fireEvent.press(forms);
     expect(await screen.findByText('Liability waiver')).toBeOnTheScreen();
+  });
+
+  it('SPK-REG-011 (family walkthrough): once signed, the sheet closes and Forms no longer offers the same waiver', async () => {
+    let signed = false;
+    const app = await renderYou({
+      'GET /obligations': ok({ items: [], nextCursor: null }),
+      'GET /people/{id}/waivers': (req) =>
+        fakeResponse(200, {
+          personId: req.params.id,
+          evaluated: true,
+          waivers:
+            req.params.id === CHILD_TWO
+              ? [signed ? waiver({ status: 'current', reason: null }) : waiver()]
+              : [],
+        }),
+      'GET /policy-versions/{id}': ok(POLICY),
+      'POST /waiver-acceptances': () => {
+        signed = true;
+        return fakeResponse(201, { id: 'ack' });
+      },
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Forms, 1 to sign' }));
+    const sheet = await screen.findByTestId('sign-sheet');
+    await within(sheet).findByText(/Assumption of risk/);
+    fireEvent.press(within(sheet).getByRole('button', { name: /^Sign for / }));
+    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Forms' })).toBeOnTheScreen();
+    expect(app.fake.requests.filter((r) => r.route === '/waiver-acceptances')).toHaveLength(1);
+  });
+
+  it('SPK-REG-011: a waiver already signed elsewhere (409 WAIVER_ALREADY_CURRENT) counts as signed and every waiver read is asked again', async () => {
+    let signed = false;
+    const app = await renderYou({
+      'GET /obligations': ok({ items: [], nextCursor: null }),
+      'GET /people/{id}/waivers': (req) =>
+        fakeResponse(200, {
+          personId: req.params.id,
+          evaluated: true,
+          waivers:
+            req.params.id === CHILD_TWO
+              ? [signed ? waiver({ status: 'current', reason: null }) : waiver()]
+              : [],
+        }),
+      'GET /policy-versions/{id}': ok(POLICY),
+      'POST /waiver-acceptances': () => {
+        signed = true;
+        return fakeResponse(
+          409,
+          apiErrorBody('RESOURCE_CONFLICT', {
+            message: 'An active acknowledgment of this policy already exists.',
+            details: { code: 'WAIVER_ALREADY_CURRENT' },
+          }),
+        );
+      },
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Forms, 1 to sign' }));
+    const sheet = await screen.findByTestId('sign-sheet');
+    await within(sheet).findByText(/Assumption of risk/);
+    const reads = app.fake.requests.filter((r) => r.route === '/people/{id}/waivers').length;
+    fireEvent.press(within(sheet).getByRole('button', { name: /^Sign for / }));
+    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull());
+    expect(
+      app.fake.requests.filter((r) => r.route === '/people/{id}/waivers').length,
+    ).toBeGreaterThan(reads);
+    expect(await screen.findByRole('button', { name: 'Forms' })).toBeOnTheScreen();
+    expect(screen.queryByText(/didn't save/)).toBeNull();
   });
 
   it('Help & contact the desk opens a sheet; without a configured contact it says what to do (DEC-015)', async () => {

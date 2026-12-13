@@ -16,10 +16,14 @@
  *   sheet closes and the caller shows "Signed. Leo is cleared to check in." Some saved: the sheet
  *   closes and the caller names who was signed; the other row stays. None saved: the sheet stays
  *   open with the shared `CommandError`.
+ * - A person whose waiver the API already holds as current (`409`, `WAIVER_ALREADY_CURRENT`: it
+ *   was signed meanwhile, on another screen or device) counts as signed: every waiver read is
+ *   asked again so each screen shows it signed, never a second "Sign" (family walkthrough).
  * - The text fails to load: "Couldn't load the form." with Try again, and Sign is disabled.
  * - Offline: Sign is disabled with "Signing needs a connection."
  */
 import type { ApiError } from '@sportspark/api-client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type RefObject } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -57,6 +61,15 @@ export function offersAlsoSign(main: PersonWaiver, sibling: PersonWaiver, now: D
   if (sibling.status !== 'current') return sibling.currentVersion !== null;
   if (!sibling.validUntil) return false;
   return Date.parse(sibling.validUntil) - now.getTime() <= ALSO_SIGN_WITHIN_DAYS * DAY_MS;
+}
+
+/** The API's answer for a waiver that is already current (catalog acknowledgments, SPK-REG-011). */
+export function alreadyCurrent(error: unknown): boolean {
+  const e = error as Partial<ApiError> | null;
+  return (
+    e?.code === 'RESOURCE_CONFLICT' &&
+    (e.details as { code?: unknown } | undefined)?.code === 'WAIVER_ALREADY_CURRENT'
+  );
 }
 
 /** "Leo", "Leo and Maya". */
@@ -107,9 +120,9 @@ export function SignSheet({
     request: { path: { id: version?.policyVersionId ?? '' } },
     enabled: open && version !== null,
   });
-  const accept = useApiCommand('post', '/waiver-acceptances', {
-    invalidate: [PERSON_WAIVERS_KEY, ['api', '/acknowledgments']],
-  });
+  const queryClient = useQueryClient();
+  const invalidate = [PERSON_WAIVERS_KEY, ['api', '/acknowledgments']] as const;
+  const accept = useApiCommand('post', '/waiver-acceptances', { invalidate: [...invalidate] });
   const [name, setName] = useState(typedNameMemory ?? signerName);
   const [also, setAlso] = useState(true);
   const [failure, setFailure] = useState<ApiError | null>(null);
@@ -160,6 +173,15 @@ export function SignSheet({
         await signOne(target);
         outcome.signed.push(target.givenName);
       } catch (error) {
+        if (alreadyCurrent(error)) {
+          // Signed already (another screen or device): this read was stale, so every waiver read
+          // is asked again and the person counts as signed.
+          await Promise.all(
+            invalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+          );
+          outcome.signed.push(target.givenName);
+          continue;
+        }
         lastError = error as ApiError;
         outcome.failed.push(target.givenName);
       }

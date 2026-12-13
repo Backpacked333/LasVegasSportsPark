@@ -607,7 +607,11 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
         siblings={[]}
         context={signing ? signing.title : ''}
         signerName={me.person ? `${me.person.givenName} ${me.person.familyName}` : ''}
-        onSigned={() => reads.refetch()}
+        onSigned={() => {
+          // Signed: the sheet has nothing left to sign (it never offers the same form twice).
+          setSigning(null);
+          reads.refetch();
+        }}
         returnFocusTo={formsTrigger}
       />
       <HelpSheet open={help} onClose={() => setHelp(false)} />

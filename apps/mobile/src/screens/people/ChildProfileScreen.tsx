@@ -479,7 +479,11 @@ function Profile({ person }: { person: Person }) {
         signerName={
           me.data?.person ? `${me.data.person.givenName} ${me.data.person.familyName}` : ''
         }
-        onSigned={() => void waivers.refetch()}
+        onSigned={() => {
+          // Signed: the sheet closes; the profile then reads "✓ Signed" (never a second Sign).
+          setSigning(false);
+          void waivers.refetch();
+        }}
         returnFocusTo={renewRef}
       />
     </View>
