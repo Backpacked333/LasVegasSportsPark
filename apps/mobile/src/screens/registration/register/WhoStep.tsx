@@ -48,6 +48,11 @@ export function namesList(names: readonly string[]): string {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** "Who's playing?", or "Who's it for?" for what is not played (a membership, a class pack). */
+export function whoHeading(kind: Offering['kind']): string {
+  return kind === 'membership' || kind === 'package' ? "Who's it for?" : "Who's playing?";
+}
+
 export function WhoStep({
   offering,
   subtitle,
@@ -121,7 +126,7 @@ export function WhoStep({
           <StepBar step="Who" />
           <View style={styles.heading}>
             <Text variant="title1" heading>
-              Who&apos;s playing?
+              {whoHeading(offering.kind)}
             </Text>
             <Text variant="label" tone="muted">
               Step 1 of 3

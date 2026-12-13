@@ -3,6 +3,8 @@
  * answers, the cart plan, the last-place choices, the offer clock, the calendar file and the
  * 30-minute draft. SPK-SCHED-008 (facility clock), SPK-REG-005, SPK-AT-005, SPK-REG-008.
  */
+import { qualifiesLine } from '../who';
+import { whoHeading } from '../../../screens/registration/register/WhoStep';
 import type { Schema } from '@sportspark/api-client';
 import { basketLineKey, desiredLines, planChanges } from '../basket-plan';
 import { clearDrafts, DRAFT_KEEP_MS, emptyDraft, readDraft, saveDraft } from '../draft';
@@ -292,5 +294,25 @@ describe('tour issue 3-7: the Who pill states the age eligibility decided with (
       whoRow({ personId: LEO, name: 'Leo', age: 6, options, intent: 'youth', alreadyIn: false })
         .badge?.label,
     ).toBe('Age 6 · can join');
+  });
+});
+
+describe('family walkthrough issue 28: a membership is for the grown-up too', () => {
+  it('SPK-UX-010: the account holder qualifies as "You qualify", and a membership asks "Who\'s it for?"', () => {
+    const row = (personId: string, name: string, tickable: boolean) =>
+      ({
+        personId,
+        name,
+        state: tickable ? 'can_join' : 'blocked',
+        tickable,
+        badge: null,
+        reason: null,
+        alternativeOfferingId: null,
+      }) as never;
+    expect(qualifiesLine([row('a', 'Maya', true), row('b', 'You', true)], () => null)).toBe(
+      'Maya qualifies · You qualify',
+    );
+    expect(whoHeading('membership')).toBe("Who's it for?");
+    expect(whoHeading('season')).toBe("Who's playing?");
   });
 });

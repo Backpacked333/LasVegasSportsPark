@@ -986,8 +986,14 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
   // 3d: the answers for this family, for the child chosen in Explore (the shared who-filter).
   const who = useWho(offeringId, zone, signedIn && o !== undefined);
   const lookingFor = usePersonFilter(who.people.map((p) => ({ id: p.personId })));
+  // The children, and the account holder too when they can join or are in (a membership the
+  // whole family can take: family walkthrough issue 28, "Maya qualifies · Leo qualifies" without
+  // Dana); a grown-up is never listed as "too old" for a children's class.
+  const forGrownUps = o ? o.kind === 'membership' || o.ageBand?.maxAgeYears == null : false;
   const children = who.rows.filter(
-    (row) => !who.people.find((p) => p.personId === row.personId)?.self,
+    (row) =>
+      !who.people.find((p) => p.personId === row.personId)?.self ||
+      (forGrownUps && (row.tickable || row.state === 'already_in')),
   );
   const chosen = who.people.find((p) => p.personId === lookingFor.selected) ?? null;
   const chosenRow = who.rows.find((row) => row.personId === chosen?.personId);

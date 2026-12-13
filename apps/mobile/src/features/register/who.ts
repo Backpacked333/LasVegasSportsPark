@@ -154,12 +154,15 @@ export function qualifiesLine(
   results: (personId: string) => EligibilityResult | null,
 ): string | null {
   const parts = rows.map((row) => {
-    if (row.state === 'already_in') return `${row.name} is already in`;
-    if (row.tickable) return `${row.name} qualifies`;
+    // The account holder is "You": "You qualify", never "You qualifies".
+    const you = row.name === 'You';
+    const is = you ? 'You are' : `${row.name} is`;
+    if (row.state === 'already_in') return `${is} already in`;
+    if (row.tickable) return you ? 'You qualify' : `${row.name} qualifies`;
     if (row.state === 'blocked') {
       const codes = results(row.personId)?.reasons.map((r) => r.code) ?? [];
-      if (codes.includes('below_minimum_age')) return `${row.name} is too young`;
-      if (codes.includes('above_maximum_age')) return `${row.name} is too old`;
+      if (codes.includes('below_minimum_age')) return `${is} too young`;
+      if (codes.includes('above_maximum_age')) return `${is} too old`;
       return `${row.name} can't join`;
     }
     return null;
