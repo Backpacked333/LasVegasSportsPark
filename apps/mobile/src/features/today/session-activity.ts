@@ -41,7 +41,7 @@ export type SessionRef = Pick<
   | 'end'
   | 'status'
 > &
-  Partial<Pick<FamilyCalendarItem, 'facilityId' | 'timezone'>>;
+  Partial<Pick<FamilyCalendarItem, 'facilityId' | 'timezone' | 'place'>>;
 
 /** The detail route for a calendar item (opaque ids only, never names, §4.14); null without a session. */
 export function sessionHref(
@@ -167,7 +167,9 @@ export function useSessionActivity(
   }
 
   const fieldNames = after?.resources.map((r) => r.name).join(', ');
-  const place = fieldNames || offering.data?.locationLabel || null;
+  // The calendar's own place first (the session's label, else the offering's: "Court 2"), so
+  // the card and the Calendar row name one space alike (family walkthrough issue 13).
+  const place = fieldNames || ref?.place || offering.data?.locationLabel || null;
   const model: ActivityCardModel = {
     participant,
     title: offeringName,

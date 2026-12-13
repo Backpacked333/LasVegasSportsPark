@@ -214,6 +214,19 @@ describe('SCR-C-03 Home', () => {
     expect(screen.queryByText(/device's time zone/)).toBeNull();
   });
 
+  it('SPK-UX-004 (family walkthrough issue 13): the card names the place the calendar names, the session\'s space before the offering\'s label', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/family-calendar': ok(calendar([calendarItem({ place: 'Court 2' }), BOOKING_ITEM])),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const card = await screen.findByTestId('next-activity-card');
+    expect(
+      await within(card).findByRole('button', { name: /Where: Main Park, Court 2\. Confirmed$/ }),
+    ).toBeOnTheScreen();
+  });
+
   it('SPK-UX-004: "Confirmed, awaiting placement" is distinct from "Confirmed" on the card', async () => {
     const app = createTestApp({
       routes: routes({
