@@ -176,6 +176,9 @@ function AreaLink({
   );
 }
 
+/** The rail's attention counts: a command that changes what waits re-reads them. */
+export const ATTENTION_KEY = ['api', '/me/attention'] as const;
+
 export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
   const permissions = usePermissions();
   const { online } = useApp();

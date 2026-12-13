@@ -1,6 +1,7 @@
 /**
- * "7 resolved today · Median time to act: 6 min" (S 1a). Exceptions of the facility resolved
- * (or resolved and closed) since the start of the facility day, from `GET /v1/exceptions`, plus
+ * "7 resolved today · Median time to act: 6 min" (S 1a). Exceptions of the facility, and the
+ * organization-wide ones (no facility) the Today feed lists beside them, resolved (or resolved and
+ * closed) since the start of the facility day, from `GET /v1/exceptions`, plus
  * the issues resolved on this device that the API has not closed yet (an offer waiting to be
  * accepted). The median is from opening to resolution. Hidden when the viewer may not read the
  * exception queues (§4.10: never a zero for a list the viewer cannot read).
@@ -15,8 +16,10 @@ import { median, MINUTE } from './today-model';
 function resolvedSince(
   items: readonly Schema<'OperationalException'>[],
   start: number,
+  facilityId: string,
 ): Array<{ minutes: number }> {
   return items
+    .filter((e) => e.facilityId === facilityId || e.facilityId === null)
     .filter((e) => e.resolvedAt && new Date(e.resolvedAt).getTime() >= start)
     .map((e) => ({
       minutes: Math.max(
@@ -34,22 +37,24 @@ export function ResolvedToday({
   window: { start: string; end: string };
 }) {
   const local = useTodayLocal();
+  // Not narrowed by facility: an organization-wide exception (a payment, a refund) has none, and
+  // a facility filter left it out, so resolving one read "0 resolved today" (walkthrough issue 6).
   const resolved = useApiQuery({
     path: '/exceptions',
-    request: { query: { status: 'resolved', facilityId, limit: 200 } },
+    request: { query: { status: 'resolved', limit: 200 } },
     refetchInterval: 60_000,
   });
   const closed = useApiQuery({
     path: '/exceptions',
-    request: { query: { status: 'closed', facilityId, limit: 200 } },
+    request: { query: { status: 'closed', limit: 200 } },
     refetchInterval: 60_000,
   });
   if (resolved.error || closed.error) return null;
   if (!resolved.data || !closed.data) return null;
   const start = new Date(window.start).getTime();
   const done = [
-    ...resolvedSince(resolved.data.items, start),
-    ...resolvedSince(closed.data.items, start),
+    ...resolvedSince(resolved.data.items, start, facilityId),
+    ...resolvedSince(closed.data.items, start, facilityId),
   ];
   const count = done.length + local.resolvedHere;
   const typical = median(done.map((d) => d.minutes));

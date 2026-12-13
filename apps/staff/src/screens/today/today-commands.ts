@@ -26,6 +26,8 @@ export const TODAY_INVALIDATE: readonly (readonly unknown[])[] = [
   ['api', '/events/{id}/detail'],
   ['api', '/fixtures/{id}/readiness'],
   ['api', '/exceptions'],
+  // The rail's counts (walkthrough issue 6).
+  ['api', '/me/attention'],
 ];
 
 export function asApiError(cause: unknown): ApiError {

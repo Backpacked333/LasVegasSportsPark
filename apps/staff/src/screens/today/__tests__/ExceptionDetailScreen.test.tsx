@@ -123,6 +123,36 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
   });
 
+  it('SPK-UX-006 (walkthrough issue 6): resolving reads the rail counts again, so back on Today the open-issues count is not the old one', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /me/attention': {
+          status: 200,
+          body: { computedAt: '2026-10-24T12:00:00.000Z', cap: 99, areas: [] },
+        },
+        'POST /exceptions/{id}/resolve': {
+          status: 200,
+          body: operationalException({ status: 'resolved', revision: 5 }),
+        },
+      },
+    });
+    render(app.at(PATH));
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/me/attention')).toBe(true),
+    );
+    const before = app.fake.requests.filter((r) => r.route === '/me/attention').length;
+    await user.type(await screen.findByLabelText(/Resolution note/), 'Refund settled by hand');
+    await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
+    await screen.findByText('Exception marked resolved. State: resolved.');
+    await waitFor(() =>
+      expect(app.fake.requests.filter((r) => r.route === '/me/attention').length).toBeGreaterThan(
+        before,
+      ),
+    );
+  });
+
   it('reports STALE_REVISION on close with "Reload", which re-reads the exception and keeps the note', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

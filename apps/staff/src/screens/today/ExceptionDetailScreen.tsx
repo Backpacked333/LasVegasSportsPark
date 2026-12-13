@@ -23,6 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { ATTENTION_KEY } from '../../layout/AreaNav';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -88,7 +89,9 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const invalidate = [EXCEPTION_KEY, EXCEPTIONS_KEY, TODAY_KEY];
+  // The rail's counts too: back on Today (the same area) they are not read again by themselves
+  // (walkthrough issue 6: the old open-issues count after resolving).
+  const invalidate = [EXCEPTION_KEY, EXCEPTIONS_KEY, TODAY_KEY, ATTENTION_KEY];
   const acknowledge = useApiCommand('post', '/exceptions/{id}/acknowledge', { invalidate });
   const resolve = useApiCommand('post', '/exceptions/{id}/resolve', { invalidate });
   const close = useApiCommand('post', '/exceptions/{id}/close', { invalidate });

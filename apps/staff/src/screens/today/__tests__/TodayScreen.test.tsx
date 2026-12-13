@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draft, resource } from '../../../features/schedule-facilities/test-fixtures';
 import {
   FACILITY_A,
+  FACILITY_B,
   TEST_NOW,
   createTestApp,
   facilityDirectoryOf,
@@ -20,7 +21,7 @@ import {
   todayFeed,
 } from '../../../testing/test-app';
 import { flush, pendingBatches, resetPendingCancellations } from '../pending-cancellations';
-import { EXCEPTION_ID, exceptionItem, scheduledEvent } from './fixtures';
+import { EXCEPTION_ID, exceptionItem, operationalException, scheduledEvent } from './fixtures';
 
 const FIXTURE = '0192f1a0-0000-7000-8000-0000000000f1';
 const GAME = '0192f1a0-0000-7000-8000-0000000000b1';
@@ -637,6 +638,42 @@ describe('S 1a Needs action, resolved in place', () => {
     );
     expect(await list.findByText(/Asked/)).toBeInTheDocument();
     expect(list.queryByText(/No qualified, free person found/)).toBeNull();
+  });
+
+  it('SPK-UX-006 (walkthrough issue 6): an organization-wide exception resolved today counts in "resolved today", one of another facility does not', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /exceptions': (request: { query: Record<string, string> }) =>
+          fakeResponse(200, {
+            items:
+              request.query['status'] === 'resolved'
+                ? [
+                    operationalException({
+                      status: 'resolved',
+                      facilityId: null,
+                      openedAt: '2026-10-24T11:40:00.000Z',
+                      resolvedAt: '2026-10-24T11:50:00.000Z',
+                    }),
+                    operationalException({
+                      id: '0192f1a0-0000-7000-8000-0000000000e2',
+                      status: 'resolved',
+                      facilityId: FACILITY_B,
+                      resolvedAt: '2026-10-24T11:55:00.000Z',
+                    }),
+                  ]
+                : [],
+            nextCursor: null,
+          }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const card = await screen.findByRole('region', { name: 'Resolved today' });
+    expect(card).toHaveTextContent('1 resolved today');
+    expect(card).toHaveTextContent('Median time to act: 10 min');
+    // Not narrowed by facility: the organization-wide exception has none.
+    const reads = app.fake.requests.filter((r) => r.route === '/exceptions');
+    expect(reads.length).toBeGreaterThan(0);
+    for (const read of reads) expect(read.query['facilityId']).toBeUndefined();
   });
 
   it('INTERACTIONS 1a row 6: an offer unanswered for 15 minutes moves the issue to the top, in red', async () => {
