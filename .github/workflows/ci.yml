@@ -76,6 +76,17 @@ jobs:
           node-version: 22.22.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Each test file creates and drops its own schema in one transaction, a lock per object, and
+      # the files run in parallel: the default shared lock table (max_locks_per_transaction 64 x
+      # max_connections) can fill for a moment, failing an unrelated request with "out of shared
+      # memory" (SQLSTATE 53200). Test infrastructure only: the application never creates schemas
+      # while it serves.
+      - name: Give the test database room for parallel schemas
+        run: |
+          PGPASSWORD=sportspark psql -h localhost -U sportspark -d sportspark_test -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart ${{ job.services.postgres.id }}
+          for i in $(seq 1 60); do pg_isready -h localhost -U sportspark -d sportspark_test && break; sleep 1; done
+          PGPASSWORD=sportspark psql -h localhost -U sportspark -d sportspark_test -tAc "SHOW max_locks_per_transaction"
       - run: pnpm test
         env:
           TEST_DATABASE_URL: postgres://sportspark:sportspark@localhost:5432/sportspark_test
