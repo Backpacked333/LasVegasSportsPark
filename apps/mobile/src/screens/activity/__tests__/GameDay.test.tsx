@@ -25,7 +25,14 @@ import {
 } from '../../../features/today/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { FixtureDetailScreen } from '../FixtureDetailScreen';
-import { enoughToPlay, ordinal, recordLine, shortTeamName, teamInitials } from '../GameDay';
+import {
+  enoughToPlay,
+  ordinal,
+  recordLine,
+  selfAnswerWords,
+  shortTeamName,
+  teamInitials,
+} from '../GameDay';
 
 jest.mock('../../../features/today/device-time-zone', () => ({
   deviceTimeZone: () => 'America/Los_Angeles',
@@ -334,5 +341,27 @@ describe('Game day words', () => {
     expect(shortTeamName('U9')).toBe('U9');
     expect(teamInitials('Desert Foxes U9')).toBe('DF');
     expect(teamInitials('Lions U9')).toBe('LI');
+  });
+});
+
+describe('family walkthrough issue 38: a viewer who plays is told where to answer', () => {
+  it('SPK-CAP-003: with no child of theirs playing, the band says the viewer\'s answer and that "Your availability" below changes it', async () => {
+    renderGame({
+      'GET /me': ok(me([])),
+      'GET /me/team-entries': ok([myTeamEntry({ members: [] })]),
+      'GET /fixtures/{id}': ok(fixtureDetail({ round: 7, responses: [], myResponse: 'tentative' })),
+    });
+    const band = await screen.findByTestId('game-day');
+    expect(await within(band).findByTestId('game-day-self-answer')).toHaveTextContent(
+      'You\'re a maybe. Change it under "Your availability" below.',
+    );
+    expect(await screen.findByTestId('rsvp')).toBeOnTheScreen();
+  });
+
+  it('the words with and without an answer', () => {
+    expect(selfAnswerWords('available')).toBe(
+      'You\'re going. Change it under "Your availability" below.',
+    );
+    expect(selfAnswerWords(null)).toBe('Answer for yourself under "Your availability" below.');
   });
 });

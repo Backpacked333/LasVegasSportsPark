@@ -38,7 +38,7 @@ import { holds, useHousehold, type HouseholdPerson } from '../../features/home/h
 import { PROPOSED } from '../../features/home/proposed';
 import { countdown } from '../../features/home/when';
 import { teamRoutes } from '../../features/teams/routes';
-import { venueOf } from '../../features/today/fixture-model';
+import { ownResponse, venueOf, viewerOnRoster } from '../../features/today/fixture-model';
 import { useFacility } from '../../features/today/queries';
 import { mapsHint, mapsTarget, openMaps, useGate } from '../../features/today/wayfinding';
 import { formatTime, formatWhen } from '../../features/today/time';
@@ -145,6 +145,15 @@ function TeamColumn({
       {record ? <Text style={styles.record}>{record}</Text> : null}
     </View>
   );
+}
+
+/** The band's line for a viewer who plays: their answer and where to change it. */
+export function selfAnswerWords(state: string | null | undefined): string {
+  const known: Answer | null =
+    state === 'available' || state === 'tentative' || state === 'unavailable' ? state : null;
+  return known
+    ? `${answerSentence('You', true, known)}. Change it under "Your availability" below.`
+    : 'Answer for yourself under "Your availability" below.';
 }
 
 /**
@@ -429,6 +438,13 @@ export function GameDay({
               now={now}
               testID="game-day-answer"
             />
+          ) : viewerOnRoster(fixture) === true ? (
+            // The viewer plays and no child of theirs does: their own answer is the "Your
+            // availability" control in the game's details, said here beside the counts (family
+            // walkthrough issue 38: the counts without a word on how to answer).
+            <Text variant="footnote" style={styles.mineText} testID="game-day-self-answer">
+              {selfAnswerWords(ownResponse(fixture, selfId)?.state ?? fixture.myResponse ?? null)}
+            </Text>
           ) : null}
         </View>
       ) : null}
