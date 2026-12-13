@@ -89,6 +89,9 @@ const apiEnv = {
   AUTH_LOCAL_SECRET: randomBytes(32).toString('hex'),
   PGLITE_DATA_DIR: dataDir,
   PORT: String(API_PORT),
+  // The seed turns every capability on, the assistant's included; its deployment flag too, so the
+  // assistant answers (with the deterministic fake provider; development only, walkthrough issue 9).
+  AUTOMATION_ENABLED: 'true',
   // The browser preview of the mobile app is served from another origin than the API.
   ...(web ? { CORS_ALLOWED_ORIGINS: MOBILE_WEB_URL } : {}),
 };

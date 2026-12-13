@@ -74,18 +74,41 @@ describe('SCR-S-50 AssistantPanel', () => {
     expect(app.fake.requests.some((r) => r.route?.startsWith('/recommendations'))).toBe(false);
   });
 
-  it('SPK-AUTO-005: a disabled assistant says it is turned off and Today keeps working', async () => {
+  it('SPK-AUTO-005: an assistant the deployment has not set up says so and Today keeps working', async () => {
+    // Walkthrough issue 9: the deployment flag is not the organization's switch; the panel no
+    // longer says "turned off for this organization" (adapted from "Assistant turned off").
     const user = userEvent.setup();
     const app = createTestApp({
       routes: { 'GET /today': todayFeed([exceptionItem()]), 'GET /recommendations': DISABLED },
     });
     render(app.at('/today'));
     const panel = await openPanel(user);
-    expect(await within(panel).findByText('Assistant turned off')).toBeInTheDocument();
-    expect(within(panel).getByText(/decided by the product owner/)).toBeInTheDocument();
+    expect(await within(panel).findByText('Assistant not set up')).toBeInTheDocument();
+    expect(within(panel).getByText(/not set up on this installation/)).toBeInTheDocument();
+    expect(within(panel).getByText(/switch is off as well/)).toBeInTheDocument();
     expect(within(panel).queryByRole('form', { name: 'Ask the assistant' })).toBeNull();
     // The rest of Today is unaffected.
     expect(screen.getByText('Payment outcome unknown for checkout')).toBeInTheDocument();
+  });
+
+  it("SPK-AUTO-005 (walkthrough issue 9): with the organization's switch on and the deployment not set up, the panel never says the organization turned it off", async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...ASSISTANT_ON,
+        'GET /today': todayFeed([exceptionItem()]),
+        'GET /recommendations': DISABLED,
+      },
+    });
+    render(app.at('/today'));
+    const panel = await openPanel(user);
+    expect(await within(panel).findByText('Assistant not set up')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(panel).toHaveTextContent(
+        "The organization's switch is on, so it answers once it is set up.",
+      ),
+    );
+    expect(panel).not.toHaveTextContent(/turned off for this organization/);
   });
 
   it('shows a temporary outage with its code and a retry, not as turned off', async () => {

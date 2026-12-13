@@ -3,8 +3,11 @@
  * SPK-AT-026). It is closed until the viewer opens it, so Today never waits on it, and every failure
  * stays inside the panel (SPK-AUTO-005: core operations usable without it).
  *
- * - Disabled: while the API answers INTEGRATION_UNAVAILABLE with `details.reason: 'disabled'` the
- *   panel says the assistant is turned off; whether it is used is DEC-016 (product owner).
+ * - Not set up: while the API answers INTEGRATION_UNAVAILABLE with `details.reason: 'disabled'`
+ *   the deployment's own flag (AUTOMATION_ENABLED) is off. That is not the organization's switch,
+ *   so the panel says the assistant is not set up on this installation, and says whether the
+ *   organization's switch is on (walkthrough issue 9: it read "turned off for this organization"
+ *   beside a switch that was on).
  * - Answers name every supporting record with its freshness as the API states it; missing evidence
  *   is listed as missing, never filled in (SPK-AUTO-002). A record the viewer may not see is the
  *   API's `not_available`, which never says whether it exists (SPK-AT-026).
@@ -719,10 +722,16 @@ export function AssistantPanel({ facilityId }: { facilityId: string | null }) {
   } else if (pending.error && isAssistantDisabled(pending.error)) {
     body = (
       <section className="state" data-testid="assistant-disabled" data-decisions="DEC-016">
-        <StatusBadge tone="neutral" label="Assistant turned off" />
+        <StatusBadge tone="neutral" label="Assistant not set up" />
         <p>
-          The assistant is turned off for this organization. Whether it is used is decided by the
-          product owner. Everything on Today works without it.
+          The assistant is not set up on this installation: whoever runs the service turns it on in
+          the deployment&apos;s settings.{' '}
+          {assistantOn === true
+            ? "The organization's switch is on, so it answers once it is set up."
+            : assistantOn === false
+              ? "The organization's switch is off as well."
+              : ''}{' '}
+          Everything on Today works without it.
         </p>
       </section>
     );
