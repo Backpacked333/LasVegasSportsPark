@@ -480,6 +480,40 @@ describe('SCR-C-27 TeamEntryScreen', () => {
     ).toBeOnTheScreen();
   });
 
+  it('SPK-REG-001 (family walkthrough issue 20): a season whose entries closed is not offered, and one whose entries open later cannot be chosen yet', async () => {
+    const LATER = '0192f1a0-0000-7000-8000-00000000e5a1';
+    renderEntry(null, {
+      'GET /seasons': {
+        status: 200,
+        body: [
+          season({ name: 'Fall 2026', registrationClosesAt: '2026-10-14T04:00:00.000Z' }),
+          season({
+            id: LATER,
+            name: 'Spring 2027',
+            registrationOpensAt: '2026-11-01T16:00:00.000Z',
+            registrationClosesAt: '2027-01-15T16:00:00.000Z',
+          }),
+        ],
+      },
+    });
+    expect(
+      await screen.findByRole('radio', { name: /^Adult Coed League: Spring 2027/ }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('radio', { name: /^Adult Coed League: Fall 2026/ })).toBeNull();
+  });
+
+  it('empty: every season\'s entries closed reads as no season open for new teams', async () => {
+    renderEntry(null, {
+      'GET /seasons': {
+        status: 200,
+        body: [season({ registrationClosesAt: '2026-10-14T04:00:00.000Z' })],
+      },
+    });
+    expect(
+      await screen.findByRole('header', { name: 'No season open for new teams' }),
+    ).toBeOnTheScreen();
+  });
+
   it('a malformed renewal link shows "No prior team to renew"', async () => {
     const app = renderEntry('invalid');
     expect(await screen.findByRole('header', { name: 'No prior team to renew' })).toBeOnTheScreen();
