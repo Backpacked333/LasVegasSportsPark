@@ -20,7 +20,8 @@
  *   the waiver's own approved version says whether a missing one warns or blocks.
  */
 import type { Schema } from '@sportspark/api-client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useOperatingFacility } from '../../features/operations/context';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -210,6 +211,15 @@ export function OfferingForm({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [kind, setKind] = useState<OfferingKind | ''>(initial?.kind ?? '');
   const [facilityId, setFacilityId] = useState(initial?.facilityId ?? '');
+  // A new offering starts at the facility the viewer works at (the one chosen in the header, else
+  // the only one in scope), so its times read in that facility's zone from the first field, never
+  // "UTC" (walkthrough issue 13). The person can still choose another.
+  const operating = useOperatingFacility().facilityId;
+  const onlyFacility = facilities.length === 1 ? (facilities[0]?.id ?? null) : null;
+  const preset = mode === 'create' ? (operating ?? onlyFacility) : null;
+  useEffect(() => {
+    if (preset) setFacilityId((current) => current || preset);
+  }, [preset]);
   const [activityType, setActivityType] = useState(initial?.activityType ?? '');
   const [format, setFormat] = useState(initial?.format ?? '');
   const [locationLabel, setLocationLabel] = useState(initial?.locationLabel ?? '');
@@ -251,9 +261,7 @@ export function OfferingForm({
   const listed = staffOptions.some((o) => o.value === manager.trim());
 
   const err = (key: string) => local[key] ?? serverErrors[key] ?? null;
-  const zoneLabel = zone
-    ? `facility time, ${zone}`
-    : 'UTC: the facility time zone is not available';
+  const zoneLabel = zone ? `facility time, ${zone}` : "the facility's time, once it is chosen";
 
   const updateUnit = (index: number, patch: Partial<UnitRow>) =>
     setUnits((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));

@@ -22,7 +22,8 @@ import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { APPLICATION_STATUS } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
-import { useApp, useNow } from '../../providers/AppProviders';
+import { useOperatingFacility } from '../../features/operations/context';
+import { useNow } from '../../providers/AppProviders';
 import { Icon } from '../../ui/Icon';
 import { LoadMore } from '../../ui/LoadMore';
 import { PageHeader } from '../../ui/Page';
@@ -167,7 +168,9 @@ function AllTab() {
 }
 
 export function RegistrationQueueScreen() {
-  const { facilityId } = useApp();
+  // The facility the viewer works at: the one chosen in the header, else the only one in their
+  // scope, so a single-facility park is never asked to choose (walkthrough issue 13).
+  const { facilityId } = useOperatingFacility();
   const [params, setParams] = useSearchParams();
   const raw = params.get('tab');
   const tab: Tab = TABS.some((t) => t.id === raw) ? (raw as Tab) : 'decide';

@@ -17,7 +17,7 @@ import {
   offering,
   person,
 } from '../../../features/registration-finance/__tests__/fixtures';
-import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
 
 const KIDS = {
   noah: '0192f1a0-0000-7000-8000-00000000c001',
@@ -197,6 +197,25 @@ async function open(overrides: Record<string, FakeHandler> = {}, path = '/regist
 
 const posts = (app: ReturnType<typeof createTestApp>, route: string) =>
   app.fake.requests.filter((r) => r.method === 'POST' && r.route === route);
+
+describe('Forms missing (walkthrough issue 13)', () => {
+  it('SPK-REG-009: with one facility in scope the tab reads that facility, never "Choose a facility"', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me': staffMe([FACILITY_A]),
+        'GET /reports/enrollment-completeness': {
+          status: 200,
+          body: { rows: [], columns: [], metrics: [], values: [], disclosures: [] },
+        },
+      }),
+    });
+    render(app.at('/registrations/queue?tab=forms'));
+    expect(await screen.findByText('No forms missing')).toBeInTheDocument();
+    expect(screen.queryByText('Choose a facility')).toBeNull();
+    const read = app.fake.requests.find((r) => r.route === '/reports/enrollment-completeness');
+    expect(read?.query['facilityId']).toBe(FACILITY_A);
+  });
+});
 
 describe('S 1c registrations triage', () => {
   it('SPK-REG-002: the tabs count, and each reason is a plain sentence with its glyph badge', async () => {
