@@ -79,7 +79,7 @@ describe('SCR-C-13 RequiredFormsScreen', () => {
     expect(await screen.findByRole('header', { name: 'Forms for Ada' })).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Forms for Ben' })).toBeOnTheScreen();
     expect(screen.getAllByText('Medical consent (version 2)')).toHaveLength(2);
-    expect(await screen.findByLabelText('0 of 2 forms signed')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('0 of 2 activity forms signed')).toBeOnTheScreen();
     // The wording is read in the form's sheet, with its version.
     expect(screen.queryByText('Medical consent wording.')).toBeNull();
     const sheet = await openForm();
@@ -125,8 +125,8 @@ describe('SCR-C-13 RequiredFormsScreen', () => {
     // The app never names a signer: the API records the signed-in customer.
     expect(sent?.body).not.toHaveProperty('signedByPersonId');
     expect(sent?.headers['idempotency-key']).toMatch(/^key-/);
-    expect(await screen.findByLabelText(/^Signed on /)).toBeOnTheScreen();
-    expect(await screen.findByLabelText('1 of 2 forms signed')).toBeOnTheScreen();
+    expect(await screen.findByLabelText(/^Signed on [A-Z][a-z]{2} [0-9]{1,2}, 20[0-9]{2}$/)).toBeOnTheScreen();
+    expect(await screen.findByLabelText('1 of 2 activity forms signed')).toBeOnTheScreen();
     // Signing closes the sheet; Ben's form still waits to be read and signed.
     expect(screen.queryByTestId('sheet')).toBeNull();
     expect(screen.queryByRole('button', { name: READ_ADA })).toBeNull();
@@ -295,7 +295,7 @@ describe('SCR-C-13 RequiredFormsScreen', () => {
     });
     expect(await screen.findByRole('header', { name: 'Forms for Ada' })).toBeOnTheScreen();
     expect(screen.queryByRole('header', { name: 'Forms for Ben' })).toBeNull();
-    expect(await screen.findByLabelText('0 of 1 forms signed')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('0 of 1 activity form signed')).toBeOnTheScreen();
     await openForm();
     fireEvent.press(await screen.findByRole('checkbox', { name: AGREE_ADA }));
     await act(async () => {

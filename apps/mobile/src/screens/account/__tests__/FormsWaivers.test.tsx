@@ -138,7 +138,7 @@ describe('SCR-C-30 FormsScreen: liability waivers', () => {
     render(<FormsScreen />, { wrapper: app.wrapper });
     const mine = await screen.findByLabelText('Waivers for You, Alex Morgan');
     expect(await within(mine).findByLabelText('Waiver accepted')).toBeOnTheScreen();
-    expect(within(mine).getByText('Accepted on 1 Oct 2026 by you')).toBeOnTheScreen();
+    expect(within(mine).getByText('Accepted on Oct 1, 2026 by you')).toBeOnTheScreen();
     // Sam's waiver waits under "To sign"; Alex's, in force, is under "Signed"
     const sams = await screen.findByLabelText('To sign for Sam Morgan');
     expect(await within(sams).findByLabelText('Waiver not accepted yet')).toBeOnTheScreen();
@@ -225,13 +225,13 @@ describe('SCR-C-30 FormsScreen: liability waivers', () => {
     const sams = await screen.findByLabelText('Waivers for Sam Morgan');
     expect(
       await within(sams).findByText(
-        'Recorded from paper by the front desk (paper dated 20 Sep 2026); the paper names you as the signer',
+        'Recorded from paper by the front desk (paper dated Sep 20, 2026); the paper names you as the signer',
       ),
     ).toBeOnTheScreen();
     const forms = await screen.findByLabelText('Forms for Sam Morgan');
     expect(
       await within(forms).findByLabelText(
-        'Liability waiver, version 4, Recorded from paper by the front desk (paper dated 20 Sep 2026); the paper names you as the signer, Recorded from paper',
+        'Liability waiver, version 4, Recorded from paper by the front desk (paper dated Sep 20, 2026); the paper names you as the signer, Recorded from paper',
       ),
     ).toBeOnTheScreen();
     // nowhere on the screen does the paper record read as a signature
@@ -258,7 +258,7 @@ describe('SCR-C-30 FormsScreen: liability waivers', () => {
     render(<FormsScreen />, { wrapper: app.wrapper });
     const mine = await screen.findByLabelText('To sign for You, Alex Morgan');
     expect(await within(mine).findByLabelText('Waiver needs accepting again')).toBeOnTheScreen();
-    expect(within(mine).getByText('It was due for renewal on 1 Oct 2026.')).toBeOnTheScreen();
+    expect(within(mine).getByText('It was due for renewal on Oct 1, 2026.')).toBeOnTheScreen();
     expect(
       await within(mine).findByRole('button', { name: 'Accept "Liability waiver"' }),
     ).toBeOnTheScreen();

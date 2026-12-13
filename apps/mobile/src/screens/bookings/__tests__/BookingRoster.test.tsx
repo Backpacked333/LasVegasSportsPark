@@ -363,7 +363,7 @@ describe('joining a rental roster (SPK-COND-005, proposed)', () => {
     expect(screen.getByLabelText('Invited by: Jo Friend')).toBeOnTheScreen();
     expect(screen.getByLabelText('Message: Thursday five-a-side')).toBeOnTheScreen();
     expect(screen.getByLabelText('Waiting for your answer')).toBeOnTheScreen();
-    expect(screen.getByText('Open until 3 Nov 2026.')).toBeOnTheScreen();
+    expect(screen.getByText('Open until Nov 3, 2026.')).toBeOnTheScreen();
     // an invitation that names the person is answered for themselves: no choice of who joins
     expect(screen.queryByRole('radio', { name: 'I am joining' })).toBeNull();
     // Joining waits for the account read that says who is signed in; it can follow the invitation.

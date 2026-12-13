@@ -34,6 +34,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { holds, useHousehold } from '../../features/home/household';
 import { SignSheet } from '../../features/waivers/SignSheet';
+import { formatCalendarDate } from '../../features/waivers/waivers';
 import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
 import { formatDay } from '../../features/today/time';
 import { useNow } from '../../providers/AppProviders';
@@ -326,7 +327,7 @@ function Profile({ person }: { person: Person }) {
               <Text style={styles.rowTitle}>{e.offering?.name ?? 'Activity'}</Text>
               {e.offering ? (
                 <Text variant="footnote" tone="muted">
-                  {`${formatDay(`${e.offering.startsOn}T12:00:00Z`, 'UTC')} to ${formatDay(`${e.offering.endsOn}T12:00:00Z`, 'UTC')}`}
+                  {offeringDates(e.offering.startsOn, e.offering.endsOn)}
                 </Text>
               ) : null}
             </View>
@@ -373,8 +374,8 @@ function Profile({ person }: { person: Person }) {
                 style={{ color: formNeeds ? theme.colors.warning : theme.colors.success }}
               >
                 {formNeeds
-                  ? `▲ ${form.validUntil ? `Ends ${formatDay(form.validUntil, 'UTC').split(', ')[1]} · renew` : 'To sign'}`
-                  : `✓ Signed${form.validUntil ? ` until ${formatDay(form.validUntil, 'UTC').split(', ')[1]}` : ''}`}
+                  ? `▲ ${form.validUntil ? `Ends ${formatCalendarDate(form.validUntil)} · renew` : 'To sign'}`
+                  : `✓ Signed${form.validUntil ? ` until ${formatCalendarDate(form.validUntil)}` : ''}`}
               </Text>
             </View>
             {formNeeds ? (
@@ -496,6 +497,15 @@ export function ChildProfileRoute() {
  * The pickup line for a parent: what their own grants say, and that the desk keeps the full list
  * (the parent may not read the other adults' grants, SPK-IAM-003).
  */
+/**
+ * An activity's dates: "Sat, Dec 12" for a one-day activity, else "Sat, Dec 12 to Sat, Feb 6"
+ * (family walkthrough issue 21: "Sat, Dec 12 to Sat, Dec 12").
+ */
+export function offeringDates(startsOn: string, endsOn: string): string {
+  const day = (d: string) => formatDay(`${d}T12:00:00Z`, 'UTC');
+  return startsOn === endsOn ? day(startsOn) : `${day(startsOn)} to ${day(endsOn)}`;
+}
+
 export function pickupWords(givenName: string, youCollect: boolean): string {
   return youCollect
     ? `You can pick up ${givenName}. To let another adult pick up, invite them from Family with Collect; the front desk keeps the full list.`

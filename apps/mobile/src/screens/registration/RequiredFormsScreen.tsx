@@ -39,7 +39,10 @@ import {
   useFormsStatus,
   type FormRequirement,
 } from '../../features/registration/forms';
-import { formatInstant } from '../../features/registration/format';
+import { countOf } from '../../copy/grammar';
+import { useKnownFacilityZone } from '../../features/today/known-zone';
+import { localDayKey } from '../../features/today/time';
+import { formatCalendarDate } from '../../features/waivers/waivers';
 import { useMe, useParticipantNames } from '../../features/registration/participants';
 import { useApiRecords, type RecordState } from '../../features/registration/queries';
 import { param, registrationRoutes } from '../../features/registration/routes';
@@ -257,6 +260,7 @@ function FormCard({
 }) {
   const styles = useStyles();
   const { services } = useApp();
+  const zone = useKnownFacilityZone().zone;
   const policy = record?.data;
   const [agreed, setAgreed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -297,7 +301,7 @@ function FormCard({
     <View style={styles.card} testID={`form-${policyVersionId}-${participantPersonId}`}>
       <Text variant="headline">{policy ? `${title} (version ${policy.version})` : title}</Text>
       {signedAt ? (
-        <StatusBadge tone="success" label={`Signed on ${formatInstant(signedAt)}`} />
+        <StatusBadge tone="success" label={`Signed on ${formatCalendarDate(localDayKey(signedAt, zone))}`} />
       ) : canSign ? (
         <StatusBadge tone="pending" label="Needs your signature" />
       ) : (
@@ -477,7 +481,9 @@ export function FormsContent({
               ? 'Checking which forms are signed'
               : status.outstanding === 0
                 ? 'All required forms are signed'
-                : `${signed} of ${status.total} forms signed`
+                : // The activity's own forms; a waiver on this sheet has its own state below
+                  // (family walkthrough issue 14: "0 of 1 forms" beside two things to sign).
+                  `${signed} of ${countOf(status.total, 'activity form')} signed`
           }
           testID="forms-summary"
         />

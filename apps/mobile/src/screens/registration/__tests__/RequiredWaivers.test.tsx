@@ -140,7 +140,7 @@ describe('SCR-C-13 RequiredFormsScreen: required waiver', () => {
     );
     fireEvent.press(accept);
     expect(await screen.findByLabelText('Waiver accepted')).toBeOnTheScreen();
-    expect(screen.getByText('Accepted on 20 Oct 2026 by you')).toBeOnTheScreen();
+    expect(screen.getByText('Accepted on Oct 20, 2026 by you')).toBeOnTheScreen();
     expect(app.fake.requests.find((r) => r.route === '/waiver-acceptances')?.body).toEqual({
       subjectPersonId: IDS.childA,
       policyKey: 'liability',

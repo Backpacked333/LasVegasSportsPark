@@ -23,6 +23,7 @@ import {
   ChildProfileRoute,
   ChildProfileScreen,
   formToShow,
+  offeringDates,
   pickupWords,
 } from '../ChildProfileScreen';
 
@@ -447,6 +448,38 @@ describe('handoff M 3e Child profile', () => {
     expect(await screen.findByRole('header', { name: 'Maya Ortiz' })).toBeOnTheScreen();
     await waitFor(() => expect(mockStackTitles.at(-1)).toBe('Maya'));
     mockRouteId = undefined;
+  });
+
+  it('SPK-UX-010 (family walkthrough issue 21): a waiver signed today says the year it counts until, and a one-day activity names its day once', async () => {
+    const maya = {
+      id: CHILD,
+      kind: 'child',
+      givenName: 'Maya',
+      familyName: 'Ortiz',
+      dateOfBirth: '2018-03-14',
+      status: 'active',
+      mergedIntoPersonId: null,
+      revision: 1,
+      createdAt: AT,
+      updatedAt: AT,
+      contactPoints: [],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /people/{id}': ok(maya),
+        'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+        'GET /people/{id}/waivers': (req) =>
+          fakeResponse(200, {
+            personId: req.params.id,
+            evaluated: true,
+            waivers: [waiver({ status: 'current', reason: null, validUntil: '2027-12-12' })],
+          }),
+      }),
+    });
+    render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
+    expect(await screen.findByText('✓ Signed until Dec 12, 2027')).toBeOnTheScreen();
+    expect(offeringDates('2026-12-12', '2026-12-12')).toBe('Sat, Dec 12');
+    expect(offeringDates('2026-12-12', '2027-02-06')).toBe('Sat, Dec 12 to Sat, Feb 6');
   });
 
   it('tour issue 10: without the pickup grant the line says the desk keeps the list', () => {
