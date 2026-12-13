@@ -76,6 +76,11 @@ export function cancelRequestTitle(line: Pick<OrderLine, 'description'>): string
   return `Cancel a week: ${line.description}`;
 }
 
+/** One place's request: the week's title and the child it is for. */
+export function requestKey(title: string, subjectPersonId: string | null | undefined): string {
+  return `${title}\u0000${subjectPersonId ?? ''}`;
+}
+
 function CancelSheet({
   open,
   onClose,
@@ -225,15 +230,20 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
   // A request is waiting while its case is open or waiting; once the desk resolves or closes it,
   // it is answered (tour issue 2-2): never "the desk will confirm" after the refund was approved.
   const { requested, answered } = useMemo(() => {
+    // A request is for one place: its title names the week and its subject the child (family
+    // walkthrough issue 30: two children in the same week ask separately, so the title alone
+    // would match Maya's request on Leo's receipt).
     const titles = (done: boolean) =>
       new Set(
         (cases.data?.items ?? [])
           .filter((c) => c.category === 'payment' && ANSWERED.has(c.status) === done)
-          .map((c) => c.title),
+          .map((c) => requestKey(c.title, c.subjectPersonId)),
       );
     const placesIn = (set: ReadonlySet<string>) =>
       places.flatMap((l) =>
-        l.enrollmentId && set.has(cancelRequestTitle(l)) ? [l.enrollmentId] : [],
+        l.enrollmentId && set.has(requestKey(cancelRequestTitle(l), l.participantPersonId))
+          ? [l.enrollmentId]
+          : [],
       );
     const waiting = new Set([...sentNow, ...placesIn(titles(false))]);
     return {

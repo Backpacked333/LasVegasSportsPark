@@ -369,6 +369,39 @@ describe('handoff M 4b Receipt with a refund request', () => {
   });
 });
 
+describe('family walkthrough issue 30: a request is matched to its child, not only its week', () => {
+  it('SPK-REG-010, SPK-SUPPORT-002: another child asking about the same camp week leaves this receipt\'s week open', async () => {
+    const SIBLING = '0192f1a0-0000-7000-8000-000000000003';
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/cases': ok({
+          items: [
+            {
+              id: IDS.policy,
+              category: 'payment',
+              title: 'Cancel a week: Winter Break Camp · week 2',
+              status: 'open',
+              subjectPersonId: SIBLING,
+              createdAt: '2026-10-24T12:00:00.000Z',
+              updatedAt: '2026-10-24T12:00:00.000Z',
+              resolvedAt: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+      }) as never,
+    });
+    render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Cancel a week' }));
+    expect(
+      await screen.findByRole('radio', {
+        name: 'Winter Break Camp · week 2, $116.00 back to your card',
+      }),
+    ).not.toBeDisabled();
+    expect(screen.queryByText('Request sent · the desk will confirm')).toBeNull();
+  });
+});
+
 describe('handoff M 4b Receipt after the desk answered (tour issue 2-2)', () => {
   it('SPK-PAY-008, SPK-SUPPORT-002: a request the desk resolved reads as answered next to its refund, never "the desk will confirm"', async () => {
     const app = createTestApp({
