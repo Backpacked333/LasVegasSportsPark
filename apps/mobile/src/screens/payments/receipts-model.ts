@@ -29,25 +29,29 @@ export interface HistoryRow {
   currency: string;
 }
 
+/**
+ * An order named by its places (weeks, classes): an add-on (hot lunch) or a uniform rides on a
+ * place and is not "one more" of them (tour issue 3-9: two weeks with two hot lunches read
+ * "week 1 + 3 more"). The order must have lines.
+ */
+export function orderWords(order: Order): { title: string; personId: string | null } {
+  const places = order.lines.filter((l) => l.lineKind !== 'addon' && l.lineKind !== 'uniform');
+  const counted = places.length > 0 ? places : order.lines;
+  const first = counted[0] as Order['lines'][number];
+  const more = counted.length - 1;
+  return {
+    title: more > 0 ? `${first.description} + ${more} more` : first.description,
+    personId: first.participantPersonId,
+  };
+}
+
 /** What a payment paid for, and for whom. */
 export function paidFor(
   payment: PaymentAttempt,
   order: Order | undefined,
   obligation: Obligation | undefined,
 ): { title: string; personId: string | null } {
-  if (order && order.lines.length > 0) {
-    // Named by its places (weeks, classes): an add-on (hot lunch) or a uniform rides on a place
-    // and is not "one more" of them (tour issue 3-9: two weeks with two hot lunches read
-    // "week 1 + 3 more").
-    const places = order.lines.filter((l) => l.lineKind !== 'addon' && l.lineKind !== 'uniform');
-    const counted = places.length > 0 ? places : order.lines;
-    const first = counted[0] as Order['lines'][number];
-    const more = counted.length - 1;
-    return {
-      title: more > 0 ? `${first.description} + ${more} more` : first.description,
-      personId: first.participantPersonId,
-    };
-  }
+  if (order && order.lines.length > 0) return orderWords(order);
   if (obligation) {
     return { title: obligation.description, personId: obligation.debtor.personId ?? null };
   }

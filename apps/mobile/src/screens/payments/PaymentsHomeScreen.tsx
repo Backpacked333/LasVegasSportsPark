@@ -71,12 +71,35 @@ type Obligation = Schema<'Obligation'>;
 export const receiptRoute = (paymentId: string) =>
   ({ pathname: '/payments/receipt/[paymentId]', params: { paymentId } }) as Href;
 
+/**
+ * "$222 due in all · 4 to pay" under the next payment, per currency (family walkthrough issue 9:
+ * the next payment, everyone's total and one person's amount due read as three disagreeing
+ * totals). Null with one fee.
+ */
+export function dueInAll(open: readonly Obligation[]): string | null {
+  if (open.length < 2) return null;
+  const byCurrency = new Map<string, number>();
+  for (const o of open) {
+    byCurrency.set(
+      o.totals.currency,
+      (byCurrency.get(o.totals.currency) ?? 0) + o.totals.remainingMinor,
+    );
+  }
+  const sums = [...byCurrency].map(([currency, minor]) => formatMoney(minor, currency));
+  return `${sums.join(' and ')} due in all · ${open.length} to pay`;
+}
+
 function NextPayment({
   fee,
+  who,
+  inAll,
   onPay,
   onManage,
 }: {
   fee: Obligation;
+  /** Whom the fee is for ("Maya"), null when it is the account holder's own. */
+  who: string | null;
+  inAll: string | null;
   onPay: () => void;
   /** Opens "Manage plan"; null while the organization does not offer plans (**Proposed**, DEC-117). */
   onManage: (() => void) | null;
@@ -91,7 +114,12 @@ function NextPayment({
       <Text style={styles.nextAmount}>
         {formatMoney(fee.totals.remainingMinor, fee.totals.currency)}
       </Text>
-      <Text style={styles.nextLine}>{`${due} · ${fee.description}`}</Text>
+      <Text style={styles.nextLine}>{[due, fee.description, who].filter(Boolean).join(' · ')}</Text>
+      {inAll ? (
+        <Text style={styles.nextLine} testID="payments-due-in-all">
+          {inAll}
+        </Text>
+      ) : null}
       <View style={styles.nextButtons}>
         <View style={styles.flex}>
           <Pressable
@@ -226,6 +254,12 @@ function PaymentsHome() {
     items.flatMap((p) => (p.obligationId && !p.orderId ? [p.obligationId] : [])),
     payments.data !== undefined,
   );
+  // A row is named by what it paid for; until those reads answered (or failed) the history waits,
+  // so it never reads "Payment · Today" first and the names a moment later (family walkthrough
+  // issue 35).
+  const naming = [details, orders, obligations].some((records) =>
+    Object.values(records).some((r) => r.loading),
+  );
   const dataOf = <T,>(records: Record<string, { data?: T }>) =>
     Object.fromEntries(Object.entries(records).map(([id, r]) => [id, r.data]));
   const rows = historyRows(
@@ -234,9 +268,13 @@ function PaymentsHome() {
     dataOf(orders as never),
     dataOf(obligations as never),
   );
-  const next = [...reads.obligations]
+  const openFees = [...reads.obligations]
     .filter((o) => o.status === 'open' && o.totals.remainingMinor > 0)
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  const next = openFees[0];
+  const nextFor = next?.debtor.personId
+    ? (people.find((p) => p.id === next.debtor.personId && !p.self)?.givenName ?? null)
+    : null;
   const permissions = usePermissions();
   const savedCardsOn = permissions.isCapabilityEnabled('saved_payment_methods') === true;
   const documentsOn = useMoneyDocuments();
@@ -265,6 +303,8 @@ function PaymentsHome() {
         <View ref={payRef} collapsable={false}>
           <NextPayment
             fee={next}
+            who={nextFor}
+            inAll={dueInAll(openFees)}
             onPay={() => setPaying(next)}
             onManage={plansOn ? () => setManaging(true) : null}
           />
@@ -332,7 +372,7 @@ function PaymentsHome() {
           History
         </Text>
         <Pressable
-          onPress={() => router.push('/payments/all' as Href)}
+          onPress={() => router.push('/payments/all?show=everyone' as Href)}
           accessibilityRole="button"
           accessibilityLabel="Filter: every payment, receipt and order"
           style={styles.filter}
@@ -345,7 +385,20 @@ function PaymentsHome() {
         label="your payments"
         empty={{ title: 'No payments yet', description: '' }}
       >
-        {() => <HistoryList rows={rows} />}
+        {() =>
+          naming ? (
+            <Text
+              variant="footnote"
+              tone="muted"
+              style={styles.loadingNames}
+              testID="payments-history-loading"
+            >
+              Loading your payments…
+            </Text>
+          ) : (
+            <HistoryList rows={rows} />
+          )
+        }
       </QueryBoundary>
 
       <PaySheet
@@ -410,6 +463,7 @@ export function PaymentsHomeScreen() {
 
 const useStyles = makeStyles(({ colors }) => ({
   flex: { flex: 1, gap: 2 },
+  loadingNames: { paddingHorizontal: layout.gutter },
   next: {
     marginHorizontal: layout.gutter,
     marginTop: spacing.sm,

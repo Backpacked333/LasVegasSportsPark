@@ -28,11 +28,14 @@
  * and recovery required: "Payment processing" and "Payment outcome being confirmed. Do not pay
  * again." on the rows and the detail.
  */
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { illustrations } from '../../artwork/manifest';
+import type { Schema } from '@sportspark/api-client';
 import { useApiPages } from '../../api/useApiPages';
+import { useHousehold } from '../../features/home/household';
+import { useApiRecords } from '../../features/money/records';
 import { liveAttemptStatus, obligationAmounts } from '../../features/money/payment-lists';
 import { PeopleGate } from '../../features/money/PeopleGate';
 import type { AccountPerson } from '../../features/money/people';
@@ -52,13 +55,36 @@ import { MyContributionsList } from '../teams/MyContributionsScreen';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { MoneySummary } from './MoneySummary';
 import { MyOrdersList, MyPaymentsList, MyReceiptsList, NeedsAttention } from './MoneyLists';
+import { orderWords } from './receipts-model';
 
 export { obligationAmounts };
+
+/**
+ * A balance's row title: an order's places and whom they are for ("Winter Break Camp · week 1 +
+ * 1 more · Leo"), else the API's description.
+ */
+export function obligationTitle(
+  obligation: Obligation,
+  order: Schema<'Order'> | undefined,
+  nameOf: (personId: string) => string | null,
+): string {
+  if (!order || order.lines.length === 0) return obligation.description;
+  const what = orderWords(order);
+  const who = what.personId ? nameOf(what.personId) : null;
+  return who ? `${what.title} · ${who}` : what.title;
+}
 
 function ObligationRows({ items }: { items: readonly Obligation[] }) {
   const router = useRouter();
   const now = useNow();
   const zone = useKnownFacilityZone().zone;
+  // A checkout's balance is described by the API as "Registration order": its order's places say
+  // what it was for and whom (family walkthrough issue 10), as the receipt names them.
+  const orders = useApiRecords(
+    '/orders/{id}',
+    items.flatMap((o) => (o.orderId ? [o.orderId] : [])),
+  );
+  const { names } = useHousehold();
   return (
     <View accessibilityRole="list">
       {items.map((obligation) => {
@@ -66,7 +92,11 @@ function ObligationRows({ items }: { items: readonly Obligation[] }) {
         return (
           <ListRow
             key={obligation.id}
-            title={obligation.description}
+            title={obligationTitle(
+              obligation,
+              obligation.orderId ? orders[obligation.orderId]?.data : undefined,
+              (id) => names.get(id) ?? null,
+            )}
             detail={obligationAmounts(obligation)}
             // A payment on its way is the status that matters: "do not pay again" (SPK-PAY-007).
             status={live ? liveAttemptStatus(live) : obligationStatus(obligation, now, zone)}
@@ -133,7 +163,14 @@ const VIEWS: readonly { value: PaymentsView; label: string }[] = [
   { value: 'contributions', label: 'Your share' },
 ];
 
-export function PaymentsScreen({ initialView = 'balances' }: { initialView?: PaymentsView }) {
+export function PaymentsScreen({
+  initialView = 'balances',
+  startWithEveryone = false,
+}: {
+  initialView?: PaymentsView;
+  /** Open "What's due" on "Everyone" (from Payments › Filter; no person id in the route). */
+  startWithEveryone?: boolean;
+}) {
   const styles = useStyles();
   const [view, setView] = useState<PaymentsView>(initialView);
   const { refreshing, onRefresh } = usePullToRefresh();
@@ -151,7 +188,7 @@ export function PaymentsScreen({ initialView = 'balances' }: { initialView?: Pay
           testID="payments-views"
         />
         {view === 'balances' ? (
-          <PeopleGate pickerLabel="Show payments of">
+          <PeopleGate pickerLabel="Show payments of" everyone startWithEveryone={startWithEveryone}>
             {(person) => (
               <View key={person.personId}>
                 <MoneySummary person={person} />
@@ -175,10 +212,11 @@ const useStyles = makeStyles(() => ({
 
 /** Route component for app/payments/index.tsx. */
 export function PaymentsRoute() {
+  const { show } = useLocalSearchParams<{ show?: string }>();
   return (
     <>
       <Stack.Screen options={{ title: 'Payments' }} />
-      <PaymentsScreen />
+      <PaymentsScreen startWithEveryone={show === 'everyone'} />
     </>
   );
 }

@@ -21,7 +21,8 @@ import {
   receipt,
 } from '../../../features/money/testing/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
-import { PaymentsHomeScreen } from '../PaymentsHomeScreen';
+import { dueInAll, PaymentsHomeScreen } from '../PaymentsHomeScreen';
+import { obligationTitle } from '../PaymentsScreen';
 import { ReceiptScreen } from '../ReceiptScreen';
 import { historyRows, refundWords, rowAmount } from '../receipts-model';
 
@@ -242,7 +243,76 @@ describe('handoff M 4a Payments & receipts', () => {
     fireEvent.press(
       screen.getByRole('button', { name: 'Filter: every payment, receipt and order' }),
     );
-    expect(mockPush).toHaveBeenLastCalledWith('/payments/all');
+    expect(mockPush).toHaveBeenLastCalledWith('/payments/all?show=everyone');
+  });
+
+  it("SPK-PAY-004 (family walkthrough issue 9): the next payment names whom it is for and the total due in all, so it agrees with You's Due now", async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /obligations': (req: { query: Record<string, string> }) =>
+          fakeResponse(200, {
+            items:
+              req.query.debtorPersonId === IDS.child
+                ? [
+                    obligation({
+                      description: 'Spring Rec League',
+                      debtor: { kind: 'person', personId: IDS.child, teamEntryId: null },
+                      totals: { ...obligation().totals, amountMinor: 12000, remainingMinor: 12000 },
+                      dueAt: '2026-10-30T01:00:00.000Z',
+                    }),
+                  ]
+                : [
+                    obligation({
+                      id: IDS.obligationB,
+                      description: 'Field 1 rental',
+                      debtor: { kind: 'person', personId: IDS.self, teamEntryId: null },
+                      totals: { ...obligation().totals, amountMinor: 10200, remainingMinor: 10200 },
+                      dueAt: '2026-11-30T01:00:00.000Z',
+                    }),
+                  ],
+            nextCursor: null,
+          }),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const next = await screen.findByTestId('payments-next');
+    expect(await within(next).findByText(/Spring Rec League · Maya$/)).toBeOnTheScreen();
+    expect(await within(next).findByTestId('payments-due-in-all')).toHaveTextContent(
+      '$222.00 due in all · 2 to pay',
+    );
+    expect(dueInAll([])).toBeNull();
+  });
+
+  it('family walkthrough issue 35: the history waits for what each payment paid for, never "Payment" first', async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /orders/{id}': async () => {
+          await held;
+          return fakeResponse(200, camp);
+        },
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('payments-history-loading')).toBeOnTheScreen();
+    expect(screen.queryByText('Payment')).toBeNull();
+    answer();
+    const history = await screen.findByTestId('payments-history');
+    expect(
+      await within(history).findByText('Winter Break Camp · week 1 + 1 more'),
+    ).toBeOnTheScreen();
+    expect(app.fake.requests.some((r) => r.route === '/orders/{id}')).toBe(true);
+  });
+
+  it('family walkthrough issue 10: a checkout balance is named by its order\'s places and child, not "Registration order"', () => {
+    const fee = obligation({ description: 'Registration order', orderId: camp.id });
+    expect(obligationTitle(fee as never, camp as never, () => 'Maya')).toBe(
+      'Winter Break Camp · week 1 + 1 more · Maya',
+    );
+    expect(obligationTitle(fee as never, undefined, () => 'Maya')).toBe('Registration order');
   });
 
   it('pure parts: only payments that went through, refunds after their payment, amounts', () => {
@@ -370,7 +440,7 @@ describe('handoff M 4b Receipt with a refund request', () => {
 });
 
 describe('family walkthrough issue 30: a request is matched to its child, not only its week', () => {
-  it('SPK-REG-010, SPK-SUPPORT-002: another child asking about the same camp week leaves this receipt\'s week open', async () => {
+  it("SPK-REG-010, SPK-SUPPORT-002: another child asking about the same camp week leaves this receipt's week open", async () => {
     const SIBLING = '0192f1a0-0000-7000-8000-000000000003';
     const app = createTestApp({
       routes: routes({
