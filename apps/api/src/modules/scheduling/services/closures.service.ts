@@ -176,6 +176,7 @@ export class ClosuresService implements ClosurePort {
         input.interval,
       );
       const id = newId();
+      const previewedAt = this.clock.now();
       await trx
         .insertInto('closures')
         .values({
@@ -191,6 +192,10 @@ export class ClosuresService implements ClosurePort {
           resolution: null,
           applied_at: null,
           lifted_at: null,
+          // The preview a pending closure keeps is dated by the injected clock, as every other
+          // instant on it (SPK-SCHED-008; walkthrough wording: not the database's own clock).
+          created_at: previewedAt,
+          updated_at: previewedAt,
         })
         .execute();
       await this.audit.record(trx, {
