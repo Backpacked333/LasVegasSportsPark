@@ -11,7 +11,7 @@
  * (`PATCH /v1/fixture-specifications/{id}`, CMP-12) with its `expectedRevision`; compressed play
  * (games per team per day, officials per game, CMP-15) is part of the summary.
  */
-import type { Schema } from '@sportspark/api-client';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -183,6 +183,56 @@ function SpecificationSummary({
   );
 }
 
+/**
+ * Walkthrough issue 11 (SPK-FIX-001): a plan's games per team follow from its teams and how often
+ * they meet; once a team joins the division, the stored number no longer matches and the API
+ * refuses the run (`games_per_team_inconsistent`). The refusal names the number that matches; one
+ * button sets it on the plan (`PATCH /v1/fixture-specifications/{id}` with the expected revision),
+ * then the run can be sent again.
+ */
+function MatchTheTeams({
+  spec,
+  error,
+  onFixed,
+}: {
+  spec: Specification;
+  error: ApiError | null;
+  onFixed: () => void;
+}) {
+  const update = useApiCommand('patch', '/fixture-specifications/{id}', {
+    invalidate: keys('/fixture-specifications/{id}', '/divisions/{id}/fixture-specifications'),
+  });
+  const details = (error?.details ?? {}) as {
+    code?: unknown;
+    teams?: unknown;
+    expectedGamesPerTeam?: unknown;
+  };
+  if (details.code !== 'games_per_team_inconsistent') return null;
+  const expected =
+    typeof details.expectedGamesPerTeam === 'number' ? details.expectedGamesPerTeam : null;
+  if (expected === null) return null;
+  const send = () =>
+    void update
+      .submit({
+        path: { id: spec.id },
+        body: { gamesPerTeam: expected, expectedRevision: spec.revision },
+      })
+      .then(onFixed)
+      .catch(() => undefined);
+  return (
+    <div className="actions" data-code="games_per_team_inconsistent">
+      <p className="caption">
+        The division has {String(details.teams)} teams now; meeting {spec.opponentFrequency}{' '}
+        {spec.opponentFrequency === 1 ? 'time' : 'times'}, each plays {expected} games.
+      </p>
+      <CommandButton busy={update.isProcessing} onClick={send}>
+        Set the plan to {expected} games each
+      </CommandButton>
+      <CommandError error={update.error} onRetry={send} onReload={() => update.reset()} />
+    </div>
+  );
+}
+
 function GenerateForm({
   spec,
   entries,
@@ -294,6 +344,7 @@ function GenerateForm({
           </p>
         ) : null}
         <CommandError error={generate.error} onRetry={submit} />
+        <MatchTheTeams spec={spec} error={generate.error} onFixed={() => generate.reset()} />
       </form>
       {generate.status === 'success' && generate.data ? (
         <>

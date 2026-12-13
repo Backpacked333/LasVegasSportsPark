@@ -330,6 +330,38 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     expect(screen.getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
   });
 
+  it('SPK-FIX-001 (walkthrough issue 11): a plan whose games per team no longer match its teams offers the matching number in place, sent with the expected revision', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': fail(
+          400,
+          'VALIDATION_FAILED',
+          'correct_input',
+          {
+            message: '5 teams meeting 2 times play 8 games each, not 6.',
+            details: {
+              code: 'games_per_team_inconsistent',
+              teams: 5,
+              opponentFrequency: 2,
+              gamesPerTeam: 6,
+              expectedGamesPerTeam: 8,
+            },
+          },
+        ),
+        'PATCH /fixture-specifications/{id}': ok(specification({ gamesPerTeam: 8 })),
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByRole('button', { name: 'Run a check' }));
+    await user.click(await screen.findByRole('button', { name: 'Set the plan to 8 games each' }));
+    await waitFor(() => expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(true));
+    const patch = app.fake.requests.find((r) => r.method === 'PATCH');
+    expect(patch?.body).toEqual({ gamesPerTeam: 8, expectedRevision: specification().revision });
+    expect(patch?.headers['idempotency-key']).toBeTruthy();
+  });
+
   it('disables generation offline and says it needs a connection (offline state)', async () => {
     const app = createTestApp({ routes: specRoutes });
     render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
