@@ -192,6 +192,17 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     expect(screen.queryByText(/Loading name/)).toBeNull();
   });
 
+  it('family walkthrough issue 36 (SPK-UX-009): while the cart naming the people is still being read, Done never says " is in."', async () => {
+    renderOutcome({
+      routes: routes({ 'GET /baskets/{id}': () => new Promise<Response>(() => undefined) }),
+    });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Registration confirmed.' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/^ ?is in\.$/)).toBeNull();
+  });
+
   it('handoff 1g: Done shows the success illustration and plays one success haptic, never again on a re-read', async () => {
     const app = renderOutcome({ routes: routes() });
     expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();

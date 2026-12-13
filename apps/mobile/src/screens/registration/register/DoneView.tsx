@@ -55,6 +55,7 @@ type PlacementRequest = Schema<'PlacementRequest'>;
 
 /** "Maya is in.", "Maya and Leo are in.", "You're in." */
 export function inHeadline(names: readonly string[]): string {
+  if (names.length === 0) return 'Registration confirmed.';
   if (names.length === 1 && names[0] === 'You') return "You're in.";
   return `${namesList(names)} ${names.length > 1 ? 'are' : 'is'} in.`;
 }
@@ -239,9 +240,12 @@ export function DoneView({
   // Tour issue 12: until every name is read the headline says what is known, never
   // "Loading name… is in." (shown and announced).
   const shownNames = people.map(names);
-  const headline = shownNames.some((n) => n === LOADING_NAME)
-    ? 'Registration confirmed.'
-    : inHeadline(shownNames);
+  // Nor " is in." while the cart (whose lines name the people) is still being read (family
+  // walkthrough issue 36).
+  const headline =
+    shownNames.length === 0 || shownNames.some((n) => n === LOADING_NAME || n.trim() === '')
+      ? 'Registration confirmed.'
+      : inHeadline(shownNames);
   const sub = [activityName, checkout.receipt ? 'Your receipt is under You › Payments.' : null]
     .filter(Boolean)
     .join('. ');
