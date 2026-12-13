@@ -16,7 +16,6 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useFacilities } from './facilities';
 import { CheckboxGroup, SelectField } from './fields';
 import { formatInstant, formatMoney } from './format';
-import { PENDING } from './pending';
 
 type Options = Schema<'OfferingPurchaseOptions'>;
 type Tier = Options['tiers'][number];
