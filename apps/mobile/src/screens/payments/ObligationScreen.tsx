@@ -83,6 +83,7 @@ import {
   type PaymentAttempt,
   type PaymentOutcome,
   type Receipt,
+  failureWords,
 } from '../../features/money/status';
 import {
   Actions,
@@ -209,7 +210,9 @@ function PaymentResult({
       : attempt.status === 'processing' || attempt.status === 'created'
         ? 'The provider is still working on this payment. Do not pay again.'
         : attempt.status === 'failed' && attempt.failureReason
-          ? `${attempt.failureReason}. Nothing was charged; you can try another payment.`
+          ? /^[a-z0-9_]+$/u.test(attempt.failureReason)
+            ? `${failureWords(attempt.failureReason)} You can try another payment.`
+            : `${attempt.failureReason}. Nothing was charged; you can try another payment.`
           : null;
   const overpaid = outcome.overpaymentCreditId
     ? 'The amount beyond the balance is held as a credit awaiting approval.'

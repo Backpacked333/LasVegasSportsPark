@@ -249,6 +249,29 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     expect(sent?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
+  it('SPK-PAY-007 (family walkthrough issue 15): a declined card is said in words, its code kept for support, and the request waits for a payment rather than "Processing"', async () => {
+    renderOutcome({
+      routes: routes({
+        'GET /registration-checkouts/{id}': {
+          status: 200,
+          body: checkout({
+            status: 'awaiting_payment',
+            payment: payment({ status: 'failed', failureReason: 'card_declined' }),
+            receipt: null,
+            nextAction: 'retry_payment',
+          }),
+        },
+        'GET /operations/{id}': { status: 200, body: operation('running') },
+      }),
+    });
+    expect(
+      await screen.findByText("Your bank said no to this card. You weren't charged."),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('card_declined')).toBeNull();
+    expect(await screen.findByLabelText('Request status: Waiting for a payment')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Request status: Processing')).toBeNull();
+  });
+
   it('§4.11: recovery required and compensation are explicit, never "confirmed" or "failed"', async () => {
     const app = renderOutcome({
       routes: routes({

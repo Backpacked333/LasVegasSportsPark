@@ -28,6 +28,8 @@
  * known status is shown with its age. The checkout's status and the payment's are announced to
  * screen readers when they appear and whenever a re-read changes them (`ui/announce`, SPK-UX-009).
  */
+import { failureWords } from '../../features/money/status';
+import { SupportDetails } from '../../ui/SupportDetails';
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -239,9 +241,17 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
   const paymentExplanation =
     payment?.status === 'unknown'
       ? 'Do not pay again. The payment provider has not confirmed this payment yet; it is being checked. You will not be charged twice.'
-      : payment?.status === 'failed' && payment.failureReason && !retryUnknown
-        ? payment.failureReason
+      : payment?.status === 'failed' && !retryUnknown
+        ? failureWords(payment.failureReason)
         : null;
+  // While the payment failed, the registration request waits for a payment, it is not
+  // "Processing" beside "Payment failed" (family walkthrough issue 15).
+  const requestBadge = operation.data
+    ? payment?.status === 'failed' &&
+      (operation.data.status === 'pending' || operation.data.status === 'running')
+      ? { tone: 'warning' as const, label: 'Waiting for a payment' }
+      : operationLabel(operation.data)
+    : null;
   // 1g: once the API reports the checkout completed, Done says what happens next.
   if (completed) {
     return (
@@ -262,15 +272,12 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
         <LiveRegion announcement={status.label}>
           <StatusBadge {...status} testID="outcome-status" />
         </LiveRegion>
-        {operation.data ? (
-          <View
-            accessible
-            accessibilityLabel={`Request status: ${operationLabel(operation.data).label}`}
-          >
+        {requestBadge ? (
+          <View accessible accessibilityLabel={`Request status: ${requestBadge.label}`}>
             <Text variant="caption" tone="muted">
               Request status
             </Text>
-            <StatusBadge {...operationLabel(operation.data)} />
+            <StatusBadge {...requestBadge} />
           </View>
         ) : null}
       </Section>
@@ -285,6 +292,9 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
               value={formatMoney(payment.amountMinor, payment.currency)}
             />
             {paymentExplanation ? <Text variant="body">{paymentExplanation}</Text> : null}
+            {payment.status === 'failed' && payment.failureReason ? (
+              <SupportDetails errorCode={payment.failureReason} reference={payment.id} />
+            ) : null}
           </LiveRegion>
           {payment.status === 'action_required' ? (
             DevPaymentMethodPicker ? (

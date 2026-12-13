@@ -32,7 +32,7 @@ import {
 import { PAYMENT_EFFECT_KEYS } from '../../features/money/payment-effects';
 import { useNameOf } from '../../features/money/people';
 import { moneyRoutes, param } from '../../features/money/routes';
-import { paymentIsUnresolved, paymentStatus } from '../../features/money/status';
+import { failureWords, paymentIsUnresolved, paymentStatus } from '../../features/money/status';
 import { registrationRoutes } from '../../features/registration/routes';
 import { teamRoutes } from '../../features/teams/routes';
 import { useConnectivity } from '../../providers/AppProviders';
@@ -151,8 +151,8 @@ function PaymentDetailView({
             The provider is still working on this payment. Do not pay again.
           </Text>
         ) : null}
-        {payment.status === 'failed' && payment.failureReason ? (
-          <Text variant="body">{`${payment.failureReason}. Nothing was charged.`}</Text>
+        {payment.status === 'failed' ? (
+          <Text variant="body">{failureWords(payment.failureReason)}</Text>
         ) : null}
         {payment.status === 'action_required' ? (
           <StateView
