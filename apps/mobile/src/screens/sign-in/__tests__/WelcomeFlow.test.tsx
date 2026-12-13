@@ -13,9 +13,10 @@ import { createTestApp } from '../../../testing/test-app';
 import { WelcomeFlow, WRONG_CODE } from '../WelcomeFlow';
 
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
-  useRouter: () => ({ push: jest.fn(), replace: mockReplace, back: jest.fn() }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace, back: jest.fn() }),
 }));
 beforeEach(() => mockReplace.mockClear());
 
@@ -79,6 +80,19 @@ const household = (others: number) => ({
 });
 
 describe('handoff M 5a Welcome', () => {
+  it('SPK-SCHED-010 (family walkthrough issue 12): where the organization is known, the welcome offers a look around without signing in', () => {
+    const app = createTestApp({ session: null, config: { organizationSlug: 'dev' } });
+    render(<WelcomeFlow port={port()} />, { wrapper: app.wrapper });
+    fireEvent.press(screen.getByRole('button', { name: 'Look around without signing in' }));
+    expect(mockPush).toHaveBeenCalledWith('/discover');
+  });
+
+  it('without a known organization there is nothing public to look at, so no such link', () => {
+    const app = createTestApp({ session: null });
+    render(<WelcomeFlow port={port()} />, { wrapper: app.wrapper });
+    expect(screen.queryByTestId('welcome-browse')).toBeNull();
+  });
+
   it('one field for phone or email; "Send me a code" is active once it looks like one; Apple and Google are proposed', async () => {
     const app = createTestApp({ session: null });
     const p = port();

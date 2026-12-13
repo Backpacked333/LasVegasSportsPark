@@ -112,6 +112,10 @@ function Welcome({
 }) {
   const styles = useStyles();
   const theme = useTheme();
+  const router = useRouter();
+  // Explore, today's schedule and the standings need no sign-in where the organization is known
+  // (SPK-SCHED-010): the welcome says so (family walkthrough issue 12).
+  const browsable = Boolean(useApp().services.config.organizationSlug);
   const offline = useConnectivity().reachable === false;
   const [entry, setEntry] = useState('');
   const kind = contactKind(entry);
@@ -181,6 +185,17 @@ function Welcome({
         <Text style={[styles.small, styles.center]}>
           No password. New here? The same steps create your account.
         </Text>
+        {browsable ? (
+          <Pressable
+            onPress={() => router.push('/discover' as Href)}
+            accessibilityRole="button"
+            accessibilityHint="Opens Explore, today's schedule and the standings without signing in"
+            style={styles.browse}
+            testID="welcome-browse"
+          >
+            <Text style={[styles.browseText, styles.center]}>Look around without signing in</Text>
+          </Pressable>
+        ) : null}
         {extra}
       </View>
     </View>
@@ -480,6 +495,8 @@ const useStyles = makeStyles(({ colors }) => ({
   proposedLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   small: { ...fonts.regular, fontSize: 12, lineHeight: 17, color: colors.nightMuted },
   center: { textAlign: 'center' },
+  browse: { minHeight: MIN_TOUCH_SIZE, justifyContent: 'center' },
+  browseText: { ...fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.floodlight },
   errorOnNight: { ...type.callout, color: colors.onNight },
   code: { paddingHorizontal: layout.gutter, gap: spacing.sm },
   back: {
