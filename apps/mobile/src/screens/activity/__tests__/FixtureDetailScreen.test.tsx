@@ -103,9 +103,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       'Changed. Was: Sun, Oct 25, 9:00 AM to 10:30 AM PDT at Pitch 1. Now: Sun, Oct 25, 10:00 AM to 11:30 AM PDT at Pitch 2',
     );
     expect(screen.getByText(/Adult 7v7 \(version 2\), Fall 2026, Division 2\./)).toBeOnTheScreen();
-    expect(
-      screen.getByText(/Lions: 5 available, 1 unavailable, 0 tentative, 4 no response/),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(/Lions: Going 5, Maybe 0, Not going 1, No answer 4/)).toBeOnTheScreen();
     expect(
       screen.getByLabelText(
         'Arrival guidance for this activity. Check in at the front desk when you arrive.',

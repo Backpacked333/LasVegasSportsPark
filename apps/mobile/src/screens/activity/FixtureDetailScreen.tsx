@@ -36,6 +36,7 @@ import { Text, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { pendingMessage } from '../../copy/pending';
 import { teamRoutes } from '../../features/teams/routes';
+import { availabilitySummaryText } from '../../features/teams/status';
 import {
   awayOf,
   fixtureRequiredAction,
@@ -88,9 +89,12 @@ type ResultRevision = Schema<'ResultRevision'>;
 
 export { fixtureTitle };
 
+/**
+ * The team's answers in the words the family answers with ("Going 5, Maybe 0, Not going 1, No
+ * answer 4"; family walkthrough issue 3), never the raw states.
+ */
 function availabilityLine(side: FixtureSide): string {
-  const a = side.availability;
-  return `${side.teamName}: ${a.available} available, ${a.unavailable} unavailable, ${a.tentative} tentative, ${a.noResponse} no response`;
+  return `${side.teamName}: ${availabilitySummaryText(side.availability)}`;
 }
 
 export function scoreLine(result: ResultRevision, fixture: FixtureDetail): string {

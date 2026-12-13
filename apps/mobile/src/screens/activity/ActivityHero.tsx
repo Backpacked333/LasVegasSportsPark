@@ -34,7 +34,8 @@ export const PLACE_NOT_SHOWN = 'Place not shown yet';
 /** The facts' one name, as the next-activity card reads them. */
 export function factsLabel(model: ActivityCardModel): string {
   return [
-    `For: ${model.participant}`,
+    // An empty participant is a name still being read: nothing is said rather than a stand-in.
+    model.participant ? `For: ${model.participant}` : null,
     model.opponent ? `Against: ${model.opponent}` : null,
     `When: ${whenText(model)}`,
     `Where: ${model.location ?? PLACE_NOT_SHOWN}`,
@@ -77,7 +78,7 @@ export function ActivityHero({
         <View accessible accessibilityLabel={factsLabel(model)} style={styles.tags}>
           <Tag icon="schedule" label={whenText(model)} />
           <Tag icon="location_on" label={model.location ?? PLACE_NOT_SHOWN} />
-          <Tag icon="person" label={`For ${model.participant}`} />
+          {model.participant ? <Tag icon="person" label={`For ${model.participant}`} /> : null}
           {model.opponent ? <Tag icon="sports_soccer" label={`vs ${model.opponent}`} /> : null}
         </View>
         <StatusBadge {...model.status} testID={`${testID}-status`} />

@@ -24,7 +24,8 @@ import { StyleSheet, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { pendingMessage } from '../../copy/pending';
-import { nameOf, useMe, usePersonNames, useSignedIn } from '../../features/today/queries';
+import { usePersonNames } from '../../api/person-names';
+import { UNNAMED_PERSON, useMe, useSignedIn } from '../../features/today/queries';
 import { SectionQueryState } from '../../features/today/read-state';
 import { useSessionActivity, type SessionRef } from '../../features/today/session-activity';
 import { zoneNotice } from '../../features/today/time';
@@ -108,8 +109,23 @@ function SessionContent({
   // copy is no longer shown.
   const revoked = owner.error !== null && presentationForError(owner.error) === 'unavailable';
   const ref = revoked ? null : refOf(sessionId, enrollment.data, booking.data);
-  const names = usePersonNames(ref ? [ref.personId] : [], me.data);
-  const activity = useSessionActivity(ref, ref ? nameOf(names, ref.personId) : '', {
+  // Whom the session is for: "You", else the child's given name once it is read (family
+  // walkthrough: never "For Family member" while the name is still on its way); the neutral word
+  // only when the API does not name the person to this account (§4.10, §4.14).
+  const selfId = me.data?.principal.personId ?? null;
+  const other = ref && me.data && ref.personId !== selfId ? [ref.personId] : [];
+  const names = usePersonNames(other);
+  const entry = ref ? names.get(ref.personId) : undefined;
+  const participant = !ref
+    ? ''
+    : ref.personId === selfId
+      ? 'You'
+      : entry?.state === 'ready'
+        ? entry.name.givenName
+        : entry?.state === 'unavailable' || entry?.state === 'error'
+          ? UNNAMED_PERSON
+          : '';
+  const activity = useSessionActivity(ref, participant, {
     sessionBooking: booking.data,
   });
 

@@ -130,6 +130,41 @@ describe('SCR-C-20 SessionDetailScreen', () => {
     expect(screen.queryByText(/Morgan|2016/)).toBeNull();
   });
 
+  it('SPK-UX-003 (family walkthrough): the session names the child, never "For Family member" while the name is read', async () => {
+    let release: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    const later = names({ [CHILD]: 'Sam' });
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      {
+        'GET /person-names': async (req) => {
+          await answered;
+          return (later as (r: typeof req) => Response | Promise<Response>)(req);
+        },
+      },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(within(card).queryByText(/Family member/)).toBeNull();
+    expect(within(card).queryByText(/^For /)).toBeNull();
+    release();
+    expect(await within(card).findByText('For Sam')).toBeOnTheScreen();
+    expect(within(card).queryByText(/Family member/)).toBeNull();
+  });
+
+  it('family walkthrough: a session with its own space names it in full, as Home does ("Court 2", never the offering\'s place)', async () => {
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      { 'GET /offerings/{id}/sessions': ok([session({ location: { label: 'Court 2' } })]) },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(
+      await within(card).findByLabelText(
+        'For: Sam. When: Sat, Oct 24, 10:00 AM to 11:00 AM PDT. Where: Main Park, Court 2',
+      ),
+    ).toBeOnTheScreen();
+    expect(within(card).queryByText(/North field/)).toBeNull();
+  });
+
   it('SPK-COMMS-005: shows the latest change with old and new details in the facility zone', async () => {
     renderSession(
       { sessionId: SESSION, enrollmentId: ENROLLMENT },

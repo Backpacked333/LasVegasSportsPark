@@ -168,8 +168,16 @@ export function useSessionActivity(
 
   const fieldNames = after?.resources.map((r) => r.name).join(', ');
   // The calendar's own place first (the session's label, else the offering's: "Court 2"), so
-  // the card and the Calendar row name one space alike (family walkthrough issue 13).
-  const place = fieldNames || ref?.place || offering.data?.locationLabel || null;
+  // the card and the Calendar row name one space alike (family walkthrough issue 13). A screen
+  // opened from a link has no calendar item: the session's own place comes before the offering's,
+  // as the calendar chooses it, so the session page and Home name the same space ("Court 2",
+  // never the offering's "Court").
+  const place =
+    fieldNames ||
+    ref?.place ||
+    session?.location?.label?.trim() ||
+    offering.data?.locationLabel ||
+    null;
   const model: ActivityCardModel = {
     participant,
     title: offeringName,
