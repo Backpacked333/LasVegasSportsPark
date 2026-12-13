@@ -595,6 +595,37 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
     expect(summary.dead).toBe(0);
   });
 
+  it("SPK-COMMS-005 (family walkthrough issue 40): a game called off that was still to come stays in the team's upcoming games, as canceled", async () => {
+    const created = await post('/fixtures', leagueManager, {
+      seasonId: season.seasonId,
+      homeEntryId: lions.teamEntryId,
+      awayEntryId: tigers.teamEntryId,
+      round: 9,
+      schedule: slot('2027-02-20', '18:00', '19:00'),
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = created.body.fixture.id as string;
+    const canceled = await patch(`/fixtures/${id}`, leagueManager, {
+      action: 'cancel',
+      expectedRevision: created.body.fixture.revision,
+      reason: 'lightning',
+    });
+    expect(canceled.status, JSON.stringify(canceled.body)).toBe(200);
+    expect(canceled.body.fixture).toMatchObject({
+      status: 'canceled',
+      schedulingEventId: null,
+      // the time it would have been played stays on the record
+      scheduledStart: at('2027-02-20', '18:00'),
+    });
+    const workspace = await t.http
+      .get(`/v1/team-entries/${lions.teamEntryId}`)
+      .set(lions.captain.header);
+    const listed = (
+      workspace.body.upcomingFixtures as Array<{ fixture: { id: string; status: string } }>
+    ).find((u) => u.fixture.id === id);
+    expect(listed?.fixture.status).toBe('canceled');
+  });
+
   it('R2-TENANCY-INPUT-02: two 200-character team names give a fixture event title within the scheduling title limit (the notice titles communications builds from it are not covered here)', async () => {
     const longPitch = await seedPitchWithHalves(t.db, {
       organizationId: t.organizationId,

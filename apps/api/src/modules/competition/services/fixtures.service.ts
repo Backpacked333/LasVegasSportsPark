@@ -540,16 +540,19 @@ export class FixturesService implements FixturePort {
             : plan.step === 'cancel_event'
               ? null
               : before.scheduling_event_id,
+          // A canceled game keeps the time it would have been played, so the family can still
+          // see which game was called off (family walkthrough issue 40); a postponed one has no
+          // time until it is scheduled again.
           scheduled_start:
             event && scheduledNow
               ? event.scheduledStart
-              : plan.step === 'cancel_event'
+              : plan.step === 'cancel_event' && nextStatus !== 'canceled'
                 ? null
                 : before.scheduled_start,
           scheduled_end:
             event && scheduledNow
               ? event.scheduledEnd
-              : plan.step === 'cancel_event'
+              : plan.step === 'cancel_event' && nextStatus !== 'canceled'
                 ? null
                 : before.scheduled_end,
           revision: before.revision + 1,

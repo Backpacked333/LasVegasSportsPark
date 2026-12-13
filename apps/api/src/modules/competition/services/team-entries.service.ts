@@ -1361,8 +1361,15 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       .selectAll()
       .where('organization_id', '=', organizationId)
       .where((eb) => eb.or([eb('home_entry_id', '=', id), eb('away_entry_id', '=', id)]))
-      .where('status', 'in', ['unscheduled', 'scheduled', 'postponed'])
-      .where((eb) => eb.or([eb('scheduled_start', 'is', null), eb('scheduled_start', '>=', now)]))
+      // A game called off that was still to come stays listed, as canceled, so the family sees
+      // what happened to it instead of it vanishing (family walkthrough issue 40; SPK-COMMS-005).
+      .where('status', 'in', ['unscheduled', 'scheduled', 'postponed', 'canceled'])
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('scheduled_start', 'is', null), eb('status', '!=', 'canceled')]),
+          eb('scheduled_start', '>=', now),
+        ]),
+      )
       .orderBy(sql`scheduled_start asc nulls last`)
       .orderBy('id')
       .limit(WORKSPACE_UPCOMING_FIXTURES)
