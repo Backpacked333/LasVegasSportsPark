@@ -6,7 +6,8 @@
  *   for phone or email (no password; signing in and signing up are the same steps), and "Send me
  *   a code", active once the entry looks like a phone or an email (`contactKind`). Apple and
  *   Google sign-in skip the code in the design; no identity provider is selected (DEC-018,
- *   §5.2), so they are shown disabled with the "Proposed" tag.
+ *   §5.2), so they are not shown: a family sees only ways to sign in that work, never a button
+ *   that does nothing or an internal status word such as "Proposed" (family walkthrough).
  * - 5b: "Check your texts" (or email), the 6 boxes (one field, filled from the SMS on both
  *   platforms through the one-time-code hints), checked on the 6th digit with no button; a wrong
  *   code shakes the boxes, clears them and says so in words; "Resend in 0:41" counts down on the
@@ -165,23 +166,6 @@ function Welcome({
             {error}
           </LiveText>
         ) : null}
-        <View style={styles.providers}>
-          {['Apple', 'Google'].map((name) => (
-            <View
-              key={name}
-              style={styles.provider}
-              accessible
-              accessibilityLabel={`${name}, proposed: not available yet`}
-              accessibilityState={{ disabled: true }}
-            >
-              <Text style={styles.providerText}>{name}</Text>
-            </View>
-          ))}
-        </View>
-        <View style={styles.proposedLine}>
-          <StatusBadge tone="pending" label="Proposed" />
-          <Text style={styles.small}>Apple and Google sign-in</Text>
-        </View>
         <Text style={[styles.small, styles.center]}>
           No password. New here? The same steps create your account.
         </Text>
@@ -480,19 +464,6 @@ const useStyles = makeStyles(({ colors }) => ({
   floodText: { ...fonts.bold, fontSize: 17, color: colors.onFloodlight },
   floodTextDisabled: { color: colors.nightMuted },
   pressed: { opacity: 0.8 },
-  providers: { flexDirection: 'row', gap: 10 },
-  provider: {
-    flex: 1,
-    height: 50,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.nightLine,
-    alignItems: 'center',
-    justifyContent: 'center',
-    opacity: 0.6,
-  },
-  providerText: { ...fonts.semibold, fontSize: 15, color: colors.onNight },
-  proposedLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   small: { ...fonts.regular, fontSize: 12, lineHeight: 17, color: colors.nightMuted },
   center: { textAlign: 'center' },
   browse: { minHeight: MIN_TOUCH_SIZE, justifyContent: 'center' },

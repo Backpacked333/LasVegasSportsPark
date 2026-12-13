@@ -93,7 +93,7 @@ describe('handoff M 5a Welcome', () => {
     expect(screen.queryByTestId('welcome-browse')).toBeNull();
   });
 
-  it('one field for phone or email; "Send me a code" is active once it looks like one; Apple and Google are proposed', async () => {
+  it('one field for phone or email; "Send me a code" is active once it looks like one; Apple and Google, not chosen yet, are not offered', async () => {
     const app = createTestApp({ session: null });
     const p = port();
     render(<WelcomeFlow port={p} />, { wrapper: app.wrapper });
@@ -103,8 +103,10 @@ describe('handoff M 5a Welcome', () => {
     expect(send).toBeDisabled();
     fireEvent.changeText(screen.getByLabelText('Phone or email'), '(702) 555-0148');
     expect(screen.getByRole('button', { name: 'Send me a code' })).toBeEnabled();
-    expect(screen.getByLabelText('Apple, proposed: not available yet')).toBeDisabled();
-    expect(screen.getByLabelText('Google, proposed: not available yet')).toBeDisabled();
+    // No identity provider is chosen (DEC-018): no button that does nothing, no "Proposed".
+    expect(screen.queryByText(/Apple|Google/)).toBeNull();
+    expect(screen.queryByLabelText(/Apple|Google/)).toBeNull();
+    expect(screen.queryByText(/Proposed/i)).toBeNull();
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Send me a code' })));
     expect(p.requested).toEqual(['(702) 555-0148']);
     expect(await screen.findByRole('header', { name: 'Check your texts' })).toBeOnTheScreen();
