@@ -44,6 +44,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { useInsets } from '../../ui/insets';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { ageBandLabel, formatInstant, formatMoney } from '../../features/registration/format';
@@ -370,10 +371,32 @@ function FormsDetails({
   titleOf: PolicyTitles;
 }) {
   const forms = offering.requiredFormPolicyVersionIds;
+  // The waivers it asks for are needed too (SPK-REG-011): never "No forms are required" above an
+  // eligibility line asking for a waiver (family walkthrough issue 24).
+  const waiversOn =
+    usePermissions({ enabled: signedIn }).isCapabilityEnabled('liability_waivers') === true;
+  const required = useApiQuery({
+    path: '/offerings/{id}/required-waivers',
+    request: { path: { id: offering.id } },
+    enabled: signedIn && waiversOn,
+  });
+  const waivers = waiversOn ? (required.data?.waivers ?? []) : [];
   return (
     <>
+      {waivers.length > 0 ? (
+        <>
+          <Body>
+            {`${waivers.length === 1 ? 'A waiver' : `${waivers.length} waivers`} accepted once for each participant, counting for every activity that asks for ${waivers.length === 1 ? 'it' : 'them'}:`}
+          </Body>
+          {waivers.map((w) => (
+            <Body key={w.policyKey}>{`• ${w.currentVersion?.title ?? 'Waiver'}`}</Body>
+          ))}
+        </>
+      ) : null}
       {forms.length === 0 ? (
-        <Body>No forms are required.</Body>
+        waivers.length > 0 ? null : (
+          <Body>No forms are required.</Body>
+        )
       ) : (
         <>
           <Body>

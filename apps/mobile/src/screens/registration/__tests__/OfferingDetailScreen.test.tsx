@@ -27,6 +27,7 @@ import {
   sessionPattern,
 } from '../OfferingDetailScreen';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
+import { mePermissions } from '../../../testing/test-app';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -97,6 +98,41 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(await screen.findByText('• Medical consent')).toBeOnTheScreen();
     expect(screen.getByText('Program cancellation')).toBeOnTheScreen();
     expect(await screen.findByLabelText(/^Week 1: /)).toBeOnTheScreen();
+  });
+
+  it('SPK-REG-011 (family walkthrough issue 24): "What you\'ll need" names the waiver the activity asks for, never "No forms are required"', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}': {
+          status: 200,
+          body: offering({ requiredFormPolicyVersionIds: [] }),
+        },
+        'GET /me/permissions': mePermissions({ enabled: ['liability_waivers'] }),
+        'GET /offerings/{id}/required-waivers': {
+          status: 200,
+          body: {
+            offeringId: IDS.offering,
+            waivers: [
+              {
+                policyKey: 'liability',
+                currentVersion: {
+                  policyVersionId: IDS.offering,
+                  version: 1,
+                  title: 'Liability waiver (sample wording)',
+                  effectiveFrom: '2026-01-01T00:00:00.000Z',
+                },
+                enforcement: 'warn',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
+    expect(await screen.findByRole('header', { name: 'Autumn Youth Program' })).toBeOnTheScreen();
+    await openFolds("What you'll need");
+    expect(await screen.findByText('• Liability waiver (sample wording)')).toBeOnTheScreen();
+    expect(screen.queryByText('No forms are required.')).toBeNull();
   });
 
   it('SPK-PAY-013: a price for each class is shown with the classes still to come and their product', async () => {
