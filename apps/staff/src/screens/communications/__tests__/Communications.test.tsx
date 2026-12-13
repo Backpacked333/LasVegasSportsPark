@@ -166,6 +166,57 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
 describe('SCR-S-39 MessageComposerScreen', () => {
   beforeEach(() => window.localStorage.clear());
 
+  it('SPK-COMMS-001 (walkthrough issue 14): a division is added to the audience by name, as its approved teams, never by typing record ids', async () => {
+    const user = userEvent.setup();
+    const SEASON = '0192f1a0-0000-7000-8000-0000000005e1';
+    const REC = '0192f1a0-0000-7000-8000-0000000005d2';
+    const PREM = '0192f1a0-0000-7000-8000-0000000005d1';
+    const entry = (id: string, teamName: string, divisionId: string, status = 'approved') => ({
+      id,
+      seasonId: SEASON,
+      divisionId,
+      teamId: id,
+      teamName,
+      status,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /seasons': {
+          status: 200,
+          body: [{ id: SEASON, name: 'Winter season', status: 'active' }],
+        },
+        'GET /divisions': {
+          status: 200,
+          body: [
+            { id: PREM, name: 'Premier' },
+            { id: REC, name: 'Recreational' },
+          ],
+        },
+        'GET /team-entries': {
+          status: 200,
+          body: [
+            entry('0192f1a0-0000-7000-8000-0000000005a1', 'Cactus Kickers', REC),
+            entry('0192f1a0-0000-7000-8000-0000000005a2', 'Sandstorm SC', REC),
+            entry('0192f1a0-0000-7000-8000-0000000005a3', 'Desert Foxes', PREM),
+            entry('0192f1a0-0000-7000-8000-0000000005a4', 'Waiting FC', REC, 'waiting'),
+          ],
+        },
+      }),
+    });
+    render(app.at('/communications/compose'));
+    const teams = await screen.findByRole('group', { name: 'Add teams to the audience' });
+    await user.selectOptions(await within(teams).findByLabelText('Season'), SEASON);
+    await user.selectOptions(await within(teams).findByLabelText('Division'), REC);
+    await user.click(
+      await within(teams).findByRole('button', { name: 'Add every team of Recreational (2)' }),
+    );
+    expect(screen.getByLabelText(/^Team entries/)).toHaveValue(
+      '0192f1a0-0000-7000-8000-0000000005a1\n0192f1a0-0000-7000-8000-0000000005a2',
+    );
+    expect(within(teams).getAllByText('In the audience')).toHaveLength(2);
+    expect(within(teams).queryByText('Waiting FC')).toBeNull();
+  });
+
   it('SPK-COMMS-006: composes against an audience, previews names and a count without contact details, and confirms the send', async () => {
     const user = userEvent.setup();
     let sent = false;

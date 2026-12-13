@@ -50,6 +50,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { AudienceCount } from './AudienceCount';
+import { TeamsPicker } from './TeamsPicker';
 import './communications.css';
 import { GlassCard } from '../../ui/glass/GlassCard';
 
@@ -257,6 +258,12 @@ export function Composer({
                 as === 'participant'
                   ? setSubjects((prev) => appendId(prev, id))
                   : setPersons((prev) => appendId(prev, id))
+              }
+            />
+            <TeamsPicker
+              chosen={idList(teamEntries)}
+              onAdd={(ids) =>
+                setTeamEntries((prev) => ids.reduce((list, id) => appendId(list, id), prev))
               }
             />
             <div className="cm-ids">
