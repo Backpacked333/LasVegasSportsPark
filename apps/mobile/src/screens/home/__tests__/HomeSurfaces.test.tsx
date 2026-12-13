@@ -522,7 +522,7 @@ describe('M 1b Home "Today first"', () => {
     });
     render(<HomeScreen />, { wrapper: app.wrapper });
     const cancelled = await screen.findByTestId('home-cancelled');
-    expect(within(cancelled).getByLabelText(/^Cancelled: /)).toBeOnTheScreen();
+    expect(within(cancelled).getByLabelText(/^Canceled: /)).toBeOnTheScreen();
     fireEvent.press(within(cancelled).getByRole('button', { name: "See what's next" }));
     expect(screen.queryByTestId('home-cancelled')).toBeNull();
     expect(await screen.findByTestId('next-activity-card')).toBeOnTheScreen();

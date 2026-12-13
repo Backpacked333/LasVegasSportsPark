@@ -489,7 +489,7 @@ function NoticeRow({
             {item.kind === 'schedule_changed' || item.kind === 'cancellation' ? (
               <StatusBadge
                 tone={item.kind === 'cancellation' ? 'danger' : 'warning'}
-                label={item.kind === 'cancellation' ? 'Cancelled' : 'Change'}
+                label={item.kind === 'cancellation' ? 'Canceled' : 'Change'}
               />
             ) : null}
             {/* The dot says unread (its name reads "Unread"); other states keep their badge. */}

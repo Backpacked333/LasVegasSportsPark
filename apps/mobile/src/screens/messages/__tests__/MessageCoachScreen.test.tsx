@@ -39,7 +39,7 @@ describe('handoff M 4d Message the coach (SPK-COMMS-010, proposed)', () => {
     expect(await screen.findByText('Desert Foxes U9 · about Maya')).toBeOnTheScreen();
     expect(screen.getByTestId('message-event-open')).toHaveProp(
       'accessibilityLabel',
-      expect.stringMatching(/^Lions vs Tigers, cancelled, /),
+      expect.stringMatching(/^Lions vs Tigers, canceled, /),
     );
     expect(screen.getByText(/Phone numbers and email addresses stay private/)).toBeOnTheScreen();
     expect(screen.queryByText('Proposed')).toBeNull();

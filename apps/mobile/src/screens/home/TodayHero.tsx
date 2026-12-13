@@ -580,9 +580,9 @@ export function CancelledHero({
       accessible={false}
       testID="home-cancelled"
     >
-      <View style={styles.cancelHead} accessible accessibilityLabel={`Cancelled: ${title}`}>
+      <View style={styles.cancelHead} accessible accessibilityLabel={`Canceled: ${title}`}>
         <Icon name="thunderstorm" size={22} color={theme.colors.primaryText} />
-        <Text style={styles.cancelHeadText}>✕ Cancelled</Text>
+        <Text style={styles.cancelHeadText}>✕ Canceled</Text>
       </View>
       <View style={styles.body}>
         <View style={styles.cancelRow}>

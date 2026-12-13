@@ -189,7 +189,7 @@ export function EventCard({
       <Pressable
         onPress={() => router.push(`/fixtures/${card.id}`)}
         accessibilityRole="link"
-        accessibilityLabel={`${card.title}${cancelled ? ', cancelled' : ''}${when ? `, ${when}` : ''}`}
+        accessibilityLabel={`${card.title}${cancelled ? ', canceled' : ''}${when ? `, ${when}` : ''}`}
         accessibilityHint="Opens the game"
         style={styles.eventHead}
         testID="message-event-open"
@@ -199,7 +199,7 @@ export function EventCard({
         <View style={styles.flex}>
           <Text variant="callout" style={styles.bold}>
             {card.title}
-            {cancelled ? ' cancelled' : ''}
+            {cancelled ? ' canceled' : ''}
           </Text>
           {when ? (
             <Text variant="footnote" tone="muted">
