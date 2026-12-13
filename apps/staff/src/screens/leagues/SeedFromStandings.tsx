@@ -24,6 +24,7 @@ import {
 } from '../../features/competition/fields';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type BracketNode = Schema<'BracketNode'>;
 type Slot = 'home' | 'away';
@@ -55,7 +56,7 @@ function SeedRefusal({
             ? `${pending} ${pending === 1 ? 'fixture has' : 'fixtures have'} no official result yet. Seed the node once every result of the table is official.`
             : error.message}
         </p>
-        <p className="caption">Error code: {error.code} (STANDINGS_NOT_FINAL)</p>
+        <ErrorReference error={error} detail="STANDINGS_NOT_FINAL" />
       </section>
     );
   }
@@ -77,7 +78,7 @@ function SeedRefusal({
             ))}
           </ul>
         ) : null}
-        <p className="caption">Error code: {error.code} (UNRESOLVED_TIE)</p>
+        <ErrorReference error={error} detail="UNRESOLVED_TIE" />
       </section>
     );
   }

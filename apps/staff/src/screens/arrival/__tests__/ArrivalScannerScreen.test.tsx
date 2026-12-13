@@ -24,6 +24,7 @@ import {
   visit,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
 
@@ -149,7 +150,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     expect(
       await screen.findByText('Pass not recognised. Check the reference or scan it again.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Error code: NOT_FOUND')).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'NOT_FOUND')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'People on this pass' })).toBeNull();
   });
 
@@ -672,7 +673,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     );
     await user.click(within(panel).getByRole('button', { name: 'Check in' }));
     await user.click(await within(panel).findByRole('button', { name: 'Check again' }));
-    expect(await within(panel).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'STALE_REVISION')).toBeInTheDocument();
     // The held evaluation stays on screen; nothing is shown as checked in.
     expect(within(panel).getByText('Check-in held: Junior skills, session 2')).toBeInTheDocument();
   });
@@ -694,7 +695,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     await user.click(within(search).getByRole('button', { name: 'Search' }));
     const unavailable = await screen.findByTestId('person-search-unavailable');
     expect(unavailable).toHaveTextContent('Person search not available');
-    expect(unavailable).toHaveTextContent('Error code: ACCESS_DENIED');
+    expect(getErrorCode(unavailable, 'ACCESS_DENIED')).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Arrival and attendance screens' }),
     ).toBeInTheDocument();

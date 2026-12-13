@@ -13,10 +13,11 @@ import { useNow } from '../../providers/AppProviders';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatMoney, humanize, shortRef } from './format';
+import { formatMoney, humanize } from './format';
 import { PAYMENT_STATUS } from './labels';
 import { PersonName } from './names';
 import { useInstant } from './facilities';
+import { providerLabel } from '../../ui/codes';
 
 type Attempt = Schema<'PaymentAttempt'>;
 
@@ -35,8 +36,8 @@ function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boole
     <li>
       <div className="row-text">
         <Link className="row-title" to={`/finance/payments/${attempt.id}`}>
-          {formatMoney(attempt.amountMinor, attempt.currency)} · {humanize(attempt.purpose)} ·
-          attempt {shortRef(attempt.id)}
+          {formatMoney(attempt.amountMinor, attempt.currency)} · {humanize(attempt.purpose)} payment
+          attempt
         </Link>
         <span className="caption">
           {showPayer ? (
@@ -44,7 +45,7 @@ function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boole
               Payer <PersonName id={attempt.payerPersonId} fallback="Payer" /> ·{' '}
             </>
           ) : null}
-          {attempt.provider} · created {instant(attempt.createdAt)}
+          {providerLabel(attempt.provider)} · created {instant(attempt.createdAt)}
           {attempt.evidenceSource ? ` · evidence ${humanize(attempt.evidenceSource)}` : ''}
         </span>
         {attempt.status === 'unknown' ? (

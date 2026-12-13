@@ -91,9 +91,9 @@ export function AudienceCount({ request }: { request: Body | null }) {
       {count.unreachable > 0 ? (
         <p className="caption">{count.unreachable} would not be reached on any channel.</p>
       ) : null}
-      <p className="caption">
-        Channel defaults are pending the operator&apos;s approval (
-        {count.pendingDecisions.join(', ')}). Names appear in the preview, never before.
+      <p className="caption" data-decisions={count.pendingDecisions.join(' ')}>
+        Channel defaults are pending the operator&apos;s approval. Names appear in the preview,
+        never before.
       </p>
     </div>
   );

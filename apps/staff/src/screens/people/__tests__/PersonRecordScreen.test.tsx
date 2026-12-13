@@ -22,6 +22,7 @@ import {
   searchPage,
   timeline,
 } from './fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const LOOKUP = mePermissions({ actions: ['identity.lookup_person'] });
 
@@ -158,9 +159,7 @@ describe('SCR-S-20 PeopleScreen', () => {
     const form = await screen.findByRole('search', { name: 'Search people' });
     await user.type(within(form).getByLabelText(/Name, email address or phone number/), 'Alex');
     await user.click(within(form).getByRole('button', { name: 'Search' }));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-s'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });
@@ -525,9 +524,7 @@ describe('SCR-S-20 PersonRecordScreen', () => {
       },
     });
     render(app.at(`/people/${PERSON_ID}`));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-tl'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -640,7 +637,7 @@ describe('SCR-S-20 contact points', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Make primary: email second@example.test' }),
     );
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/people/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>

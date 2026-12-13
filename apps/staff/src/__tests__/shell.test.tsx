@@ -456,7 +456,7 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
     });
     render(app.at('/workspace'));
     expect(await screen.findByTestId('nav-error')).toHaveTextContent(
-      'Your areas could not be loaded. Error code: INTERNAL_ERROR. Reference: corr-nav.',
+      'Your areas could not be loaded. Reference for support: CORRNAV.',
     );
     await user.click(screen.getByRole('button', { name: 'Load areas again' }));
     expect(await screen.findByRole('link', { name: 'Today' })).toBeInTheDocument();
@@ -541,11 +541,7 @@ describe('facility switcher (scope from GET /v1/me)', () => {
         within(select)
           .getAllByRole('option')
           .map((o) => o.textContent),
-      ).toEqual([
-        'All my facilities',
-        `Facility ${FACILITY_A.slice(0, 8)}`,
-        `Facility ${FACILITY_B.slice(0, 8)}`,
-      ]),
+      ).toEqual(['All my facilities', 'Facility 1', 'Facility 2']),
     );
     expect(app.fake.requests.some((r) => r.route === '/today')).toBe(false);
   });

@@ -32,6 +32,7 @@ import {
   tender,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { getErrorCode } from '../../../../testing/error-code';
 
 const SALE_PATH = `/finance/point-of-sale/sales/${SALE_ID}`;
 const SELLER = ['finance.operate_register', 'finance.approve_pos_return'];
@@ -549,7 +550,7 @@ describe('SCR-S-55 SalePage', () => {
     await user.click(within(form).getByRole('button', { name: 'Record the tender' }));
     const recovery = await within(form).findByTestId('state-recovery');
     expect(recovery).toHaveTextContent('Recovery required: payment outcome unknown');
-    expect(recovery).toHaveTextContent('Error code: PAYMENT_OUTCOME_UNKNOWN. Reference: c-unk');
+    expect(getErrorCode(recovery, 'PAYMENT_OUTCOME_UNKNOWN')).toBeInTheDocument();
     // The card intent stays locked: nothing can be changed and resent under another key.
     expect(within(form).getByLabelText(/^Amount \(USD\)/)).toBeDisabled();
     await user.click(within(form).getByRole('button', { name: 'Reload the sale' }));
@@ -596,7 +597,7 @@ describe('SCR-S-55 SalePage', () => {
     await user.selectOptions(within(form).getByLabelText(/^Product/), PRODUCT_ID);
     await user.click(within(form).getByRole('button', { name: 'Add to the sale' }));
     const stale = await within(form).findByTestId('state-stale');
-    expect(stale).toHaveTextContent('Error code: INVALID_TRANSITION. Reference: c-line');
+    expect(getErrorCode(stale, 'INVALID_TRANSITION')).toBeInTheDocument();
     await user.click(within(stale).getByRole('button', { name: 'Reload' }));
     expect(await screen.findByText('paid')).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Add a line' })).toBeNull();
@@ -747,7 +748,9 @@ describe('SCR-S-55 SalePage', () => {
     );
     expect(refusal).toHaveTextContent('return fewer units in this return');
     expect(refusal).not.toHaveTextContent('No card payment of this sale can be refunded');
-    expect(refusal).toHaveTextContent('Error code: RESOURCE_CONFLICT (REFUND_EXCEEDS_REFUNDABLE)');
+    expect(
+      getErrorCode(refusal, 'RESOURCE_CONFLICT (REFUND_EXCEEDS_REFUNDABLE)'),
+    ).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Approve and record the return' }));
     await waitFor(() =>
       expect(within(form).getByTestId('state-validation')).toHaveTextContent(

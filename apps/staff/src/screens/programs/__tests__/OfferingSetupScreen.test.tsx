@@ -23,6 +23,7 @@ import {
   offering,
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const SESSION_ID = '0192f1a0-0000-7000-8000-000000002001';
 const session = {
@@ -450,7 +451,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = await screen.findByRole('form', { name: 'Offering configuration' });
     await user.click(within(form).getByRole('button', { name: 'Remove capacity unit 1' }));
     await user.click(within(form).getByRole('button', { name: 'Save offering' }));
-    expect(await screen.findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getAllByText('At least one capacity unit is required.').length).toBeGreaterThan(
       0,
     );

@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 function assignment(
   id: string,
@@ -137,9 +138,7 @@ describe('SCR-W-01 WorkspaceScreen', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Accept assignment: U12 match a2' }),
     );
-    expect(
-      await screen.findByText('Error code: STALE_REVISION. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
       expect(app.fake.requests.filter((r) => r.route === '/me/assignments')).toHaveLength(2),

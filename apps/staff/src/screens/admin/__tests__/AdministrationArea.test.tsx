@@ -71,7 +71,9 @@ describe('Administration and Reports areas', () => {
     expect(rentals).toHaveTextContent('On');
     expect(parties).toHaveTextContent('Off');
     const gates = await screen.findByRole('list', { name: 'Provider gates' });
-    expect(gates).toHaveTextContent('Waiting on DEC-019');
+    expect(gates).toHaveTextContent('Provider not chosen yet');
+    expect(gates.querySelector('[data-decisions="DEC-019"]')).not.toBeNull();
+    expect(gates).not.toHaveTextContent(/DEC-/);
     expect(screen.getByRole('link', { name: /Switches/ })).toHaveAttribute(
       'href',
       '/admin/capabilities',

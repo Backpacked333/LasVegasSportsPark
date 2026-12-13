@@ -528,7 +528,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the household adult' }),
     );
-    expect(screen.getByLabelText(/^Household adult/)).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText(/^Household adult/)).toHaveAttribute('data-person-id', ADULT_ID);
     expect(app.fake.requests.find((r) => r.route === '/people')?.query).toEqual({
       query: 'Riv',
       limit: '10',

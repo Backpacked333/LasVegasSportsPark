@@ -16,6 +16,7 @@ import {
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const CANCELLATION_MISSING = {
   code: 'cancellation_policy_missing',
@@ -126,9 +127,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
         queryKey: ['api', '/offerings/{id}/publication-check'],
       });
     });
-    await waitFor(() =>
-      expect(within(panel).getByText(/Error code: SERVICE_UNAVAILABLE/)).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(getErrorCode(panel, 'SERVICE_UNAVAILABLE')).toBeInTheDocument());
   });
 
   it('SPK-CAT-004: publishing with missing configuration shows the server report and changes nothing', async () => {
@@ -164,7 +163,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     expect(
       within(problems).getByText(/A current or future price rule is required/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     const publish = app.fake.requests.find((r) => r.route === '/offerings/{id}/publish');
     expect(publish?.body).toEqual({ expectedRevision: 4 });
     expect(publish?.headers['idempotency-key']).toMatch(/^key-/);

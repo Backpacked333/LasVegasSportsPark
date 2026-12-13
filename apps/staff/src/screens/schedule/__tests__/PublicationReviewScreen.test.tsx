@@ -17,6 +17,7 @@ import {
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const GAME = event({ id: 'e-game', title: 'U12 Red v Blue' });
 const DRAFT = draft({
@@ -183,7 +184,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
       'Change 1: Pitch 1 North is already booked.',
     );
     expect(failure).toHaveTextContent('1 existing event involved');
-    expect(failure).toHaveTextContent('Error code: RESOURCE_CONFLICT');
+    expect(getErrorCode(failure, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(screen.queryByTestId('publication-result')).toBeNull();
   });
 

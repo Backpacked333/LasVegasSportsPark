@@ -19,6 +19,7 @@ import {
 } from '../../../features/competition/__tests__/fixtures';
 import { describeCriteria } from '../SeasonScreen';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const routes = {
   'GET /seasons/{id}': ok(season()),
@@ -108,7 +109,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     render(app.at(`/leagues/seasons/${ID.season}`));
     await user.click(await screen.findByRole('button', { name: 'Open the season' }));
     expect(await screen.findByText('This record changed')).toBeInTheDocument();
-    expect(screen.getByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
       expect(

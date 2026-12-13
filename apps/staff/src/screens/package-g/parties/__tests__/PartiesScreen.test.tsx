@@ -36,6 +36,7 @@ import {
   partyBooking,
 } from '../../participation/__tests__/fixtures';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
   'enrollment.read_booking',
@@ -220,9 +221,7 @@ describe('SCR-S-52 Parties', () => {
       within(form).getByLabelText('The customer accepted the financial consequence shown'),
     );
     await user.click(within(form).getByRole('button', { name: 'Cancel the party' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(
       within(form).getByText(/Preview it again and confirm the customer accepts it/),
     ).toBeInTheDocument();
@@ -421,9 +420,7 @@ describe('SCR-S-52 Parties', () => {
     await user.click(await within(form).findByRole('radio', { name: '10:00' }));
     await user.type(within(form).getByLabelText(/^Guests/), '30');
     await user.click(within(form).getByRole('button', { name: 'Book the party' }));
-    expect(
-      await within(form).findByText('Error code: VALIDATION_FAILED. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Guests/)).toHaveAttribute('aria-invalid', 'true');
     expect(
       within(form).getAllByText('This package takes at most 20 guests.').length,
@@ -605,9 +602,7 @@ describe('SCR-S-52 Parties', () => {
     const form = await screen.findByRole('form', { name: 'Cancel the party' });
     await user.type(within(form).getByLabelText(/^Reason for canceling/), 'Changed plans');
     await user.click(within(form).getByRole('button', { name: 'Cancel the party' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(
       within(form).getByText(/a payment may be on its way, so nothing was canceled/),
     ).toBeInTheDocument();
@@ -636,9 +631,7 @@ describe('SCR-S-52 Parties', () => {
     const form = await screen.findByRole('form', { name: 'Cancel the party' });
     await user.type(within(form).getByLabelText(/^Reason for canceling/), 'Changed plans');
     await user.click(within(form).getByRole('button', { name: 'Cancel the party' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(
       within(form).getByText(/its confirmation is still on its way, so nothing was canceled/),
     ).toBeInTheDocument();

@@ -18,6 +18,7 @@ import {
   ruleSet,
   season,
 } from '../../../features/competition/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
   it('lists competitions with kind, format and status in words', async () => {
@@ -64,9 +65,7 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
       routes: { 'GET /competitions': fail(500, 'INTERNAL_ERROR', 'retry_or_contact_support') },
     });
     render(app.at('/leagues'));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

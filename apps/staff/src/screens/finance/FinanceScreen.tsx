@@ -47,6 +47,7 @@ import { Debtor } from './ObligationsScreen';
 import { affectedLink, EXCEPTION_GROUPS } from './PaymentExceptionsScreen';
 import './finance.css';
 import { GlassCard } from '../../ui/glass/GlassCard';
+import { providerLabel } from '../../ui/codes';
 
 const CONDITIONAL = PACKAGE_G_LIST.filter((screen) => screen.area === 'finance');
 
@@ -250,7 +251,7 @@ function UnknownOutcomesCard({
                   <div className="fin-row-main">
                     <span className="row-title">
                       Payment · {humanize(a.purpose)}
-                      {a.provider ? ` · ${a.provider}` : ''}
+                      {a.provider ? ` · ${providerLabel(a.provider)}` : ''}
                     </span>
                     <span className="caption">
                       Unknown {a.unknownSince ? formatAge(new Date(a.unknownSince), now) : ''} · do

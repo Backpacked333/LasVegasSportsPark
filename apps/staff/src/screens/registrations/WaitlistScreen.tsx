@@ -43,6 +43,7 @@ import { PageHeader } from '../../ui/Page';
 import { CapacityMeter } from '../../features/grow/Grow';
 import { useNow } from '../../providers/AppProviders';
 import './registrations.css';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Entry = Schema<'WaitlistEntry'>;
 type EntryStatus = Schema<'WaitlistEntryStatus'>;
@@ -168,7 +169,7 @@ function OfferPlace({
             ) : null}
             . Nothing was offered.
           </p>
-          <p className="caption">Error code: {offer.error?.code}</p>
+          {offer.error ? <ErrorReference error={offer.error} /> : null}
           <Button onClick={reload}>Reload</Button>
         </section>
       ) : (

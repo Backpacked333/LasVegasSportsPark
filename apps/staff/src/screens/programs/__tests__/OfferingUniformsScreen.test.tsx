@@ -24,6 +24,7 @@ import {
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { OfferingUniformsScreen } from '../OfferingUniformsScreen';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const TEAM_ENTRY_ID = '0192f1a0-0000-7000-8000-000000004501';
 const SECOND_ID = '0192f1a0-0000-7000-8000-000000004302';
@@ -203,7 +204,7 @@ describe('Uniforms of a class or team (SPK-REG-012)', () => {
     });
     const alex = await rowOf('Alex Rivera');
     await user.click(within(alex).getByRole('button', { name: 'Hand over to Alex Rivera' }));
-    expect(await within(alex).findByText(/STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(alex, 'STALE_REVISION')).toBeInTheDocument();
     expect(within(alex).getByText('Not handed over')).toBeInTheDocument();
   });
 

@@ -23,6 +23,7 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const REPLACEMENT = '0192f1a0-0000-7000-8000-0000000001a2';
 const CANDIDATE = '0192f1a0-0000-7000-8000-000000000002';
@@ -194,7 +195,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     await user.selectOptions(picker, OFFICIAL);
     await user.click(screen.getByRole('button', { name: 'Propose and offer' }));
     expect(await screen.findByText(/committed to another assignment/)).toBeInTheDocument();
-    expect(screen.getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/assignments' && r.method === 'POST');
     expect(post?.body).toEqual({
       personId: OFFICIAL,
@@ -371,7 +372,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     await user.selectOptions(picker, OFFICIAL);
     await user.type(screen.getByLabelText('Role'), 'referee');
     await user.click(screen.getByRole('button', { name: 'Propose and offer' }));
-    expect(await screen.findByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/assignments' && r.method === 'POST');
     expect(post?.body).toMatchObject({ targetType: 'fixture', targetId: FIXTURE_1 });
   });
@@ -387,7 +388,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Propose an assignment' }));
     await user.selectOptions(screen.getByLabelText('For'), 'session');
     expect(await screen.findByText('The list of sessions is not available')).toBeInTheDocument();
-    expect(screen.getByText(/Error code: ACCESS_DENIED/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'ACCESS_DENIED')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enter a record id instead' }));
     expect(screen.getByLabelText('Session record id')).toBeInTheDocument();
     expect(screen.getByLabelText('Offering record id')).toBeInTheDocument();

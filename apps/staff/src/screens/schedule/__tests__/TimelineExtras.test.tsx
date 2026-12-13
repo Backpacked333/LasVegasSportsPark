@@ -18,6 +18,7 @@ import {
   scopedPermissions,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const FIXTURE_ID = '0192f1a0-0000-7000-8000-00000000f1f1';
 const TEAM_A = '0192f1a0-0000-7000-8000-00000000aaa1';
@@ -211,7 +212,7 @@ describe('schedule timeline extras', () => {
     expect(app.fake.requests.some((r) => r.route === '/events/{id}/cancel')).toBe(false);
     await user.type(within(form).getByLabelText('Reason people are told'), 'Lightning');
     await user.click(within(form).getByRole('button', { name: 'Cancel and notify' }));
-    expect(await within(form).findByText(/STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(form, 'STALE_REVISION')).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/events/{id}/cancel')?.body).toMatchObject({
       reason: 'Lightning',
       expectedRevision: HOOPS.revision,

@@ -5,6 +5,7 @@
  * fails, so the user never retypes after a validation or stale-version answer.
  */
 import { useId, type ReactNode } from 'react';
+import { plainWords } from '../../ui/StatusBadge';
 
 interface BaseProps {
   label: string;
@@ -183,7 +184,7 @@ export function SelectField({
         {placeholder !== null ? <option value="">{placeholder}</option> : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {plainWords(option.label)}
           </option>
         ))}
       </select>

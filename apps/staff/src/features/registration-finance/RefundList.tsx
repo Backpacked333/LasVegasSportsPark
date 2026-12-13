@@ -10,7 +10,7 @@ import { useApiPages } from '../../api/useApiPages';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatMoney, humanize, shortRef } from './format';
+import { formatMoney, humanize } from './format';
 import { RESERVATION_STATUS, refundBadge } from './labels';
 import { useInstant } from './facilities';
 
@@ -43,8 +43,7 @@ export function RefundList({
               <li key={r.id}>
                 <div className="row-text">
                   <Link className="row-title" to={`/finance/refunds/${r.id}`}>
-                    {formatMoney(r.amountMinor, r.currency)} · {humanize(r.purpose)} · refund{' '}
-                    {shortRef(r.id)}
+                    {formatMoney(r.amountMinor, r.currency)} · {humanize(r.purpose)} refund
                   </Link>
                   <span className="caption">
                     Requested {instant(r.createdAt)} · {r.reason}

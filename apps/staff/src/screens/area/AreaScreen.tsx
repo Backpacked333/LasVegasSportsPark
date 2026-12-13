@@ -27,6 +27,13 @@ const LINK_ICON: Record<string, IconName> = {
   '/admin/access-hardware': 'qr_code_scanner',
 };
 
+/**
+ * The Administration page's one-line description (walkthrough wording): what staff do here, in
+ * a sentence, not the list of screens the area links (those are the tiles below).
+ */
+const ADMIN_INTRO =
+  'Who works here and what they may do, the services the park connects to, and the settings that apply everywhere.';
+
 export function AreaScreen({ area }: { area: StaffArea }) {
   const permissions = usePermissions();
   const links = (area.links ?? []).filter(
@@ -38,7 +45,7 @@ export function AreaScreen({ area }: { area: StaffArea }) {
         eyebrow={area.group}
         title={area.title}
         titleId={`area-${area.id}`}
-        intro={area.purpose}
+        intro={area.id === 'admin' ? ADMIN_INTRO : area.purpose}
         actions={
           area.id === 'admin' ? (
             <Link className="button button-primary" to="/admin/accounts">

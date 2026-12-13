@@ -17,6 +17,7 @@ import {
   task,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp, staffMe } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const OPEN = task({
   id: 't-1',
@@ -417,9 +418,7 @@ describe('SCR-S-41 MaintenanceTaskScreen', () => {
     });
     render(app.at('/facilities/maintenance/tasks/t-1'));
     await user.click(await screen.findByRole('button', { name: 'Start work' }));
-    expect(
-      await screen.findByText('Error code: STALE_REVISION. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const before = app.fake.requests.filter(
       (r) => r.route === '/maintenance-tasks/{id}' && r.method === 'GET',
     ).length;

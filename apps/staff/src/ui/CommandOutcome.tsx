@@ -41,14 +41,10 @@ import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { CommandButton } from './CommandButton';
 import { StatusBadge } from './StatusBadge';
+import { ErrorReference } from './ErrorReference';
 
 function Reference({ error }: { error: ApiError }) {
-  return (
-    <p className="caption">
-      Error code: {error.code}
-      {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-    </p>
-  );
+  return <ErrorReference error={error} />;
 }
 
 /** Why no definite answer arrived, in words (the effect may or may not have been applied). */

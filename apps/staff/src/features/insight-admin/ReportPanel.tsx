@@ -20,7 +20,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError, InsightQueryBoundary, detailCodeOf } from './feedback';
-import { formatInstant, shortId } from './format';
+import { formatInstant } from './format';
 import type { ReportCatalogEntry } from './labels';
 import { MetricDefinitionList, ReportView } from './ReportView';
 
@@ -71,7 +71,7 @@ function StoreRun({
       {!online ? <p className="caption">Storing a run needs a connection.</p> : null}
       {run ? (
         <p role="status">
-          <StatusBadge tone="success" label="Run stored" /> Run {shortId(run.id)} as of{' '}
+          <StatusBadge tone="success" label="Run stored" /> Stored as of{' '}
           {formatInstant(run.asOf, run.result.scope.timezone)}.{' '}
           <Link to={`/reports/runs/${run.id}`}>Open the stored run</Link> ·{' '}
           <Link to={`/reports/exports?run=${run.id}`}>Export it</Link>

@@ -17,6 +17,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError as FinanceCommandError } from '../registration-finance/CommandError';
 import { formatMoney } from '../registration-finance/format';
 import { ledgerAccountLabel } from './labels';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -289,10 +290,7 @@ export function CommandError({ error, onRetry, onReload, currency }: CommandErro
       <StatusBadge tone="danger" label={title} />
       <p>{error.message} Nothing was changed.</p>
       <div>{advice}</div>
-      <p className="caption">
-        Error code: {error.code} ({code})
-        {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-      </p>
+      <ErrorReference error={error} detail={code} />
     </section>
   );
 }

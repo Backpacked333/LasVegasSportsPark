@@ -29,6 +29,7 @@ import {
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const BASE = '/finance/accounting-exports';
 const BATCH_PATH = `${BASE}/batches/${BATCH_ID}`;
@@ -328,7 +329,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     await user.type(within(form).getByLabelText(/^Reason for canceling/), 'Wrong period');
     await user.click(within(form).getByRole('button', { name: 'Cancel the batch' }));
     const stale = await screen.findByTestId('state-stale');
-    expect(stale).toHaveTextContent('Error code: STALE_REVISION');
+    expect(getErrorCode(stale, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter(
       (r) => r.route === '/accounting-export-batches/{id}',
     ).length;
@@ -352,7 +353,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     render(app.at(BATCH_PATH));
     await user.click(await screen.findByRole('button', { name: 'Submit the batch' }));
     expect(
-      await screen.findByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
+      await findErrorCode(document.body, 'ACCESS_DENIED (CAPABILITY_DISABLED)'),
     ).toBeInTheDocument();
   });
 

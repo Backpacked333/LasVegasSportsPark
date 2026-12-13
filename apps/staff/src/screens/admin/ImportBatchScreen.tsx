@@ -34,12 +34,7 @@ import {
   detailCodeOf,
 } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
-import {
-  formatInstant,
-  formatMinor,
-  formatScalar,
-  shortId,
-} from '../../features/insight-admin/format';
+import { formatInstant, formatMinor, formatScalar } from '../../features/insight-admin/format';
 import {
   APPROVAL_BADGES,
   BATCH_BADGES,
@@ -369,7 +364,7 @@ function GeneratedReport({ reportId }: { reportId: string }) {
     <>
       <p>
         <Link to={`/admin/migration/reconciliation/${reportId}`}>
-          Open reconciliation report {shortId(reportId)}
+          Open the reconciliation report
         </Link>
       </p>
       <InsightQueryBoundary
@@ -407,7 +402,7 @@ function ReportList({ batch, latestId }: { batch: ImportBatch; latestId: string 
               <li key={report.id}>
                 <div className="row-text">
                   <Link to={`/admin/migration/reconciliation/${report.id}`}>
-                    Reconciliation report {shortId(report.id)}
+                    Reconciliation report of {formatInstant(report.generatedAt)}
                   </Link>
                   <span>
                     <StatusBadge tone={status.tone} label={status.label} />{' '}
@@ -424,9 +419,7 @@ function ReportList({ batch, latestId }: { batch: ImportBatch; latestId: string 
                     {actorWords(report.generatedBy.actorLabel)} · {report.discrepancyCount}{' '}
                     discrepanc
                     {report.discrepancyCount === 1 ? 'y' : 'ies'}
-                    {report.supersededByReportId
-                      ? ` · superseded by ${shortId(report.supersededByReportId)}`
-                      : ''}
+                    {report.supersededByReportId ? ' · superseded by a later report' : ''}
                   </span>
                 </div>
               </li>
@@ -574,10 +567,6 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
         <StatusBadge tone={badge.tone} label={badge.label} />
       </h3>
       <dl className="ia-dl">
-        <dt>Batch</dt>
-        <dd title={batch.id}>
-          {shortId(batch.id)} · revision {batch.revision}
-        </dd>
         <dt>Source system</dt>
         <dd>{batch.sourceSystem}</dd>
         <dt>Snapshot taken</dt>
@@ -637,7 +626,6 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
           validated {formatInstant(batch.validatedAt)} · reviewed {formatInstant(batch.reviewedAt)}{' '}
           · apply started {formatInstant(batch.applyStartedAt)} · applied{' '}
           {formatInstant(batch.appliedAt)}
-          {batch.appliedOperationId ? ` (operation ${shortId(batch.appliedOperationId)})` : ''}
         </dd>
         {batch.sameChecksumBatchIds.length > 0 ? (
           <>
@@ -647,7 +635,11 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
               {batch.sameChecksumBatchIds.map((id, index) => (
                 <span key={id}>
                   {index > 0 ? ', ' : ''}
-                  <Link to={`/admin/migration/batches/${id}`}>batch {shortId(id)}</Link>
+                  <Link to={`/admin/migration/batches/${id}`}>
+                    {batch.sameChecksumBatchIds.length === 1
+                      ? 'an earlier batch'
+                      : `earlier batch ${index + 1}`}
+                  </Link>
                 </span>
               ))}
               : records already imported are matched, nothing is charged or sent again.

@@ -328,9 +328,10 @@ function AppealActions({ appeal }: { appeal: Appeal }) {
 }
 
 function appealSubject(appeal: Appeal): string {
-  if (appeal.decisionId) return `Decision ${shortRef(appeal.decisionId)}`;
-  if (appeal.suspensionId) return `Suspension ${shortRef(appeal.suspensionId)}`;
-  if (appeal.disputeId) return `Dispute ${shortRef(appeal.disputeId)}`;
+  // The record appealed, by its kind (walkthrough wording: never a short id).
+  if (appeal.decisionId) return 'A disciplinary decision';
+  if (appeal.suspensionId) return 'A suspension';
+  if (appeal.disputeId) return 'A result dispute';
   return 'Not stated';
 }
 

@@ -16,6 +16,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
 import { CHECKOUT_ID, EXCEPTION_ID, operationalException } from '../../today/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const CASE_ID = '0192f1a0-0000-7000-8000-000000000c01';
 const SUBJECT_ID = '0192f1a0-0000-7000-8000-000000000101';
@@ -454,7 +455,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Status' });
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(await within(panel).findByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const notice = await within(panel).findByRole('list', { name: 'Records still in recovery' });
     expect(
       within(notice).getByText(/Operation finance.refund .*: state recovery required/),
@@ -497,7 +498,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Status' });
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(await within(panel).findByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const unsettled = within(panel).getByRole('list', { name: 'Actions with an unknown outcome' });
     expect(within(unsettled).getByRole('link', { name: 'finance.refund' })).toHaveAttribute(
       'href',
@@ -681,7 +682,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Status' });
     await user.click(within(panel).getByRole('button', { name: 'Wait for the customer' }));
-    expect(await within(panel).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/cases/{id}').length;
     await user.click(within(panel).getByRole('button', { name: 'Reload' }));
     await waitFor(() =>

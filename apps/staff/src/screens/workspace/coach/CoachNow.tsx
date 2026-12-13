@@ -41,6 +41,7 @@ import {
 import { useSessionRoster, type RosterChild } from './useSessionRoster';
 import { useTileAttendance, type TileView } from './useTileAttendance';
 import './coach.css';
+import { ErrorReference } from '../../../ui/ErrorReference';
 
 /** Tiles shown before "Show all". */
 export const FIRST_TILES = 6;
@@ -374,7 +375,7 @@ function CareDetail({
             ? 'Care notes are not shown to your role.'
             : 'The care note could not load. Try again, or ask the front desk.'}
         </p>
-        <p className="caption">Code {notes.error.code}</p>
+        <ErrorReference error={notes.error} />
       </div>
     );
   }

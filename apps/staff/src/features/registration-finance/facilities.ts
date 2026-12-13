@@ -14,7 +14,7 @@ import { useCallback, useMemo } from 'react';
 import { hasAnswered, useFacilityDirectory, useHomeTimeZone } from '../../api/facility-directory';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
-import { formatInstant, shortRef } from './format';
+import { formatInstant } from './format';
 
 export interface FacilityInfo {
   id: string;
@@ -38,7 +38,7 @@ export function useFacilities() {
       ? directory.data.items.filter((f) => f.inStaffScope !== false).map((f) => f.id)
       : (me.data?.principal.facilityIds ?? []);
     const facilities: FacilityInfo[] = ids.map(
-      (id) => listed.get(id) ?? { id, name: `Facility ${shortRef(id)}`, timeZone: null },
+      (id) => listed.get(id) ?? { id, name: 'A facility', timeZone: null },
     );
     const byId = new Map(facilities.map((f) => [f.id, f]));
     return {
@@ -56,9 +56,7 @@ export function useFacilities() {
       timeZoneOf: (id: string | null | undefined): string | null =>
         (id ? (byId.get(id)?.timeZone ?? listed.get(id)?.timeZone) : null) ?? null,
       nameOf: (id: string | null | undefined): string =>
-        id
-          ? (byId.get(id)?.name ?? listed.get(id)?.name ?? `Facility ${shortRef(id)}`)
-          : 'No facility',
+        id ? (byId.get(id)?.name ?? listed.get(id)?.name ?? 'A facility') : 'No facility',
     };
   }, [directory.data, directorySettled, me.data, me.errorUpdatedAt, me.fetchStatus]);
 }

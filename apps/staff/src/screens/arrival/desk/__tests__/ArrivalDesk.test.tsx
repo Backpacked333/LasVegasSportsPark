@@ -27,6 +27,7 @@ import {
   visit,
 } from '../../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
+import { getErrorCode } from '../../../../testing/error-code';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
 /**
@@ -216,7 +217,8 @@ describe('S 2a arrival desk', () => {
     await user.keyboard('{Enter}');
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Pass not recognised. Search by name instead.');
-    expect(alert).toHaveTextContent('Code NOT_FOUND');
+    expect(getErrorCode(alert, 'NOT_FOUND')).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent('NOT_FOUND');
   });
 
   it('S 2a: a name is searched (GET /people) and picking the person opens their household (POST /arrival-lookups)', async () => {

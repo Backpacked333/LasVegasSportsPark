@@ -44,7 +44,6 @@ import { CheckboxGroup, SelectField, TextField } from '../../features/insight-ad
 import {
   formatInstant,
   localDateTimeToInstant,
-  shortId,
   UUID_PATTERN,
 } from '../../features/insight-admin/format';
 import {
@@ -126,7 +125,7 @@ const SCOPED_REQUIRED = 'Choose at least one facility you administer.';
 
 function useFacilityName() {
   const { choices } = useFacilityChoices();
-  return (id: string) => choices.find((c) => c.id === id)?.label ?? `Facility ${shortId(id)}`;
+  return (id: string) => choices.find((c) => c.id === id)?.label ?? 'A facility';
 }
 
 function scopeText(facilityIds: readonly string[], name: (id: string) => string): string {

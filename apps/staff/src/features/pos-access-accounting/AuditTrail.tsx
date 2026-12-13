@@ -16,9 +16,10 @@ import { useApiPages } from '../../api/useApiPages';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { formatInstant, shortRef } from '../registration-finance/format';
+import { formatInstant } from '../registration-finance/format';
 import { CORE_ACTIONS, useOffer } from './permission';
-import { actorWords } from '../../ui/codes';
+import { actionLabel, actorWords, fieldLabel } from '../../ui/codes';
+import { supportReference } from '../../ui/ErrorReference';
 
 type AuditRecord = Schema<'AuditRecord'>;
 
@@ -48,14 +49,18 @@ function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }
   return (
     <li>
       <div className="row-text">
-        <span className="row-title">{record.action}</span>
+        <span className="row-title" data-action={record.action}>
+          {actionLabel(record.action)}
+        </span>
         <span className="caption">
           {formatInstant(record.occurredAt, zone)} by {actorWords(record.actor.actorLabel)}
           {revision ? ` · ${revision}` : ''}
         </span>
         {record.reason ? <span className="caption">Reason: {record.reason}</span> : null}
         {record.correlationId ? (
-          <span className="caption">Correlation {record.correlationId}</span>
+          <span className="caption" data-correlation-id={record.correlationId}>
+            Reference for support: {supportReference(record.correlationId)}
+          </span>
         ) : null}
         {details.length > 0 ? (
           <details>
@@ -63,7 +68,7 @@ function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }
             <dl>
               {details.map(([key, value]) => (
                 <div key={key}>
-                  <dt>{key}</dt>
+                  <dt>{fieldLabel(key)}</dt>
                   <dd>{detailText(value)}</dd>
                 </div>
               ))}
@@ -155,9 +160,7 @@ export function AuditTrail({
       </Button>
       {open ? (
         <>
-          <p className="caption">
-            Reading the audit is itself audited. Record {shortRef(targetId)}.
-          </p>
+          <p className="caption">Reading the audit is itself audited.</p>
           <AuditList targetType={targetType} targetId={targetId} subject={subject} zone={zone} />
         </>
       ) : null}

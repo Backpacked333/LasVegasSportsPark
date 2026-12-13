@@ -34,6 +34,7 @@ import {
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../../testing/test-app';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const POS = '/finance/point-of-sale';
 const ON = ['point_of_sale'] as const;
@@ -104,7 +105,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     );
     await user.type(within(form).getByLabelText(/^Opening float \(USD\)/), '100');
     await user.click(within(form).getByRole('button', { name: 'Open the session' }));
-    expect(await screen.findByRole('heading', { name: /Register session 0192f1a0/ })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /Register session of / })).toBeVisible();
     const call = app.fake.requests.find((r) => r.route === '/pos-registers/{id}/sessions');
     expect(call?.params.id).toBe(REGISTER_ID);
     expect(call?.body).toEqual({ currency: 'USD', openingFloatMinor: 10000 });
@@ -133,7 +134,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     await user.click(within(form).getByRole('button', { name: 'Create the register' }));
     const refusal = await within(form).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('This register code is already used');
-    expect(refusal).toHaveTextContent('Error code: RESOURCE_CONFLICT (REGISTER_CODE_TAKEN)');
+    expect(getErrorCode(refusal, 'RESOURCE_CONFLICT (REGISTER_CODE_TAKEN)')).toBeInTheDocument();
     const call = app.fake.requests.find((r) => r.method === 'POST' && r.route === '/pos-registers');
     expect(call?.body).toEqual({ facilityId: FACILITY_A, code: 'FD1', name: 'Front desk' });
     expect(within(form).getByLabelText(/^Register code/)).toHaveValue('FD1');
@@ -160,7 +161,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     await user.click(within(form).getByRole('button', { name: 'Open the session' }));
     const state = await within(form).findByTestId('state-turned-off');
     expect(state).toHaveTextContent('Point of sale turned off');
-    expect(state).toHaveTextContent('Error code: ACCESS_DENIED (CAPABILITY_DISABLED)');
+    expect(getErrorCode(state, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('SPK-PAY-002, DEC-057: creates a product with the approved taxes and fees the catalog lists, price in minor units', async () => {
@@ -300,7 +301,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     await user.type(within(form).getByLabelText(/^Reason for retiring/), 'Discontinued');
     await user.click(within(form).getByRole('button', { name: 'Retire the product' }));
     const stale = await screen.findByTestId('state-stale');
-    expect(stale).toHaveTextContent('Error code: STALE_REVISION');
+    expect(getErrorCode(stale, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/pos-products').length;
     await user.click(within(stale).getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
@@ -343,7 +344,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     const refusal = await within(list).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('The register has an open session');
     expect(refusal).toHaveTextContent('Close the open session with its counted cash first.');
-    expect(refusal).toHaveTextContent('Error code: RESOURCE_CONFLICT (REGISTER_SESSION_OPEN)');
+    expect(getErrorCode(refusal, 'RESOURCE_CONFLICT (REGISTER_SESSION_OPEN)')).toBeInTheDocument();
     // The form keeps the reason; once the session is closed elsewhere, the retirement goes through.
     expect(within(form).getByLabelText(/^Reason for retiring/)).toHaveValue('Moved');
     await user.click(within(form).getByRole('button', { name: 'Retire the register' }));
@@ -386,8 +387,8 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
       },
     });
     render(app.at(`${POS}/sessions/${SESSION_ID}`));
-    const facts = await screen.findByLabelText('Register session');
-    expect(within(facts).getByText('$127.10')).toBeInTheDocument();
+    const facts = await screen.findByLabelText(/^Register session/);
+    expect(await within(facts).findByText('$127.10')).toBeInTheDocument();
     // SPK-SCHED-008: the facility's zone, named.
     expect(within(facts).getByText(/PDT/)).toBeInTheDocument();
     expect(within(facts).getByText('Oct 24, 2026')).toBeInTheDocument();
@@ -577,9 +578,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
       },
     });
     render(app.at(POS));
-    expect(
-      await screen.findByText('Error code: INTEGRATION_UNAVAILABLE. Reference: c-pos'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('list', { name: 'Registers' })).toBeInTheDocument();
   });

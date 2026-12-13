@@ -108,8 +108,7 @@ function Assignments({ facilityName }: { facilityName: (id: string) => string })
 export function AuthorityMatrixScreen() {
   const { choices } = useFacilityChoices();
   const [facilityId, setFacilityId] = useState('');
-  const facilityName = (id: string) =>
-    choices.find((c) => c.id === id)?.label ?? `Facility ${shortId(id)}`;
+  const facilityName = (id: string) => choices.find((c) => c.id === id)?.label ?? 'A facility';
   const matrix = useApiQuery({
     path: '/authority-matrix',
     request: { query: facilityId ? { facilityId } : {} },

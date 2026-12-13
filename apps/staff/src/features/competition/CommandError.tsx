@@ -20,6 +20,7 @@ import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { ISSUE_SEVERITY, humanizeCode } from './labels';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 interface FieldIssue {
   path: string;
@@ -131,10 +132,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
           Someone else changed this record since it was loaded. Reload to see the current version;
           what you typed is kept.
         </p>
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
         {onReload ? <Button onClick={onReload}>Reload</Button> : null}
       </section>
     );
@@ -160,10 +158,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
           </ul>
         ) : null}
         <ReasonList reasons={reasons} label="Eligibility reasons" />
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
       </section>
     );
   }

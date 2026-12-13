@@ -631,7 +631,10 @@ describe('SCR-S-37 CreditsScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the credit owner' }),
     );
-    expect(screen.getByLabelText(/^Credit owner reference/)).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText(/^Credit owner reference/)).toHaveAttribute(
+      'data-person-id',
+      ADULT_ID,
+    );
     expect(await screen.findByRole('list', { name: 'Credits' })).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/credits')?.query).toMatchObject({
       ownerPersonId: ADULT_ID,
@@ -646,7 +649,7 @@ describe('SCR-S-37 CreditsScreen', () => {
     await user.click(
       await within(ownerFinder).findByRole('button', { name: 'Use Sam Rivera as the owner' }),
     );
-    expect(f.getByLabelText(/^Owner reference/)).toHaveValue(ADULT_ID);
+    expect(f.getByLabelText(/^Owner reference/)).toHaveAttribute('data-person-id', ADULT_ID);
     expect(app.fake.requests.some((r) => r.route === '/credits' && r.method === 'POST')).toBe(
       false,
     );

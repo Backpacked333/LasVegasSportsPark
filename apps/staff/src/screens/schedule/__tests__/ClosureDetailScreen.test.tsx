@@ -23,6 +23,7 @@ import {
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, queryErrorCode } from '../../../testing/error-code';
 
 function affected(id: string, title: string, over: Record<string, unknown> = {}) {
   return {
@@ -400,13 +401,13 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     render(app.at('/schedule/closures/c1'));
     await user.click(await screen.findByLabelText(/Cancel them now/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
-    await screen.findByText(/Error code: STALE_REVISION/);
+    await findErrorCode(document.body, 'STALE_REVISION');
     const reads = app.fake.requests.filter((r) => r.route === '/closures/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
       expect(app.fake.requests.filter((r) => r.route === '/closures/{id}').length).toBe(reads + 1),
     );
-    expect(screen.queryByText(/Error code: STALE_REVISION/)).toBeNull();
+    expect(queryErrorCode(document.body, 'STALE_REVISION')).toBeNull();
   });
 
   it('a closure the viewer may not see is not available', async () => {
@@ -527,9 +528,9 @@ describe('SCR-S-06 closure withdrawal (SPK-FAC-003)', () => {
       fakeResponse(409, apiErrorBody('STALE_REVISION', { nextAction: 'reload_and_retry' })),
     );
     await user.click(screen.getByRole('button', { name: 'Withdraw closure' }));
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(screen.queryByText(/Error code: STALE_REVISION/)).toBeNull());
+    await waitFor(() => expect(queryErrorCode(document.body, 'STALE_REVISION')).toBeNull());
   });
 });
 

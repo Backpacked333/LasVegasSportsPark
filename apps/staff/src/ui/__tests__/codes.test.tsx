@@ -5,7 +5,8 @@
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { actorWords } from '../codes';
+import { actionLabel, actorWords, decisionWords, providerLabel, withoutCodes } from '../codes';
+import { ErrorReference, supportReference } from '../ErrorReference';
 import { SelectField } from '../FormFields';
 import { RecordRef } from '../RecordRef';
 
@@ -52,5 +53,44 @@ describe('record references and state names (tour issue 2-6)', () => {
     expect(screen.getByRole('option', { name: 'awaiting staff' })).toHaveValue('awaiting_staff');
     expect(screen.getByRole('option', { name: 'in progress' })).toBeInTheDocument();
     expect(screen.queryByText('awaiting_staff')).toBeNull();
+  });
+});
+
+describe('plain words for codes, actions, decisions and providers (walkthrough wording)', () => {
+  it('SPK-UX-010: a refusal shows a short reference for support, never its error code', () => {
+    render(
+      <ErrorReference
+        error={{ code: 'ACCESS_DENIED', correlationId: 'corr-0192f1a0-62826f0a' }}
+        detail="CAPABILITY_DISABLED"
+      />,
+    );
+    const reference = screen.getByText('Reference for support: 62826F0A');
+    expect(reference).toHaveAttribute('data-error-code', 'ACCESS_DENIED');
+    expect(reference).toHaveAttribute('data-error-detail', 'CAPABILITY_DISABLED');
+    expect(reference).toHaveAttribute('data-correlation-id', 'corr-0192f1a0-62826f0a');
+    expect(reference).not.toHaveTextContent(/ACCESS_DENIED|CAPABILITY_DISABLED/);
+    expect(supportReference('test-correlation-id')).toBe('LATIONID');
+  });
+
+  it('an audit action reads as words, never its id', () => {
+    expect(actionLabel('core.manage_capabilities.enable')).toBe('Turn a capability on');
+    expect(actionLabel('identity.manage_staff_membership')).toBe('Manage staff membership');
+  });
+
+  it('a decision is named by its subject, and an unknown one says it is not made yet', () => {
+    expect(decisionWords('DEC-019')).toBe('the decision on the payment processor');
+    expect(decisionWords('DEC-999')).toBe('a decision that has not been made yet');
+  });
+
+  it('requirement and decision codes are taken out of text written for people', () => {
+    expect(withoutCodes('Rentals are off (DEC-076).')).toBe('Rentals are off.');
+    expect(withoutCodes('Utilization MET-070 by week')).toBe('Utilization by week');
+  });
+
+  it('§5.2: test adapters read as a provider (test), never their adapter name', () => {
+    expect(providerLabel('fake-payments')).toBe('Payment provider (test)');
+    expect(providerLabel('FakePaymentProvider')).toBe('Payment provider (test)');
+    expect(providerLabel('fake-loyalty-points')).toBe('Loyalty points provider (test)');
+    expect(providerLabel(null)).toBe('Not recorded');
   });
 });

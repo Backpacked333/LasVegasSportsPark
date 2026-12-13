@@ -23,6 +23,7 @@ import {
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const ACTIVE = restriction({
   id: 'r-1',
@@ -435,9 +436,7 @@ describe('SCR-S-42 RestrictionDetailScreen', () => {
     render(app.at('/facilities/restrictions/r-1'));
     await user.type(await screen.findByLabelText('Reason for the release'), 'Repair complete');
     await user.click(screen.getByRole('button', { name: 'Release to service' }));
-    expect(
-      await screen.findByText('Error code: STALE_REVISION. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
 

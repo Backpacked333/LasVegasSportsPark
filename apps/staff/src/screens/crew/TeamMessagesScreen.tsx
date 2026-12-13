@@ -71,7 +71,7 @@ function EventCardView({ card }: { card: EventCard }) {
       <span>
         <strong>
           {card.title}
-          {cancelled ? ' · cancelled' : ''}
+          {cancelled ? ' · canceled' : ''}
         </strong>
         {card.scheduledStart ? (
           <span className="crew-meta"> · {when(card.scheduledStart, card.timezone)}</span>

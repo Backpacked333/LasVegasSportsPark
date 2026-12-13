@@ -12,7 +12,7 @@
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { Facts } from '../../features/registration-finance/fields';
-import { formatMoney, shortRef } from '../../features/registration-finance/format';
+import { formatMoney } from '../../features/registration-finance/format';
 import {
   INSTALLMENT_STATUS,
   OBLIGATION_MODE,
@@ -34,7 +34,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
   const order = useApiQuery({ path: '/orders/{id}', request: { path: { id: orderId } } });
   return (
     <section className="rf-panel" aria-labelledby="order-title">
-      <h3 id="order-title">Order {shortRef(orderId)}</h3>
+      <h3 id="order-title">Order</h3>
       <QueryBoundary query={order} label="the order" empty={{ title: '', description: '' }}>
         {(data) => (
           <>

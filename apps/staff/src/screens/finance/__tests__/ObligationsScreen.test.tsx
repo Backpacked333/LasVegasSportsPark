@@ -258,7 +258,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     expect(within(list).getByText('Fulfillment recovery required')).toBeInTheDocument();
     expect(within(list).getByText('Payment paid')).toBeInTheDocument();
     expect(within(list).getByText(/Owner: finance operator\s+queue/)).toBeInTheDocument();
-    expect(within(list).getByRole('link', { name: /^Order 0192f1a0: \$125\.00/ })).toHaveAttribute(
+    expect(within(list).getByRole('link', { name: /^Order of \$125\.00/ })).toHaveAttribute(
       'href',
       `/finance/orders/${ORDER_ID}`,
     );
@@ -298,7 +298,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     render(app.at(`/finance/orders/${ORDER_ID}`));
     expect(await screen.findByRole('table', { name: 'Order lines' })).toBeInTheDocument();
     const obligations = await screen.findByRole('list', { name: 'Obligations of the order' });
-    expect(within(obligations).getByRole('link', { name: 'Obligation 0192f1a0' })).toHaveAttribute(
+    expect(within(obligations).getByRole('link', { name: 'Open the obligation' })).toHaveAttribute(
       'href',
       `/finance/obligations/${OBLIGATION_ID}`,
     );
@@ -364,7 +364,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the customer' }),
     );
-    expect(screen.getByLabelText('Customer reference')).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText('Customer reference')).toHaveAttribute('data-person-id', ADULT_ID);
     await waitFor(() =>
       expect(
         app.fake.requests.filter((r) => r.route === '/obligations').at(-1)?.query,

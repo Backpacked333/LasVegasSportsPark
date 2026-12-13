@@ -23,7 +23,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
 import { SelectField, TextField } from '../../features/registration-finance/fields';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
-import { humanize, shortRef } from '../../features/registration-finance/format';
+import { humanize } from '../../features/registration-finance/format';
 import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
@@ -42,6 +42,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 import { useInstant } from '../../features/registration-finance/facilities';
+import { codeLabel, providerLabel } from '../../ui/codes';
 type OperationalException = Schema<'OperationalException'>;
 type ExceptionStatus = Schema<'ExceptionStatus'>;
 
@@ -374,7 +375,8 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
               <li key={event.id} aria-labelledby={`event-${event.id}`}>
                 <div className="row-text">
                   <span className="row-title" id={`event-${event.id}`}>
-                    {event.provider} · {event.eventType}
+                    {providerLabel(event.provider)} ·{' '}
+                    {codeLabel(event.eventType.replace(/\./gu, ' '))}
                   </span>
                   <span className="caption">
                     Provider event {event.providerEventId} · received {instant(event.receivedAt)} ·
@@ -383,7 +385,6 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
                   {event.lastError ? (
                     <span className="caption">Last error: {event.lastError}</span>
                   ) : null}
-                  <span className="caption">Inbox record {shortRef(event.id)}</span>
                 </div>
                 <span>
                   <StatusBadge

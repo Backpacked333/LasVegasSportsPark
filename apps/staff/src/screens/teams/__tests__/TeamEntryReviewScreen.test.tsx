@@ -17,6 +17,7 @@ import {
   season,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
+import { getErrorCode } from '../../../testing/error-code';
 
 /** The entry workspace with the given readiness issues (R2-JOURNEYS-05: the financial status). */
 const workspace = (issues: unknown[]) => ({
@@ -199,7 +200,7 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     await user.selectOptions(within(form).getByLabelText('Place in division'), ID.division);
     await user.click(within(form).getByRole('button', { name: 'Approve the entry' }));
     expect(await screen.findByText('The division is full.')).toBeInTheDocument();
-    expect(screen.getByText(/Error code: CAPACITY_UNAVAILABLE/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'CAPACITY_UNAVAILABLE')).toBeInTheDocument();
   });
 
   it('Try again repeats the command that timed out, even after another form is opened', async () => {

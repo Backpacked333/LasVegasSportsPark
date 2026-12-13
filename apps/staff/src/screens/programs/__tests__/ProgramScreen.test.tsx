@@ -25,6 +25,7 @@ import {
   policy,
   program,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const policies: FakeHandler = (request) => {
   const all = [
@@ -124,7 +125,7 @@ describe('SCR-S-14 ProgramScreen', () => {
     const rows = () => within(list).getAllByRole('listitem');
     expect(rows()).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Load more offerings' }));
-    expect(await screen.findByText(/Error code: SERVICE_UNAVAILABLE/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'SERVICE_UNAVAILABLE')).toBeInTheDocument();
     expect(rows()).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Load more offerings' }));
     await waitFor(() => expect(rows()).toHaveLength(2));

@@ -44,6 +44,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { fixtureTitle } from './FixtureScreen';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Revision = Schema<'ResultRevision'>;
 type Fixture = Schema<'FixtureDetail'>;
@@ -653,7 +654,7 @@ function ResultForm({
               : ''}
             . Before then only a forfeit, a cancellation or a postponement can be recorded.
           </p>
-          <p className="caption">Error code: INVALID_TRANSITION (FIXTURE_NOT_STARTED)</p>
+          <ErrorReference error={{ code: 'INVALID_TRANSITION' }} detail="FIXTURE_NOT_STARTED" />
         </section>
       ) : (
         <CommandError error={command.error} onRetry={submit} />

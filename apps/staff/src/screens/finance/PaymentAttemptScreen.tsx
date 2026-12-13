@@ -33,6 +33,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 import { useInstant } from '../../features/registration-finance/facilities';
+import { providerLabel } from '../../ui/codes';
 const PAYMENT_KEY = ['api', '/payments/{id}'] as const;
 
 export function PaymentAttemptScreen() {
@@ -69,7 +70,7 @@ export function PaymentAttemptScreen() {
                   ['Amount', formatMoney(data.amountMinor, data.currency)],
                   ['Purpose', humanize(data.purpose)],
                   ['Payer', <PersonName key="payer" id={data.payerPersonId} fallback="Payer" />],
-                  ['Provider', data.provider],
+                  ['Provider', providerLabel(data.provider)],
                   ['Provider reference', data.providerReference ?? 'None recorded'],
                   [
                     'Evidence',
@@ -169,7 +170,7 @@ export function PaymentAttemptScreen() {
                 <Link
                   to={`/finance/payments?view=events&provider=${encodeURIComponent(data.provider)}`}
                 >
-                  Provider events from {data.provider}
+                  Events from the {providerLabel(data.provider).toLowerCase()}
                 </Link>
               </section>
               <StateView

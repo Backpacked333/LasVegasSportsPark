@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const ME = '0192f1a0-0000-7000-8000-0000000000dd';
 const PARENT = '0192f1a0-0000-7000-8000-0000000000e1';
@@ -297,7 +298,7 @@ describe('Coach · Messages (SPK-COMMS-010, proposed)', () => {
     const input = await screen.findByLabelText('Message to Dana Sample · about Maya Sample');
     await userEvent.type(input, 'On my way.');
     await userEvent.click(screen.getByRole('button', { name: /Send/ }));
-    expect(await screen.findByText(/RATE_LIMITED/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'RATE_LIMITED')).toBeInTheDocument();
     expect(input).toHaveValue('On my way.');
   });
 

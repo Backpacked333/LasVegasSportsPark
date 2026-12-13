@@ -22,6 +22,7 @@ import {
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 function routes(overrides: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
@@ -115,7 +116,7 @@ describe('SCR-S-07 ResourceInventoryScreen', () => {
     });
     render(app.at('/schedule/resources'));
     const facts = await screen.findByRole('region', { name: 'Facility' });
-    expect(await within(facts).findByText(/Error code: INTERNAL_ERROR/)).toBeInTheDocument();
+    expect(await findErrorCode(facts, 'INTERNAL_ERROR')).toBeInTheDocument();
     app.fake.set('GET /facilities', facilityDirectory());
     await user.click(within(facts).getByRole('button', { name: 'Try again' }));
     expect(await within(facts).findByText('Not set yet')).toBeInTheDocument();
@@ -222,9 +223,7 @@ describe('SCR-S-07 ResourceInventoryScreen', () => {
         'name: A resource with this name or window already exists in the facility.',
       ),
     ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Error code: VALIDATION_FAILED. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(within(form).getByLabelText('Name')).toHaveValue('Pitch 1');
   });
 
@@ -243,9 +242,7 @@ describe('SCR-S-07 ResourceInventoryScreen', () => {
     await user.clear(within(form).getByLabelText('Default cleanup minutes'));
     await user.type(within(form).getByLabelText('Default cleanup minutes'), '20');
     await user.click(within(form).getByRole('button', { name: 'Save' }));
-    expect(
-      await screen.findByText('Error code: STALE_REVISION. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const patch = app.fake.requests.find(
       (r) => r.route === '/resources/{id}' && r.method === 'PATCH',
     );

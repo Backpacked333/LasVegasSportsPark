@@ -17,6 +17,7 @@ import {
 } from '../../../features/competition/__tests__/fixtures';
 import { buildContent, contentFieldErrors, draftFromContent, emptyDraft } from '../rule-set-form';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 describe('SCR-S-08 rule-set form model (SPK-COMP-002)', () => {
   it('round-trips a stored version into the next version unchanged', () => {
@@ -154,7 +155,7 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
       expect(within(form).getAllByText('rosterMin exceeds rosterMax').length).toBeGreaterThan(0),
     );
     expect(within(form).getByLabelText(/^Roster minimum/)).toHaveAttribute('aria-invalid', 'true');
-    expect(within(form).getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(getErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('orders tiebreakers with keyboard-operable Move buttons', async () => {

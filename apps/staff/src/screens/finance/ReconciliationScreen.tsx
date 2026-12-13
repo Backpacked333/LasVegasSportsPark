@@ -54,6 +54,7 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { decisionWords, providerLabel } from '../../ui/codes';
 type Report = Schema<'ReconciliationReport'>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,7 +84,7 @@ function SettlementRow({ settlement }: { settlement: Schema<'SettlementReconcili
       <div className="row-text">
         <span className="row-title">
           {settlement.kind === 'processor_settlement'
-            ? `Processor settlement${settlement.provider ? ` (${settlement.provider})` : ''}`
+            ? `Processor settlement${settlement.provider ? ` (${providerLabel(settlement.provider)})` : ''}`
             : 'Cash drawer'}
         </span>
         <span className="caption">
@@ -173,7 +174,11 @@ function ReportView({ report }: { report: Report }) {
         <section className="rf-panel" aria-label="Disputes">
           <h3>Disputes</h3>
           <p>{report.disputes.count}</p>
-          <p className="caption">{report.disputes.note}</p>
+          {/* The API's note names its test adapter and a decision code; the person reads why in
+              words (walkthrough wording, §5.2). */}
+          <p className="caption" data-note={report.disputes.note} data-decisions="DEC-019">
+            Disputes (chargebacks) are not reported yet: they wait on {decisionWords('DEC-019')}.
+          </p>
         </section>
         <section className="rf-panel" aria-label="Cash">
           <h3>Cash</h3>

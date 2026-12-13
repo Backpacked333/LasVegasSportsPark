@@ -23,8 +23,10 @@ import {
   page,
   reconciliationReport,
 } from '../../../features/insight-admin/__tests__/fixtures';
+import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 function app(batch: ReturnType<typeof importBatch>, routes: Record<string, FakeHandler> = {}) {
   return createTestApp({
@@ -314,11 +316,14 @@ describe('SCR-S-48 ImportBatchScreen', () => {
       expect(within(levels).getByRole('rowheader', { name: level })).toBeInTheDocument();
     }
     const discrepancies = screen.getByRole('region', { name: 'Discrepancies' });
-    expect(within(discrepancies).getByText('AMOUNT_MISMATCH')).toBeInTheDocument();
+    expect(within(discrepancies).getByText('Amount mismatch')).toHaveAttribute(
+      'data-code',
+      'AMOUNT_MISMATCH',
+    );
     expect(within(discrepancies).getByText('-$1.00')).toBeInTheDocument();
     expectDecisions(document.body, 'DEC-067');
     expect(
-      screen.getByRole('link', { name: `Open reconciliation report ${REPORT_1.slice(0, 8)}` }),
+      screen.getByRole('link', { name: 'Open the reconciliation report' }),
     ).toBeInTheDocument();
 
     const signOff = screen.getByRole('form', { name: 'Record an area sign-off' });
@@ -433,11 +438,11 @@ describe('SCR-S-48 ImportBatchScreen', () => {
     expect(within(latest!).getByText('latest')).toBeInTheDocument();
     expect(within(latest!).getByText('sign-off pending')).toBeInTheDocument();
     expect(within(older!).getByText('sign-off superseded')).toBeInTheDocument();
+    expect(within(older!).getByText(/superseded by a later report/)).toBeInTheDocument();
     expect(
-      within(older!).getByText(new RegExp(`superseded by ${REPORT_1.slice(0, 8)}`)),
-    ).toBeInTheDocument();
-    expect(
-      within(older!).getByRole('link', { name: `Reconciliation report ${OLDER.slice(0, 8)}` }),
+      within(older!).getByRole('link', {
+        name: `Reconciliation report of ${formatInstant('2026-10-22T08:00:00.000Z')}`,
+      }),
     ).toHaveAttribute('href', `/admin/migration/reconciliation/${OLDER}`);
     // The latest report is shown with its levels and sign-off form without generating a new one.
     expect(
@@ -502,10 +507,7 @@ describe('SCR-S-48 ImportBatchScreen', () => {
           fakeResponse(500, apiErrorBody('INTERNAL_ERROR', { message: 'Try again later.' })),
       }).at(at),
     );
-    expect(
-      (await screen.findAllByText('Error code: INTERNAL_ERROR. Reference: test-correlation-id'))
-        .length,
-    ).toBeGreaterThan(0);
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Complete the review' })).toBeNull();
   });

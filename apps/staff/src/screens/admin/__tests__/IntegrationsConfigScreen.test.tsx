@@ -19,6 +19,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 function app(routes: Record<string, FakeHandler> = {}) {
   return createTestApp({
@@ -45,11 +46,13 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     for (const [index, decision] of decisions.entries()) {
       const item = items[index] as HTMLElement;
       expect(within(item).getByText('Waiting on a decision')).toBeInTheDocument();
-      expect(
-        within(item).getByText(
-          `Provider not selected: ${decision} (owner: Technical lead/account owners).`,
-        ),
-      ).toBeInTheDocument();
+      const caption = within(item).getByText(
+        /^Provider not chosen yet: waiting on the decision on /,
+      );
+      // The decision stays on the element for whoever settles it, never in the words.
+      expect(caption).toHaveAttribute('data-decisions', decision);
+      expect(caption).toHaveTextContent('(owner: Technical lead/account owners).');
+      expect(item).not.toHaveTextContent(/DEC-/);
       expect(
         within(item).getByText(/Evidence \(documented → tested → accepted → live\): not recorded/),
       ).toBeInTheDocument();
@@ -69,16 +72,19 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     await user.click(within(payments).getByText('Register fields: 0 of 12 recorded'));
     expect(within(payments).getByText('Product and vendor')).toBeInTheDocument();
     expect(within(payments).getByText('Exit procedure')).toBeInTheDocument();
-    expect(within(payments).getAllByText('Not recorded (pending DEC-019)')).toHaveLength(12);
+    expect(within(payments).getAllByText('Not recorded until a provider is chosen')).toHaveLength(
+      12,
+    );
     const adapters = within(payments).getByRole('list', {
       name: 'Adapters behind Payment processor and merchant arrangement',
     });
-    expect(within(adapters).getByText(/FakePaymentProvider/)).toBeInTheDocument();
+    expect(within(adapters).getByText('Payment provider (test)')).toBeInTheDocument();
+    expect(adapters).not.toHaveTextContent(/FakePaymentProvider|fake-payments/);
     expect(within(adapters).getByText('Test adapter (deterministic fake)')).toBeInTheDocument();
     expect(within(adapters).getByText('never serves production')).toBeInTheDocument();
     expect(
       within(adapters).getByText(
-        /reproduces success, failure, timeout or unknown outcome, duplicate webhook · outcomes reconciled by Finance operator/,
+        /Reproduces success, failure, timeout or unknown outcome, duplicate webhook\. Outcomes reconciled by Finance operator\./,
       ),
     ).toBeInTheDocument();
     const identity = screen.getByRole('listitem', { name: 'Identity provider' });
@@ -265,11 +271,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
           ),
       }).at('/admin/integrations'),
     );
-    expect(
-      await screen.findByText(
-        'Error code: INTEGRATION_UNAVAILABLE. Reference: test-correlation-id',
-      ),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     expect(screen.getByText(/Owner: Technical lead\/account owners\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });

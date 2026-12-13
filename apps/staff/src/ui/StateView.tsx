@@ -28,6 +28,7 @@ import { Button } from './Button';
 import { CommandButton } from './CommandButton';
 import { Icon } from './Icon';
 import { StatusBadge } from './StatusBadge';
+import { ErrorReference } from './ErrorReference';
 
 /**
  * "Fee rules is not available yet: it waits on a decision that has not been made (owner:
@@ -145,10 +146,7 @@ function body(props: StateViewProps): ReactNode {
         <>
           <StatusBadge tone="danger" label="Something went wrong" />
           <p>{props.error.message}</p>
-          <p className="caption">
-            Error code: {props.error.code}
-            {props.error.correlationId ? `. Reference: ${props.error.correlationId}` : ''}
-          </p>
+          <ErrorReference error={props.error} />
           {onClick ? (
             <RecoveryButton onClick={onClick}>{recovery.label}</RecoveryButton>
           ) : (
@@ -209,12 +207,7 @@ function body(props: StateViewProps): ReactNode {
           <StatusBadge tone="neutral" label={turnedOffLabel(props.subject)} />
           <p>{turnedOffWords(props.owner)}</p>
           {props.stillAvailable ? <p>{props.stillAvailable}</p> : null}
-          {props.error ? (
-            <p className="caption">
-              Error code: {props.error.code} (CAPABILITY_DISABLED)
-              {props.error.correlationId ? `. Reference: ${props.error.correlationId}` : ''}
-            </p>
-          ) : null}
+          {props.error ? <ErrorReference error={props.error} detail="CAPABILITY_DISABLED" /> : null}
         </>
       );
   }

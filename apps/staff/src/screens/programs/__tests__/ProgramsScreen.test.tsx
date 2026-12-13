@@ -18,6 +18,7 @@ import {
   ok,
   program,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const LIST = ok({
   items: [
@@ -223,7 +224,7 @@ describe('SCR-S-14 ProgramsScreen', () => {
     await user.type(screen.getByLabelText(/^Program name/), 'Futsal clinic');
     await user.type(screen.getByLabelText(/^Activity type/), 'futsal');
     await user.click(screen.getByRole('button', { name: 'Create program' }));
-    expect(await screen.findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getAllByText(/Too long/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(/^Program name/)).toHaveValue('Futsal clinic');
   });

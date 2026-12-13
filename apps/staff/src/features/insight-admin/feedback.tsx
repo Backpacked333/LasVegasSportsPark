@@ -25,6 +25,7 @@ import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { DECISIONS } from './labels';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 interface IssueDetail {
   path: string;
@@ -115,10 +116,7 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
     return (
       <section className="state" aria-live="polite" data-testid="state-stale">
         <StatusBadge tone="warning" label="This record changed" />
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
       </section>
     );
   }

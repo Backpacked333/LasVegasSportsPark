@@ -196,10 +196,7 @@ function CreditCard({ credit }: { credit: Credit }) {
               'Expiry',
               credit.expiresAt ? instant(credit.expiresAt) : 'No date set (expiry rules pending)',
             ],
-            [
-              'Source',
-              `${humanize(credit.sourceKind)}${credit.sourceId ? ` (${credit.sourceId.slice(0, 8)})` : ''}`,
-            ],
+            ['Source', humanize(credit.sourceKind)],
             ['Reason', credit.reason],
             ['Approved', instant(credit.approvedAt)],
           ]}

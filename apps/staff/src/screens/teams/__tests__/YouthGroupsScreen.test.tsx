@@ -19,6 +19,7 @@ import {
 } from '../../../features/competition/__tests__/fixtures';
 import { groupPools } from '../YouthGroupsScreen';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 function pool(overrides: Record<string, unknown> = {}) {
   return {
@@ -201,7 +202,7 @@ describe('SCR-S-19 YouthGroupsScreen (SPK-YOUTH-002, SPK-YOUTH-006)', () => {
         'Capacity cannot drop below the 12 places already committed or held.',
       ),
     ).toBeInTheDocument();
-    expect(within(form).getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
   });
 
   it('lists enrolled children by name only; group assignment is not available and progression is turned off', async () => {

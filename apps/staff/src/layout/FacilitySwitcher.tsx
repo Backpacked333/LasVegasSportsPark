@@ -15,8 +15,16 @@ import { useApiQuery } from '../api/useApiQuery';
 import { useApp } from '../providers/AppProviders';
 import { Icon } from '../ui/Icon';
 
-export function facilityLabel(id: string, names: ReadonlyMap<string, string>): string {
-  return names.get(id) ?? `Facility ${id.slice(0, 8)}`;
+/**
+ * A facility's name. One the directory does not name reads "A facility", or, in a list of
+ * choices, "Facility 2" by its place in that list (walkthrough wording: never a short id).
+ */
+export function facilityLabel(
+  id: string,
+  names: ReadonlyMap<string, string>,
+  position?: number,
+): string {
+  return names.get(id) ?? (position !== undefined ? `Facility ${position}` : 'A facility');
 }
 
 export interface FacilityChoices {
@@ -82,9 +90,9 @@ export function FacilitySwitcher() {
         onChange={(event) => setFacilityId(event.target.value === '' ? null : event.target.value)}
       >
         <option value="">{scoped.length > 0 ? 'All my facilities' : 'All facilities'}</option>
-        {options.map((id) => (
+        {options.map((id, index) => (
           <option key={id} value={id}>
-            {facilityLabel(id, names)}
+            {facilityLabel(id, names, index + 1)}
           </option>
         ))}
       </select>

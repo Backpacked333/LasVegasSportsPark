@@ -23,6 +23,7 @@ import {
   personNames,
   reviewSummary,
 } from './fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const READER = mePermissions({ actions: ['identity.read_access_review'] });
 /** A person GET /person-names does not name for this viewer (omitted, ID-02). */
@@ -485,7 +486,7 @@ describe('SCR-S-22 AccessReviewScreen', () => {
     await user.selectOptions(within(form).getByLabelText(/^Decision/), 'note');
     await user.type(within(form).getByLabelText(/^Note/), 'Called the second guardian');
     await user.click(within(form).getByRole('button', { name: 'Record decision' }));
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/access-reviews/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
@@ -512,7 +513,7 @@ describe('SCR-S-22 AccessReviewScreen', () => {
     const form = await screen.findByRole('form', { name: 'Record a decision' });
     await user.selectOptions(within(form).getByLabelText(/^Decision/), 'escalate');
     await user.click(within(form).getByRole('button', { name: 'Record decision' }));
-    expect(await screen.findByText(/Error code: INVALID_TRANSITION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INVALID_TRANSITION')).toBeInTheDocument();
   });
 
   it('shows a review the viewer may not see as not available', async () => {

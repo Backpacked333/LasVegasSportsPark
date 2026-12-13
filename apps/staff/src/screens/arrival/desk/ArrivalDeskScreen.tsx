@@ -368,7 +368,7 @@ function DeskScanner({
                 ? 'This pass has been revoked. Search by name instead.'
                 : 'Pass not recognised. Search by name instead.'
               : 'The family could not be opened. Try again.'}
-            <span className="caption"> Code {error.code}</span>
+            <span hidden data-error-code={error.code} />
           </p>
         ) : null}
         {term ? (
@@ -378,7 +378,7 @@ function DeskScanner({
                 <p className="caption">
                   {results.error.isPermissionRestriction
                     ? 'Searching people is not available to your role.'
-                    : `Search failed. Code ${results.error.code}.`}
+                    : 'Search failed. Try again.'}
                 </p>
               ) : (
                 <p className="caption" aria-busy="true">
@@ -922,7 +922,7 @@ function CareNoteDetail({
         <p className="caption">
           {notes.error.isPermissionRestriction || notes.error.isNotFound
             ? 'Care notes are not shown to your role.'
-            : `Care notes could not load. Code ${notes.error.code}.`}
+            : 'Care notes could not load.'}
         </p>
       ) : (
         <p className="caption" aria-busy="true">

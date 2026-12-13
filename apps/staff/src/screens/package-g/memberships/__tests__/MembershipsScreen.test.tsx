@@ -37,6 +37,7 @@ import {
   suspension,
 } from '../../participation/__tests__/fixtures';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
   'enrollment.manage_membership_suspension',
@@ -231,9 +232,7 @@ describe('SCR-S-53 Memberships', () => {
     );
     await user.type(within(form).getByLabelText(/^Reason for suspending/), 'Injury');
     await user.click(within(form).getByRole('button', { name: 'Suspend the membership' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(within(form).getAllByText(/already suspended in that period/).length).toBeGreaterThan(0);
     expect(within(form).getByLabelText(/^Reason for suspending/)).toHaveValue('Injury');
   });
@@ -291,9 +290,7 @@ describe('SCR-S-53 Memberships', () => {
         'The membership has used every session it includes for this period.',
       ),
     ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Error code: RESOURCE_CONFLICT. Reference: c-m'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const key1 = app.fake.requests.find((r) => r.route === '/session-bookings')?.headers[
       'idempotency-key'
     ];
@@ -357,7 +354,7 @@ describe('SCR-S-53 Memberships', () => {
     await user.click(within(form).getByRole('button', { name: 'Add the renewal to a basket' }));
     const off = await within(form).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Memberships turned off');
-    expect(off).toHaveTextContent('ACCESS_DENIED (CAPABILITY_DISABLED)');
+    expect(getErrorCode(off, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('while memberships are off, renewal and included sessions are not offered; suspensions stay available', async () => {

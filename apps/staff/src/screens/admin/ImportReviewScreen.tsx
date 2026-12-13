@@ -139,7 +139,7 @@ export function ImportReviewScreen() {
       </div>
       {batchId ? (
         <p className="caption">
-          Showing the exceptions of batch {batchId.slice(0, 8)}.{' '}
+          Showing the exceptions of one batch.{' '}
           <Link to="/admin/migration/review">Show every batch</Link>
         </p>
       ) : null}

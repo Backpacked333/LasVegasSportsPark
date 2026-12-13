@@ -13,6 +13,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { formatMoney, shortRef } from './format';
 import { CONSEQUENCE_KIND } from './labels';
 import { PENDING } from './pending';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export type Consequence = NonNullable<Schema<'FinancialConsequence'>>;
 export type AcceptedConsequence = Schema<'AcceptedConsequence'>;
@@ -152,10 +153,7 @@ export function ConsequenceConflict({
           : 'Nothing was committed: review the consequence with the customer and accept it first.'}
       </p>
       {conflict.current ? <ConsequenceView consequence={conflict.current} /> : null}
-      <p className="caption">
-        Error code: {error.code} ({conflict.code})
-        {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-      </p>
+      <ErrorReference error={error} detail={conflict.code} />
       <Button onClick={onPreviewAgain}>Preview again</Button>
     </section>
   );

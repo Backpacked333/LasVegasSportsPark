@@ -54,7 +54,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ACCESS_PATHS, DEVICES_QUERY_PREFIX } from './paths';
-import { permissionPhrase } from '../../../ui/codes';
+import { permissionPhrase, providerLabel } from '../../../ui/codes';
 
 type Device = Schema<'AccessDevice'>;
 
@@ -337,7 +337,7 @@ function EventIngestion({ zone }: { zone: string | null }) {
                       </span>
                       <StatusBadge {...PROVIDER_EVENT_STATUS[e.status]} />
                       <span className="caption">
-                        {e.provider} event {e.providerEventId} received{' '}
+                        {providerLabel(e.provider)} event received{' '}
                         {formatInstant(e.receivedAt, zone)}
                         {e.signatureVerified ? '' : ' (signature not verified)'} · attempts{' '}
                         {e.attempts}

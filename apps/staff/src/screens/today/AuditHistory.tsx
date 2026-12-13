@@ -66,7 +66,6 @@ function AuditRecords({
                     <span className="caption">
                       {formatDateTime(r.occurredAt, zone)} · <ActorName actor={r.actor} />
                       {revision ? ` · ${revision}` : ''}
-                      {r.operationId ? ` · operation ${r.operationId}` : ''}
                     </span>
                     {r.reason ? <span>Reason: {r.reason}</span> : null}
                   </div>

@@ -18,7 +18,7 @@ import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { CommandError, CommandSuccess, PendingNote } from './feedback';
 import { ActionGate } from './permission';
 import { CheckboxGroup, RadioGroup, SelectField, TextField } from './fields';
-import { formatInstant, formatMinor, formatScalar, shortId } from './format';
+import { formatInstant, formatMinor, formatScalar } from './format';
 import {
   APPROVAL_BADGES,
   DECISIONS,
@@ -31,7 +31,7 @@ import {
   RECONCILIATION_LEVEL_LABELS,
   roleLabel,
 } from './labels';
-import { actorWords } from '../../ui/codes';
+import { actorWords, codeLabel } from '../../ui/codes';
 
 type ImportException = Schema<'ImportException'>;
 type Report = Schema<'MigrationReconciliationReport'>;
@@ -126,7 +126,7 @@ function DecideException({ exception }: { exception: ImportException }) {
     <form
       className="ia-form"
       onSubmit={submit}
-      aria-label={`Decide exception ${shortId(exception.id)}`}
+      aria-label={`Decide exception: ${EXCEPTION_KIND_LABELS[exception.kind]} ${exception.externalId}`}
       noValidate
     >
       <RadioGroup
@@ -215,7 +215,7 @@ export function ExceptionCard({ exception }: { exception: ImportException }) {
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
           Review owner: {roleLabel(exception.reviewOwnerRole)} · {plainWords(exception.phase)} phase
-          · raised {formatInstant(exception.createdAt)} · batch {shortId(exception.batchId)}
+          · raised {formatInstant(exception.createdAt)}
         </span>
         {exception.stagedAmountMinor !== null ? (
           <span className="caption">
@@ -370,7 +370,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
   return (
     <article className="ia-report" aria-labelledby={`reconciliation-${report.id}`}>
       <h3 id={`reconciliation-${report.id}`}>
-        Reconciliation report {shortId(report.id)} for batch {shortId(report.batchId)}
+        Reconciliation report of {formatInstant(report.generatedAt)}
       </h3>
       <p>
         <StatusBadge tone={status.tone} label={status.label} />{' '}
@@ -382,9 +382,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
         </span>
       </p>
       {report.supersededByReportId ? (
-        <p className="caption">
-          Superseded by report {shortId(report.supersededByReportId)}; this one is kept as evidence.
-        </p>
+        <p className="caption">Superseded by a later report; this one is kept as evidence.</p>
       ) : null}
       <div className="ia-table-wrap" role="region" aria-label="Reconciliation levels" tabIndex={0}>
         <table className="ia-table">
@@ -423,7 +421,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
                 <th scope="col">Level</th>
                 <th scope="col">Area</th>
                 <th scope="col">Records</th>
-                <th scope="col">Code</th>
+                <th scope="col">What differs</th>
                 <th scope="col">External id</th>
                 <th scope="col">Expected</th>
                 <th scope="col">Actual</th>
@@ -436,7 +434,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
                   <td>{RECONCILIATION_LEVEL_LABELS[d.level]}</td>
                   <td>{RECONCILIATION_AREA_LABELS[d.area]}</td>
                   <td>{ENTITY_TYPE_LABELS[d.entityType]}</td>
-                  <td>{d.code}</td>
+                  <td data-code={d.code}>{codeLabel(d.code.toLowerCase())}</td>
                   <td>{d.externalId ?? 'none'}</td>
                   <td>{formatScalar(d.expected)}</td>
                   <td>{formatScalar(d.actual)}</td>

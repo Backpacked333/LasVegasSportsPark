@@ -38,6 +38,7 @@ import {
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../../testing/test-app';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const BASE = '/admin/access-hardware';
 const DEVICE_PATH = `${BASE}/facilities/${FACILITY_A}/devices/${DEVICE_ID}`;
@@ -401,9 +402,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     render(app.at(BASE));
     await chooseFacility(user);
     const panel = await screen.findByRole('region', { name: 'Event ingestion' });
-    expect(
-      await within(panel).findByText('Error code: INTEGRATION_UNAVAILABLE. Reference: c-evt'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Try again' }));
     expect(await within(panel).findByTestId('state-unavailable')).toHaveTextContent(
       'Not available',
@@ -498,7 +497,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     await user.type(within(form).getByLabelText(/^Reason for retiring/), 'Replaced');
     await user.click(within(form).getByRole('button', { name: 'Retire the device' }));
     const stale = await screen.findByTestId('state-stale');
-    expect(stale).toHaveTextContent('Error code: STALE_REVISION. Reference: c-stale');
+    expect(getErrorCode(stale, 'STALE_REVISION')).toBeInTheDocument();
     // ENT-07: the page reads the device by id.
     const deviceReads = () =>
       app.fake.requests.filter((r) => r.method === 'GET' && r.route === '/access-devices/{id}')
@@ -557,11 +556,11 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
       name: 'Audit history of Main gate turnstile',
     });
     const [change, health] = within(list).getAllByRole('listitem');
-    expect(change).toHaveTextContent('entry.update_access_device');
+    expect(change).toHaveTextContent('Update access device');
     expect(change).toHaveTextContent('by Dana Cole · revision 1 to 2');
     // SPK-SCHED-008: the facility's zone, once the facility directory answers.
     await waitFor(() => expect(change).toHaveTextContent('3:00 AM PDT'));
-    expect(health).toHaveTextContent('entry.access_device_health');
+    expect(health).toHaveTextContent('Access device health');
     // A job's actor label reads as the system, not its id (tour issue 2-6).
     expect(health).toHaveTextContent('by The system');
     expect(screen.getByText(/Reading the audit is itself audited/)).toBeInTheDocument();
@@ -833,9 +832,7 @@ describe('SCR-S-56 AccessHardwareScreen', () => {
     render(app.at(BASE));
     await chooseFacility(user);
     const devices = screen.getByRole('region', { name: 'Devices' });
-    const code = await within(devices).findByText(
-      'Error code: INTEGRATION_UNAVAILABLE. Reference: c-dev',
-    );
+    const code = await findErrorCode(devices, 'INTEGRATION_UNAVAILABLE');
     const state = code.closest('section');
     await user.click(within(state!).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('list', { name: 'Access devices' })).toBeInTheDocument();

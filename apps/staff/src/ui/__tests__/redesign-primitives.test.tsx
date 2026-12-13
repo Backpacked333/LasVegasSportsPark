@@ -105,7 +105,7 @@ describe('Toast with Undo (handoff "Toasts")', () => {
       <>
         <ToastHarness
           input={{
-            message: '4 games cancelled',
+            message: '4 games canceled',
             onUndo: () => undefined,
             durationMs: 120_000,
             countdown: true,

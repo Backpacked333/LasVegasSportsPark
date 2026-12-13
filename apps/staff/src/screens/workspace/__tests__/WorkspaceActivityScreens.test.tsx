@@ -26,6 +26,7 @@ import {
 import { TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 import { formatHistoryStart, workspaceHistoryFrom } from '../MyAssignment';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const BASE = `/workspace/assignments/${ASSIGNMENT_1}`;
 const SESSION_ASSIGNMENT = assignmentRecord({
@@ -1074,6 +1075,6 @@ describe('SCR-W-09 collector check (ENT-02)', () => {
     await user.click(screen.getByRole('button', { name: 'Check the collector' }));
     const unavailable = await screen.findByTestId('command-unavailable');
     expect(unavailable).toHaveTextContent('This check is not available');
-    expect(unavailable).toHaveTextContent('Error code: NOT_FOUND');
+    expect(getErrorCode(unavailable, 'NOT_FOUND')).toBeInTheDocument();
   });
 });

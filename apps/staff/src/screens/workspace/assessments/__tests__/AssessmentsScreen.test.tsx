@@ -31,6 +31,7 @@ import {
 } from '../../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const TEMPLATE = '0192f1a0-0000-7000-8000-0000000008a1';
 const PROGRAM = '0192f1a0-0000-7000-8000-0000000008b1';
@@ -355,7 +356,9 @@ describe('SCR-W-07 AssessmentsScreen', () => {
     await user.click(within(form).getByRole('radio', { name: 'Staff only' }));
     await user.click(within(form).getByRole('button', { name: 'Save as draft' }));
     expect(await within(form).findByText(/must use an approved template/)).toBeInTheDocument();
-    expect(within(form).getByTestId('state-error')).toHaveTextContent('VALIDATION_FAILED');
+    expect(
+      getErrorCode(within(form).getByTestId('state-error'), 'VALIDATION_FAILED'),
+    ).toBeInTheDocument();
     expect(within(form).getByLabelText('Skill area key')).toHaveValue('dribbling');
   });
 
@@ -384,7 +387,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
     expect(
       await within(row).findByText('Youth assessments and progression turned off'),
     ).toBeInTheDocument();
-    expect(within(row).getByText(/CAPABILITY_DISABLED/)).toBeInTheDocument();
+    expect(getErrorCode(row, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('SPK-YOUTH-005: another program manager approves or returns a submitted assessment; the author cannot review it', async () => {
@@ -972,7 +975,7 @@ describe('SCR-W-07 recommending a program (SPK-YOUTH-006)', () => {
     await user.click(within(card).getByRole('button', { name: 'Withdraw' }));
     await user.type(within(card).getByLabelText('Reason for withdrawing'), 'Changed my mind');
     await user.click(within(card).getByRole('button', { name: 'Confirm withdrawal' }));
-    expect(await within(card).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(card, 'STALE_REVISION')).toBeInTheDocument();
     expect(within(card).getByTestId('stale-without-read')).toHaveTextContent(
       'no read of it to reload',
     );
@@ -994,7 +997,7 @@ describe('SCR-W-07 recommending a program (SPK-YOUTH-006)', () => {
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(within(form).getByRole('radio', { name: 'A program' }));
     expect(await within(form).findByText('Programs are not available')).toBeInTheDocument();
-    expect(within(form).getByText(/Error code: ACCESS_DENIED/)).toBeInTheDocument();
+    expect(getErrorCode(form, 'ACCESS_DENIED')).toBeInTheDocument();
   });
 });
 

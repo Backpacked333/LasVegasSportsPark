@@ -85,7 +85,7 @@ export function UiGallery() {
             variant="secondary"
             onClick={() =>
               toast.show({
-                message: '4 games cancelled',
+                message: '4 games canceled',
                 onUndo: () => undefined,
                 durationMs: 120_000,
                 countdown: true,

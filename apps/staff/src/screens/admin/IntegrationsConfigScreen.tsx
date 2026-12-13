@@ -52,6 +52,7 @@ import {
 import { AdminNav } from '../../features/insight-admin/nav';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
+import { decisionWords, providerLabel } from '../../ui/codes';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
@@ -134,10 +135,8 @@ type IntegrationGate = Schema<'IntegrationGate'>;
 
 function AdapterRow({ adapter }: { adapter: Schema<'IntegrationAdapter'> }) {
   return (
-    <li>
-      <span className="row-title">
-        {adapter.adapter.name} · {adapter.port}
-      </span>{' '}
+    <li data-adapter={adapter.id} data-port={adapter.port}>
+      <span className="row-title">{providerLabel(adapter.adapter.name)}</span>{' '}
       <StatusBadge
         tone={adapter.adapter.kind === 'fake' ? 'info' : 'neutral'}
         label={ADAPTER_KIND_LABELS[adapter.adapter.kind]}
@@ -147,13 +146,11 @@ function AdapterRow({ adapter }: { adapter: Schema<'IntegrationAdapter'> }) {
         label={adapter.productionAllowed ? 'may serve production' : 'never serves production'}
       />
       <span className="caption">
-        {' '}
-        {adapter.id}
         {adapter.scenarios.length > 0
-          ? ` · reproduces ${adapter.scenarios.map((s) => SCENARIO_LABELS[s]).join(', ')}`
+          ? ` Reproduces ${adapter.scenarios.map((s) => SCENARIO_LABELS[s]).join(', ')}.`
           : ''}
         {adapter.reconciliationOwner
-          ? ` · outcomes reconciled by ${roleLabel(adapter.reconciliationOwner)}`
+          ? ` Outcomes reconciled by ${roleLabel(adapter.reconciliationOwner)}.`
           : ''}
       </span>
     </li>
@@ -178,9 +175,11 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
         ) : (
           <StatusBadge tone="info" label="Decision recorded" />
         )}
-        <span className="caption">
-          {gate.status === 'pending_decision' ? 'Provider not selected' : 'Provider decision'}:{' '}
-          {gate.decisionRef} (owner: {decisionOwner(gate.decisionRef)}).
+        <span className="caption" data-decisions={gate.decisionRef}>
+          {gate.status === 'pending_decision'
+            ? `Provider not chosen yet: waiting on ${decisionWords(gate.decisionRef)}`
+            : `Provider chosen by ${decisionWords(gate.decisionRef)}`}{' '}
+          (owner: {decisionOwner(gate.decisionRef)}).
         </span>
         <span className="caption">
           Evidence ({EVIDENCE_LEVELS.join(' → ')}):{' '}
@@ -194,7 +193,7 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
             {fields.map(([key, label]) => (
               <div key={key}>
                 <dt>{label}</dt>
-                <dd>{gate.register[key] ?? `Not recorded (pending ${gate.decisionRef})`}</dd>
+                <dd>{gate.register[key] ?? 'Not recorded until a provider is chosen'}</dd>
               </div>
             ))}
           </dl>

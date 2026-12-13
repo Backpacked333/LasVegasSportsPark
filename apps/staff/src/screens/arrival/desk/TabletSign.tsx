@@ -204,7 +204,7 @@ export function TabletSign({
                 <button type="button" onClick={() => void policy.refetch()}>
                   Try again
                 </button>
-                <span className="caption">Code {policy.error.code}</span>
+                <span hidden data-error-code={policy.error.code} />
               </div>
             ) : text ? (
               <>

@@ -173,7 +173,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     : !preview.data
       ? null
       : !preview.data.permitted
-        ? 'The cancellation policy does not permit cancelling this place now.'
+        ? 'The cancellation policy does not permit canceling this place now.'
         : giveBack === 'refund' && !mayRefund
           ? 'Refunds are a finance command: ask a manager.'
           : giveBack === 'credit' && !mayCredit
@@ -223,7 +223,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           currency,
           permittedUses: ['registration', 'obligation'],
           sourceKind: 'adjustment',
-          reason: reason('Credit for a cancelled place'),
+          reason: reason('Credit for a canceled place'),
         },
       });
       if (!credited) return;

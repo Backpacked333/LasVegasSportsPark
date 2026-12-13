@@ -45,7 +45,6 @@ import {
   formatInstant,
   formatMoney,
   parseMoneyInput,
-  shortRef,
 } from '../../../features/registration-finance/format';
 import { PersonName } from '../../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../../features/registration-finance/offline';
@@ -67,6 +66,16 @@ export function SessionPage() {
   return <SessionView sessionId={sessionId} />;
 }
 
+/** A register by its name (walkthrough wording: never a short id); "Register" until it is read. */
+function RegisterName({ facilityId, id }: { facilityId: string; id: string }) {
+  const registers = useApiQuery({
+    path: '/pos-registers',
+    request: { query: { facilityId, limit: 50 } },
+    staleTime: 5 * 60_000,
+  });
+  return <>{registers.data?.items.find((r) => r.id === id)?.name ?? 'Register'}</>;
+}
+
 function SessionView({ sessionId }: { sessionId: string }) {
   const directory = useFacilityDirectory();
   // SPK-PAY-016 (proposed): nothing of open amounts is shown unless the switch is on.
@@ -77,7 +86,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
   return (
     <section aria-labelledby="pos-session-title">
-      <h3 id="pos-session-title">Register session {shortRef(sessionId)}</h3>
+      <h3 id="pos-session-title">
+        {session.data
+          ? `Register session of ${formatBusinessDate(session.data.businessDate)}`
+          : 'Register session'}
+      </h3>
       <QueryBoundary
         query={session}
         label="the register session"
@@ -93,7 +106,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
                 label="Register session"
                 items={[
                   ['Facility', directory.nameOf(data.facilityId)],
-                  ['Register', <code key="r">{shortRef(data.registerId)}</code>],
+                  [
+                    'Register',
+                    <RegisterName key="r" facilityId={data.facilityId} id={data.registerId} />,
+                  ],
                   ['Business date', formatBusinessDate(data.businessDate)],
                   ['Currency', data.currency],
                   ['Opening float', formatMoney(data.openingFloatMinor, data.currency)],

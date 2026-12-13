@@ -23,6 +23,7 @@ import {
   program,
   waitlistEntry,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { getErrorCode } from '../../../testing/error-code';
 
 const OFFERED = waitlistEntry({
   id: `${ENTRY_ID.slice(0, -1)}3`,
@@ -218,7 +219,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     const state = await within(rows[1]!).findByTestId('state-validation');
     expect(within(state).getByText('Not next in the queue')).toBeInTheDocument();
     expect(await within(state).findByText('Alex Rivera')).toBeInTheDocument();
-    expect(within(state).getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(getErrorCode(state, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('an offer without a free place answers CAPACITY_UNAVAILABLE and offers Reload', async () => {

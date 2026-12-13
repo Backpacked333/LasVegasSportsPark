@@ -44,10 +44,10 @@ describe('SCR-S-48 ExternalMappingsScreen', () => {
     await user.type(screen.getByLabelText('External id'), 'P-1');
     await user.click(screen.getByRole('button', { name: 'Look up' }));
     const table = await screen.findByRole('region', { name: 'External mappings table' });
-    expect(within(table).getByText('linked')).toBeInTheDocument();
-    expect(
-      within(table).getByText(`${BATCH_1.slice(0, 8)} / ${BATCH_2.slice(0, 8)}`),
-    ).toBeInTheDocument();
+    expect(within(table).getAllByText(/linked/i).length).toBeGreaterThan(0);
+    // The two batches are told apart in words; the ids are never shown.
+    expect(within(table).getByText('More than one batch')).toBeInTheDocument();
+    expect(table).not.toHaveTextContent(BATCH_1.slice(0, 8));
     expect(test.fake.requests.find((r) => r.route === '/external-mappings')?.query).toEqual({
       limit: '100',
       externalId: 'P-1',

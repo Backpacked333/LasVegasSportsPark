@@ -514,7 +514,7 @@ function ActivityLog({ person }: { person: Person | null }) {
         <p className="caption">
           {timeline.error.isPermissionRestriction
             ? 'The family timeline is not available to your role.'
-            : `The log could not load. Code ${timeline.error.code}.`}
+            : 'The log could not load.'}
         </p>
       ) : (
         <div className="hh-skeleton hh-skeleton-tile" aria-busy="true" />

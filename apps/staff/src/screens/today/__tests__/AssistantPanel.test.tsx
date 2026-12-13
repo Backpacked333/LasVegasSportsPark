@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, todayFeed } from '../../../testing/test-app';
 import { assistantRequest, exceptionItem, recommendation } from './fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const DISABLED = () =>
   fakeResponse(
@@ -121,9 +122,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     });
     render(app.at('/today'));
     const panel = await openPanel(user);
-    expect(
-      await within(panel).findByText(/Error code: INTEGRATION_UNAVAILABLE/),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(within(panel).queryByText('Assistant turned off')).toBeNull();
   });
@@ -392,9 +391,7 @@ describe('SCR-S-50 AssistantPanel', () => {
       name: 'Tell U12 families about the pitch change',
     });
     expect(await within(card).findByText('Assistant turned off')).toBeInTheDocument();
-    expect(
-      within(card).getByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(card, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
     expect(within(card).queryByText('Not available to you')).toBeNull();
   });
 
@@ -413,7 +410,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     render(app.at('/today'));
     const panel = await openPanel(user);
     const unknown = await within(panel).findByTestId('assistant-capability-unknown');
-    expect(within(unknown).getByText(/Error code: INTERNAL_ERROR/)).toBeInTheDocument();
+    expect(getErrorCode(unknown, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(within(unknown).getByText(/rejecting stays available/)).toBeInTheDocument();
     expect(within(panel).queryByText(/Loading whether the assistant is turned on/)).toBeNull();
     // Until the switch is known only Reject is offered; nothing is guessed either way.
@@ -541,7 +538,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     await user.type(within(form).getByLabelText(/^Evidence/), 'Refund r-1 failed');
     await user.type(within(form).getByLabelText(/^Reason/), 'Provider report');
     await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
-    expect(await within(form).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(form, 'STALE_REVISION')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
     // The typed evidence stays for the next attempt.
     expect(within(form).getByLabelText(/^Evidence/)).toHaveValue('Refund r-1 failed');

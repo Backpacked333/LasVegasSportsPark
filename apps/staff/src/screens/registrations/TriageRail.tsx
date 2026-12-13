@@ -178,9 +178,7 @@ export function TriageRail({
           </Button>
         </div>
         {!mayDecide ? (
-          <p className="caption">
-            Deciding needs a program, league or general manager (enrollment.review_application).
-          </p>
+          <p className="caption">Deciding needs a program, league or general manager.</p>
         ) : !online ? (
           <p className="caption">Deciding needs a connection.</p>
         ) : null}

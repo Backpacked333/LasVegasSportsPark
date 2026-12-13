@@ -456,7 +456,7 @@ export function InsightReportsScreen() {
           onChange={chooseReport}
           options={INSIGHT_REPORTS.map((e) => ({
             value: e.key,
-            label: `${e.title} (${e.requirement})`,
+            label: e.title,
           }))}
         />
         <BaseParameterFields

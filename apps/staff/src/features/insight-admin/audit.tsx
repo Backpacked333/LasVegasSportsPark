@@ -17,10 +17,12 @@ import { useApiPages } from '../../api/useApiPages';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { InsightQueryBoundary } from './feedback';
-import { formatInstant, formatScalar, shortId } from './format';
+import { formatInstant, formatScalar } from './format';
 import { roleLabel } from './labels';
 import { personText, useDisplayNames } from './names';
-import { actorWords } from '../../ui/codes';
+import { actionLabel, actorWords, fieldLabel } from '../../ui/codes';
+import { supportReference } from '../../ui/ErrorReference';
+import { RecordRef } from '../../ui/RecordRef';
 
 export type AuditRecord = Schema<'AuditRecord'>;
 
@@ -81,8 +83,8 @@ export function AuditRecordRow({ record, actorName }: { record: AuditRecord; act
     <li aria-labelledby={`audit-${record.id}`}>
       <div className="row-text">
         <span className="row-title" id={`audit-${record.id}`}>
-          {record.action} · {record.targetType}{' '}
-          <span title={record.targetId}>{shortId(record.targetId)}</span>
+          <span data-action={record.action}>{actionLabel(record.action)}</span> ·{' '}
+          <RecordRef type={record.targetType} id={record.targetId} />
         </span>
         <span className="caption">
           {formatInstant(record.occurredAt)} · by {actorName}
@@ -92,11 +94,13 @@ export function AuditRecordRow({ record, actorName }: { record: AuditRecord; act
           {revision ? ` · ${revision}` : ''}
         </span>
         {record.reason ? <span className="caption">Reason: {record.reason}</span> : null}
-        {record.correlationId || record.operationId ? (
-          <span className="caption">
-            {record.correlationId ? `Correlation ${record.correlationId}` : ''}
-            {record.correlationId && record.operationId ? ' · ' : ''}
-            {record.operationId ? `operation ${shortId(record.operationId)}` : ''}
+        {record.correlationId ? (
+          <span
+            className="caption"
+            data-correlation-id={record.correlationId}
+            data-operation-id={record.operationId ?? undefined}
+          >
+            Reference for support: {supportReference(record.correlationId)}
           </span>
         ) : null}
         {details.length > 0 ? (
@@ -105,7 +109,7 @@ export function AuditRecordRow({ record, actorName }: { record: AuditRecord; act
             <dl className="ia-dl">
               {details.map(([key, value]) => (
                 <div key={key}>
-                  <dt>{key}</dt>
+                  <dt>{fieldLabel(key)}</dt>
                   <dd>{formatScalar(value)}</dd>
                 </div>
               ))}

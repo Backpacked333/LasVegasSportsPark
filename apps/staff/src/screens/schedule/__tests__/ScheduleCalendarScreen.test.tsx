@@ -29,6 +29,7 @@ import {
   mePermissions,
   staffMe,
 } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const GAME = event({
   id: 'e-game',
@@ -310,9 +311,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
       routes: routes({ 'GET /resources': () => fakeResponse(500, apiErrorBody('INTERNAL_ERROR')) }),
     });
     render(app.at('/schedule/calendar'));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     app.fake.set('GET /resources', { status: 200, body: INVENTORY });
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('calendar-event-e-game')).toBeInTheDocument();
@@ -607,7 +606,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     });
     render(app.at('/schedule/calendar'));
     const sessions = await screen.findByTestId('facility-sessions');
-    expect(await within(sessions).findByText(/Error code: INTERNAL_ERROR/)).toBeInTheDocument();
+    expect(await findErrorCode(sessions, 'INTERNAL_ERROR')).toBeInTheDocument();
     app.fake.set('GET /sessions', page([]));
     await user.click(within(sessions).getByRole('button', { name: 'Try again' }));
     expect(

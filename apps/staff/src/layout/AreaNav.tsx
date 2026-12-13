@@ -35,6 +35,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import type { StatusTone } from '../ui/StatusBadge';
 import { useRailBadges, type RailBadge } from './RailBadges';
 import './area-nav.css';
+import { supportReference } from '../ui/ErrorReference';
 
 /** The tone of an area's attention pill (redesign handoff S 1a); neutral when not listed. */
 const AREA_TONE: Partial<Record<NavigationAreaId, StatusTone>> = {
@@ -223,9 +224,11 @@ export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
       return (
         <NavState
           testId="nav-error"
-          text={`Your areas could not be loaded. Error code: ${query.error.code}${
-            query.error.correlationId ? `. Reference: ${query.error.correlationId}` : ''
-          }.`}
+          text={`Your areas could not be loaded.${
+            query.error.correlationId
+              ? ` Reference for support: ${supportReference(query.error.correlationId)}.`
+              : ''
+          }`}
           onRetry={retry}
         />
       );

@@ -32,6 +32,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { formatMoney, humanize } from './format';
 import { severityBadge } from './labels';
 import { permissionPhrase } from '../../ui/codes';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export interface FieldIssue {
   path: string;
@@ -133,12 +134,7 @@ export interface CommandErrorProps {
 }
 
 function Reference({ error }: { error: ApiError }) {
-  return (
-    <p className="caption">
-      Error code: {error.code}
-      {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-    </p>
-  );
+  return <ErrorReference error={error} />;
 }
 
 export function CommandError({ error, onRetry, onReload, onRequote, currency }: CommandErrorProps) {

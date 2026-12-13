@@ -24,6 +24,7 @@ import {
 } from '../../../features/operations/testing';
 import { FACILITY_A, TEST_SESSION, createTestApp, mePermissions } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const OBS_MINE = '0192f1a0-0000-7000-8000-0000000000c1';
 const OBS_OTHER = '0192f1a0-0000-7000-8000-0000000000c2';
@@ -160,7 +161,7 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
       },
     });
     render(app.at('/arrival/offline'));
-    expect(await screen.findByText(/Error code: INTEGRATION_UNAVAILABLE/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     // Still queued, never presented as recorded.
     expect(screen.getByRole('table')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -196,7 +197,7 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
         'Not recorded: the service refused the batch: You need entry.sync_offline.',
       ),
     ).toBeInTheDocument();
-    expect(within(review).getByText(/Error code: ACCESS_DENIED/)).toBeInTheDocument();
+    expect(getErrorCode(review, 'ACCESS_DENIED')).toBeInTheDocument();
     // It left the queue, so a later run does not replay the stored refusal.
     expect(screen.getByRole('heading', { name: 'Nothing queued' })).toBeInTheDocument();
     expect(app.fake.requests.filter((r) => r.route === '/offline-sync')).toHaveLength(1);
@@ -238,9 +239,7 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     expect(hint).toHaveTextContent('correcting the clock now does not fix them');
     expect(hint).toHaveTextContent('discard it and record the observation again while online');
     expect(hint).not.toHaveTextContent(/Correct the clock, then queue it again/);
-    expect(
-      within(review).getByText(/VALIDATION_FAILED \(snapshot_in_future\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(review, 'VALIDATION_FAILED (snapshot_in_future)')).toBeInTheDocument();
     await user.click(within(review).getByRole('button', { name: /^Queue again:/ }));
     await user.click(await screen.findByRole('button', { name: 'Synchronise 1 now' }));
     await waitFor(() => expect(calls).toBe(2));

@@ -15,7 +15,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
 import { Facts, SelectField, TextArea } from '../../features/registration-finance/fields';
-import { formatMoney, humanize, shortRef } from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import { CHECKOUT_STATUS, PAYMENT_STATUS } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
@@ -173,11 +173,7 @@ export function CheckoutRecoveryScreen() {
   });
   return (
     <section aria-labelledby="checkout-title">
-      <PageHeader
-        eyebrow="Business · Finance"
-        title={`Checkout ${shortRef(checkoutId)}`}
-        titleId="checkout-title"
-      />
+      <PageHeader eyebrow="Business · Finance" title="Checkout" titleId="checkout-title" />
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <QueryBoundary
         query={checkout}

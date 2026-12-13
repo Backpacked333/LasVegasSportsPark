@@ -173,7 +173,7 @@ export function blockerWords(issue: ArrivalIssue): string {
     case 'outstanding_balance':
       return 'A balance has to be settled first';
     case 'activity_canceled':
-      return 'This session is cancelled';
+      return 'This session is canceled';
     case 'desk_review_required':
       return 'The desk has to review this first';
     default:

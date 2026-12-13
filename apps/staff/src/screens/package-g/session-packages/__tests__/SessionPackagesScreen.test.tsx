@@ -33,6 +33,7 @@ import {
   sessionBooking,
 } from '../../participation/__tests__/fixtures';
 import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
   'enrollment.read_package_entitlement',
@@ -249,9 +250,7 @@ describe('SCR-S-54 Session packages', () => {
       await within(form).findByRole('radio', { name: /Fri, Oct 30, 6:00 PM to 7:30 PM PDT/ }),
     );
     await user.click(within(form).getByRole('button', { name: 'Book the session' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: c-race'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(within(form).getByText(/another booking may have used it/)).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Book the session' }));
     expect(

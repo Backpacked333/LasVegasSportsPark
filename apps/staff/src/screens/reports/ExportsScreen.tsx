@@ -58,6 +58,7 @@ import { Button } from '../../ui/Button';
 import { SecretWithheldNotice } from '../../ui/CommandOutcome';
 import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { actionLabel } from '../../ui/codes';
 
 import { PageHeader } from '../../ui/Page';
 type ReportRunSummary = Schema<'ReportRunSummary'>;
@@ -90,13 +91,29 @@ function handleOf(created: ReportExportCreated): ExportHandle {
   };
 }
 
+/**
+ * A stored run in words: its report and when it was stored (walkthrough wording: never a record
+ * id or a short id; the id stays in the link).
+ */
+function runNameOf(run: Pick<ReportRunSummary, 'reportKey' | 'producedAt'>): string {
+  return `${reportTitle(run.reportKey)} run stored ${formatInstant(run.producedAt)}`;
+}
+
+/** An export in words: "Daily schedule CSV export requested Mar 3, 2026, 9:30 AM PST". */
+function exportName(record: Pick<ReportExport, 'reportKey' | 'format' | 'requestedAt'>): string {
+  return `${reportTitle(record.reportKey)} ${record.format.toUpperCase()} export requested ${formatInstant(record.requestedAt)}`;
+}
+
 function ExportForm({
   runId,
   reportKey,
+  runName,
   onCreated,
 }: {
   runId: string;
   reportKey: string;
+  /** The run in words ("Daily schedule run stored Mar 3, 2026, 9:30 AM PST"), never its id. */
+  runName: string;
   onCreated: (handle: ExportHandle) => void;
 }) {
   const { online } = useApp();
@@ -120,11 +137,7 @@ function ExportForm({
     send();
   };
   return (
-    <form
-      className="ia-inline-form"
-      onSubmit={submit}
-      aria-label={`Export ${reportTitle(reportKey)} run ${shortId(runId)}`}
-    >
+    <form className="ia-inline-form" onSubmit={submit} aria-label={`Export ${runName}`}>
       <RadioGroup
         legend="Format"
         name={`format-${runId}`}
@@ -140,7 +153,7 @@ function ExportForm({
         busy={create.isProcessing}
         // The first export exists: no second one beside it until the person chooses to (§4.14).
         disabled={!online || withheld !== null}
-        aria-label={`Create export of ${reportTitle(reportKey)} run ${shortId(runId)}`}
+        aria-label={`Create export of ${runName}`}
       >
         {create.isProcessing ? 'Generating export' : 'Create export'}
       </Button>
@@ -150,8 +163,9 @@ function ExportForm({
           decisions={DECISIONS.exportRetention.ids}
           owner={DECISIONS.exportRetention.owner}
         >
-          No export can be made yet: how long an export stays downloadable is not configured
-          (REPORTING_EXPORT_LIFETIME_MINUTES).
+          <span data-setting="REPORTING_EXPORT_LIFETIME_MINUTES">
+            No export can be made yet: how long an export stays downloadable is not configured.
+          </span>
         </PendingNote>
       ) : withheld && create.error ? (
         <SecretWithheldNotice
@@ -159,7 +173,7 @@ function ExportForm({
           secret="download link"
           where={
             withheld.resourceId
-              ? `under Exports made on this page as export ${shortId(withheld.resourceId)}, and in Your exports`
+              ? 'under Exports made on this page, and in Your exports'
               : 'in Your exports'
           }
         >
@@ -222,7 +236,7 @@ function ReproduceRun({ run }: { run: ReportRunSummary }) {
           variant="secondary"
           busy={reproduce.isProcessing}
           disabled={!online}
-          aria-label={`Check reproduction of run ${shortId(run.id)}`}
+          aria-label={`Check reproduction of ${runNameOf(run)}`}
           onClick={send}
         >
           Check reproduction
@@ -242,7 +256,7 @@ function ReproduceRun({ run }: { run: ReportRunSummary }) {
             </p>
             <p>
               <Link to={`/reports/exports?run=${outcome.reproducedRun.id}`}>
-                Export the reproduced run {shortId(outcome.reproducedRun.id)}
+                Export the reproduced run
               </Link>
             </p>
           </div>
@@ -251,7 +265,7 @@ function ReproduceRun({ run }: { run: ReportRunSummary }) {
       <RunAgain run={run} onRun={setRerun} />
       {rerun ? (
         <p role="status">
-          <StatusBadge tone="success" label="New run stored" /> Run {shortId(rerun.id)} as of{' '}
+          <StatusBadge tone="success" label="New run stored" /> New run as of{' '}
           {formatInstant(rerun.asOf, rerun.result.scope.timezone)}.{' '}
           <Link to={`/reports/exports?run=${rerun.id}`}>Export the new run</Link>
         </p>
@@ -279,7 +293,7 @@ function RunRow({
     <li aria-labelledby={`${idPrefix}-run-${run.id}`}>
       <div className="row-text">
         <span className="row-title" id={`${idPrefix}-run-${run.id}`}>
-          {reportTitle(run.reportKey)} · run {shortId(run.id)}
+          {runNameOf(run)}
         </span>
         <span className="caption">
           As of {formatInstant(run.asOf)} · produced {formatInstant(run.producedAt)} · by{' '}
@@ -288,7 +302,7 @@ function RunRow({
         <span className="caption">{POINT_IN_TIME_LABELS[run.pointInTime]}</span>
         {run.reproducesRunId ? (
           <span className="caption">
-            Reproduction of run {shortId(run.reproducesRunId)}:{' '}
+            Reproduction of an earlier run:{' '}
             {run.reproductionMatched === null
               ? 'not compared'
               : run.reproductionMatched
@@ -296,10 +310,15 @@ function RunRow({
                 : 'figures differed'}
           </span>
         ) : null}
-        <Link to={`/reports/runs/${run.id}`}>Open the stored run {shortId(run.id)}</Link>
+        <Link to={`/reports/runs/${run.id}`}>Open the stored run</Link>
       </div>
       <div className="ia-row-actions">
-        <ExportForm runId={run.id} reportKey={run.reportKey} onCreated={onCreated} />
+        <ExportForm
+          runId={run.id}
+          reportKey={run.reportKey}
+          runName={runNameOf(run)}
+          onCreated={onCreated}
+        />
         <ReproduceRun run={run} />
       </div>
     </li>
@@ -388,7 +407,7 @@ function SelectedRun({
 
 /** The confirmed outcome of a revocation, naming the export and its resulting state. */
 function revokedMessage(revoked: Schema<'ReportExport'>): string {
-  return `Export ${shortId(revoked.id)} ${revoked.status}`;
+  return `${exportName(revoked)} ${revoked.status}`;
 }
 
 function RevokeExport({
@@ -436,7 +455,7 @@ function RevokeExport({
       <Button
         variant="secondary"
         disabled={!online}
-        aria-label={`Revoke export ${shortId(exportRecord.id)}`}
+        aria-label={`Revoke ${exportName(exportRecord)}`}
         onClick={() => setOpen(true)}
       >
         Revoke
@@ -447,7 +466,7 @@ function RevokeExport({
     <form
       className="ia-inline-form"
       onSubmit={submit}
-      aria-label={`Revoke export ${shortId(exportRecord.id)}`}
+      aria-label={`Revoke ${exportName(exportRecord)}`}
       noValidate
     >
       <TextField
@@ -526,10 +545,10 @@ function SessionExport({
   };
 
   return (
-    <li aria-label={`Export ${shortId(handle.id)}`}>
+    <li aria-label={`${reportTitle(handle.reportKey)} ${handle.format.toUpperCase()} export`}>
       <InsightQueryBoundary
         query={exportQuery}
-        label={`export ${shortId(handle.id)}`}
+        label={`the ${reportTitle(handle.reportKey)} export`}
         empty={{ title: 'Not available', description: '' }}
       >
         {(record) => {
@@ -543,8 +562,7 @@ function SessionExport({
             <div className="ia-export">
               <div className="row-text">
                 <span className="row-title" id={`export-${handle.id}`}>
-                  {reportTitle(record.reportKey)} · {record.format.toUpperCase()} export{' '}
-                  {shortId(record.id)}
+                  {exportName(record)}
                 </span>
                 <StatusBadge tone={badge.tone} label={badge.label} />
                 {record.status === 'ready' && !expired ? (
@@ -566,10 +584,10 @@ function SessionExport({
                   </span>
                 ) : null}
                 <span className="caption">
-                  Run {shortId(record.reportRunId)} · {record.rowCount} row
+                  {record.rowCount} row
                   {record.rowCount === 1 ? '' : 's'} · requested {formatInstant(record.requestedAt)}{' '}
-                  by <ActorName actor={record.requestedBy} /> · checked against{' '}
-                  {record.authorizedAction}
+                  by <ActorName actor={record.requestedBy} /> · permission checked:{' '}
+                  {actionLabel(record.authorizedAction).toLowerCase()}
                 </span>
                 {record.status === 'ready' && handle.token === null ? (
                   <span className="caption">
@@ -582,7 +600,7 @@ function SessionExport({
                   <Button
                     busy={downloading}
                     disabled={!online || !canDownload}
-                    aria-label={`Download export ${shortId(record.id)}`}
+                    aria-label={`Download ${exportName(record)}`}
                     onClick={() => void download()}
                   >
                     Download
@@ -633,8 +651,7 @@ function ListedExport({
       <div className="ia-export">
         <div className="row-text">
           <span className="row-title" id={`listed-export-${record.id}`}>
-            {reportTitle(record.reportKey)} · {record.format.toUpperCase()} export{' '}
-            {shortId(record.id)}
+            {exportName(record)}
           </span>
           <StatusBadge tone={badge.tone} label={badge.label} />
           {record.status === 'ready' && !expired ? (
@@ -642,7 +659,7 @@ function ListedExport({
               Download until {formatInstant(record.expiresAt)}. The one-time download link was shown
               only when the export was made;{' '}
               <Link to={`/reports/exports?run=${record.reportRunId}`}>
-                make a new export of run {shortId(record.reportRunId)}
+                make a new export of the run
               </Link>{' '}
               to download it again.
             </span>
@@ -660,9 +677,9 @@ function ListedExport({
             </span>
           ) : null}
           <span className="caption">
-            Run {shortId(record.reportRunId)} · {record.rowCount} row
+            {record.rowCount} row
             {record.rowCount === 1 ? '' : 's'} · requested {formatInstant(record.requestedAt)} ·
-            checked against {record.authorizedAction}
+            permission checked: {actionLabel(record.authorizedAction).toLowerCase()}
           </span>
         </div>
         {record.status === 'ready' && !expired ? (

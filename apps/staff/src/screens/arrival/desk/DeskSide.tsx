@@ -91,8 +91,8 @@ export function DeskSessionsNow({
         <h2 id="desk-sessions-title">Sessions now</h2>
         {sessions.data === undefined ? (
           sessions.error ? (
-            <p className="caption">
-              Today&rsquo;s sessions could not load. Code {sessions.error.code}.
+            <p className="caption" data-error-code={sessions.error.code}>
+              Today&rsquo;s sessions could not load.
             </p>
           ) : (
             <ul className="desk-sessions" aria-busy="true" aria-label="Loading sessions">

@@ -141,7 +141,7 @@ function OrderRow({ order }: { order: Order }) {
     <li>
       <div className="row-text">
         <Link className="row-title" to={`/finance/orders/${order.id}`}>
-          Order {order.id.slice(0, 8)}: {formatMoney(order.totalMinor, order.currency)}
+          Order of {formatMoney(order.totalMinor, order.currency)}
         </Link>
         <span className="caption">
           Payer <PersonName id={order.payerPersonId} fallback="Payer" /> · {order.lines.length}{' '}

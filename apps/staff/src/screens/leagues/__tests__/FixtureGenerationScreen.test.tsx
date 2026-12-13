@@ -22,6 +22,7 @@ import {
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const entries = [
   teamEntry({ status: 'approved', divisionId: ID.division }),
@@ -327,7 +328,7 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     expect(
       await screen.findByText('Games per team must equal (teams - 1) x frequency.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('SPK-FIX-001 (walkthrough issue 11): a plan whose games per team no longer match its teams offers the matching number in place, sent with the expected revision', async () => {

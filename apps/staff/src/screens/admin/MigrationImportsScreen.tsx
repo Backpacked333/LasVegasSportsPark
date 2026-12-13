@@ -229,8 +229,8 @@ function BatchRow({ batch }: { batch: ImportBatch }) {
         </Link>
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
-          Batch {shortId(batch.id)} · received {formatInstant(batch.receivedAt)} · transformation{' '}
-          {batch.transformationVersion} · {batch.rowCount} rows
+          Received {formatInstant(batch.receivedAt)} · transformation {batch.transformationVersion}{' '}
+          · {batch.rowCount} rows
         </span>
         <span className="caption ia-mono">
           Checksum {batch.checksum ?? batch.declaredChecksum ?? 'not sealed yet'}

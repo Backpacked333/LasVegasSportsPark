@@ -31,6 +31,7 @@ import {
   session,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { getErrorCode } from '../../../../testing/error-code';
 
 const SALE_PATH = `/finance/point-of-sale/sales/${SALE_ID}`;
 const SESSION_PATH = `/finance/point-of-sale/sessions/${SESSION_ID}`;
@@ -362,7 +363,7 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     await user.click(within(form).getByRole('button', { name: 'Approve the line' }));
     const refusal = await within(again).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('Another person approves this line');
-    expect(refusal).toHaveTextContent('Error code: ACCESS_DENIED (SECOND_PERSON_REQUIRED)');
+    expect(getErrorCode(refusal, 'ACCESS_DENIED (SECOND_PERSON_REQUIRED)')).toBeInTheDocument();
     // The form keeps the reason.
     expect(within(form).getByLabelText(/^Reason for approving/)).toHaveValue('Seen');
   });

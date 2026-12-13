@@ -21,6 +21,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 import { PageHeader } from '../../ui/Page';
+import { codeLabel, providerLabel } from '../../ui/codes';
 type ProviderEvent = Schema<'ProviderEvent'>;
 type ProviderEventStatus = Schema<'ProviderEventStatus'>;
 
@@ -38,7 +39,7 @@ function EventRow({ event }: { event: ProviderEvent }) {
     <li aria-labelledby={`provider-event-${event.id}`}>
       <div className="row-text">
         <span className="row-title" id={`provider-event-${event.id}`}>
-          {event.provider} · {event.eventType}
+          {providerLabel(event.provider)} · {codeLabel(event.eventType.replace(/\./gu, ' '))}
         </span>
         <span>
           <StatusBadge tone={badge.tone} label={badge.label} />{' '}

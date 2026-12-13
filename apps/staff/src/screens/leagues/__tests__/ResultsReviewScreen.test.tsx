@@ -26,6 +26,7 @@ import {
   venue,
 } from '../../../features/competition/__tests__/fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const official = resultRevision({
   id: ID.result1,
@@ -302,9 +303,7 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
         /once the game has kicked off \(scheduled .*2026.*\)\. Before then only/,
       ),
     ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Error code: INVALID_TRANSITION (FIXTURE_NOT_STARTED)'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(form, 'INVALID_TRANSITION (FIXTURE_NOT_STARTED)')).toBeInTheDocument();
     expect(within(form).queryByText('This record changed')).toBeNull();
     expect(within(form).queryByRole('button', { name: 'Reload' })).toBeNull();
   });
@@ -527,7 +526,7 @@ describe('SCR-S-11 shootout winner of a drawn bracket game (CMP-10, SPK-COMP-001
     await user.selectOptions(await within(form).findByLabelText(/^Shootout winner/), ID.entryRed);
     await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
     expect(await within(form).findByText(/Leave the shootout winner empty/)).toBeInTheDocument();
-    expect((await within(form).findAllByText(/VALIDATION_FAILED/)).length).toBeGreaterThan(0);
+    expect(await findErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('offers no shootout for a league game or a rule set that decides draws another way', async () => {

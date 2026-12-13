@@ -205,7 +205,7 @@ function TaskList({ facility }: { facility: FacilityContext }) {
             <option value="">Any</option>
             {(Object.keys(TASK_BADGE) as TaskStatus[]).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {plainWords(TASK_BADGE[s].label)}
               </option>
             ))}
           </select>

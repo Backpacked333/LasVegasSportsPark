@@ -22,6 +22,7 @@ import {
 } from '../../../features/operations/testing';
 import { FACILITY_A, TEST_NOW, TEST_SESSION, createTestApp } from '../../../testing/test-app';
 import { workspaceHistoryFrom } from '../MyAssignment';
+import { getErrorCode } from '../../../testing/error-code';
 
 const OFFERED = workspaceItem(assignmentRecord({ status: 'offered', revision: 5 }), [
   'accept',
@@ -144,7 +145,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     expect(
       await screen.findByText('You already accepted an assignment that overlaps this one.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const accept = app.fake.requests.find((r) => r.route === '/assignments/{id}/accept');
     expect(accept?.body).toEqual({ expectedRevision: 5 });
   });

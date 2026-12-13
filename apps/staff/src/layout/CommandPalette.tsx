@@ -143,10 +143,11 @@ export function CommandPalette({
                 ]
               : []),
             ...facilities.options
-              .filter((id) => id !== facilityId)
-              .map((id): PaletteItem => ({
+              .map((id, index) => ({ id, position: index + 1 }))
+              .filter(({ id }) => id !== facilityId)
+              .map(({ id, position }): PaletteItem => ({
                 id: `action:facility:${id}`,
-                title: `Work in ${facilityLabel(id, facilities.names)}`,
+                title: `Work in ${facilityLabel(id, facilities.names, position)}`,
                 context: 'Facility',
                 icon: 'location_on',
                 keywords: 'switch facility',

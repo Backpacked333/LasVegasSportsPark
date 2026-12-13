@@ -20,6 +20,7 @@ import { CapabilityGate } from '../CapabilityGate';
 import { CommandError } from '../CommandFeedback';
 import { StateView } from '../StateView';
 import { expectDecisions } from '../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../testing/error-code';
 
 function Content() {
   return <p>Rental bookings</p>;
@@ -155,9 +156,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
       </CapabilityGate>,
       { wrapper: app.wrapper },
     );
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-p1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Rental bookings')).toBeInTheDocument();
   });
@@ -208,9 +207,7 @@ describe('a command refused with CAPABILITY_DISABLED (K-12)', () => {
     const state = screen.getByTestId('state-turned-off');
     expect(state).toHaveTextContent('Point of sale turned off');
     expectDecisions(state, 'DEC-016', 'DEC-079');
-    expect(state).toHaveTextContent(
-      'Error code: ACCESS_DENIED (CAPABILITY_DISABLED). Reference: corr-9',
-    );
+    expect(getErrorCode(state, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
     expect(screen.queryByText('Something went wrong')).toBeNull();
     expect(screen.queryByText('Not available to you')).toBeNull();
   });
@@ -255,8 +252,6 @@ describe('a command refused with CAPABILITY_DISABLED (K-12)', () => {
     // The gate and the command's own answer say the same thing.
     expect(states).toHaveLength(2);
     for (const state of states) expect(state).toHaveTextContent('Rentals turned off');
-    expect(
-      screen.getByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 });

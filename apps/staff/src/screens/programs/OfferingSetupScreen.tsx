@@ -55,7 +55,7 @@ import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { MessageScheduleLink } from '../communications/sequences/MessageScheduleLink';
 import {
   EMPTY_TIER,
@@ -92,8 +92,8 @@ function EditOffering({ offering }: { offering: Offering }) {
       <h3 id="offering-config-title">Configuration</h3>
       {offering.publicationState !== 'draft' && editable ? (
         <p className="caption">
-          This offering is {PUBLICATION_STATE[offering.publicationState].label}: changes must keep
-          its required configuration, and the API refuses a change that would remove it.
+          This offering is {plainWords(PUBLICATION_STATE[offering.publicationState].label)}: changes
+          must keep its required configuration, and the API refuses a change that would remove it.
         </p>
       ) : null}
       {editable && !ready ? <StateView variant="loading" label="the facility time zone" /> : null}

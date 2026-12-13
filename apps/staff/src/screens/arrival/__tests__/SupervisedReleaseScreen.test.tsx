@@ -26,6 +26,7 @@ import {
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const RELEASE_ID = '0192f1a0-0000-7000-8000-0000000000ab';
 
@@ -229,7 +230,7 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Check authority and release' }));
     const unavailable = await screen.findByTestId('command-unavailable');
     expect(within(unavailable).getByText(/entry\.record_release/)).toBeInTheDocument();
-    expect(within(unavailable).getByText('Error code: ACCESS_DENIED')).toBeInTheDocument();
+    expect(getErrorCode(unavailable, 'ACCESS_DENIED')).toBeInTheDocument();
   });
 
   it('§4.15: release is unavailable offline and the outage procedure is a pending decision', async () => {
@@ -470,7 +471,7 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
       );
       await user.click(screen.getByRole('button', { name: 'Check the collector' }));
       const unavailable = await screen.findByTestId('command-unavailable');
-      expect(unavailable).toHaveTextContent('Error code: ACCESS_DENIED');
+      expect(getErrorCode(unavailable, 'ACCESS_DENIED')).toBeInTheDocument();
     });
   });
 });

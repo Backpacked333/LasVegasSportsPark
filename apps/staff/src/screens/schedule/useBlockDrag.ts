@@ -161,7 +161,7 @@ export function useBlockDrag({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        cancelDrag('Move cancelled.');
+        cancelDrag('Move canceled.');
       }
     };
     window.addEventListener('keydown', onKey);

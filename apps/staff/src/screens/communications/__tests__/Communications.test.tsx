@@ -21,6 +21,7 @@ import {
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const NOTICE = '0192f1a0-0000-7000-8000-0000000003a1';
 const RECIPIENT_A = '0192f1a0-0000-7000-8000-0000000003b1';
@@ -205,8 +206,11 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     render(app.at('/communications/compose'));
     const teams = await screen.findByRole('group', { name: 'Add teams to the audience' });
-    await user.selectOptions(await within(teams).findByLabelText('Season'), SEASON);
-    await user.selectOptions(await within(teams).findByLabelText('Division'), REC);
+    // The choices arrive with the reads; choose once they are there.
+    await within(teams).findByRole('option', { name: 'Winter season' });
+    await user.selectOptions(within(teams).getByLabelText('Season'), SEASON);
+    await within(teams).findByRole('option', { name: 'Recreational' });
+    await user.selectOptions(within(teams).getByLabelText('Division'), REC);
     await user.click(
       await within(teams).findByRole('button', { name: 'Add every team of Recreational (2)' }),
     );
@@ -350,7 +354,11 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     const channels = within(count).getByRole('list', { name: 'Recipients by channel' });
     expect(channels).toHaveTextContent('Email 9 · 3 opted out');
     expect(channels).toHaveTextContent('Push 0 · 12 off by default');
-    expect(count).toHaveTextContent('DEC-012, DEC-062');
+    expect(count.querySelector('[data-decisions]')).toHaveAttribute(
+      'data-decisions',
+      'DEC-012 DEC-062',
+    );
+    expect(count).not.toHaveTextContent(/DEC-/);
     const call = app.fake.requests.find((r) => r.route === '/notification-audience-counts');
     expect(call?.body).toMatchObject({
       kind: 'staff_broadcast',
@@ -661,7 +669,9 @@ describe('SCR-S-40 Delivery status', () => {
       await user.type(screen.getByLabelText('Reason for retrying'), 'Address corrected');
       await user.click(screen.getByRole('button', { name: 'Confirm retry' }));
       expect(await screen.findByText(/A newer notice replaced this one/)).toBeInTheDocument();
-      expect(screen.getByTestId('state-error')).toHaveTextContent('RESOURCE_CONFLICT');
+      expect(
+        getErrorCode(screen.getByTestId('state-error'), 'RESOURCE_CONFLICT'),
+      ).toBeInTheDocument();
       expect(screen.queryByText('Retry queued')).toBeNull();
     });
 

@@ -55,6 +55,7 @@ import './arrival.css';
 import { PersonLookupArrival } from './PersonLookupArrival';
 import { SessionsNow } from './SessionsNow';
 import { GlassCard } from '../../ui/glass/GlassCard';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type PassScan = Schema<'PassScan'>;
 type ScanPerson = Schema<'ScanPerson'>;
@@ -215,9 +216,7 @@ export function ArrivalScannerScreen() {
                   />
                 </div>
               ) : null}
-              {scanError && passMessage ? (
-                <p className="caption">Error code: {scanError.code}</p>
-              ) : null}
+              {scanError && passMessage ? <ErrorReference error={scanError} /> : null}
             </GlassCard>
             {scan ? (
               <ArrivalSelection

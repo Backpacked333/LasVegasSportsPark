@@ -10,8 +10,8 @@
  * text, string attributes (not `className`, `data-*`, ids, routes or keys) and the string and
  * template literals written inside JSX. `staff-copy.baseline.json` lists what still carries a
  * code, as `path :: text`: a ratchet. A new finding fails; an entry no longer found must be
- * removed. Never add a line. Its one entry is the administrator's Capability switches screen,
- * where a switch is turned on by recording the decision that settles it, so the record names it.
+ * removed. Never add a line. It is empty: the Capability switches screen, its last entry, now
+ * names the decision that settles a switch in words too (walkthrough wording).
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';

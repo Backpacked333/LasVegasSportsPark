@@ -42,6 +42,7 @@ import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Division = Schema<'Division'>;
 type PreferenceKind = Schema<'FairnessPreferenceKind'>;
@@ -672,7 +673,7 @@ export function SpecificationForm({
             A schedule draft generated from this specification is still open. Publish or discard
             that draft in Schedule first, or save these values as a new specification.
           </p>
-          <p className="caption">Error code: INVALID_TRANSITION (SPECIFICATION_IN_USE)</p>
+          <ErrorReference error={{ code: 'INVALID_TRANSITION' }} detail="SPECIFICATION_IN_USE" />
         </section>
       ) : (
         <CommandError

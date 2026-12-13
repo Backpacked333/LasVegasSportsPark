@@ -22,6 +22,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const ACTOR = uuid(902);
 
@@ -157,17 +158,20 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     await showRecords(user);
     const list = await screen.findByRole('list', { name: 'Audit records' });
     const item = within(list).getByRole('listitem', {
-      name: `identity.manage_staff_membership · staff_membership ${MEMBERSHIP_1.slice(0, 8)}`,
+      name: 'Manage staff membership · Staff membership',
     });
+    // The action and the record stay on the elements for support, never in the words.
+    expect(item.querySelector('[data-action="identity.manage_staff_membership"]')).not.toBeNull();
+    expect(item.querySelector(`[data-record-id="${MEMBERSHIP_1}"]`)).not.toBeNull();
     expect(
       await within(item).findByText(
         `${formatInstant('2026-10-24T12:00:00.000Z')} · by Sam Admin (System administrator) · revision 1 → 2`,
       ),
     ).toBeInTheDocument();
     expect(within(item).getByText('Reason: Role change approved')).toBeInTheDocument();
-    expect(within(item).getByText('Correlation corr-1')).toBeInTheDocument();
+    expect(within(item).getByText('Reference for support: CORR1')).toBeInTheDocument();
     await user.click(within(item).getByText('Recorded details'));
-    expect(within(item).getByText('operation')).toBeInTheDocument();
+    expect(within(item).getByText('Operation')).toBeInTheDocument();
     expect(within(item).getByText('update')).toBeInTheDocument();
     expect(screen.getByText(/Reading the audit is itself an audited action/)).toBeInTheDocument();
     expect(test.fake.requests.find((r) => r.route === '/audit-records')?.query).toEqual({
@@ -190,7 +194,7 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     await waitFor(() =>
       expect(
         within(screen.getByRole('list', { name: 'Audit records' })).getAllByRole('listitem', {
-          name: /identity/,
+          name: /Manage staff membership/,
         }),
       ).toHaveLength(2),
     );
@@ -250,9 +254,7 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
       }).at('/admin/audit'),
     );
     await showRecords(user);
-    expect(
-      await screen.findByText('Error code: VALIDATION_FAILED. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('shows the audit the API refuses as not available to the viewer, with its message', async () => {

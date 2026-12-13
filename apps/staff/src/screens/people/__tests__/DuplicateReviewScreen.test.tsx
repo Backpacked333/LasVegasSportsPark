@@ -25,6 +25,7 @@ import {
   person,
 } from './fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const DETAIL = `/people/duplicates/${CANDIDATE_ID}`;
 const READER = mePermissions({ actions: ['identity.read_duplicates'] });
@@ -270,7 +271,7 @@ describe('SCR-S-23 DuplicateCandidateScreen', () => {
     await user.click(within(review).getByLabelText('Record B survives'));
     await user.type(within(review).getByLabelText(/^Reason/), 'Same family');
     await user.click(within(review).getByRole('button', { name: 'Merge records' }));
-    expect(await within(review).findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(review, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(within(review).getByText('The survivor must be the adult record.')).toBeInTheDocument();
     expect(within(review).getByLabelText(/^Reason/)).toHaveValue('Same family');
     expect(within(review).getByLabelText('Record B survives')).toBeChecked();
@@ -316,7 +317,7 @@ describe('SCR-S-23 DuplicateCandidateScreen', () => {
     const review = await screen.findByRole('region', { name: 'Candidate' });
     await user.type(within(review).getByLabelText(/^Reason/), 'Twins');
     await user.click(within(review).getByRole('button', { name: 'Not the same person' }));
-    expect(await within(review).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(review, 'STALE_REVISION')).toBeInTheDocument();
     const before = candidateReads(app);
     await user.click(within(review).getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(candidateReads(app)).toBe(before + 1));

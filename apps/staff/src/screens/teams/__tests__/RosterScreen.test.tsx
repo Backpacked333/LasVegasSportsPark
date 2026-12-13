@@ -27,6 +27,7 @@ import {
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 function member(overrides: Record<string, unknown> = {}) {
   return {
@@ -201,7 +202,7 @@ describe('SCR-S-17 RosterScreen (SPK-COMP-005, SPK-CAP-004)', () => {
       within(reasons).getByText('An active suspension applies to this competition.'),
     ).toBeInTheDocument();
     expect(within(reasons).getByText(/Resolved by: League manager/)).toBeInTheDocument();
-    expect(within(form).getByText(/Error code: ELIGIBILITY_FAILED/)).toBeInTheDocument();
+    expect(getErrorCode(form, 'ELIGIBILITY_FAILED')).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
       expectedRevision: workspace.entry.revision,
       changes: [{ action: 'add', personId: ID.child, status: 'substitute' }],

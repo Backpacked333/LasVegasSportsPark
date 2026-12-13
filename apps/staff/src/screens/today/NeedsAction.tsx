@@ -257,7 +257,7 @@ function GenericBody({ card, context }: { card: IssueCard; context: IssueContext
     const until = item.details['interval'] as { end?: string } | undefined;
     title = `${space ?? 'A space'} ${item.details['kind'] === 'limited' ? 'restricted' : 'closed'}: ${reason}`;
     text = until?.end
-      ? `Back by ${shortTime(until.end, context.timeZone)}. Bookings on it need moving or cancelling.`
+      ? `Back by ${shortTime(until.end, context.timeZone)}. Bookings on it need moving or canceling.`
       : null;
   } else if (card.kind === 'readiness') {
     text = card.messages.join(' ');

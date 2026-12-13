@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   EXPORT_1,
+  NOW_ISO,
   RUN_1,
   uuid,
   RUN_2,
@@ -26,6 +27,11 @@ import { setFileSaver, type DownloadedFile } from '../../../features/insight-adm
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
+
+/** The run and the export in words, never their ids (walkthrough wording). */
+const RUN_NAME = `Daily schedule run stored ${formatInstant(NOW_ISO)}`;
+const EXPORT_NAME = `Daily schedule CSV export requested ${formatInstant(NOW_ISO)}`;
 
 let restoreSaver: (() => void) | null = null;
 afterEach(() => {
@@ -47,7 +53,7 @@ function app(routes: Record<string, FakeHandler> = {}, now?: () => Date) {
 async function createExport(user: ReturnType<typeof userEvent.setup>) {
   await user.click(
     await screen.findByRole('button', {
-      name: `Create export of Daily schedule run ${RUN_1.slice(0, 8)}`,
+      name: `Create export of ${RUN_NAME}`,
     }),
   );
 }
@@ -56,7 +62,7 @@ describe('SCR-S-45 ExportsScreen', () => {
   it('lists stored runs and says exports contain aggregate figures only', async () => {
     render(app().at('/reports/exports'));
     const list = await screen.findByRole('list', { name: 'Stored runs' });
-    expect(within(list).getByText(`Daily schedule · run ${RUN_1.slice(0, 8)}`)).toBeInTheDocument();
+    expect(within(list).getByText(RUN_NAME)).toBeInTheDocument();
     expect(screen.getByText(/no person-level rows and no child information/)).toBeInTheDocument();
     expect(screen.getByTestId('no-session-exports')).toBeInTheDocument();
   });
@@ -126,9 +132,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     });
     render(test.at('/reports/exports'));
     await createExport(user);
-    await user.click(
-      await screen.findByRole('button', { name: `Download export ${EXPORT_1.slice(0, 8)}` }),
-    );
+    await user.click(await screen.findByRole('button', { name: `Download ${EXPORT_NAME}` }));
     expect(
       await screen.findByText('Export downloaded as daily_schedule-2026-10-24.csv'),
     ).toBeInTheDocument();
@@ -144,9 +148,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     ).toBe(true);
     const made = screen.getByRole('list', { name: 'Exports made on this page' });
     expect(await within(made).findByText('downloaded')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: `Download export ${EXPORT_1.slice(0, 8)}` }),
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: `Download ${EXPORT_NAME}` })).toBeNull();
   });
 
   it('shows a refused download (already used) with its code and a reload', async () => {
@@ -165,12 +167,8 @@ describe('SCR-S-45 ExportsScreen', () => {
     });
     render(test.at('/reports/exports'));
     await createExport(user);
-    await user.click(
-      await screen.findByRole('button', { name: `Download export ${EXPORT_1.slice(0, 8)}` }),
-    );
-    expect(
-      await screen.findByText('Error code: INVALID_TRANSITION. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: `Download ${EXPORT_NAME}` }));
+    expect(await findErrorCode(document.body, 'INVALID_TRANSITION')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
 
@@ -183,9 +181,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     });
     render(test.at('/reports/exports'));
     await createExport(user);
-    await user.click(
-      await screen.findByRole('button', { name: `Revoke export ${EXPORT_1.slice(0, 8)}` }),
-    );
+    await user.click(await screen.findByRole('button', { name: `Revoke ${EXPORT_NAME}` }));
     await user.type(
       screen.getByLabelText('Reason for revoking (required)'),
       'Sent to the wrong person',
@@ -199,7 +195,7 @@ describe('SCR-S-45 ExportsScreen', () => {
         expectedRevision: 1,
       }),
     );
-    expect(await screen.findByText(`Export ${EXPORT_1.slice(0, 8)} revoked`)).toBeInTheDocument();
+    expect(await screen.findByText(`${EXPORT_NAME} revoked`)).toBeInTheDocument();
   });
 
   it('journeys rule 4: revoking from "Your exports" is confirmed after the export leaves the "ready" list', async () => {
@@ -225,21 +221,15 @@ describe('SCR-S-45 ExportsScreen', () => {
     await user.selectOptions(screen.getByLabelText('Export status'), 'ready');
     const section = screen.getByRole('region', { name: 'Your exports' });
     const list = await within(section).findByRole('list', { name: 'Your exports' });
-    await user.click(
-      await within(list).findByRole('button', { name: `Revoke export ${EXPORT_1.slice(0, 8)}` }),
-    );
+    await user.click(await within(list).findByRole('button', { name: `Revoke ${EXPORT_NAME}` }));
     await user.type(
       within(section).getByLabelText('Reason for revoking (required)'),
       'Sent to the wrong person',
     );
     await user.click(within(section).getByRole('button', { name: 'Confirm revocation' }));
-    expect(
-      await within(section).findByText(`Export ${EXPORT_1.slice(0, 8)} revoked`),
-    ).toBeInTheDocument();
+    expect(await within(section).findByText(`${EXPORT_NAME} revoked`)).toBeInTheDocument();
     expect(await within(section).findByText('No export with this status')).toBeInTheDocument();
-    expect(within(section).getByRole('status')).toHaveTextContent(
-      `Export ${EXPORT_1.slice(0, 8)} revoked`,
-    );
+    expect(within(section).getByRole('status')).toHaveTextContent(`${EXPORT_NAME} revoked`);
     expect(
       test.fake.requests.find((r) => r.route === '/reports/exports/{id}/revoke')?.body,
     ).toEqual({ reason: 'Sent to the wrong person', expectedRevision: 1 });
@@ -281,12 +271,13 @@ describe('SCR-S-45 ExportsScreen', () => {
     });
     render(test.at('/reports/exports'));
     await user.click(
-      await screen.findByRole('button', { name: `Check reproduction of run ${RUN_1.slice(0, 8)}` }),
+      await screen.findByRole('button', { name: `Check reproduction of ${RUN_NAME}` }),
     );
     expect(await screen.findByText('Figures differ from the stored run')).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: `Export the reproduced run ${RUN_2.slice(0, 8)}` }),
-    ).toHaveAttribute('href', `/reports/exports?run=${RUN_2}`);
+    expect(screen.getByRole('link', { name: 'Export the reproduced run' })).toHaveAttribute(
+      'href',
+      `/reports/exports?run=${RUN_2}`,
+    );
     const post = test.fake.requests.find((r) => r.route === '/reports/runs/{id}/reproduce');
     expect(post?.params).toEqual({ id: RUN_1 });
     expect(post?.headers['idempotency-key']).toMatch(/^key-/);
@@ -310,7 +301,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     const test = app();
     render(test.at('/reports/exports'));
     const button = await screen.findByRole('button', {
-      name: `Create export of Daily schedule run ${RUN_1.slice(0, 8)}`,
+      name: `Create export of ${RUN_NAME}`,
     });
     act(() => test.connectivity.set(false));
     await waitFor(() => expect(button).toBeDisabled());
@@ -324,9 +315,7 @@ describe('SCR-S-45 ExportsScreen', () => {
       }).at(`/reports/exports?run=${RUN_2}`),
     );
     const selected = await screen.findByRole('list', { name: 'Selected run' });
-    expect(
-      within(selected).getByText(`Daily schedule · run ${RUN_2.slice(0, 8)}`),
-    ).toBeInTheDocument();
+    expect(within(selected).getByText(RUN_NAME)).toBeInTheDocument();
     const stored = await screen.findByRole('list', { name: 'Stored runs' });
     const hrefs = within(stored)
       .getAllByRole('link')
@@ -417,16 +406,12 @@ describe('SCR-S-45 ExportsScreen', () => {
     expect(
       within(list).getByText(/The one-time download link is no longer held on this page/),
     ).toBeInTheDocument();
-    expect(
-      within(list).getByRole('button', { name: `Revoke export ${EXPORT_1.slice(0, 8)}` }),
-    ).toBeEnabled();
-    expect(
-      within(list).getByRole('button', { name: `Download export ${EXPORT_1.slice(0, 8)}` }),
-    ).toBeDisabled();
+    expect(within(list).getByRole('button', { name: `Revoke ${EXPORT_NAME}` })).toBeEnabled();
+    expect(within(list).getByRole('button', { name: `Download ${EXPORT_NAME}` })).toBeDisabled();
     // "Your exports" was read again, and no second export is made beside the first one.
     await waitFor(() => expect(listReads).toBeGreaterThan(1));
     const create = screen.getByRole('button', {
-      name: `Create export of Daily schedule run ${RUN_1.slice(0, 8)}`,
+      name: `Create export of ${RUN_NAME}`,
     });
     expect(create).toBeDisabled();
     await user.click(within(notice).getByRole('button', { name: 'Make a new export' }));
@@ -453,12 +438,12 @@ describe('SCR-S-45 ExportsScreen', () => {
     ).toBeInTheDocument();
     expect(
       within(ready!).getByRole('link', {
-        name: `make a new export of run ${RUN_1.slice(0, 8)}`,
+        name: 'make a new export of the run',
       }),
     ).toHaveAttribute('href', `/reports/exports?run=${RUN_1}`);
     expect(within(ready!).queryByRole('button', { name: /Download export/ })).toBeNull();
     expect(
-      within(ready!).getByRole('button', { name: `Revoke export ${EXPORT_1.slice(0, 8)}` }),
+      within(ready!).getByRole('button', { name: `Revoke ${EXPORT_NAME}` }),
     ).toBeInTheDocument();
     expect(within(revoked!).getByText('revoked')).toBeInTheDocument();
     expect(within(revoked!).getByText(/Sent to the wrong person/)).toBeInTheDocument();
@@ -545,7 +530,9 @@ describe('SCR-S-45 ExportsScreen', () => {
     );
     await createExport(user);
     const note = await screen.findByTestId('pending-note');
-    expect(note).toHaveTextContent('REPORTING_EXPORT_LIFETIME_MINUTES');
+    expect(note).toHaveTextContent('how long an export stays downloadable is not configured');
+    expect(note.querySelector('[data-setting="REPORTING_EXPORT_LIFETIME_MINUTES"]')).not.toBeNull();
+    expect(note).not.toHaveTextContent(/REPORTING_|DEC-/);
     expectDecisions(note, 'DEC-060');
     expect(screen.queryByText('Something went wrong')).toBeNull();
   });

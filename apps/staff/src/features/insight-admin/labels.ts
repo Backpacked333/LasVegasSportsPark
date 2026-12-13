@@ -120,9 +120,9 @@ export function reportTitle(key: string): string {
 
 /** Freshness classes of the metric dictionary section 3.2 (contract `ReportingFreshnessClass`). */
 export const FRESHNESS_LABELS: Record<Schema<'ReportingFreshnessClass'>, string> = {
-  F1: 'F1 live read',
-  F2: 'F2 event-derived',
-  F3: 'F3 stored snapshot',
+  F1: 'Live read',
+  F2: 'Derived from recorded events',
+  F3: 'Stored snapshot',
 };
 
 /** How far a rerun at the same as-of instant recomputes the same figures (SPK-REPORT-007). */

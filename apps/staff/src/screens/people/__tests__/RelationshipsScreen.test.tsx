@@ -27,6 +27,7 @@ import {
   searchPage,
 } from './fixtures';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const PATH = `/people/${PERSON_ID}/relationships`;
 
@@ -415,7 +416,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     await user.type(await screen.findByLabelText('Reason to revoke view'), 'Requested');
     await user.click(screen.getByRole('button', { name: 'Revoke permission view' }));
     const grant = screen.getByRole('listitem', { name: 'Permission view' });
-    expect(await within(grant).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(grant, 'STALE_REVISION')).toBeInTheDocument();
     const before = authorityReads(app);
     await user.click(within(grant).getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(authorityReads(app)).toBe(before + 1));

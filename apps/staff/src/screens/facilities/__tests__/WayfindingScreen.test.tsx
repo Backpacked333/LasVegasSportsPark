@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { oneFacilityRoutes } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
 import { parseCoordinate, parseMinutes, walkLabel } from '../wayfinding-model';
+import { findErrorCode } from '../../../testing/error-code';
 
 const GATE_A = '0198c0de-0000-7000-8000-00000000a001';
 const GATE_B = '0198c0de-0000-7000-8000-00000000a002';
@@ -255,7 +256,7 @@ describe('Gates and walk times', () => {
     });
     render(app.at('/facilities/wayfinding'));
     await user.selectOptions(await screen.findByLabelText('Gate for Field 2'), GATE_A);
-    expect(await screen.findByText(/^Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     expect(screen.getByLabelText('Gate for Field 2')).toHaveValue(GATE_B);
   });
 });

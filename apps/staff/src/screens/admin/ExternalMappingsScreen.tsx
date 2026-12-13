@@ -11,11 +11,11 @@ import { useState, type FormEvent } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CursorPages, InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
-import { formatInstant, shortId, UUID_PATTERN } from '../../features/insight-admin/format';
+import { formatInstant, UUID_PATTERN } from '../../features/insight-admin/format';
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES } from '../../features/insight-admin/labels';
 import { MigrationNav } from '../../features/insight-admin/nav';
 import { Button } from '../../ui/Button';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 interface Lookup {
@@ -72,7 +72,7 @@ function Results({ lookup }: { lookup: Lookup }) {
                   <th scope="col">External id</th>
                   <th scope="col">Status</th>
                   <th scope="col">Internal record</th>
-                  <th scope="col">First and last batch</th>
+                  <th scope="col">Seen in</th>
                   <th scope="col">Linked</th>
                 </tr>
               </thead>
@@ -85,14 +85,16 @@ function Results({ lookup }: { lookup: Lookup }) {
                     <td>
                       <StatusBadge
                         tone={m.status === 'linked' ? 'success' : 'pending'}
-                        label={m.status}
+                        label={plainWords(m.status)}
                       />
                     </td>
-                    <td title={m.internalId ?? undefined}>
-                      {m.internalId ? shortId(m.internalId) : 'none yet'}
+                    <td data-record-id={m.internalId ?? undefined}>
+                      {m.internalId ? 'Linked' : 'none yet'}
                     </td>
                     <td>
-                      {shortId(m.firstSeenBatchId)} / {shortId(m.lastSeenBatchId)}
+                      {m.firstSeenBatchId === m.lastSeenBatchId
+                        ? 'One batch'
+                        : 'More than one batch'}
                     </td>
                     <td>{formatInstant(m.linkedAt)}</td>
                   </tr>

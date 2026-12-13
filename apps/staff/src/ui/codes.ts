@@ -11,6 +11,8 @@
 /** Action ids whose written-out last segment would not read well on its own. */
 const ACTION_LABELS: Readonly<Record<string, string>> = {
   'exceptions.manage': 'Manage exceptions',
+  'core.manage_capabilities.enable': 'Turn a capability on',
+  'core.manage_capabilities.disable': 'Turn a capability off',
   'exceptions.manage_own_queue': 'Manage exceptions in your queue',
   'core.view_provider_events': 'View the events providers and devices send',
   'finance.read_person_money': 'Read a household’s balance and credits',
@@ -110,4 +112,111 @@ export function actorPhrase(label: string | null | undefined): string {
   return words === 'The system' || words === 'A customer' || words === 'Not recorded'
     ? `${words[0]!.toLowerCase()}${words.slice(1)}`
     : words;
+}
+
+/**
+ * Pending decisions in words (walkthrough wording; SPK-UX-010, PA-11 applied to staff screens): a
+ * screen names "the decision on prices, taxes and discounts", never "DEC-007". The topics follow
+ * the decision register (docs/package-a/decision-register.md); a decision without a topic here
+ * reads as "a decision that has not been made yet". The ids stay on the element for support.
+ */
+const DECISION_TOPICS: Readonly<Record<string, string>> = {
+  'DEC-001': 'the facility inventory and opening hours',
+  'DEC-002': 'formats and competition rules',
+  'DEC-003': 'youth eligibility, capacity and progression',
+  'DEC-007': 'prices, taxes and discounts',
+  'DEC-009': 'refunds, credits and transfers',
+  'DEC-013': 'providers and production accounts',
+  'DEC-014': 'the migration scope',
+  'DEC-015': 'support and service targets',
+  'DEC-016': 'which optional capabilities the complex uses',
+  'DEC-018': 'the identity provider',
+  'DEC-019': 'the payment processor',
+  'DEC-020': 'the messaging providers',
+  'DEC-021': 'hosting and recovery',
+  'DEC-022': 'the accounting connection',
+  'DEC-023': 'hardware interfaces',
+  'DEC-045': 'the improvement targets',
+  'DEC-048': 'division combinations',
+  'DEC-057': 'taxes and fees on sales',
+  'DEC-060': 'retention periods',
+  'DEC-067': 'sign-offs at cutover',
+  'DEC-068': 'the cutover owner',
+  'DEC-085': 'how revenue is allocated',
+};
+
+/**
+ * One decision in words: "the decision on prices, taxes and discounts". `topic` names a decision
+ * the register does not describe here (a capability's own record: "rentals").
+ */
+export function decisionWords(id: string, topic?: string): string {
+  const known = DECISION_TOPICS[id] ?? topic;
+  return known ? `the decision on ${known}` : 'a decision that has not been made yet';
+}
+
+/** Several decisions in words, joined: "the decision on X and the decision on Y". */
+export function decisionsWords(ids: readonly string[]): string {
+  const words = [...new Set(ids.map((id) => decisionWords(id)))];
+  if (words.length === 0) return 'none';
+  return words.length === 1
+    ? words[0]!
+    : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+/** A requirement, decision, policy or amendment code inside a sentence the API wrote. */
+const CODE_IN_TEXT = /\b(?:DEC|POL|PA|MET)-\d+|\bSPK-[A-Z]+(?:-\d+)?|\bSCR-[A-Z]-\d+|§\s?[\d.]+/u;
+
+/**
+ * A sentence the API wrote for the documentation ("Memberships with included sessions (§3.16,
+ * SPK-COND-001)") without its codes: a bracketed aside that cites one is left out, and any code
+ * left is dropped (walkthrough wording, SPK-UX-010).
+ */
+export function withoutCodes(text: string): string {
+  return text
+    .replace(/\s*\([^()]*\)/gu, (aside) => (CODE_IN_TEXT.test(aside) ? '' : aside))
+    .replace(new RegExp(`\\s*${CODE_IN_TEXT.source}`, 'gu'), '')
+    .replace(/\s+([.,;:])/gu, '$1')
+    .trim();
+}
+
+/**
+ * A provider or adapter name in words (walkthrough wording, §5.2): the deterministic test adapters
+ * ("fake-payments", "fake-messaging") read as "Payment provider (test)", the local development
+ * sign-in ("local-hs256") as "Local sign-in (development)". A selected provider's own name is
+ * shown as the API records it.
+ */
+const PROVIDER_LABELS: Readonly<Record<string, string>> = {
+  fake: 'Test provider',
+  'fake-payments': 'Payment provider (test)',
+  'fake-messaging': 'Messaging provider (test)',
+  'fake-accounting': 'Accounting provider (test)',
+  'fake-access-control': 'Access device provider (test)',
+  'fake-assistant': 'Assistant provider (test)',
+  'local-hs256': 'Local sign-in (development)',
+};
+
+export function providerLabel(name: string | null | undefined): string {
+  const text = (name ?? '').trim();
+  if (!text) return 'Not recorded';
+  const known = PROVIDER_LABELS[text];
+  if (known) return known;
+  const fake = /^fake[-_](.+)$/u.exec(text);
+  if (fake) return `${sentence(fake[1]!.replace(/[-_]+/gu, ' '))} provider (test)`;
+  // An adapter class: "FakePaymentProvider" -> "Payment provider (test)".
+  const adapter = /^Fake([A-Z][A-Za-z]*?)(?:Provider|Adapter)$/u.exec(text);
+  if (adapter) {
+    const words = adapter[1]!.replace(/(?<=[a-z])(?=[A-Z])/gu, ' ').toLowerCase();
+    return `${sentence(words)} provider (test)`;
+  }
+  return text;
+}
+
+/** A recorded field name in words: "decisionReference" or "decision_reference" -> "Decision reference". */
+export function fieldLabel(key: string): string {
+  return sentence(
+    key
+      .replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
+      .replace(/[_-]+/gu, ' ')
+      .toLowerCase(),
+  );
 }

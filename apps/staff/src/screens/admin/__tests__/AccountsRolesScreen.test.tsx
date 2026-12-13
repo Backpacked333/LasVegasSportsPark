@@ -34,6 +34,7 @@ import {
   staffMe,
 } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const MANAGER = mePermissions({
   staffRoles: ['system_administrator'],
@@ -338,9 +339,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     });
     await user.click(within(form).getByRole('checkbox', { name: 'Front desk' }));
     await user.click(within(form).getByRole('button', { name: 'Save changes' }));
-    expect(
-      await within(form).findByText('Error code: STALE_REVISION. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Reload' }));
     expect(await within(row).findByText(/Reloaded: revision 2/)).toBeInTheDocument();
     // What was typed is kept for the second attempt.
@@ -434,7 +433,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
       'Left the organization',
     );
     await user.click(within(row).getByRole('button', { name: 'End membership now' }));
-    expect(await within(row).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(row, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
       expect(test.fake.requests.some((r) => r.route === '/staff-memberships/{id}')).toBe(true),
@@ -462,7 +461,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     const history = await within(row).findByRole('list', {
       name: 'Audit history of the membership for Scheduler',
     });
-    expect(within(history).getByText(/identity\.manage_staff_membership/)).toBeInTheDocument();
+    expect(within(history).getByText(/Manage staff membership/)).toBeInTheDocument();
     expect(within(history).getByText('Reason: Role change approved')).toBeInTheDocument();
     expect(test.fake.requests.find((r) => r.route === '/audit-records')?.query).toMatchObject({
       targetType: 'staff_membership',
@@ -630,9 +629,7 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
         'The facilities could not be read, so a facility scope cannot be chosen yet.',
       ),
     ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Error code: INTERNAL_ERROR. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(form, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Assign roles' })).toBeDisabled();
     failing = false;
     await user.click(within(form).getByRole('button', { name: 'Try again' }));

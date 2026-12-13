@@ -20,6 +20,7 @@ import {
   operationalException,
   paymentAttempt,
 } from './fixtures';
+import { findErrorCode, queryErrorCode } from '../../../testing/error-code';
 
 const BOOKING_ID = '0192f1a0-0000-7000-8000-0000000000f1';
 const REFUND_ID = '0192f1a0-0000-7000-8000-0000000000f2';
@@ -165,7 +166,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     render(app.at(PATH));
     await user.type(await screen.findByLabelText(/Resolution note/), 'Duplicate of another');
     await user.click(screen.getByRole('button', { name: 'Close' }));
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/exceptions/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
@@ -195,7 +196,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
-    expect(await screen.findByText(/Error code: INTEGRATION_UNAVAILABLE/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(
       await screen.findByText('Exception acknowledged. State: acknowledged.'),
@@ -575,7 +576,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
           /Replay the event once its cause is fixed .* or close the exception/,
         ),
       ).toBeInTheDocument();
-      expect(screen.queryByText(/Error code: INVALID_TRANSITION/)).toBeNull();
+      expect(queryErrorCode(document.body, 'INVALID_TRANSITION')).toBeNull();
     });
   });
 

@@ -20,7 +20,7 @@ import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
 import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import { SelectField, TextAreaField } from '../../features/competition/fields';
-import { formatInstant, shortRef } from '../../features/competition/format';
+import { formatInstant } from '../../features/competition/format';
 import {
   APPEAL_SUMMARY,
   DISPUTE_STATUS,
@@ -287,7 +287,7 @@ export function DisputeCard({
     <li aria-labelledby={`dispute-${dispute.id}`}>
       <div className="row-text">
         <span className="row-title" id={`dispute-${dispute.id}`}>
-          Dispute {shortRef(dispute.id)}
+          Dispute submitted {formatInstant(dispute.submittedAt, timeZone)}
         </span>
         {fixtureLabel ? <span>{fixtureLabel}</span> : null}
         <StatusBadge tone={badge.tone} label={`Dispute ${badge.label}`} />
