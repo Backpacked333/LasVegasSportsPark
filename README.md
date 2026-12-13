@@ -220,11 +220,17 @@ time of day: `pnpm demo --fresh --at 10:30` runs the demo's clock at 10:30 AM fa
 (24-hour `HH:MM`, America/Los_Angeles, today). The launcher computes the offset from now once and
 passes it to the seed and the API as `SPORTSPARK_DEMO_TIME_SHIFT_MS` (development only: the API
 refuses to boot with it in production, like the fake providers); the clock keeps moving from
-there, and the seed, the workers and every read agree on it. The banner prints the demo time.
-The browsers keep their own clock, which the apps read for "now" in places (countdowns, "Next
-up"): a recording tool should set the browser clock to the instant the banner prints, with
-Playwright `page.clock.install({ time })` or `page.clock.setSystemTime(time)`. Without `--at`,
-real time.
+there, and the seed, the workers and every read agree on it, the records' creation stamps
+included (with the shift the database's `created_at` default is written from the same clock;
+`updated_at` stays database time). The banner prints the demo time. The API's `Date` header is
+its clock, and the staff dashboard follows it for "now" whenever the device clock is more than
+two minutes away, so the staff screens agree with the API without setting the browser clock. The
+mobile app keeps the device clock for "now" in places (countdowns, "Next up"): a recording tool
+should set the browser clock to the instant the banner prints, with Playwright
+`page.clock.install({ time })` or `page.clock.setSystemTime(time)`. Without `--at`, real time.
+The demo also turns the assistant's deployment flag on (`AUTOMATION_ENABLED`, with the fake
+provider) and keeps report exports downloadable for a day (`REPORTING_EXPORT_LIFETIME_MINUTES`,
+a demo value; the retention decision is pending).
 
 **Starting it.** `pnpm demo` (about a minute: it builds the API and seeds). It prints the address
 of the dashboard and three pages that need no sign-in: the lobby display, the public schedule of
