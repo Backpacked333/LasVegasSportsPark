@@ -266,7 +266,9 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
       booking: { id: bookingId, firstStart: booking.firstStart, occurrenceCount: 1 },
       requiredWaiverKeys: [],
     });
-    expect(mine.body[0].invitedByName).toEqual(expect.any(String));
+    // §4.14 (family walkthrough issue 27): staff sending it on the renter's behalf read as the
+    // front desk, never a staff member's name
+    expect(mine.body[0].invitedByName).toBe('The front desk');
     // nobody else can read or answer it
     expect(
       (await t.http.get(`/v1/booking-roster-invitations/${invited.body.id}`).set(stranger.header))
@@ -457,6 +459,9 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
     const view = await open(await adult(t), pendingInvite.body.id, pendingInvite.body.token);
     expect(view.status, JSON.stringify(view.body)).toBe(200);
     expect(view.body.requiredWaiverKeys).toEqual([policyKey]);
+    // the renter who sent it is named (family walkthrough issue 27)
+    expect(view.body.invitedByName).not.toBe('The front desk');
+    expect(view.body.invitedByName).toEqual(expect.any(String));
     // the waiver blocks nothing here: a person whose waiver is missing was added, and the
     // booking is untouched (proposed default, DEC-103 pending)
     const unchanged = await t.http.get(`/v1/bookings/${bookingId}`).set(renter.header);

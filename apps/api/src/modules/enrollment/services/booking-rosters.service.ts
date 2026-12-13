@@ -1142,9 +1142,7 @@ export class BookingRostersService {
         lastEnd: iso(booking.last_end),
         occurrenceCount: Array.isArray(booking.occurrences) ? booking.occurrences.length : 1,
       },
-      invitedByName: row.invited_by_person_id
-        ? (names.get(row.invited_by_person_id)?.displayName ?? null)
-        : null,
+      invitedByName: invitedByWords(row, booking, names),
       requiredWaiverKeys: waiversOn ? (snapshot?.requiredWaiverKeys ?? []) : [],
     };
   }
@@ -1292,4 +1290,22 @@ function inviteByContact(): Error {
     'You can name yourself or someone you register for. Invite anyone else by their email address or phone number, so they answer for themselves.',
     { path: 'recipientPersonId', code: 'ROSTER_INVITE_BY_CONTACT' },
   );
+}
+
+/**
+ * Who the invited person is told invited them (§4.14, SPK-COND-005): the person who sent it, or
+ * "The front desk" when staff sent it on the renter's behalf, so a customer never reads a staff
+ * member's name as the renter (family walkthrough issue 27: "Invited by Dev Desk").
+ */
+export function invitedByWords(
+  row: Pick<InvitationRow, 'invited_by' | 'invited_by_person_id'>,
+  booking: Pick<BookingRow, 'booker_person_id'>,
+  names: ReadonlyMap<string, { displayName: string }>,
+): string | null {
+  if (!row.invited_by_person_id) return null;
+  const actor = row.invited_by as { kind?: unknown } | null;
+  if (actor?.kind === 'staff' && row.invited_by_person_id !== booking.booker_person_id) {
+    return 'The front desk';
+  }
+  return names.get(row.invited_by_person_id)?.displayName ?? null;
 }
