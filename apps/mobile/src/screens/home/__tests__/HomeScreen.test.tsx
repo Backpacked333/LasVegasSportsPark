@@ -10,6 +10,7 @@ import {
   calendar,
   calendarItem,
   CHILD,
+  CHILD_TWO,
   ENROLLMENT,
   ENROLLMENT_PENDING,
   enrollment,
@@ -366,6 +367,41 @@ describe('SCR-C-03 Home', () => {
     expect(
       within(screen.getByTestId('next-activity-card')).getByText('Confirmed'),
     ).toBeOnTheScreen();
+  });
+});
+
+describe('family walkthrough issue 1: one happening, everyone in it', () => {
+  it('SPK-YOUTH-007: a class both children attend names both on the hero, is not repeated under This week, and a later class of both is one row naming both', async () => {
+    const both = [
+      { subjectPersonId: CHILD, permissions: ['view', 'register'] },
+      { subjectPersonId: CHILD_TWO, permissions: ['view', 'register'] },
+    ];
+    const later = {
+      sessionId: '0192f1a0-0000-7000-8000-00000000c009',
+      start: '2026-10-25T17:00:00.000Z',
+      end: '2026-10-25T18:00:00.000Z',
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /me': ok(me(both)),
+        'GET /person-names': names({ [CHILD]: 'Sam', [CHILD_TWO]: 'Leo' }),
+        'GET /me/family-calendar': ok(
+          calendar([
+            calendarItem(),
+            calendarItem({ id: `enrollment:x:${CHILD_TWO}`, personId: CHILD_TWO }),
+            calendarItem({ id: 'enrollment:later:1', ...later }),
+            calendarItem({ id: 'enrollment:later:2', personId: CHILD_TWO, ...later }),
+          ]),
+        ),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const hero = await screen.findByTestId('next-activity-card');
+    expect(await within(hero).findByText(/^(Sam and Leo|Leo and Sam)$/)).toBeOnTheScreen();
+    const rows = await screen.findByTestId('home-week-rows');
+    const listed = within(rows).getAllByRole('button');
+    expect(listed).toHaveLength(1);
+    expect(within(rows).getByText(/^(Sam and Leo|Leo and Sam) · to 11:00 AM$/)).toBeOnTheScreen();
   });
 });
 

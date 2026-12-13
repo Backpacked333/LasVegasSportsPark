@@ -38,6 +38,7 @@ import {
   AVAILABILITY_REQUEST_ACTION,
   fixtureCardModel,
   fixtureRequiredAction,
+  joinNames,
   mySide,
   venueOf,
 } from '../../features/today/fixture-model';
@@ -277,6 +278,11 @@ function Actions({
 
 export interface TodayHeroProps {
   entry: TodayEntry;
+  /**
+   * Everyone in the household at the same happening (two children in one class each have their
+   * own calendar item): a session's hero names them all, its pass and waiver stay its own child's.
+   */
+  companions?: readonly string[];
   people: readonly HouseholdPerson[];
   selfId: string | null;
   teams: readonly MyTeamEntry[] | undefined;
@@ -419,6 +425,7 @@ function FixtureHero({
 
 function SessionHero({
   item,
+  companions,
   people,
   names,
   now,
@@ -459,7 +466,12 @@ function SessionHero({
       source={art.source}
       pill={pill.text}
       live={pill.live}
-      eyebrow={participant}
+      eyebrow={joinNames([
+        participant,
+        ...people
+          .filter((p) => p.id !== item.personId && (companions ?? []).includes(p.id))
+          .map((p) => (p.self ? 'You' : p.givenName)),
+      ])}
       title={model.title}
       label={heroLabel(model)}
       hint="Opens the activity details"

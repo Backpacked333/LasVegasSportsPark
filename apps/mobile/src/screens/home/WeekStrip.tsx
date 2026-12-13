@@ -12,8 +12,8 @@ import { useRouter, type Href } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import type { HouseholdPerson } from '../../features/home/household';
 import { dayWord, shortTime, timeParts } from '../../features/home/when';
-import { entryPersonIds, type TodayEntry } from '../../features/today/entries';
-import { fixtureTitle, venueOf } from '../../features/today/fixture-model';
+import { entryPersonIds, groupOccurrences, type TodayEntry } from '../../features/today/entries';
+import { fixtureTitle, joinNames, venueOf } from '../../features/today/fixture-model';
 import { sessionHref } from '../../features/today/session-activity';
 import { addLocalDays, formatDay, localDayKey, startOfLocalDay } from '../../features/today/time';
 import { Avatar } from '../../ui/Avatar';
@@ -116,6 +116,7 @@ export function WeekRows({
   names,
   now,
   zone,
+  limit,
 }: {
   entries: readonly TodayEntry[];
   people: readonly HouseholdPerson[];
@@ -123,21 +124,24 @@ export function WeekRows({
   names: Map<string, string>;
   now: Date;
   zone: string;
+  /** At most this many rows (happenings, after grouping). */
+  limit?: number;
 }) {
   const styles = useStyles();
   const theme = useTheme();
   const router = useRouter();
-  if (entries.length === 0) return null;
+  // One row per happening, naming everyone in it (family walkthrough issue 1).
+  const rows = groupOccurrences(entries, teams).slice(0, limit);
+  if (rows.length === 0) return null;
   return (
     <View style={styles.card} accessibilityRole="list" testID="home-week-rows">
-      {entries.map((entry, index) => {
-        const ids = entryPersonIds(entry, teams);
-        const person = people.find((p) => ids.includes(p.id));
-        const who = person
-          ? person.self
-            ? 'You'
-            : person.givenName
-          : (names.get(ids[0] ?? '') ?? '');
+      {rows.map(({ entry, personIds: ids }, index) => {
+        const inIt = people.filter((p) => ids.includes(p.id));
+        const person = inIt[0];
+        const who =
+          inIt.length > 0
+            ? joinNames(inIt.map((p) => (p.self ? 'You' : p.givenName)))
+            : (names.get(ids[0] ?? '') ?? '');
         const entryZone = entry.zone.zone || zone;
         const [time, period] = timeParts(entry.start, entryZone);
         const day = dayWord(entry.start, now, entryZone);

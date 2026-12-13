@@ -55,8 +55,10 @@ import {
 import { calendarWindowQuery } from '../../features/today/calendar';
 import {
   entryPersonIds,
+  groupOccurrences,
   mergeEntries,
   nextEntry,
+  occurrenceKey,
   type TodayEntry,
 } from '../../features/today/entries';
 import { noticeTarget } from '../../features/today/notice-target';
@@ -440,7 +442,16 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   const weekEntries = entries.filter(
     (e) => new Date(e.end).getTime() > now.getTime() && new Date(e.start) < weekEnd,
   );
-  const laterRows = weekEntries.filter((e) => e.id !== next?.id).slice(0, WEEK_ROWS);
+  // The hero's happening is not repeated below (another child in the same class is named on the
+  // hero), and one happening is one row naming everyone in it.
+  const heroKey = next ? occurrenceKey(next) : null;
+  const laterRows = weekEntries.filter((e) => occurrenceKey(e) !== heroKey);
+  const heroCompanions = next
+    ? (groupOccurrences(
+        entries.filter((e) => occurrenceKey(e) === heroKey),
+        teams.data,
+      )[0]?.personIds ?? [])
+    : [];
   const firstChild = people.find((p) => !p.self);
   const focusName = selected ? whoOf(selected) : (firstChild?.givenName ?? null);
 
@@ -638,6 +649,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
             <TodayHero
               key={next.id}
               entry={next}
+              companions={heroCompanions}
               people={people}
               selfId={selfId}
               teams={teams.data}
@@ -784,6 +796,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
           </View>
           <WeekStrip entries={entries} people={people} teams={teams.data} now={now} zone={zone} />
           <WeekRows
+            limit={WEEK_ROWS}
             entries={laterRows}
             people={people}
             teams={teams.data}
