@@ -580,6 +580,65 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(screen.getByText('No referee for Desert Foxes vs Lions')).toBeInTheDocument();
   });
 
+  it('SPK-STAFF-003 (walkthrough issue 6): after Ask, the re-read finds the asked person no longer eligible and the card still shows them "Asked", never "No qualified, free person found"', async () => {
+    const user = userEvent.setup();
+    let asked = false;
+    const app = createTestApp({
+      routes: routes({
+        'POST /assignments': () => {
+          asked = true;
+          return fakeResponse(201, {
+            assignment: assignment(OFFER, OSEI, 'offered', {
+              offeredAt: '2026-10-24T12:00:00.000Z',
+            }),
+            operationId: null,
+            uncovered: null,
+          });
+        },
+        // The API: an offered person is "already offered for this slot" (blocking); Taylor
+        // Nguyen has since been booked elsewhere, so nobody is eligible.
+        'GET /assignments/{id}/replacements': () =>
+          fakeResponse(200, {
+            assignmentId: DECLINED,
+            targetType: 'fixture',
+            targetId: FIXTURE,
+            role: 'referee',
+            slot: 1,
+            scheduledStart: '2026-10-24T12:15:00.000Z',
+            scheduledEnd: '2026-10-24T13:15:00.000Z',
+            requiredQualifications: [],
+            evaluatedAt: TEST_NOW.toISOString(),
+            candidates: asked
+              ? [
+                  { ...CANDIDATE(NGUYEN, 'Taylor Nguyen', true), eligible: false },
+                  { ...CANDIDATE(OSEI, 'Kofi Osei', false), eligible: false },
+                ]
+              : [CANDIDATE(NGUYEN, 'Taylor Nguyen', true), CANDIDATE(OSEI, 'Kofi Osei', false)],
+          }),
+        'GET /assignments': () =>
+          fakeResponse(200, {
+            items: [
+              assignment(DECLINED, PATEL, 'declined', { declinedAt: '2026-10-24T11:58:00.000Z' }),
+              ...(asked
+                ? [assignment(OFFER, OSEI, 'offered', { offeredAt: '2026-10-24T12:00:00.000Z' })]
+                : []),
+            ],
+            nextCursor: null,
+          }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const list = await needsAction();
+    await user.click(await list.findByRole('button', { name: 'Ask Kofi Osei' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.filter((r) => r.route === '/assignments/{id}/replacements').length,
+      ).toBeGreaterThan(1),
+    );
+    expect(await list.findByText(/Asked/)).toBeInTheDocument();
+    expect(list.queryByText(/No qualified, free person found/)).toBeNull();
+  });
+
   it('INTERACTIONS 1a row 6: an offer unanswered for 15 minutes moves the issue to the top, in red', async () => {
     render(
       createTestApp({

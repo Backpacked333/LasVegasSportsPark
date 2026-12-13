@@ -11,11 +11,18 @@ import {
   page,
   staffMembershipView,
 } from '../../../features/insight-admin/__tests__/fixtures';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 
 describe('Administration and Reports areas', () => {
   it('links SCR-S-46 (with audit records), SCR-S-47 (with capability switches and provider events), SCR-S-48 and the conditional SCR-S-56', async () => {
-    render(createTestApp().at('/admin'));
+    // Walkthrough issue 8: the access hardware tile needs the device read (a general manager's).
+    render(
+      createTestApp({
+        routes: {
+          'GET /me/permissions': mePermissions({ actions: ['entry.read_access_devices'] }),
+        },
+      }).at('/admin'),
+    );
     const nav = await screen.findByRole('navigation', { name: 'Administration screens' });
     expect(
       within(nav).getByRole('link', { name: 'Accounts, roles and permissions' }),
@@ -27,7 +34,7 @@ describe('Administration and Reports areas', () => {
       within(nav).getByRole('link', { name: 'Migration imports and reconciliation' }),
     ).toHaveAttribute('href', '/admin/migration');
     expect(
-      within(nav).getByRole('link', { name: 'Access hardware (conditional)' }),
+      await within(nav).findByRole('link', { name: 'Access hardware (conditional)' }),
     ).toHaveAttribute('href', '/admin/access-hardware');
     expect(within(nav).getByRole('link', { name: 'Audit records' })).toHaveAttribute(
       'href',

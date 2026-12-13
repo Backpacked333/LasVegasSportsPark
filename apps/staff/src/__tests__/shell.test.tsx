@@ -372,6 +372,10 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
       name: 'Administration screens',
     });
     expect(within(adminScreens).queryByRole('link', { name: 'Support cases' })).toBeNull();
+    // Walkthrough issue 8: nor the access hardware it may not read (entry.read_access_devices).
+    expect(
+      within(adminScreens).queryByRole('link', { name: 'Access hardware (conditional)' }),
+    ).toBeNull();
   });
 
   it('SPK-UX-005: attention counts show as pills beside the areas; link names stay the area titles', async () => {

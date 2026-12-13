@@ -330,6 +330,7 @@ function FacilityToday({
       onRetry={() => void status.refetch()}
       compact={phone}
       moves={boardMoves}
+      preparations={preparations.data}
     />
   );
   const issues = (

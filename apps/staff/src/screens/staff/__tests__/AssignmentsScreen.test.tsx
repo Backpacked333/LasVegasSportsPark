@@ -22,7 +22,7 @@ import {
   oneFacilityMe,
   personNames,
 } from '../../../features/operations/testing';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 
 const REPLACEMENT = '0192f1a0-0000-7000-8000-0000000001a2';
 const CANDIDATE = '0192f1a0-0000-7000-8000-000000000002';
@@ -114,6 +114,28 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
 
 describe('SCR-S-33 AssignmentsScreen', () => {
   beforeEach(() => window.localStorage.clear());
+
+  it('SPK-STAFF-004 (walkthrough issue 8): fee claims are read only with workforce.read_fees; the league manager gets no card and no refused read', async () => {
+    const league = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ staffRoles: ['league_manager'] }),
+      }),
+    });
+    const { unmount } = render(league.at('/staff'));
+    expect(await screen.findByText('U12 Red v Blue')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Fee approvals' })).toBeNull();
+    expect(league.fake.requests.some((r) => r.route === '/fee-submissions')).toBe(false);
+    unmount();
+    const manager = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['workforce.read_fees'] }),
+        'GET /fee-submissions': { status: 200, body: { items: [], nextCursor: null } },
+      }),
+    });
+    render(manager.at('/staff'));
+    expect(await screen.findByRole('heading', { name: 'Fee approvals' })).toBeInTheDocument();
+    expect(await screen.findByText('No fee claims are waiting for approval.')).toBeInTheDocument();
+  });
 
   it('SPK-STAFF-002: lists uncovered slots and says that offered and proposed do not cover', async () => {
     const app = createTestApp({ routes: routes() });

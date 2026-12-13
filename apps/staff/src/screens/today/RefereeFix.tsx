@@ -118,9 +118,17 @@ export function RefereeFix({
   const [optimistic, setOptimistic] = useState<Record<string, 'assigned' | 'asked'>>({});
 
   const source = target.assignmentId ? replacements : openSlot;
-  const candidates = (source.data?.candidates ?? []).filter((c) => c.eligible).slice(0, limit);
   const { offered } = assignmentHistory(assignments.data?.items ?? [], target.role);
   const offeredTo = new Map(offered.map((a) => [a.personId, a]));
+  // A person asked here is no longer eligible for the slot (the API: "already offered for this
+  // slot"), yet the card keeps them, "◷ Asked", first; then the eligible ones up to the limit
+  // (management walkthrough issue 6: after Ask it read "No qualified, free person found").
+  const all = source.data?.candidates ?? [];
+  const asked = all.filter((c) => offeredTo.has(c.personId) || optimistic[c.personId]);
+  const candidates = [
+    ...asked,
+    ...all.filter((c) => c.eligible && !asked.includes(c)).slice(0, limit),
+  ];
 
   const offer = async (candidate: Candidate, mode: 'assigned' | 'asked') => {
     const name = shortName(candidate.displayName);

@@ -85,7 +85,8 @@ export class ClockStampPlugin implements KyselyPlugin {
 }
 
 /** The tables whose `created_at` defaults to the database's `now()`. */
-export async function clockStampedTables(db: Kysely<unknown>): Promise<Set<string>> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any database: only raw SQL is run
+export async function clockStampedTables(db: Kysely<any>): Promise<Set<string>> {
   const rows = await sql<{ table_name: string }>`
     select table_name from information_schema.columns
     where table_schema = current_schema()

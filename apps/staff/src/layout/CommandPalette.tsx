@@ -110,7 +110,9 @@ export function CommandPalette({
       run: go(d.path),
     });
     const offered = DESTINATIONS.filter(
-      (d) => d.area === null || permissions.isAreaVisible(d.area) === true,
+      (d) =>
+        (d.area === null || permissions.isAreaVisible(d.area) === true) &&
+        (!d.actionId || permissions.isPermitted(d.actionId) === true),
     );
     const actions: PaletteItem[] = [
       {

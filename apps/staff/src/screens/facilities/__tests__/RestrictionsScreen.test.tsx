@@ -216,6 +216,25 @@ describe('SCR-S-42 RestrictionsScreen', () => {
   });
 });
 
+describe('Facilities sections (walkthrough issue 2)', () => {
+  it('SPK-UX-005: the section tabs open the section itself from any page of the area, never a path below the current page', async () => {
+    const app = createTestApp({ routes: routes() });
+    render(app.at('/facilities/restrictions'));
+    const sections = await screen.findByRole('navigation', { name: 'Facilities sections' });
+    expect(
+      within(sections).getByRole('link', { name: 'Assets and maintenance tasks' }),
+    ).toHaveAttribute('href', '/facilities/maintenance');
+    expect(within(sections).getByRole('link', { name: 'Gates and walk times' })).toHaveAttribute(
+      'href',
+      '/facilities/wayfinding',
+    );
+    expect(within(sections).getByRole('link', { name: 'Operating restrictions' })).toHaveAttribute(
+      'href',
+      '/facilities/restrictions',
+    );
+  });
+});
+
 describe('SCR-S-42 RestrictionDetailScreen', () => {
   it('shows the area it blocks, the inspection gate and the open closure resolution (recovery required)', async () => {
     const app = createTestApp({ routes: routes() });

@@ -227,6 +227,8 @@ export const STAFF_AREAS: readonly StaffArea[] = [
         path: '/admin/access-hardware',
         title: 'Access hardware (conditional)',
         screenIds: 'SCR-S-56',
+        // The administrator opens Administration without reading devices (walkthrough issue 8).
+        actionId: 'entry.read_access_devices',
       },
     ],
   },

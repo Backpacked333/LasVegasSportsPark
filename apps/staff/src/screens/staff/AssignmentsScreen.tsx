@@ -28,6 +28,7 @@
 import { formatMinorUnits, presentationForError, type Schema } from '@sportspark/api-client';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { AreaTabs, STAFF_TABS } from '../../features/operations/AreaTabs';
@@ -731,12 +732,23 @@ function ReplacementCandidatesCard({
   );
 }
 
-/** Fee claims waiting for approval (`GET /v1/fee-submissions?status=submitted`), per currency. */
+/**
+ * Fee claims waiting for approval (`GET /v1/fee-submissions?status=submitted`), per currency.
+ * Read only by a role holding `workforce.read_fees` (finance, the general manager); for anyone
+ * else (the league manager) the card is not shown and the read is never made, so the page causes
+ * no refusal (walkthrough issue 8).
+ */
+const READ_FEES = 'workforce.read_fees';
+
 function FeeSummary() {
+  const permissions = usePermissions();
+  const allowed = permissions.isPermitted(READ_FEES);
   const fees = useApiQuery({
     path: '/fee-submissions',
     request: { query: { status: 'submitted', limit: 50 } },
+    enabled: allowed === true,
   });
+  if (allowed !== true) return null;
   const items = fees.data?.items ?? [];
   const totals = new Map<string, number>();
   for (const f of items)

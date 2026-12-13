@@ -25,6 +25,7 @@ import { useBlockDrag, type MoveControl } from '../schedule/useBlockDrag';
 import { GlassCard } from '../../ui/glass/GlassCard';
 import { SkeletonGroup, Skeleton } from '../../ui/Skeleton';
 import { STATUS_GLYPHS, type StatusTone } from '../../ui/StatusBadge';
+import { pitchOf, progressOf, type FieldPreparationDay } from './field-readiness';
 import {
   axisLabel,
   shortTime,
@@ -65,18 +66,37 @@ export interface BoardProps {
   onRetry?: () => void;
   /** Present when this viewer may move bookings by dragging (never on the compact board). */
   moves?: BoardMoves;
+  /**
+   * The field crew's preparations of the day, when readable: a free pitch (or half) not marked
+   * ready reads "Not ready", as the session drawer's Field check does (walkthrough issue 6).
+   */
+  preparations?: FieldPreparationDay;
 }
 
-function rowStatus(
+export function rowStatus(
   resource: ResourceStatus,
   now: ReturnType<typeof spaceNow>,
   needsPerson: ReadonlySet<string>,
+  field?: { resources: readonly ResourceStatus[]; preparations: FieldPreparationDay | undefined },
 ): { tone: StatusTone; label: string } {
   const closed = resource.restrictions.find((r) => r.kind === 'closed');
   if (closed || resource.status === 'restricted') return { tone: 'warning', label: 'Restricted' };
   const next = now.current ?? now.next;
   if (next && needsPerson.has(next.id)) return { tone: 'danger', label: 'Ref needed' };
   if (now.current) return { tone: 'success', label: 'In use' };
+  // A pitch is ready only once the crew marked it so (the drawer's "Field" check says the same).
+  const pitch = field?.preparations ? pitchOf(resource.resourceId, field.resources) : undefined;
+  if (pitch && field?.preparations) {
+    const progress = progressOf(
+      field.preparations.items.find((p) => p.resourceId === pitch.resourceId),
+    );
+    if (!progress.ready) {
+      return {
+        tone: 'warning',
+        label: `Not ready · ${progress.done} of ${progress.total} checks`,
+      };
+    }
+  }
   return { tone: 'success', label: 'Ready' };
 }
 
@@ -93,6 +113,7 @@ export function FieldBoard({
   error,
   onRetry,
   moves,
+  preparations,
 }: BoardProps) {
   const move = compact ? undefined : moves?.control;
   const blocks = useMemo(() => buildBlocks(events, []), [events]);
@@ -131,7 +152,14 @@ export function FieldBoard({
       .filter((r) => r.parentResourceId === resource.resourceId)
       .map((r) => r.resourceId);
     const state = spaceNow(resource, events, now, children);
-    return { resource, state, status: rowStatus(resource, state, needsPerson) };
+    return {
+      resource,
+      state,
+      status: rowStatus(resource, state, needsPerson, {
+        resources: resources ?? [],
+        preparations,
+      }),
+    };
   });
   const shown = compact
     ? rows.filter((r) => r.state.current || r.status.tone !== 'success').slice(0, 4)

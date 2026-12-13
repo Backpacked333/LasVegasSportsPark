@@ -19,6 +19,9 @@ import { useApi } from '../../providers/AppProviders';
 export const TODAY_INVALIDATE: readonly (readonly unknown[])[] = [
   ['api', '/today'],
   ['api', '/assignments'],
+  // An offer changes who is eligible for the slot (walkthrough issue 6).
+  ['api', '/assignments/{id}/replacements'],
+  ['api', '/assignment-requirements/{id}/candidates'],
   ['api', '/events'],
   ['api', '/events/{id}/detail'],
   ['api', '/fixtures/{id}/readiness'],

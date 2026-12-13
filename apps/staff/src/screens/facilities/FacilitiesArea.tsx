@@ -16,10 +16,13 @@ import { RestrictionDetailScreen } from './RestrictionDetailScreen';
 import { RestrictionsScreen } from './RestrictionsScreen';
 import { WayfindingScreen } from './WayfindingScreen';
 
+// Absolute paths, as the schedule area's: a relative link resolves against the current page
+// (from /facilities/restrictions, "maintenance" opened /facilities/restrictions/maintenance,
+// which the restriction route read as an id: "Request validation failed"; walkthrough issue 2).
 const SECTIONS = [
-  { to: 'maintenance', label: 'Assets and maintenance tasks' },
-  { to: 'restrictions', label: 'Operating restrictions' },
-  { to: 'wayfinding', label: 'Gates and walk times' },
+  { to: '/facilities/maintenance', label: 'Assets and maintenance tasks' },
+  { to: '/facilities/restrictions', label: 'Operating restrictions' },
+  { to: '/facilities/wayfinding', label: 'Gates and walk times' },
 ] as const;
 
 export function FacilitiesArea() {
