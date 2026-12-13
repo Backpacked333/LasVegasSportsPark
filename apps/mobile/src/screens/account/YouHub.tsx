@@ -414,9 +414,11 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
   // Never "$0" or "All paid" before the reads answered (tour issue 4-2).
   const dueUnknown = due === 0 && reads.loading;
   const creditWords = creditsTileWords(summary, tileMoney, '$0');
+  // Everyone's registrations, the account holder's too: the Registrations screen opens on
+  // "Everyone" from here, so the count and the list agree (family walkthrough issue 7).
   const enrollmentRequests = useMemo(
-    () => children.map((c) => ({ query: { participantPersonId: c.id, limit: 50 } })),
-    [children],
+    () => people.map((p) => ({ query: { participantPersonId: p.id, limit: 50 } })),
+    [people],
   );
   const enrollments = useApiReads('/enrollments', enrollmentRequests, signedIn && linked);
   const active = enrollments
@@ -501,7 +503,7 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
             enrollmentsKnown ? <Text style={styles.trailing}>{`${active} active`}</Text> : null
           }
           spoken={enrollmentsKnown ? `Registrations, ${active} active` : 'Registrations'}
-          onPress={() => router.push('/enrollments')}
+          onPress={() => router.push('/enrollments?show=everyone' as Href)}
           testID="you-registrations"
         />
         <View ref={formsTrigger} collapsable={false}>
