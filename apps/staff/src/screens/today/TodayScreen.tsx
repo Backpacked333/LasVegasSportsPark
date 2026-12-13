@@ -172,7 +172,10 @@ function FacilityToday({
   );
   const starts = useMemo(() => nextHourStarts(dayEvents, now), [dayEvents, now]);
   const uncovered = useMemo(() => uncoveredByEvent(items, dayEvents), [items, dayEvents]);
-  const cards = useMemo(() => issueCards(items, dayEvents, now), [items, dayEvents, now]);
+  const cards = useMemo(
+    () => issueCards(items, events.data?.items ?? [], now),
+    [items, events.data, now],
+  );
   const axis = useMemo(() => boardAxis(facility, dayEvents), [facility, dayEvents]);
   const space = resources ? spacesInUse(resources, dayEvents, now) : null;
   const peak = resources ? peakBand(resources, dayEvents, axis) : null;
@@ -273,6 +276,7 @@ function FacilityToday({
     uncovered,
   };
   const staffingTargetOf = (event: ScheduledEvent): RefereeTarget | null => {
+    if (event.status === 'canceled') return null;
     const card = cards.find((c) => c.kind === 'staffing' && c.eventId === event.id);
     const item = card?.item;
     if (!item?.affected) return null;
@@ -469,7 +473,7 @@ export function TodayScreen() {
           unavailableOffline={[
             'acknowledging and resolving issues',
             'assigning officials',
-            'cancelling games',
+            'canceling games',
           ]}
         >
           {(feed) => {

@@ -301,16 +301,24 @@ function readinessMessages(item: TodayItem): Array<{ code: string; message: stri
  * The Today feed's items as issue cards: a readiness item drops the officials message an uncovered
  * referee item already shows (and disappears when nothing else is left), events are matched by
  * id or fixture so a card knows its start, and blocking means "high or critical, about an activity
- * starting within the hour" (S 1a "Blocks start").
+ * starting within the hour" (S 1a "Blocks start"). A staffing or readiness item about a canceled
+ * activity (a weather cancellation, S 3b) is no longer something to fix: it gets no card, so no
+ * candidates are asked for a target the API no longer schedules (SPK-STAFF-003).
  */
 export function issueCards(
   items: readonly TodayItem[],
   events: readonly ScheduledEvent[],
   now: Date,
 ): IssueCard[] {
-  const byId = new Map(events.map((e) => [e.id, e]));
+  const canceled = events.filter((e) => e.status === 'canceled');
+  const live = events.filter((e) => e.status !== 'canceled');
+  const byId = new Map(live.map((e) => [e.id, e]));
   const byFixture = new Map(
-    events.filter((e) => e.sourceType === 'fixture' && e.sourceId).map((e) => [e.sourceId!, e]),
+    live.filter((e) => e.sourceType === 'fixture' && e.sourceId).map((e) => [e.sourceId!, e]),
+  );
+  const canceledIds = new Set(canceled.map((e) => e.id));
+  const canceledFixtures = new Set(
+    canceled.filter((e) => e.sourceType === 'fixture' && e.sourceId).map((e) => e.sourceId!),
   );
   const staffedFixtures = new Set(
     items
@@ -323,6 +331,14 @@ export function issueCards(
     const kind = kindOf(item);
     const eventIdDetail = item.details['eventId'];
     const fixtureId = fixtureOf(item);
+    if (
+      (kind === 'staffing' || kind === 'readiness') &&
+      ((fixtureId !== null && canceledFixtures.has(fixtureId) && !byFixture.has(fixtureId)) ||
+        (typeof eventIdDetail === 'string' && canceledIds.has(eventIdDetail)) ||
+        (item.affected?.type === 'event' && canceledIds.has(item.affected.id)))
+    ) {
+      continue;
+    }
     const event =
       (typeof eventIdDetail === 'string' ? byId.get(eventIdDetail) : undefined) ??
       (fixtureId ? byFixture.get(fixtureId) : undefined) ??

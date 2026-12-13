@@ -220,7 +220,7 @@ function EventDetail({
     (c) => (c.key === 'referee' || c.key === 'coach') && isFailed(c),
   );
   const target: RefereeTarget | null =
-    referee && result.fixtureId && result.requirementId
+    event.status !== 'canceled' && referee && result.fixtureId && result.requirementId
       ? {
           targetType: 'fixture',
           targetId: result.fixtureId,

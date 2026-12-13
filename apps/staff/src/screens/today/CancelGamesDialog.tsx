@@ -195,6 +195,8 @@ export function CancelGamesDialog({
 
   const send = async (batch: readonly ScheduledEvent[]) => {
     const failures: string[] = [];
+    // The ids of what was canceled: the API no longer lists candidates for them (SPK-STAFF-003).
+    const canceledTargets = new Set<string>();
     for (const event of batch) {
       const key = `cancel:${event.id}`;
       try {
@@ -260,24 +262,36 @@ export function CancelGamesDialog({
             { refresh: false },
           );
         }
+        canceledTargets.add(event.id);
+        if (event.sourceId) canceledTargets.add(event.sourceId);
       } catch (cause) {
         const message = (cause as { message?: string }).message ?? 'it was refused';
         failures.push(`${event.title}: ${message}`);
       }
     }
-    // One refresh for the whole batch.
+    // One refresh for the whole batch. The replacement candidates of a canceled activity are not
+    // asked again: its card leaves with the re-read (the API would refuse the read).
+    const ofCanceledTarget = (data: unknown): boolean => {
+      const targetId = (data as { data?: { targetId?: unknown } } | undefined)?.data?.targetId;
+      return typeof targetId === 'string' && canceledTargets.has(targetId);
+    };
     await Promise.all(
-      TODAY_INVALIDATE.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      TODAY_INVALIDATE.map((queryKey) =>
+        queryClient.invalidateQueries({
+          queryKey,
+          predicate: (query) => !ofCanceledTarget(query.state.data),
+        }),
+      ),
     );
     if (failures.length === 0) {
       toast.show({
         tone: 'success',
-        message: `${batch.length} ${noun(batch)} cancelled. Families are being told.`,
+        message: `${batch.length} ${noun(batch)} canceled. Families are being told.`,
       });
     } else {
       toast.show({
         tone: 'error',
-        message: `${batch.length - failures.length} of ${batch.length} cancelled. Not cancelled: ${failures.join('; ')}`,
+        message: `${batch.length - failures.length} of ${batch.length} canceled. Not canceled: ${failures.join('; ')}`,
         durationMs: 12_000,
       });
     }
@@ -291,7 +305,7 @@ export function CancelGamesDialog({
       () => send(batch),
     );
     toast.show({
-      message: `${batch.length} ${noun(batch)} cancelled`,
+      message: `${batch.length} ${noun(batch)} canceled`,
       onUndo: () => {
         undoCancellation(id);
       },
@@ -412,7 +426,7 @@ export function CancelGamesDialog({
                   <Icon name="sports_soccer" size={20} />
                 </span>
                 <span>
-                  <b>✕ {origin.title} is cancelled</b>
+                  <b>✕ {origin.title} is canceled</b>
                   <span>
                     {preview}
                     {line.trim() ? ` ${line.trim()}` : ''}

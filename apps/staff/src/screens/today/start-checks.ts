@@ -578,9 +578,13 @@ export function useStartChecks(
     (isGame && readiness.isPending) ||
     ((isGame || isSession) && detail.isPending) ||
     (isBooking && booking.isPending);
+  // A canceled activity has no staffing left to fix: the API no longer lists candidates for it
+  // (SPK-STAFF-003), so no requirement is handed to the referee fix.
   const requirementId =
-    readiness.data?.issues.find((i) => i.source.type === 'assignment_requirement')?.source.id ??
-    null;
+    event.status === 'canceled'
+      ? null
+      : (readiness.data?.issues.find((i) => i.source.type === 'assignment_requirement')?.source
+          .id ?? null);
   return {
     checks,
     loading,

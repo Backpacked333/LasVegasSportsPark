@@ -846,7 +846,7 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel 1 game and notify' }));
     const toast = await screen.findByTestId('toast');
-    expect(toast).toHaveTextContent('1 game cancelled');
+    expect(toast).toHaveTextContent('1 game canceled');
     expect(within(toast).getByRole('button', { name: /Undo \(2:00\)/ })).toBeInTheDocument();
     expect(pendingBatches()).toHaveLength(1);
     await user.click(within(toast).getByRole('button', { name: /Undo/ }));
@@ -883,8 +883,56 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
       reason: 'Lightning in the area. No make-up date yet. Fields reopen at 1 PM.',
     });
     expect(
-      await screen.findByText(/1 game cancelled\. Families are being told\./),
+      await screen.findByText(/1 game canceled\. Families are being told\./),
     ).toBeInTheDocument();
+  });
+
+  it('SPK-STAFF-003 (S 3b): once a game is canceled for weather, no replacement candidates are asked for it', async () => {
+    const user = userEvent.setup();
+    let canceled = false;
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': () =>
+          fakeResponse(200, {
+            items: [canceled ? { ...game(), status: 'canceled' } : game(), party()],
+            nextCursor: null,
+          }),
+        'GET /fixtures/{id}': { status: 200, body: { id: FIXTURE, revision: 7, notes: null } },
+        'PATCH /fixtures/{id}': () => {
+          canceled = true;
+          return fakeResponse(200, {
+            fixture: { id: FIXTURE },
+            operationId: 'op',
+            operationStatus: 'succeeded',
+          });
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    // Before the cancellation the uncovered referee card asks for its replacements.
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/assignments/{id}/replacements')).toBe(
+        true,
+      ),
+    );
+    const { drawer } = await openDrawer(user);
+    await user.click(within(drawer).getByRole('button', { name: 'Cancel game' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel games' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel 1 game and notify' }));
+    const batch = pendingBatches()[0]!;
+    const sent = app.fake.requests.length;
+    await act(() => flush(batch.id));
+    // The re-read finds the game canceled while the uncovered item is still in the feed.
+    await waitFor(() =>
+      expect(
+        app.fake.requests.slice(sent).some((r) => r.method === 'GET' && r.route === '/events'),
+      ).toBe(true),
+    );
+    const list = await needsAction();
+    await waitFor(() => expect(list.queryByText(/No referee for Desert Foxes/)).toBeNull());
+    const after = app.fake.requests.slice(sent);
+    expect(after.some((r) => r.route === '/assignments/{id}/replacements')).toBe(false);
+    expect(after.some((r) => r.route === '/assignment-requirements/{id}/candidates')).toBe(false);
   });
 
   it('the Today permissions call is the shell one: Today makes no extra permissions read', async () => {
