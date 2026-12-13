@@ -12,16 +12,21 @@
  *   the next one in the order children are added (`src/ui/person-colors.ts`), shown as theirs
  *   with "Choosing another colour" **Proposed**, as before. A photo is **Proposed** (the API
  *   stores no photos).
- * - Adding creates the child record (`POST /v1/people`, kind `child`: a self-service adult may
- *   create a child record and becomes their guardian) and adds them to the household
- *   (`POST /v1/households/{id}/members`), each with its own idempotency key; then the account and
+ * - Adding creates the child record (`POST /v1/people`, kind `child`), makes the parent their
+ *   guardian (`POST /v1/relationships`, self-service: an adult may become guardian of a child
+ *   record they created, with every permission, as the desk gives a parent over their own child,
+ *   SPK-IAM-001, SPK-IAM-003) and adds them to the household (`POST /v1/households/{id}/members`,
+ *   which needs the guardian's view over the child: without the relationship the API answers not
+ *   found, §4.10), each with its own idempotency key. A step that succeeded is remembered, so a
+ *   retry after a later step failed goes on from there and never creates a second child; then the
+ *   account and
  *   household reads are refreshed so the new avatar is on You and a new chip in the who filter
  *   everywhere. "Allergies or care notes · Add" goes on to the care notes editor (M 5c) once the
  *   child exists. Offline, adding waits for a connection.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { usePermissions } from '../../api/permissions';
@@ -76,6 +81,19 @@ export function addLabel(givenName: string): string {
   return name ? `Add ${name}` : 'Add';
 }
 
+/**
+ * What a parent holds over a child they add themselves: every guardian permission, each granted
+ * on its own (SPK-IAM-003: none implies another), as the desk grants a parent over their child.
+ */
+export const OWN_CHILD_PERMISSIONS = [
+  'view',
+  'register',
+  'pay',
+  'receive_messages',
+  'complete_forms',
+  'collect',
+] as const;
+
 function AddChild() {
   const styles = useStyles();
   const theme = useTheme();
@@ -91,7 +109,13 @@ function AddChild() {
   const [birth, setBirth] = useState<string | null>(null);
   const [thenCare, setThenCare] = useState(false);
   const create = useApiCommand('post', '/people');
+  const guard = useApiCommand('post', '/relationships');
   const join = useApiCommand('post', '/households/{id}/members');
+  // The steps that succeeded, so a retry resumes after them (one child, one relationship).
+  const done = useRef<{ personId: string | null; guardian: boolean }>({
+    personId: null,
+    guardian: false,
+  });
   const children = people.filter((p) => !p.self);
   const nextSlot = children.length;
   const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
@@ -100,23 +124,40 @@ function AddChild() {
   const colour = picked ?? nextFreeColour(used);
   const ready =
     given.trim() !== '' && birth !== null && (family.trim() !== '' || !!me.data?.person);
-  const busy = create.isProcessing || join.isProcessing;
+  const busy = create.isProcessing || guard.isProcessing || join.isProcessing;
 
   const add = async () => {
     try {
-      const person = await create.submit({
-        body: {
-          kind: 'child',
-          givenName: given.trim(),
-          familyName: (family.trim() || me.data?.person?.familyName) ?? '',
-          dateOfBirth: birth ?? undefined,
-          // Stored with the child only while the organization has person colours turned on.
-          ...(coloursOn ? { colour } : {}),
-        },
-      });
+      let personId = done.current.personId;
+      if (!personId) {
+        const person = await create.submit({
+          body: {
+            kind: 'child',
+            givenName: given.trim(),
+            familyName: (family.trim() || me.data?.person?.familyName) ?? '',
+            dateOfBirth: birth ?? undefined,
+            // Stored with the child only while the organization has person colours turned on.
+            ...(coloursOn ? { colour } : {}),
+          },
+        });
+        personId = person.id;
+        done.current.personId = personId;
+      }
+      const selfId = me.data?.principal.personId;
+      if (!done.current.guardian && selfId) {
+        await guard.submit({
+          body: {
+            actorPersonId: selfId,
+            subjectPersonId: personId,
+            kind: 'guardian',
+            permissions: [...OWN_CHILD_PERMISSIONS],
+          },
+        });
+        done.current.guardian = true;
+      }
       const householdId = households.data?.items[0]?.id;
       if (householdId) {
-        await join.submit({ path: { id: householdId }, body: { personId: person.id } });
+        await join.submit({ path: { id: householdId }, body: { personId } });
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['api', '/me'] }),
@@ -124,7 +165,7 @@ function AddChild() {
         queryClient.invalidateQueries({ queryKey: ['person-names'] }),
       ]);
       toast.show({ message: `${given.trim()} added to your family.` });
-      if (thenCare) router.replace(peopleRoutes.careNotes(person.id));
+      if (thenCare) router.replace(peopleRoutes.careNotes(personId));
       else if (router.canGoBack()) router.back();
       else router.replace('/account' as Href);
     } catch {
@@ -132,7 +173,7 @@ function AddChild() {
     }
   };
 
-  const error = create.error ?? join.error;
+  const error = create.error ?? guard.error ?? join.error;
   return (
     <View testID="add-child">
       <View style={[styles.bar, { paddingTop: (insets?.top ?? 0) + spacing.xs }]}>

@@ -9,7 +9,13 @@ import { CHILD, CHILD_TWO, me, ok, SELF } from '../../../features/today/__tests_
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { pickDate } from '../../../testing/ui';
 import { YouHub } from '../../account/YouHub';
-import { AddChildScreen, addLabel, coloursInUse, nextFreeColour } from '../AddChildScreen';
+import {
+  AddChildScreen,
+  addLabel,
+  coloursInUse,
+  nextFreeColour,
+  OWN_CHILD_PERMISSIONS,
+} from '../AddChildScreen';
 import { CareNotesEditorScreen } from '../CareNotesEditorScreen';
 import { careChanges, careSummary, draftOf, whoSees } from '../care-notes-model';
 import {
@@ -640,6 +646,7 @@ describe('handoff M 3h Add a child', () => {
     const app = createTestApp({
       routes: routes({
         'POST /people': { status: 201, body: created },
+        'POST /relationships': { status: 201, body: {} },
         'POST /households/{id}/members': { status: 201, body: {} },
       }),
       toasts: true,
@@ -666,11 +673,71 @@ describe('handoff M 3h Add a child', () => {
       familyName: 'Ortiz',
       dateOfBirth: '2019-05-02',
     });
+    // The parent becomes the child's guardian before the household join, which needs their view.
+    const guardian = app.fake.requests.find((r) => r.route === '/relationships');
+    expect(guardian?.body).toEqual({
+      actorPersonId: SELF,
+      subjectPersonId: created.id,
+      kind: 'guardian',
+      permissions: [...OWN_CHILD_PERMISSIONS],
+    });
     const join = app.fake.requests.find((r) => r.route === '/households/{id}/members');
     expect(join?.params.id).toBe(HOUSEHOLD);
     expect(join?.body).toEqual({ personId: created.id });
+    const order = app.fake.requests
+      .filter((r) => r.method === 'POST')
+      .map((r) => r.route);
+    expect(order).toEqual(['/people', '/relationships', '/households/{id}/members']);
     // The account is read again, so the new chip appears everywhere.
     expect(app.fake.requests.filter((r) => r.route === '/me').length).toBeGreaterThan(1);
+  });
+
+  it('SPK-IAM-001: a retry after the household join failed goes on from there and never creates a second child (family walkthrough issue 22)', async () => {
+    const created = {
+      id: '0192f1a0-0000-7000-8000-00000000b003',
+      kind: 'child',
+      givenName: 'Sofia',
+      familyName: 'Ortiz',
+      dateOfBirth: '2019-05-02',
+      status: 'active',
+      mergedIntoPersonId: null,
+      revision: 1,
+      createdAt: AT,
+      updatedAt: AT,
+      contactPoints: [],
+    };
+    let joins = 0;
+    const app = createTestApp({
+      routes: routes({
+        'POST /people': { status: 201, body: created },
+        'POST /relationships': { status: 201, body: {} },
+        'POST /households/{id}/members': () => {
+          joins += 1;
+          return joins === 1
+            ? fakeResponse(503, apiErrorBody('SERVICE_UNAVAILABLE'))
+            : fakeResponse(201, {});
+        },
+      }),
+      toasts: true,
+    });
+    render(<AddChildScreen />, { wrapper: app.wrapper });
+    await screen.findByTestId('add-child-submit');
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Sofia');
+    pickDate(screen, 'Birth date', '2019-05-02');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeEnabled());
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
+    });
+    await waitFor(() => expect(joins).toBe(1));
+    expect(mockBack).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
+    });
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    const posts = app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route);
+    expect(posts.filter((r) => r === '/people')).toHaveLength(1);
+    expect(posts.filter((r) => r === '/relationships')).toHaveLength(1);
+    expect(joins).toBe(2);
   });
 
   it('SPK-IAM-008 (Proposed): with person colours on, the next free colour is chosen, another can be picked, and it is stored with the child', async () => {
@@ -692,6 +759,7 @@ describe('handoff M 3h Add a child', () => {
       routes: routes({
         'GET /me/permissions': mePermissions({ enabled: ['person_colours'] }),
         'POST /people': { status: 201, body: created },
+        'POST /relationships': { status: 201, body: {} },
         'POST /households/{id}/members': { status: 201, body: {} },
       }),
       toasts: true,
