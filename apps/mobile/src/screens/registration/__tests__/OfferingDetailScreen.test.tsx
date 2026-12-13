@@ -611,6 +611,24 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     );
   });
 
+  it('Activity page (family walkthrough issue 16): a rental is booked on its booking screen directly, and its dates are said once', async () => {
+    const app = createRegistrationTestApp({
+      routes: routes({
+        'GET /offerings/{id}': {
+          status: 200,
+          body: offering({ kind: 'rental', startsOn: '2026-11-12', endsOn: '2027-05-11' }),
+        },
+        'GET /offerings/{id}/sessions': { status: 200, body: [] },
+      }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Book' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/bookings/new/${IDS.offering}`);
+    const facts = screen.getByTestId('offering-facts');
+    const dated = within(facts).queryAllByText(/Nov 12/);
+    expect(dated).toHaveLength(1);
+  });
+
   it('Activity page: the bar picks one action for each state', () => {
     const base = offering();
     const now = new Date('2026-10-24T12:00:00.000Z');

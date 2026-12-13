@@ -38,6 +38,7 @@
  * customers; reported). Places left: the public view gives each capacity's size, not what is
  * left, so the page shows the size.
  */
+import { packageGRoutes } from '../../features/package-g/routes';
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -122,6 +123,8 @@ export const DESCRIPTION_CLAMP_CHARS = 180;
 
 /** Kinds that are booked (a trial, a pickup game, a rental, a party) rather than registered for. */
 const BOOKED_KINDS: ReadonlySet<Offering['kind']> = new Set(['trial', 'pickup', 'rental', 'party']);
+/** Booked on their own booking screen (Package G), never through the who-and-intent step. */
+const DIRECT_BOOKING_KINDS: ReadonlySet<Offering['kind']> = new Set(['rental', 'party']);
 
 const WEEKDAY_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -638,7 +641,15 @@ function ActionBar({
           accessibilityHint: 'Choose who to add to the waitlist',
         };
       case 'book':
-        return { label: 'Book', onPress: start, accessibilityHint: 'Choose who to book for' };
+        // A rental or a party is chosen on its booking screen (times, space, who comes): straight
+        // there, without a "Who's going?" step that asks nothing (family walkthrough issue 16).
+        return DIRECT_BOOKING_KINDS.has(offering.kind)
+          ? {
+              label: 'Book',
+              onPress: () => router.push(packageGRoutes.newBooking(offering.id)),
+              accessibilityHint: 'Opens the booking: times, space and what you need',
+            }
+          : { label: 'Book', onPress: start, accessibilityHint: 'Choose who to book for' };
       case 'register':
         return {
           label: registerFor ? `Register ${registerFor.name}` : 'Register',
@@ -841,7 +852,13 @@ function OfferingPage({
             first
             icon="event_repeat"
             title={pattern ?? shortDates(o)}
-            detail={[length, shortRange(o.startsOn, o.endsOn)].filter(Boolean).join(' · ') || null}
+            // Without a weekly pattern the title is already the dates: said once (family
+            // walkthrough issue 16: "Nov 12–May 11" twice).
+            detail={
+              [length, pattern ? shortRange(o.startsOn, o.endsOn) : null]
+                .filter(Boolean)
+                .join(' · ') || null
+            }
           />
           <FactRow
             icon="location_on"
