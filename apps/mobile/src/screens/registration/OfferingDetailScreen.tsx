@@ -989,7 +989,9 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
   // The children, and the account holder too when they can join or are in (a membership the
   // whole family can take: family walkthrough issue 28, "Maya qualifies · Leo qualifies" without
   // Dana); a grown-up is never listed as "too old" for a children's class.
-  const forGrownUps = o ? o.kind === 'membership' || o.ageBand?.maxAgeYears == null : false;
+  const forGrownUps = o
+    ? o.kind === 'membership' || (o.ageBand?.maxAgeYears ?? null) === null
+    : false;
   const children = who.rows.filter(
     (row) =>
       !who.people.find((p) => p.personId === row.personId)?.self ||
