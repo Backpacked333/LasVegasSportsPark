@@ -123,7 +123,12 @@ export const DESCRIPTION_LINES = 4;
 export const DESCRIPTION_CLAMP_CHARS = 180;
 
 /** Kinds that are booked (a trial, a pickup game, a rental, a party) rather than registered for. */
-const BOOKED_KINDS: ReadonlySet<Offering['kind']> = new Set(['trial', 'pickup', 'rental', 'party']);
+export const BOOKED_KINDS: ReadonlySet<Offering['kind']> = new Set([
+  'trial',
+  'pickup',
+  'rental',
+  'party',
+]);
 /** Booked on their own booking screen (Package G), never through the who-and-intent step. */
 const DIRECT_BOOKING_KINDS: ReadonlySet<Offering['kind']> = new Set(['rental', 'party']);
 

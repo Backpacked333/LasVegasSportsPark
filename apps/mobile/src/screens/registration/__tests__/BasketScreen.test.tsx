@@ -280,6 +280,29 @@ describe('SCR-C-11 BasketScreen', () => {
     expect(app.progressStore.snapshot()).toEqual({ pendingCheckoutQuoteId: null });
   });
 
+  it.each(['released', 'expired'] as const)(
+    'SPK-AT-005 (family walkthrough): a party cart that was let go (%s) offers to book the party again, never the waitlist',
+    async (status) => {
+      const party = line({ offeringKind: 'party', intent: 'party_request', applicationId: null });
+      const app = renderBasket({
+        routes: routes({
+          'GET /baskets/{id}': { status: 200, body: basket({ status, lines: [party] }) },
+          'GET /offerings/{id}': {
+            status: 200,
+            body: offering({ name: 'Birthday party', kind: 'party' }),
+          },
+        }),
+      });
+      const again = await screen.findByRole('button', { name: 'Book Birthday party again' });
+      expect(screen.queryByRole('button', { name: /Join the waitlist/ })).toBeNull();
+      await act(async () => {
+        fireEvent.press(again);
+      });
+      expect(mockRouter.push).toHaveBeenCalledWith(`/registration/offering/${IDS.offering}`);
+      expect(app.fake.requests.some((r) => r.route === '/waitlist-entries')).toBe(false);
+    },
+  );
+
   it('a checkout whose answer never arrived (app closed mid-payment) is found again from the basket', async () => {
     renderBasket({
       progress: { pendingCheckoutQuoteId: IDS.quote },

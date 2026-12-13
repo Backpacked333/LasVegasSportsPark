@@ -40,6 +40,7 @@ import { formatMoney } from '../../features/registration/format';
 import { basketLinePrice } from '../../features/registration/price-basis';
 import { INTENT_LABELS } from '../../features/registration/intents';
 import { JoinWaitlistButton } from '../../features/registration/JoinWaitlist';
+import { BOOKED_KINDS } from './OfferingDetailScreen';
 import { useParticipantNames } from '../../features/registration/participants';
 import {
   basketCheckoutOf,
@@ -263,7 +264,15 @@ function LineCard({
             onPress={() => router.push(registrationRoutes.placement(basket.id, line.id))}
           />
         ) : null}
-        {showWaitlist ? (
+        {showWaitlist && line.offeringKind !== null && BOOKED_KINDS.has(line.offeringKind) ? (
+          // A party, rental, trial or pickup is booked by its time, not waitlisted: once the cart
+          // was let go, the time is booked again from the activity (family walkthrough).
+          <Button
+            label={`Book ${offeringName} again`}
+            onPress={() => router.push(registrationRoutes.offering(line.offeringId))}
+            disabled={offline}
+          />
+        ) : showWaitlist ? (
           <JoinWaitlistButton line={line} participantName={participantName} disabled={offline} />
         ) : null}
         {basket.status === 'open' ? (
