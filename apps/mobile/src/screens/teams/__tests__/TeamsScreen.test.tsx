@@ -200,7 +200,7 @@ describe('SCR-C-21 TeamsScreen', () => {
         expect.objectContaining({ checked: true }),
       );
       fireEvent.press(within(group).getByRole('radio', { name: 'Not going' }));
-      expect(await within(card).findByText('Answer recorded: Unavailable.')).toBeOnTheScreen();
+      expect(await within(card).findByText('Answer recorded: Not going.')).toBeOnTheScreen();
       expect(app.requestsTo('GET', '/fixtures/{id}')[0]?.params).toEqual({ id: IDS.fixture });
       expect(app.bodiesOf('POST', '/fixtures/{id}/availability')).toEqual([
         { state: 'unavailable', expectedRevision: 2 },

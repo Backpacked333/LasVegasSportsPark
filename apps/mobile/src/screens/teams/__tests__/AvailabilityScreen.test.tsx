@@ -72,13 +72,13 @@ describe('SCR-C-24 AvailabilityScreen', () => {
     const game = await screen.findByTestId(`game-${IDS.fixture}`);
     expect(
       within(game).getByLabelText(
-        'Answers from the roster: Available 1, Unavailable 1, No response 1',
+        'Answers from the roster: Going 1, Maybe 0, Not going 1, No answer 1',
       ),
     ).toBeOnTheScreen();
-    expect(await within(game).findByText('Your answer: Available')).toBeOnTheScreen();
+    expect(await within(game).findByText('Your answer: Going')).toBeOnTheScreen();
 
-    fireEvent.press(within(game).getByRole('button', { name: 'Unavailable' }));
-    expect(await within(game).findByText('Your answer: Unavailable')).toBeOnTheScreen();
+    fireEvent.press(within(game).getByRole('button', { name: 'Not going' }));
+    expect(await within(game).findByText('Your answer: Not going')).toBeOnTheScreen();
     expect(app.bodiesOf('POST', '/fixtures/{id}/availability')).toEqual([
       { state: 'unavailable', expectedRevision: 2 },
     ]);
@@ -112,10 +112,10 @@ describe('SCR-C-24 AvailabilityScreen', () => {
         }),
       },
     });
-    expect(await screen.findByText('Your answer: Tentative')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Tentative' })).toBeNull();
+    expect(await screen.findByText('Your answer: Maybe')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Maybe' })).toBeNull();
     expect(
-      screen.getByText('"Tentative" isn\'t offered yet. Answer Available or Unavailable for now.'),
+      screen.getByText('"Maybe" isn\'t offered yet. Answer Going or Not going for now.'),
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText('Decision: DEC-064')).toBeOnTheScreen();
@@ -126,14 +126,14 @@ describe('SCR-C-24 AvailabilityScreen', () => {
       'GET /me/permissions': mePermissions({ enabled: ['tentative_rsvp'] }),
       'POST /fixtures/{id}/availability': { status: 200, body: answer('tentative', IDS.me, 1) },
     });
-    fireEvent.press((await screen.findAllByRole('button', { name: 'Tentative' }))[0]!);
+    fireEvent.press((await screen.findAllByRole('button', { name: 'Maybe' }))[0]!);
     await waitFor(() =>
       expect(
         app.fake.requests.find((r) => r.method === 'POST' && r.path.endsWith('/availability'))
           ?.body,
       ).toMatchObject({ state: 'tentative' }),
     );
-    expect(screen.queryByText(/"Tentative" isn't offered yet/)).toBeNull();
+    expect(screen.queryByText(/"Maybe" isn't offered yet/)).toBeNull();
   });
 
   it('SPK-IAM-003: a guardian answers for their child with the child’s current answer shown', async () => {
@@ -143,9 +143,9 @@ describe('SCR-C-24 AvailabilityScreen', () => {
         body: answer('unavailable', IDS.child, 1),
       },
     });
-    expect(await screen.findByText("Kim Junior's answer: No response")).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Kim Junior: Unavailable' }));
-    expect(await screen.findByText("Kim Junior's answer: Unavailable")).toBeOnTheScreen();
+    expect(await screen.findByText("Kim Junior's answer: No answer")).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Kim Junior: Not going' }));
+    expect(await screen.findByText("Kim Junior's answer: Not going")).toBeOnTheScreen();
     // No answer was recorded yet, so no revision is sent.
     expect(app.bodiesOf('POST', '/fixtures/{id}/availability')).toEqual([
       { state: 'unavailable', personId: IDS.child },
@@ -163,7 +163,7 @@ describe('SCR-C-24 AvailabilityScreen', () => {
           }),
         ),
     });
-    fireEvent.press(await screen.findByRole('button', { name: 'Kim Junior: Available' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Kim Junior: Going' }));
     expect(
       await screen.findByText('Answering for Kim Junior is not available to you.'),
     ).toBeOnTheScreen();
@@ -174,7 +174,7 @@ describe('SCR-C-24 AvailabilityScreen', () => {
       'POST /fixtures/{id}/availability': () =>
         fakeResponse(409, apiErrorBody('STALE_REVISION', { nextAction: 'reload_current_state' })),
     });
-    fireEvent.press(await screen.findByRole('button', { name: 'Unavailable' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Not going' }));
     expect(await screen.findByLabelText('This changed since you opened it')).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText(/Error code: STALE_REVISION/)).toBeOnTheScreen();
@@ -188,7 +188,7 @@ describe('SCR-C-24 AvailabilityScreen', () => {
 
   it('CMP-04: an answer after kickoff is refused and said so, in the facility’s zone', async () => {
     renderAvailability({ 'POST /fixtures/{id}/availability': closed });
-    fireEvent.press(await screen.findByRole('button', { name: 'Unavailable' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Not going' }));
     expect(await screen.findByLabelText('Availability closed')).toBeOnTheScreen();
     expect(
       screen.getByText(/^Answers closed at kickoff, Sat, Oct 31, 10:00\sAM PDT\.$/),
@@ -210,9 +210,9 @@ describe('SCR-C-24 AvailabilityScreen', () => {
           : fakeResponse(200, answer('unavailable'));
       },
     });
-    fireEvent.press(await screen.findByRole('button', { name: 'Unavailable' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Not going' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText('Your answer: Unavailable')).toBeOnTheScreen();
+    expect(await screen.findByText('Your answer: Not going')).toBeOnTheScreen();
     const [first, second] = app.keysOf('POST', '/fixtures/{id}/availability');
     expect(second).toBe(first);
     await app.settle();
@@ -220,12 +220,12 @@ describe('SCR-C-24 AvailabilityScreen', () => {
 
   it('offline: answering and asking are disabled with an explanation, never queued', async () => {
     const app = renderAvailability();
-    expect(await screen.findByRole('button', { name: 'Unavailable' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Not going' })).toBeOnTheScreen();
     expect(
       await screen.findByRole('button', { name: 'Send a reminder to players without an answer' }),
     ).toBeOnTheScreen();
     act(() => app.sources.setReachable(false));
-    expect(screen.getByRole('button', { name: 'Unavailable' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Not going' })).toBeDisabled();
     expect(
       screen.getByRole('button', { name: 'Send a reminder to players without an answer' }),
     ).toBeDisabled();
@@ -382,7 +382,7 @@ describe('SCR-C-24 AvailabilityScreen', () => {
       const app = renderAvailability({
         'GET /team-entries/{id}': { status: 200, body: playerWorkspace() },
       });
-      expect(await screen.findByText('Your answer: Available')).toBeOnTheScreen();
+      expect(await screen.findByText('Your answer: Going')).toBeOnTheScreen();
       expect(screen.queryByRole('header', { name: 'Ask the roster' })).toBeNull();
       expect(app.requestsTo('GET', '/fixtures/{id}/availability-requests')).toHaveLength(0);
     });

@@ -249,8 +249,8 @@ describe('SPK-UX-004 status vocabulary (journeys.md section 3)', () => {
   it('labels calendar items, RSVP, readiness and results with their own words', () => {
     expect(calendarItemStatus(BOOKING_ITEM as never).label).toBe('Booking pending');
     expect(calendarItemStatus(calendarItem() as never).label).toBe('Confirmed');
-    expect(rsvpStatus(null).label).toBe('No response');
-    expect(rsvpStatus('tentative').label).toBe('Tentative');
+    expect(rsvpStatus(null).label).toBe('No answer');
+    expect(rsvpStatus('tentative').label).toBe('Maybe');
     expect(readinessStatus('blocked').label).toBe('Match readiness: blocked');
     expect(fixtureAcceptsRsvp('played')).toBe(false);
     expect(fixtureAcceptsRsvp('postponed')).toBe(true);

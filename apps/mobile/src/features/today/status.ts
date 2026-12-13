@@ -209,13 +209,13 @@ export function fixtureAcceptsRsvp(status: FixtureStatus): boolean {
 export function rsvpStatus(state: RsvpState | null | undefined): StatusBadgeProps {
   switch (state) {
     case 'available':
-      return { tone: 'success', label: 'Available' };
+      return { tone: 'success', label: 'Going' };
     case 'unavailable':
-      return { tone: 'danger', label: 'Unavailable' };
+      return { tone: 'danger', label: 'Not going' };
     case 'tentative':
-      return { tone: 'pending', label: 'Tentative' };
+      return { tone: 'pending', label: 'Maybe' };
     default:
-      return { tone: 'neutral', label: 'No response' };
+      return { tone: 'neutral', label: 'No answer' };
   }
 }
 

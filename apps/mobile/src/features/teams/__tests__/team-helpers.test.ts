@@ -48,16 +48,16 @@ describe('team status vocabulary (journeys.md section 3)', () => {
     expect(teamEntryStatus({ status: 'withdrawn', rejectionReason: null }).label).toBe('Withdrawn');
   });
 
-  it('SPK-CAP-003: RSVP labels; a null answer is "No response"', () => {
-    expect(rsvpStatus('available').label).toBe('Available');
-    expect(rsvpStatus('tentative').label).toBe('Tentative');
-    expect(rsvpStatus(null).label).toBe('No response');
+  it('SPK-CAP-003 (family walkthrough issue 3): RSVP answers in the words Home uses, every answer counted in one order; a null answer is "No answer"', () => {
+    expect(rsvpStatus('available').label).toBe('Going');
+    expect(rsvpStatus('tentative').label).toBe('Maybe');
+    expect(rsvpStatus(null).label).toBe('No answer');
     expect(
       availabilitySummaryText({ available: 2, unavailable: 0, tentative: 0, noResponse: 5 }),
-    ).toBe('Available 2, Unavailable 0, No response 5');
+    ).toBe('Going 2, Maybe 0, Not going 0, No answer 5');
     expect(
       availabilitySummaryText({ available: 2, unavailable: 0, tentative: 1, noResponse: 4 }),
-    ).toBe('Available 2, Unavailable 0, Tentative 1, No response 4');
+    ).toBe('Going 2, Maybe 1, Not going 0, No answer 4');
   });
 
   it('fixture states, never readiness', () => {

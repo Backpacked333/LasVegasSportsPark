@@ -242,7 +242,7 @@ export function RsvpControl({
       {open && !offered.includes('tentative') ? (
         <View style={styles.box}>
           <Text style={styles.caption}>
-            {`"Tentative" isn't offered yet. ${pendingMessage('DEC-064')}`}
+            {`"Maybe" isn't offered yet. ${pendingMessage('DEC-064')}`}
           </Text>
           <SupportDetails decisions={['DEC-064']} />
         </View>

@@ -286,7 +286,7 @@ function AvailabilityContent({ workspace, viewer }: { workspace: Workspace; view
         {tentativeOffered ? null : (
           <View style={styles.pending}>
             <Text variant="caption" tone="muted">
-              {`"Tentative" isn't offered yet. ${pendingMessage('DEC-064')}`}
+              {`"Maybe" isn't offered yet. ${pendingMessage('DEC-064')}`}
             </Text>
             <SupportDetails decisions={['DEC-064']} />
           </View>

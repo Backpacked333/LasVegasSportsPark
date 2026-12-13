@@ -59,7 +59,7 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   // Credit expiry.
   'DEC-058': 'Ask the front desk when your credit expires.',
   // RSVP: the "tentative" answer, and answering for a child.
-  'DEC-064': 'Answer Available or Unavailable for now.',
+  'DEC-064': 'Answer Going or Not going for now.',
   'DEC-090': 'Tell your team manager whether your child can come.',
   // Delegated permissions over a child.
   'DEC-089': 'Ask the front desk to change this for you.',

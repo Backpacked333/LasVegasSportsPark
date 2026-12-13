@@ -229,7 +229,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
           ? fakeResponse(404, apiErrorBody('NOT_FOUND', { nextAction: 'verify_reference' }))
           : fakeResponse(200, fixtureDetail()),
     });
-    expect(await screen.findByRole('radio', { name: 'Available' })).toBeOnTheScreen();
+    expect(await screen.findByRole('radio', { name: 'Going' })).toBeOnTheScreen();
     gone = true;
     await act(async () => {
       await app.queryClient.invalidateQueries({ queryKey: ['api', '/fixtures/{id}'] });
@@ -239,7 +239,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
         'This game is not available. Check the link, or contact the front desk if you expected to see it.',
       ),
     ).toBeOnTheScreen();
-    expect(screen.queryByRole('radio', { name: 'Available' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Going' })).toBeNull();
     expect(screen.queryByTestId('fixture-card')).toBeNull();
   });
 
@@ -248,7 +248,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     // The group is a container (not one accessibility element), so the radios stay focusable.
     const group = await screen.findByLabelText('Your availability for this game');
     expect(group).toHaveProp('accessibilityRole', 'radiogroup');
-    expect(within(group).getByRole('radio', { name: 'Available' })).toBeOnTheScreen();
+    expect(within(group).getByRole('radio', { name: 'Going' })).toBeOnTheScreen();
   });
 
   it('SPK-RESULT-001: an official result, and a provisional one that does not count yet', async () => {
@@ -296,26 +296,26 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
         });
       },
     });
-    expect(await screen.findByLabelText('No response')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('No answer')).toBeOnTheScreen();
     // Tentative is not offered while DEC-064 is pending.
     expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual([
-      'Available',
-      'Unavailable',
+      'Going',
+      'Not going',
     ]);
     expect(
-      screen.getByText('"Tentative" isn\'t offered yet. Answer Available or Unavailable for now.'),
+      screen.getByText('"Maybe" isn\'t offered yet. Answer Going or Not going for now.'),
     ).toBeOnTheScreen();
 
-    fireEvent.press(screen.getByRole('radio', { name: 'Available' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Going' }));
     expect(await screen.findByTestId('rsvp-recorded')).toHaveTextContent(
-      'Answer recorded: Available.',
+      'Answer recorded: Going.',
     );
-    expect(screen.getByRole('radio', { name: 'Available' })).toHaveProp(
+    expect(screen.getByRole('radio', { name: 'Going' })).toHaveProp(
       'accessibilityState',
       expect.objectContaining({ checked: true }),
     );
-    fireEvent.press(screen.getByRole('radio', { name: 'Unavailable' }));
-    expect(await screen.findByText('Answer recorded: Unavailable.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('radio', { name: 'Not going' }));
+    expect(await screen.findByText('Answer recorded: Not going.')).toBeOnTheScreen();
 
     const posts = app.fake.requests.filter((r) => r.route === '/fixtures/{id}/availability');
     // CMP-04 (§4.9): the first answer names no revision; changing it sends the one it returned.
@@ -340,13 +340,13 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
           : fakeResponse(200, { state: 'available' });
       },
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(
       await screen.findByLabelText('No answer yet: this may already have been recorded'),
     ).toBeOnTheScreen();
     expect(screen.queryByLabelText('Something went wrong')).toBeNull();
     fireEvent.press(await screen.findByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText('Answer recorded: Available.')).toBeOnTheScreen();
+    expect(await screen.findByText('Answer recorded: Going.')).toBeOnTheScreen();
     const keys = app.fake.requests
       .filter((r) => r.route === '/fixtures/{id}/availability')
       .map((r) => r.headers['idempotency-key']);
@@ -373,13 +373,13 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       },
       { dropAnswer: true },
     );
-    fireEvent.press(await screen.findByRole('radio', { name: 'Unavailable' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Not going' }));
     expect(
       await screen.findByLabelText('No answer yet: this may already have been recorded'),
     ).toBeOnTheScreen();
     expect(screen.queryByLabelText('Something went wrong')).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText('Answer recorded: Unavailable.')).toBeOnTheScreen();
+    expect(await screen.findByText('Answer recorded: Not going.')).toBeOnTheScreen();
     const answers = app.fake.requests.filter((r) => r.route === '/fixtures/{id}/availability');
     expect(answers.map((r) => r.headers['idempotency-key'])).toEqual([
       answers[0]?.headers['idempotency-key'],
@@ -399,7 +399,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
         'The person is not on a roster of this fixture.',
       ),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(
       await screen.findByText('The person is not on a roster of this fixture.'),
     ).toBeOnTheScreen();
@@ -410,7 +410,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     renderFixture({
       'POST /fixtures/{id}/availability': fail(403, 'PARTICIPANT_AUTHORITY_REQUIRED'),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(await screen.findByLabelText('Responding is not available')).toBeOnTheScreen();
     expect(
       screen.getByText(
@@ -429,7 +429,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       },
       'POST /fixtures/{id}/availability': fail(409, 'INVALID_TRANSITION'),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     const reload = await screen.findByRole('button', { name: 'Reload' });
     await openSupportDetails(screen);
     const before = reads;
@@ -450,13 +450,13 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       await screen.findByText('This game no longer takes availability answers.'),
     ).toBeOnTheScreen();
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Available');
+    expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Going');
 
     screen.unmount();
     const app = renderFixture();
-    expect(await screen.findByRole('radio', { name: 'Available' })).toBeOnTheScreen();
+    expect(await screen.findByRole('radio', { name: 'Going' })).toBeOnTheScreen();
     act(() => app.sources.setReachable(false));
-    expect(screen.getByRole('radio', { name: 'Available' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Going' })).toBeDisabled();
     expect(screen.getByText(/Answering needs a connection\. Nothing is saved/)).toBeOnTheScreen();
     expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
   });
@@ -545,8 +545,8 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       ),
       'POST /fixtures/{id}/availability': fail(409, 'STALE_REVISION'),
     });
-    expect(await screen.findByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Available');
-    fireEvent.press(screen.getByRole('radio', { name: 'Unavailable' }));
+    expect(await screen.findByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Going');
+    fireEvent.press(screen.getByRole('radio', { name: 'Not going' }));
     expect(await screen.findByRole('button', { name: 'Reload' })).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeOnTheScreen();
@@ -568,7 +568,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
           }),
         ),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(await screen.findByLabelText('Availability closed at kickoff')).toBeOnTheScreen();
     expect(screen.getByText('Availability for this fixture closed at kickoff.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeOnTheScreen();
@@ -596,7 +596,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     );
     expect(screen.queryByRole('radio')).toBeNull();
     const answers = await screen.findByTestId('fixture-family-answers');
-    expect(await within(answers).findByLabelText('Sam: Available')).toBeOnTheScreen();
+    expect(await within(answers).findByLabelText('Sam: Going')).toBeOnTheScreen();
     expect(
       within(answers).getByText(
         'These are the answers recorded so far. Tell your team manager whether your child can come.',
@@ -637,7 +637,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     await waitForAbsent(() => screen.queryByTestId('fixture-family-answers'), 'Family answers');
     expect(within(card).getByTestId('rsvp-current')).toHaveProp(
       'accessibilityLabel',
-      'Unavailable',
+      'Not going',
     );
 
     screen.unmount();
