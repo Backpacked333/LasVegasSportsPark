@@ -66,7 +66,7 @@ import type { DemoAdult, DemoStaff } from './people';
  * - An approved end-of-term assessment template (Dribbling, Passing, Listening and teamwork on a
  *   three-level scale) with draft assessments for six children, and "Junior Skills 2" next term as
  *   the class to suggest.
- * - "Goalkeeper Basics" on Sunday 09:00-12:00: the coach declined it ("Family thing Sunday ...")
+ * - "Shot Stopping Sunday" on Sunday 09:00-12:00: the coach declined it ("Family thing Sunday ...")
  *   and the manager proposed the second coach in his place (a swap waiting for approval); its
  *   referee slot is open (a requirement nobody covers yet).
  *
@@ -78,7 +78,7 @@ import type { DemoAdult, DemoStaff } from './people';
  */
 export const COACH_DEMO = {
   kickers: 'Little Kickers',
-  goalkeeper: 'Goalkeeper Basics',
+  goalkeeper: 'Shot Stopping Sunday',
   nextClass: 'Junior Skills 2',
   template: 'Little Kickers · end of term',
   swapNote: 'Family thing Sunday — Riley said he can cover.',
@@ -190,7 +190,7 @@ export async function seedStaffCoach(ctx: DemoContext, staff: DemoStaff): Promis
   if (!people) return;
   const offerings = await optional(
     ctx,
-    'Little Kickers, Goalkeeper Basics and Junior Skills 2',
+    'Little Kickers, Shot Stopping Sunday and Junior Skills 2',
     () => ensureOfferings(ctx, staff, calendar),
   );
   if (!offerings) return;
@@ -603,7 +603,7 @@ async function ensureOfferings(
     );
   }
 
-  // Goalkeeper Basics: Sunday of this week, 09:00-12:00 on Field 2; the next Sunday when this
+  // Shot Stopping Sunday: Sunday of this week, 09:00-12:00 on Field 2; the next Sunday when this
   // week's would start within the hour (assignments need an activity still to come).
   const thisSunday = calendar.weekStart + 6;
   const sundayOffset =
