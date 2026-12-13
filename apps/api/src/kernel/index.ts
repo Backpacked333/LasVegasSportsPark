@@ -2,6 +2,7 @@ export * from './tokens';
 export * from './config';
 export * from './clock';
 export * from './database/database.provider';
+export * from './database/clock-stamp.plugin';
 export * from './database/unit-of-work';
 export * from './database/transaction-context';
 export * from './lazy-port';

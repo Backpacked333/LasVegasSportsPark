@@ -26,6 +26,7 @@ import {
   OperationalExceptions,
   Outbox,
   UnitOfWork,
+  creationStampNow,
   snapshotActor,
   type Clock,
   type Trx,
@@ -1390,7 +1391,10 @@ export class PaymentsService {
       .select(['id', 'organization_id', 'status'])
       .where('status', '=', 'created')
       .where('submitted_at', 'is', null)
-      .where(sql<boolean>`created_at < now() - make_interval(mins => ${minutes})`)
+      // Database age, in the frame the row was stamped in (the demo clock's under a demo shift).
+      .where(
+        sql<boolean>`created_at < ${creationStampNow(this.clock)} - make_interval(mins => ${minutes})`,
+      )
       .orderBy('created_at')
       .limit(limit)
       .execute();

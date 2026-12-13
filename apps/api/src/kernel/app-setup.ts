@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Clock } from './clock';
 import { ConfigSchema, type AppConfig } from './config';
 import { bodyDepthMiddleware } from './http/body-depth.middleware';
 import { correlationMiddleware } from './http/correlation.middleware';
@@ -8,6 +9,7 @@ import { requestLogMiddleware } from './http/request-log.middleware';
 import type { RequestWithContext } from './http/request-context';
 import { runWithLogContext } from './logging/log-context';
 import { responseHeadersMiddleware } from './http/response-headers.middleware';
+import { CLOCK } from './tokens';
 
 export const API_PREFIX = 'v1';
 
@@ -46,6 +48,15 @@ const DEFAULT_BODY_MAX_DEPTH = ConfigSchema.shape.HTTP_BODY_MAX_DEPTH.parse(unde
  * - Provider webhook routes keep the exact bytes of their body (`RawBody`) so a real provider's
  *   signature over those bytes can be verified (§4.11).
  */
+/** The injected clock, when the application has one (the kernel's `CLOCK`). */
+function clockOf(app: INestApplication): Clock | null {
+  try {
+    return app.get<Clock>(CLOCK, { strict: false });
+  } catch {
+    return null;
+  }
+}
+
 export function configureApp(
   app: INestApplication,
   config?: AppConfig,
@@ -78,7 +89,12 @@ export function configureApp(
   if (config?.TRUST_PROXY !== undefined) express.set('trust proxy', config.TRUST_PROXY);
   app.use(correlationMiddleware);
   if (config?.HTTP_ACCESS_LOG ?? true) app.use(requestLogMiddleware());
-  app.use(responseHeadersMiddleware({ hstsMaxAgeSeconds: config?.HSTS_MAX_AGE_SECONDS }));
+  app.use(
+    responseHeadersMiddleware({
+      hstsMaxAgeSeconds: config?.HSTS_MAX_AGE_SECONDS,
+      ...(clockOf(app) ? { now: () => (clockOf(app) as Clock).now() } : {}),
+    }),
+  );
   const limit = config?.HTTP_BODY_LIMIT_BYTES ?? DEFAULT_BODY_LIMIT_BYTES;
   const expressApp = app as NestExpressApplication;
   // Webhook routes keep their exact body bytes for provider signature checks (§4.11). The

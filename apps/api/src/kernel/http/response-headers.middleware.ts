@@ -14,11 +14,16 @@ import type { NextFunction, Request, Response } from 'express';
  *   `Referrer-Policy: no-referrer`, so ids in API URLs never leave in a Referer header.
  * - `Strict-Transport-Security` on answers over https (as Express sees the request, which
  *   follows `TRUST_PROXY` behind a proxy), so browsers keep using https.
+ * - `Date` from the injected clock when one is given: the API's own "now", which a client compares
+ *   stored instants against (under the demo clock it is the shifted time; management walkthrough
+ *   issue 5). Without a clock the server's real time, as Node writes it.
  */
 export const API_CACHE_CONTROL = 'no-store';
 export const API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
 
-export function responseHeadersMiddleware(options: { hstsMaxAgeSeconds?: number } = {}) {
+export function responseHeadersMiddleware(
+  options: { hstsMaxAgeSeconds?: number; now?: () => Date } = {},
+) {
   const hsts =
     options.hstsMaxAgeSeconds && options.hstsMaxAgeSeconds > 0
       ? `max-age=${options.hstsMaxAgeSeconds}; includeSubDomains`
@@ -30,6 +35,7 @@ export function responseHeadersMiddleware(options: { hstsMaxAgeSeconds?: number 
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     if (hsts && req.secure) res.setHeader('Strict-Transport-Security', hsts);
+    if (options.now) res.setHeader('Date', options.now().toUTCString());
     next();
   };
 }

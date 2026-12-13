@@ -24,6 +24,14 @@ describe('security response headers (R3-SECURITY-04, §4.14)', () => {
     expect(res.headers['strict-transport-security']).toBeUndefined();
   });
 
+  it("walkthrough issue 5: the Date header is the injected clock, the API's own now that clients compare stored instants with", async () => {
+    const res = await t.http.get('/v1/health');
+    expect(res.headers['date']).toBe(t.clock.now().toUTCString());
+    t.clock.advance(3 * 3_600_000);
+    const later = await t.http.get('/v1/health');
+    expect(later.headers['date']).toBe(t.clock.now().toUTCString());
+  });
+
   it('§4.14 encrypted transport: an https request (through a trusted proxy) gets Strict-Transport-Security', async () => {
     const res = await t.http.get('/v1/health').set('X-Forwarded-Proto', 'https');
     expect(res.headers['strict-transport-security']).toBe('max-age=31536000; includeSubDomains');

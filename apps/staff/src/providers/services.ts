@@ -23,13 +23,42 @@ export interface StaffServices {
   preferences?: PreferenceStore;
 }
 
+/** How far the device clock may be from the API's before the dashboard follows the API's. */
+export const FOLLOW_API_CLOCK_AFTER_MS = 2 * 60_000;
+
+/**
+ * "Now" for the dashboard: the device clock, unless the API's own clock (its `Date` header, the
+ * injected clock) is more than two minutes away, as under the demo clock or on a device set wrong.
+ * Screens compare the API's stored instants with this now, never with a clock the API does not
+ * keep (management walkthrough issue 5). `observe` reads each response's `Date` header.
+ */
+export function apiFollowingClock(real: () => number = Date.now) {
+  let skew = 0;
+  return {
+    now: (): Date => new Date(real() + skew),
+    observe(response: Pick<Response, 'headers'>): void {
+      const header = response.headers.get('Date');
+      const at = header ? Date.parse(header) : Number.NaN;
+      if (Number.isNaN(at)) return;
+      const diff = at - real();
+      skew = Math.abs(diff) > FOLLOW_API_CLOCK_AFTER_MS ? diff : 0;
+    },
+  };
+}
+
 export function createBrowserServices(): StaffServices {
+  const clock = apiFollowingClock();
   return {
     config: readConfig(),
     sessionStore: new BrowserSessionStore(),
     connectivity: browserConnectivity,
+    fetch: async (input, init) => {
+      const response = await globalThis.fetch(input, init);
+      clock.observe(response);
+      return response;
+    },
     generateKey: defaultKeyGenerator,
-    now: () => new Date(),
+    now: clock.now,
     crashReporter: consoleCrashReporter,
     preferences: browserPreferences(),
   };
