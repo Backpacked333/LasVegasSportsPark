@@ -222,6 +222,7 @@ export const BookingRosterInvitationViewSchema = BookingRosterInvitationSchema.e
     lastEnd: Instant,
     occurrenceCount: z.number().int(),
   }),
+  /** Who sent it: the person, or "The front desk" when staff sent it on the renter's behalf. */
   invitedByName: z.string().nullable(),
   /** The waiver families the rental requires (empty when none or liability waivers are off). */
   requiredWaiverKeys: z.array(z.string()),
