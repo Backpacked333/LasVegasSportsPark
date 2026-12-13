@@ -203,10 +203,9 @@ export function useTodoCount(): number {
 export function useTodoReads(people: readonly HouseholdPerson[], selfId: string | null) {
   const signedIn = useSignedIn();
   const payers = useMemo(() => people.filter((p) => holds(p, 'pay')), [people]);
-  const signers = useMemo(
-    () => people.filter((p) => holds(p, 'complete_forms') && !p.self),
-    [people],
-  );
+  // The account holder's own waivers too: the Forms page asks for them, so To do does (family
+  // walkthrough issue 8: Forms listed three waivers, To do two).
+  const signers = useMemo(() => people.filter((p) => holds(p, 'complete_forms')), [people]);
   const obligationRequests = useMemo(
     () =>
       payers.map((p) => ({

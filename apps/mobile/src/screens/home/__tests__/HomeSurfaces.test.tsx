@@ -163,11 +163,12 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
         items: req.query.debtorPersonId === CHILD ? [fee] : [],
         nextCursor: null,
       }),
+    // The children's waivers wait; the account holder's own is accepted (see issue 8 below).
     'GET /people/{id}/waivers': (req) =>
       fakeResponse(200, {
         personId: req.params.id,
         evaluated: true,
-        waivers: [waiver()],
+        waivers: req.params.id === SELF ? [] : [waiver()],
       }),
     'GET /me/team-invitations': ok({ items: [], nextCursor: null }),
     'GET /policy-versions/{id}': ok(POLICY),
@@ -193,6 +194,24 @@ describe('M 1b Home "Today first"', () => {
     expect(await screen.findByText('1 left · about 1 min')).toBeOnTheScreen();
     expect(screen.queryByText('Spring Rec League')).toBeNull();
     expect(app.personFilterStore.read()).toBe(CHILD_TWO);
+  });
+
+  it('SPK-REG-011 (family walkthrough issue 8): the account holder\'s own waiver to accept is a To do too, as the Forms page lists it', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /people/{id}/waivers': (req) =>
+          fakeResponse(200, {
+            personId: req.params.id,
+            evaluated: true,
+            waivers: [waiver()],
+          }),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByText('4 left · about 3 min')).toBeOnTheScreen();
+    expect(
+      app.fake.requests.some((r) => r.route === '/people/{id}/waivers' && r.params.id === SELF),
+    ).toBe(true);
   });
 
   it('handoff M 1b, INTERACTIONS 1b row 4: the hero names the gate recorded for the space and Directions opens its pin', async () => {

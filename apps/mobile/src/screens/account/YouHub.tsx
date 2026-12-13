@@ -404,6 +404,12 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
   const children = people.filter((p) => !p.self);
   const fees = todo.filter((i): i is Extract<TodoItem, { kind: 'pay' }> => i.kind === 'pay');
   const forms = todo.filter((i): i is Extract<TodoItem, { kind: 'sign' }> => i.kind === 'sign');
+  // Everything to sign, as Home's To do and the Forms page list it: waivers and the forms an
+  // activity asks for (family walkthrough issue 8).
+  const activityForms = todo.filter(
+    (i): i is Extract<TodoItem, { kind: 'form' }> => i.kind === 'form',
+  );
+  const toSign = forms.length + activityForms.length;
   const due = fees.reduce((sum, f) => sum + f.obligation.totals.remainingMinor, 0);
   const currency = fees[0]?.obligation.totals.currency ?? 'USD';
   const summary = useApiQuery({
@@ -509,16 +515,14 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
         <View ref={formsTrigger} collapsable={false}>
           <HubRow
             icon="edit_document"
-            tone={forms.length > 0 ? 'warning' : undefined}
+            tone={toSign > 0 ? 'warning' : undefined}
             title="Forms"
             trailing={
-              forms.length > 0 ? (
-                <StatusBadge tone="warning" label={`${forms.length} to sign`} />
-              ) : null
+              toSign > 0 ? <StatusBadge tone="warning" label={`${toSign} to sign`} /> : null
             }
-            spoken={forms.length > 0 ? `Forms, ${forms.length} to sign` : 'Forms'}
+            spoken={toSign > 0 ? `Forms, ${toSign} to sign` : 'Forms'}
             onPress={() => {
-              if (forms.length === 1) setSigning(forms[0] ?? null);
+              if (toSign === 1 && forms.length === 1) setSigning(forms[0] ?? null);
               else router.push('/forms');
             }}
             testID="you-forms"

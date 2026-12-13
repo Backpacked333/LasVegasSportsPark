@@ -35,16 +35,21 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useActivityForms } from '../../features/home/activity-forms';
+import { useHousehold } from '../../features/home/household';
 import { formWording } from '../../features/registration/forms';
+import { registrationRoutes } from '../../features/registration/routes';
+import { useKnownFacilityZone } from '../../features/today/known-zone';
+import { SCHEDULE_WINDOW_DAYS, useCalendarWindow } from '../../features/today/queries';
 import { WaiverCard } from '../../features/waivers/WaiverCard';
 import { formatCalendarDate, type PersonWaiver } from '../../features/waivers/waivers';
-import { useConnectivity } from '../../providers/AppProviders';
+import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -183,7 +188,8 @@ function FormsBody({ me }: { me: MeData }) {
             onCount={report}
           />
         ))}
-        {nothingToSign ? (
+        <ActivityFormsToSign onCount={(count) => report(ACTIVITY_FORMS, count)} />
+        {nothingToSign && (toSign[ACTIVITY_FORMS] ?? 0) === 0 ? (
           <Text variant="body" tone="muted">
             Nothing to sign right now.
           </Text>
@@ -201,6 +207,47 @@ function FormsBody({ me }: { me: MeData }) {
         ))}
       </Section>
     </View>
+  );
+}
+
+/** The key the activity forms report their count under. */
+const ACTIVITY_FORMS = 'activity-forms';
+
+/**
+ * The forms a coming activity asks for that are not signed yet (SPK-REG-009), as Home's To do
+ * lists them (`useActivityForms`), each opening the activity's forms page: so Forms, To do and
+ * You count the same things (family walkthrough issue 8).
+ */
+function ActivityFormsToSign({ onCount }: { onCount: (count: number) => void }) {
+  const router = useRouter();
+  const { people } = useHousehold();
+  const now = useNow(30_000);
+  const zone = useKnownFacilityZone().zone;
+  const calendar = useCalendarWindow(now, SCHEDULE_WINDOW_DAYS, zone);
+  const { forms } = useActivityForms(people, calendar.data?.items ?? [], now);
+  useEffect(() => onCount(forms.length), [forms.length, onCount]);
+  if (forms.length === 0) return null;
+  const nameOf = (id: string) => {
+    const p = people.find((x) => x.id === id);
+    return p ? (p.self ? 'You' : p.givenName) : 'Family member';
+  };
+  return (
+    <Card testID="forms-to-sign-activity">
+      <Text variant="headline">Forms an activity asks for</Text>
+      <View accessibilityRole="list">
+        {forms.map((f) => (
+          <ListRow
+            key={`${f.personId}:${f.policyVersionId}`}
+            title={f.title ?? `${f.offeringName} form`}
+            subtitle={`${nameOf(f.personId)} · ${f.offeringName}`}
+            onPress={() =>
+              router.push(registrationRoutes.activityForms(f.offeringId, f.personId) as Href)
+            }
+            accessibilityHint="Opens the form to sign"
+          />
+        ))}
+      </View>
+    </Card>
   );
 }
 
