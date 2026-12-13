@@ -512,8 +512,9 @@ Screens (Phase 1):
   a plan (the count, amounts and dates are the API's). Choosing it shows "Today, then 2 monthly",
   the later charges with their dates and "Paying today agrees that Visa ending 4242 is charged on
   those dates", and the button reads "Pay $40.00 today"; one command makes the plan and charges the
-  first part. A declined first charge says "You weren't charged." and the sheet goes on to pay the
-  plan's first part with another card. The parts still to come stay listed in Home's To do as fees
+  first part. A declined first charge says "You weren't charged."; the API has undone the plan and
+  owes the fee again in full, so the sheet says no plan was set up and pays that fee in full with
+  another card (only when the API kept the plan does it go on to pay the plan's first part). The parts still to come stay listed in Home's To do as fees
   that can be paid early (hiding the ones that will be collected automatically is not built).
   **Verified** in `src/features/money/__tests__/PaySheet.plan.test.tsx`.
   **Documents** (SPK-PAY-019 **Proposed**, PA-17, DEC-118; capability `money_documents`;

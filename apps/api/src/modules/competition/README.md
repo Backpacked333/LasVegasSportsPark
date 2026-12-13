@@ -729,6 +729,12 @@ built, waiting on a decision or another module.
   resolves it); canceling the game of a played, forfeit, abandoned or canceled fixture creates no
   obligation; and a draft that cancels a fixture's game and creates its replacement publishes and
   converges in either delivery order (`__tests__/fixture-obligations.spec.ts`).
+- **A canceled game keeps its time** (family walkthrough issues 37 and 40, SPK-COMMS-005): the
+  league manager's `cancel` keeps the fixture's `scheduledStart`/`scheduledEnd` (the game's event
+  is still canceled and `schedulingEventId` cleared; a postponed fixture still has no time), and
+  the team workspace's `upcomingFixtures` lists a canceled game still to come with its status, so
+  families see which game was called off instead of it vanishing; `GET /me/fixtures` lists it in
+  its day (`__tests__/fixtures.spec.ts` "family walkthrough issues 37 and 40").
 - **Result views for customers** (R3-TRACE-B-03, SPK-DISC-001/004, SPK-CAP-002, §4.10): roster
   players and guardians read official and superseded revisions through `customerResultView`
   (`competition-matches.shared.ts`): scores, classification, cards, abandonment and the correction
