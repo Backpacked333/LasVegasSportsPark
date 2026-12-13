@@ -32,6 +32,7 @@ import { sessionsIcs } from '../../../features/register/ics';
 import { useFormsStatus } from '../../../features/registration/forms';
 import { useApiRecords } from '../../../features/registration/queries';
 import { registrationRoutes } from '../../../features/registration/routes';
+import { packageGRoutes } from '../../../features/package-g/routes';
 import { formatDay, formatTime } from '../../../features/today/time';
 import { useNow } from '../../../providers/AppProviders';
 import { LiveRegion, sentences } from '../../../ui/announce';
@@ -64,6 +65,29 @@ export function calendarLine(count: number, pattern: string | null, length: stri
   if (day && day !== 'Weekdays' && count > 1) return `${count} ${day} added to Calendar`;
   if (length) return `${length.replace(/^1 session$/u, '1 session')} added to Calendar`;
   return `${count} ${count === 1 ? 'session' : 'sessions'} added to Calendar`;
+}
+
+type Booking = Schema<'Booking'>;
+
+/** "Sat, Dec 19, 6:00 PM to 8:00 PM", the first time a booking holds, on its facility's clock. */
+export function bookingWhen(booking: Booking): string {
+  const first = booking.occurrences[0];
+  const zone = booking.timezone ?? 'UTC';
+  const start = first?.start ?? booking.firstStart;
+  const end = first?.end ?? booking.lastEnd;
+  const more = booking.occurrences.length > 1 ? ` · ${booking.occurrences.length} times` : '';
+  return `${formatDay(start, zone)}, ${formatTime(start, zone)} to ${formatTime(end, zone)}${more}`;
+}
+
+/** "Field 1": the spaces the booking holds, else what it is. */
+export function bookingWhere(booking: Booking): string {
+  const spaces = [
+    ...new Set(
+      (booking.occurrences[0]?.resources ?? []).map((r) => r.name).filter((n): n is string => !!n),
+    ),
+  ];
+  const what = booking.status === 'requested' ? 'Request sent' : 'Booked';
+  return spaces.length > 0 ? `${what} · ${spaces.join(', ')}` : what;
 }
 
 function Fact({
@@ -144,6 +168,21 @@ export function DoneView({
   const assigned = Object.values(placements).find((p) => p.data?.status === 'assigned')?.data;
   const hasPlacement = Object.values(enrollments).some((e) => e.data?.placementRequestId);
   const uniforms = lines.filter((l) => l.uniform);
+  // A rental or a party is its booking: its time and space, and the way to it (family
+  // walkthrough issue 18: "You're in. Field 1 rental" with no date, space or link).
+  const booked = lines.some((l) => l.offeringKind === 'rental' || l.offeringKind === 'party');
+  const myBookings = useApiQuery({
+    path: '/me/bookings',
+    request: { query: { limit: 50 } },
+    enabled: booked && basket !== undefined,
+  });
+  const booking = booked
+    ? (myBookings.data?.items.find(
+        (b) =>
+          (basket !== undefined && b.basketId === basket.id) ||
+          lines.some((l) => l.enrollmentId !== null && l.enrollmentId === b.enrollmentId),
+      ) ?? null)
+    : null;
   const forms = useFormsStatus(
     lines.map((l) => ({
       participantPersonId: l.participantPersonId,
@@ -226,7 +265,16 @@ export function DoneView({
           </Text>
         </LiveRegion>
         <Card style={styles.facts} testID="done-next">
-          {firstSession ? (
+          {booking ? (
+            <Fact
+              first
+              icon="event_available"
+              tone="accent"
+              title={bookingWhen(booking)}
+              detail={bookingWhere(booking)}
+            />
+          ) : null}
+          {firstSession && !booking ? (
             <Fact
               first
               icon="event_available"
@@ -267,6 +315,15 @@ export function DoneView({
             />
           ))}
         </Card>
+        {booking ? (
+          <Button
+            label="See the booking"
+            variant="tonal"
+            icon="event_available"
+            onPress={() => router.push(packageGRoutes.booking(booking.id))}
+            testID="done-booking"
+          />
+        ) : null}
         {forms.outstanding > 0 ? (
           <Button
             label="Sign forms now"

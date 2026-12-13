@@ -74,6 +74,71 @@ function renderOutcome(options: Parameters<typeof createRegistrationTestApp>[0] 
 }
 
 describe('SCR-C-15 CheckoutOutcomeScreen', () => {
+  it('SPK-UX-004 (family walkthrough issue 18): a rental paid for says when and where it is booked and opens the booking', async () => {
+    const BOOKING = '0192f1a0-0000-7000-8000-00000000f9b1';
+    const rental = basket({
+      status: 'fulfilled',
+      lines: [
+        line({ outcome: 'confirmed', enrollmentId: IDS.enrollmentA, offeringKind: 'rental' }),
+      ],
+    });
+    renderOutcome({
+      routes: routes({
+        'GET /baskets/{id}': { status: 200, body: rental },
+        'GET /offerings/{id}/sessions': { status: 200, body: [] },
+        'GET /me/bookings': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: BOOKING,
+                kind: 'rental',
+                offeringId: IDS.offering,
+                offeringName: 'Field 1 rental',
+                facilityId: IDS.facility,
+                timezone: 'America/Los_Angeles',
+                bookerPersonId: IDS.parent,
+                status: 'confirmed',
+                outstanding: [],
+                firstStart: '2026-12-20T02:00:00.000Z',
+                lastEnd: '2026-12-20T04:00:00.000Z',
+                occurrences: [
+                  {
+                    start: '2026-12-20T02:00:00.000Z',
+                    end: '2026-12-20T04:00:00.000Z',
+                    eventId: null,
+                    resources: [{ id: IDS.offering, name: 'Field 1' }],
+                  },
+                ],
+                guestCount: null,
+                equipmentAssetIds: [],
+                terms: {
+                  policyVersionId: IDS.offering,
+                  confirmationMode: 'instant',
+                  accessConditions: null,
+                  hostResponsibilities: null,
+                },
+                basketId: rental.id,
+                enrollmentId: IDS.enrollmentA,
+                decisionReason: null,
+                endReason: null,
+                revision: 1,
+                createdAt: '2026-10-24T12:00:00.000Z',
+                updatedAt: '2026-10-24T12:00:00.000Z',
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+      }),
+    });
+    expect(
+      await screen.findByLabelText('Sat, Dec 19, 6:00 PM to 8:00 PM. Booked · Field 1'),
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'See the booking' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/bookings/${BOOKING}`);
+  });
+
   it('handoff 1g, SPK-UX-004: Done says who is in and what happens next: the calendar, team placement still to come, Done goes Home', async () => {
     const app = renderOutcome({
       progress: { pendingCheckoutQuoteId: IDS.quote },
