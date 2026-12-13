@@ -24,7 +24,7 @@ import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useDivisionZones } from '../../features/competition/facilities';
 import { useSeasonForm } from '../../features/competition/form';
-import { READINESS_STATUS, humanizeCode } from '../../features/competition/labels';
+import { FIXTURE_STATUS, READINESS_STATUS, humanizeCode } from '../../features/competition/labels';
 import { codeLabel } from '../../ui/codes';
 import { effectiveCounts, effectiveReadiness } from '../../features/competition/readiness';
 import { useStandingsDivision } from '../../features/competition/standings-division';
@@ -223,10 +223,13 @@ function GameRow({
 }) {
   const now = useNow();
   const { online, services } = useApp();
+  // A game already played (or forfeited, canceled, abandoned, postponed) is past readiness: its
+  // checks look forward and read "Blocked" once the slot has gone (walkthrough issue 3).
+  const settled = fixture.status !== 'scheduled' && fixture.status !== 'unscheduled';
   const readiness = useApiQuery({
     path: '/fixtures/{id}/readiness',
     request: { path: { id: fixture.id } },
-    enabled: readOwn && !summary,
+    enabled: readOwn && !summary && !settled,
   });
   const fromSummary = summary
     ? effectiveCounts(summary.item, {
@@ -262,7 +265,12 @@ function GameRow({
         </span>
       </span>
       <span className="ready-checks">
-        {summary && fromSummary ? (
+        {settled ? (
+          <StatusBadge
+            tone={FIXTURE_STATUS[fixture.status].tone}
+            label={`Game ${FIXTURE_STATUS[fixture.status].label}`}
+          />
+        ) : summary && fromSummary ? (
           <>
             <StatusBadge
               tone={READINESS_STATUS[fromSummary.status].tone}

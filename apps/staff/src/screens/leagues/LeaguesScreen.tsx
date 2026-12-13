@@ -261,7 +261,12 @@ export function LeaguesScreen() {
           </QueryBoundary>
         </div>
         <aside className="season-side" aria-label="League decisions">
-          <NeedsYourCall />
+          {/* Walkthrough issue 3: the seasons in play's submitted results wait here too. */}
+          <NeedsYourCall
+            seasonIds={(seasons.data ?? [])
+              .filter((season) => season.status === 'active' || season.status === 'open')
+              .map((season) => season.id)}
+          />
           <section className="card" aria-labelledby="rules-title">
             <h3 id="rules-title">Rule sets</h3>
             <p className="caption">

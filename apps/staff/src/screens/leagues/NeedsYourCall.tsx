@@ -6,8 +6,10 @@
  * - open or acknowledged review tasks of the league manager queue (`GET /v1/exceptions`) for
  *   corrections that touch a published bracket or a played game, and seasons left with
  *   unscheduled fixtures; with `seasonId` only the tasks about that season;
- * - with `seasonId`, the season's results submitted and awaiting publication
- *   (`GET /v1/seasons/{id}/result-revisions?status=submitted`).
+ * - the results submitted and awaiting publication (`GET /v1/seasons/{id}/result-revisions?
+ *   status=submitted`): with `seasonId` that season's; on the league home (`seasonIds`) those of
+ *   every season in play, so the home never says "Nothing waiting" while a season shows results
+ *   submitted (walkthrough issue 3).
  *
  * - with `seasonId`, fixtures played without any result (`GET /v1/seasons/{id}/results-awaiting`):
  *   players marked present per side and, when the API suggests one from the rule set and the
@@ -28,6 +30,8 @@ import {
   type ApiError,
   type Schema,
 } from '@sportspark/api-client';
+import { apiQueryKey } from '@sportspark/api-client';
+import { useQueries } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -36,7 +40,7 @@ import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
 import { keys } from '../../features/competition/feedback';
 import { CardHead } from '../../ui/Page';
-import { useNow } from '../../providers/AppProviders';
+import { useApi, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { RESULT_CLASSIFICATION } from '../../features/competition/labels';
@@ -328,17 +332,62 @@ function ReadNote({
   );
 }
 
-export function NeedsYourCall({ seasonId }: { seasonId?: string }) {
+/**
+ * The submitted results of several seasons (the league home's seasons in play), read as the season
+ * home reads its own, newest first; the first refusal or failure is reported as the read's.
+ */
+function useSubmittedOf(seasonIds: readonly string[]): {
+  data: { items: Revision[]; nextCursor: string | null } | undefined;
+  error: ApiError | null;
+  refetch: () => Promise<unknown>;
+} {
+  const api = useApi();
+  const reads = useQueries({
+    queries: seasonIds.map((id) => {
+      const request = { path: { id }, query: { status: 'submitted' as const, limit: CALL_LIMIT } };
+      return {
+        queryKey: apiQueryKey('/seasons/{id}/result-revisions', request),
+        queryFn: async ({ signal }: { signal: AbortSignal }) =>
+          (await api.request('get', '/seasons/{id}/result-revisions', { ...request, signal })).data,
+      };
+    }),
+  });
+  const failed = reads.find((r) => r.error);
+  const done = reads.every((r) => r.data !== undefined);
+  return {
+    data: done
+      ? {
+          items: reads
+            .flatMap((r) => r.data?.items ?? [])
+            .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''))
+            .slice(0, CALL_LIMIT),
+          nextCursor:
+            reads.some((r) => r.data?.nextCursor) ||
+            reads.reduce((n, r) => n + (r.data?.items.length ?? 0), 0) > CALL_LIMIT
+              ? 'more'
+              : null,
+        }
+      : undefined,
+    error: (failed?.error as ApiError | null | undefined) ?? null,
+    refetch: () => Promise.all(reads.map((r) => r.refetch())),
+  };
+}
+
+export function NeedsYourCall({
+  seasonId,
+  seasonIds,
+}: {
+  seasonId?: string;
+  /** On the league home: the seasons in play, whose submitted results wait here too. */
+  seasonIds?: readonly string[];
+}) {
   const now = useNow();
   const tasks = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', limit: 100 } },
   });
-  const submitted = useApiQuery({
-    path: '/seasons/{id}/result-revisions',
-    request: { path: { id: seasonId ?? '' }, query: { status: 'submitted', limit: CALL_LIMIT } },
-    enabled: !!seasonId,
-  });
+  const submitted = useSubmittedOf(seasonId ? [seasonId] : (seasonIds ?? []));
+  const readsResults = !!seasonId || (seasonIds?.length ?? 0) > 0;
   const awaiting = useApiQuery({
     path: '/seasons/{id}/results-awaiting',
     request: { path: { id: seasonId ?? '' } },
@@ -349,7 +398,7 @@ export function NeedsYourCall({ seasonId }: { seasonId?: string }) {
   const waiting = (awaiting.data?.items ?? []).slice(0, CALL_LIMIT);
   const loading =
     (!tasks.data && !tasks.error) ||
-    (!!seasonId && !submitted.data && !submitted.error) ||
+    (readsResults && !submitted.data && !submitted.error) ||
     (!!seasonId && !awaiting.data && !awaiting.error);
   const total = open.length + results.length + waiting.length;
   return (
@@ -361,7 +410,7 @@ export function NeedsYourCall({ seasonId }: { seasonId?: string }) {
         {tasks.error && !tasks.data ? (
           <ReadNote what="Review tasks" error={tasks.error} onRetry={() => void tasks.refetch()} />
         ) : null}
-        {seasonId && submitted.error && !submitted.data ? (
+        {readsResults && submitted.error && !submitted.data ? (
           <ReadNote
             what="Submitted results"
             error={submitted.error}
@@ -403,7 +452,9 @@ export function NeedsYourCall({ seasonId }: { seasonId?: string }) {
           All result review tasks{open.length > CALL_LIMIT ? ` (${open.length} open)` : ''}
         </Link>
         {submitted.data?.nextCursor
-          ? ' · more submitted results are on the season’s revisions'
+          ? seasonId
+            ? ' · more submitted results are on the season’s revisions'
+            : ' · more submitted results are on the seasons’ revisions'
           : ''}
       </p>
     </section>

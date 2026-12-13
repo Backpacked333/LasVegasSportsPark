@@ -13,6 +13,8 @@ import {
   created,
   fail,
   ok,
+  page,
+  resultRevision,
   ruleSet,
   season,
 } from '../../../features/competition/__tests__/fixtures';
@@ -31,6 +33,24 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
     expect(
       screen.getByRole('navigation', { name: 'Leagues and tournaments screens' }),
     ).toBeInTheDocument();
+  });
+
+  it('SPK-RESULT-001 (walkthrough issue 3): the league home lists the results submitted in the seasons in play, never "Nothing waiting" beside them', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /competitions': ok([competition({ status: 'active' })]),
+        'GET /seasons': ok([season({ status: 'active' })]),
+        'GET /exceptions': ok(page([])),
+        'GET /seasons/{id}/result-revisions': ok(page([resultRevision()])),
+      },
+    });
+    render(app.at('/leagues'));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    expect(await within(calls).findByText('Result submitted')).toBeInTheDocument();
+    expect(within(calls).queryByText('Nothing waiting')).toBeNull();
+    const read = app.fake.requests.find((r) => r.route === '/seasons/{id}/result-revisions');
+    expect(read?.params['id']).toBe(ID.season);
+    expect(read?.query).toMatchObject({ status: 'submitted' });
   });
 
   it('shows the empty state with the way to create one', async () => {
