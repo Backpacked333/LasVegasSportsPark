@@ -4,10 +4,12 @@
  *
  * - Days with something on them are listed with a heading ("Today · Saturday 21", "Sunday 22");
  *   runs of empty days collapse into one line ("Mon 23 – Tue 24 · nothing scheduled").
- * - Back to back (row 2): one family event ends less than 45 minutes before another starts at a
- *   different space: one sentence naming who, both places and both times, ▲ amber. Two events
- *   that overlap in time are a clash: ✕ red instead; two children in the same session are one
- *   occurrence, neither (tour issue 2-1). A pair whose spaces the API does not name, or
+ * - Back to back (row 2): one child's event ends less than 45 minutes before ANOTHER family
+ *   member's event starts at a different space, so the family is needed in two places: one
+ *   sentence naming who, both places and both times, ▲ amber. The same person going straight from
+ *   one event to the next is not called out (family walkthrough: a child moving on is fine). Two
+ *   events that overlap in time are a clash, for one person or two: ✕ red instead; two children
+ *   in the same session are one occurrence, neither (tour issue 2-1). A pair whose spaces the API does not name, or
  *   that are in the same space, is not called out as back to back (nothing to walk). When the
  *   facility has the walk between the two spaces recorded, the sentence ends with it ("a 4 min
  *   walk"); with none recorded it names the places without one (nothing is estimated).
@@ -118,6 +120,13 @@ export interface Juncture {
 export interface Who {
   name: string;
   self: boolean;
+  /** The person's id, when known: one person going from one event to the next is not called out. */
+  personId?: string | null;
+}
+
+function samePerson(a: Who, b: Who): boolean {
+  if (a.personId && b.personId) return a.personId === b.personId;
+  return a.self && b.self;
 }
 
 /**
@@ -142,8 +151,9 @@ function verb(who: Who, base: 'finish' | 'start'): string {
 
 /**
  * Back-to-back and clashing pairs among one day's entries (sorted by start), each named once. A
- * clash is any two entries whose times overlap; back to back is a gap under 45 minutes between two
- * named, different spaces. `walkOf` gives the recorded walking minutes between two entries' spaces
+ * clash is any two entries whose times overlap (touching times, one ending as the next starts, do
+ * not); back to back is a gap under 45 minutes between two named, different spaces for two
+ * different people. `walkOf` gives the recorded walking minutes between two entries' spaces
  * (null when none is recorded).
  */
 export function junctures(
@@ -180,6 +190,9 @@ export function junctures(
       const gap = bStart - aEnd;
       if (gap < 0 || gap >= BACK_TO_BACK_MINUTES * 60_000) continue;
       if (!placeA || !placeB || placeA === placeB) continue;
+      // One child (or you) going straight from one event to the next is fine: the family is not
+      // needed in two places. Only an overlap, above, is a clash for one person (walkthrough).
+      if (samePerson(whoA, whoB)) continue;
       const walk = walkOf(a, b);
       out.push({
         kind: 'back-to-back',
