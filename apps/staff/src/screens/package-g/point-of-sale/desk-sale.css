@@ -302,3 +302,9 @@
 .ds-paid span {
   color: var(--ink-2);
 }
+.ds-paid[data-tone='pending'] {
+  color: var(--tone-pending);
+}
+.ds-paid[data-tone='danger'] {
+  color: var(--tone-danger);
+}

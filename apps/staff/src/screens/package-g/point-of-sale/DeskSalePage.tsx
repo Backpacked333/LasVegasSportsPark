@@ -19,6 +19,10 @@
  *   the cart, take them by cash or the card terminal. A saved "card on file" does not exist in the
  *   API: proposed.
  * - "Custom amount" is the register's open-amount line on the full sale page.
+ * - A card is "paid" only when the API answers the sale `paid` (SPK-PAY-007, §4.11): a card the
+ *   processor has not answered (timed out, processing) reads "Waiting for the card processor" with
+ *   the sale to follow, never "Paid", and offers no receipt (an unpaid sale has none); a declined
+ *   card says so and the sale stays open. Nothing else is taken (no credit, no fee) until then.
  */
 import { ApiError, apiQueryKey, type Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
@@ -41,6 +45,26 @@ import './desk-sale.css';
 type Obligation = Schema<'Obligation'>;
 type Product = Schema<'PosProduct'>;
 type Person = Schema<'Person'>;
+type PosSale = Schema<'PosSale'>;
+
+/** What the desk says after the buttons: only the API's `paid` reads as paid (SPK-PAY-007). */
+type Outcome =
+  | { kind: 'paid'; total: number; saleId: string | null; how: string }
+  | { kind: 'waiting'; total: number; saleId: string; feesLeft: boolean }
+  | { kind: 'declined'; total: number; saleId: string; reason: string | null };
+
+/**
+ * The desk's outcome of a card tender, from the sale the API returned: `paid` only when the sale
+ * is; a card tender still pending (processing, or `unknown` after a timeout) is waiting for the
+ * processor; a failed one is declined. Exported for its test.
+ */
+export function cardOutcome(sale: PosSale): 'paid' | 'waiting' | 'declined' {
+  if (sale.status !== 'open') return sale.status === 'paid' ? 'paid' : 'waiting';
+  const cards = sale.tenders.filter((t) => t.kind === 'card');
+  const last = cards[cards.length - 1];
+  if (last && last.status === 'failed') return 'declined';
+  return 'waiting';
+}
 
 type Chip = 'owed' | 'service' | 'concession' | 'merchandise' | 'custom';
 const CHIPS: { id: Chip; label: string }[] = [
@@ -149,9 +173,7 @@ export function DeskSalePage() {
   const [qty, setQty] = useState<Record<string, number>>({});
   const [token, setToken] = useState('');
   const [picking, setPicking] = useState(householdId === null);
-  const [paid, setPaid] = useState<{ total: number; saleId: string | null; how: string } | null>(
-    null,
-  );
+  const [paid, setPaid] = useState<Outcome | null>(null);
   const commands = useKeyedCommands({
     invalidate: [
       ['api', '/obligations'],
@@ -241,6 +263,30 @@ export function DeskSalePage() {
       });
       if (!tendered) return;
       saleId = sale.id;
+      // SPK-PAY-007, §4.11: a card is paid only when the API says the sale is. A timed-out card
+      // (`unknown`) or one still processing waits for the processor; nothing else is taken.
+      if (how === 'card' && tendered.status !== 'paid') {
+        const outcome = cardOutcome(tendered);
+        const failed = [...tendered.tenders].reverse().find((t) => t.kind === 'card');
+        setPaid(
+          outcome === 'declined'
+            ? {
+                kind: 'declined',
+                total: productsMinor,
+                saleId: sale.id,
+                reason: failed?.failureReason ?? null,
+              }
+            : {
+                kind: 'waiting',
+                total: productsMinor,
+                saleId: sale.id,
+                feesLeft: chosenFees.length > 0,
+              },
+        );
+        setFees([]);
+        setQty({});
+        return;
+      }
     }
     // 2. The family credit against the fees, oldest fee first.
     let left = appliedCredit;
@@ -280,6 +326,7 @@ export function DeskSalePage() {
       if (!ok) return;
     }
     setPaid({
+      kind: 'paid',
       total: totalMinor,
       saleId,
       how: how === 'cash' ? 'cash' : how === 'terminal' ? 'the card terminal' : 'card',
@@ -503,7 +550,7 @@ export function DeskSalePage() {
             </>
           )}
         </header>
-        {paid ? (
+        {paid?.kind === 'paid' ? (
           <div className="ds-paid" role="status">
             <Icon name="check_circle" size={40} />
             <b>
@@ -517,6 +564,32 @@ export function DeskSalePage() {
                   <Link to={POS_PATHS.receipt(paid.saleId)}>Open the receipt</Link>
                 </>
               ) : null}
+            </span>
+            <button type="button" className="ds-text" onClick={() => setPaid(null)}>
+              New sale
+            </button>
+          </div>
+        ) : paid?.kind === 'waiting' ? (
+          <div className="ds-paid" role="status" data-tone="pending">
+            <Icon name="hourglass_empty" size={40} />
+            <b>Waiting for the card processor · {formatMoney(paid.total, currency)}</b>
+            <span>
+              The card processor has not answered, so nothing is paid yet and there is no receipt.
+              The sale stays open until the answer comes; do not charge the card again.
+              {paid.feesLeft ? ' The fees were not taken and are still owed.' : ''}{' '}
+              <Link to={POS_PATHS.sale(paid.saleId)}>Follow the sale</Link>
+            </span>
+            <button type="button" className="ds-text" onClick={() => setPaid(null)}>
+              New sale
+            </button>
+          </div>
+        ) : paid?.kind === 'declined' ? (
+          <div className="ds-paid" role="alert" data-tone="danger">
+            <Icon name="error" size={40} />
+            <b>The card was not charged · {formatMoney(paid.total, currency)}</b>
+            <span>
+              {paid.reason ? `${paid.reason}. ` : ''}The sale stays open and unpaid; take another
+              payment on it. <Link to={POS_PATHS.sale(paid.saleId)}>Open the sale</Link>
             </span>
             <button type="button" className="ds-text" onClick={() => setPaid(null)}>
               New sale

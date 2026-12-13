@@ -799,10 +799,43 @@ describe('SCR-S-55 SalePage', () => {
     expect(within(article).getByText(/PDT/)).toBeInTheDocument();
   });
 
+  it('SPK-PAY-007 (walkthrough issue 1): the receipt of a sale whose card waits for the processor reads "No receipt yet" without asking for it', async () => {
+    const app = createTestApp({
+      routes: saleRoutes(() =>
+        saleWithLine({
+          customerPersonId: CUSTOMER_ID,
+          pendingMinor: 542,
+          remainingMinor: 0,
+          tenders: [
+            tender({
+              kind: 'card',
+              status: 'pending',
+              paymentAttemptId: ATTEMPT_ID,
+              paymentStatus: 'unknown',
+              settledAt: null,
+            }),
+          ],
+        }),
+      ),
+    });
+    render(app.at(`${SALE_PATH}/receipt`));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'No receipt yet: the card processor has not answered, so the sale is not paid.',
+    );
+    expect(screen.getByRole('link', { name: 'Back to the sale' })).toHaveAttribute(
+      'href',
+      SALE_PATH,
+    );
+    expect(app.fake.requests.some((r) => r.route === '/pos-sales/{id}/receipt')).toBe(false);
+  });
+
   it('an unpaid sale has no receipt: RECEIPT_NOT_AVAILABLE says so and links back', async () => {
+    // Walkthrough issue 1: the page reads the sale first and asks for no receipt of an unpaid
+    // one; a refusal still reads well when the receipt is asked anyway (here the sale read fails).
     const app = createTestApp({
       routes: {
         ...saleRoutes(() => saleWithLine()),
+        'GET /pos-sales/{id}': apiError(404, 'NOT_FOUND', { nextAction: 'verify_reference' }),
         'GET /pos-sales/{id}/receipt': apiError(409, 'RESOURCE_CONFLICT', {
           message: 'The sale is not paid; it has no receipt.',
           nextAction: 'resolve_conflict',
