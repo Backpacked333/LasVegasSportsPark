@@ -75,6 +75,14 @@ import { Text } from '../../ui/Text';
 import { layout, makeStyles, spacing } from '../../ui/theme';
 import { DoneView } from './register/DoneView';
 
+/** The reads a completed registration changes (its sessions, its record, the person's lists). */
+export const REGISTRATION_EFFECT_PATHS = [
+  '/me/family-calendar',
+  '/me/fixtures',
+  '/enrollments',
+  '/me/offering-suggestions',
+] as const;
+
 type Checkout = Schema<'Checkout'>;
 
 /** How often an in-flight checkout is re-read (a display refresh, not a policy). */
@@ -229,6 +237,14 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
     if (!terminal && checkout.status !== 'recovery_required') return;
     void queryClient.invalidateQueries({ queryKey: MY_CHECKOUTS_KEY });
     void queryClient.invalidateQueries({ queryKey: MY_BASKETS_KEY });
+    // The new registration's sessions are in the family calendar now: every window Calendar and
+    // Home have read is read again, never kept from before it (family walkthrough issue 34: a
+    // later week read earlier stayed empty after the registration).
+    if (checkout.status === 'completed') {
+      for (const path of REGISTRATION_EFFECT_PATHS) {
+        void queryClient.invalidateQueries({ queryKey: ['api', path] });
+      }
+    }
   }, [terminal, checkout.status, queryClient]);
 
   const status = checkoutStatus(checkout);
@@ -443,6 +459,7 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
  * A line's words before the checkout completed, consistent with the badges above it (SPK-UX-004,
  * SPK-UX-010, journeys.md section 3).
  */
+
 export function outcomeLineStatus(
   checkout: Pick<Checkout, 'status' | 'payment'>,
   retryUnknown = false,

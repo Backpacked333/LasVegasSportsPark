@@ -203,6 +203,21 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     expect(screen.queryByText(/^ ?is in\.$/)).toBeNull();
   });
 
+  it('SPK-YOUTH-007 (family walkthrough issue 34): a completed registration reads every family calendar window again, so a later week read before it is not left empty', async () => {
+    const app = createRegistrationTestApp({ routes: routes() });
+    app.queryClient.setQueryData(['api', '/me/family-calendar', null, { from: 'a', to: 'b' }], {
+      items: [],
+    });
+    render(<CheckoutOutcomeScreen checkoutId={IDS.checkout} />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(
+        app.queryClient.getQueryState(['api', '/me/family-calendar', null, { from: 'a', to: 'b' }])
+          ?.isInvalidated,
+      ).toBe(true),
+    );
+  });
+
   it('handoff 1g: Done shows the success illustration and plays one success haptic, never again on a re-read', async () => {
     const app = renderOutcome({ routes: routes() });
     expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
