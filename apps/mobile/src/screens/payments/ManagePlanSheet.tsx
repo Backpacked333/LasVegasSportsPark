@@ -18,7 +18,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
-import { formatMoney } from '../../features/money/format';
+import { feeName, formatMoney } from '../../features/money/format';
 import { IN_APP_PAYMENT } from '../../features/money/pay-methods';
 import { PAYMENT_EFFECT_KEYS } from '../../features/money/payment-effects';
 import { PLAN_KEYS, planProgress, remainingSteps } from '../../features/money/plans';
@@ -138,7 +138,7 @@ function PlanCard({ item, onChanged }: { item: MyPlan; onChanged: () => void }) 
   return (
     <View style={styles.plan} testID={`plan-${plan.id}`}>
       <Text variant="headline" style={styles.bold}>
-        {item.description}
+        {feeName(item.description)}
       </Text>
       <Text variant="footnote" tone="muted">
         {planProgress(plan)}

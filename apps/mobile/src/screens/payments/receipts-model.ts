@@ -12,6 +12,7 @@
  *   older Payments views with "Do not pay again" (SPK-PAY-007), never as paid here.
  */
 import type { Schema } from '@sportspark/api-client';
+import { feeName } from '../../features/money/format';
 
 type PaymentAttempt = Schema<'PaymentAttempt'>;
 type PaymentDetail = Schema<'PaymentDetail'>;
@@ -53,7 +54,7 @@ export function paidFor(
 ): { title: string; personId: string | null } {
   if (order && order.lines.length > 0) return orderWords(order);
   if (obligation) {
-    return { title: obligation.description, personId: obligation.debtor.personId ?? null };
+    return { title: feeName(obligation.description), personId: obligation.debtor.personId ?? null };
   }
   return { title: 'Payment', personId: null };
 }

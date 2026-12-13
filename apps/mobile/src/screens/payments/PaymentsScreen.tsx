@@ -56,6 +56,7 @@ import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { MoneySummary } from './MoneySummary';
 import { MyOrdersList, MyPaymentsList, MyReceiptsList, NeedsAttention } from './MoneyLists';
 import { orderWords } from './receipts-model';
+import { feeName } from '../../features/money/format';
 
 export { obligationAmounts };
 
@@ -68,7 +69,7 @@ export function obligationTitle(
   order: Schema<'Order'> | undefined,
   nameOf: (personId: string) => string | null,
 ): string {
-  if (!order || order.lines.length === 0) return obligation.description;
+  if (!order || order.lines.length === 0) return feeName(obligation.description);
   const what = orderWords(order);
   const who = what.personId ? nameOf(what.personId) : null;
   return who ? `${what.title} · ${who}` : what.title;
@@ -79,7 +80,8 @@ function ObligationRows({ items }: { items: readonly Obligation[] }) {
   const now = useNow();
   const zone = useKnownFacilityZone().zone;
   // A checkout's balance is described by the API as "Registration order": its order's places say
-  // what it was for and whom (family walkthrough issue 10), as the receipt names them.
+  // what it was for and whom (family walkthrough issue 10), as the receipt names them; until
+  // they are read it is an "Order", as everywhere else (`feeName`).
   const orders = useApiRecords(
     '/orders/{id}',
     items.flatMap((o) => (o.orderId ? [o.orderId] : [])),

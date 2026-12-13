@@ -114,3 +114,17 @@ export function creditsTileWords(
   if (summary.error) return { value: 'Not available', spoken: 'not available right now' };
   return { value: '…', spoken: 'loading' };
 }
+
+/**
+ * The API's own name for a checkout's balance ("Registration order", finance checkout and pay-time
+ * plans) when nothing more specific is known.
+ */
+export const GENERIC_ORDER_DESCRIPTION = 'Registration order';
+
+/**
+ * What an amount due is called on every screen (family walkthrough: one plain name). A checkout's
+ * balance is an "Order", as its own page is titled; any other description is the API's words.
+ */
+export function feeName(description: string): string {
+  return description.trim() === GENERIC_ORDER_DESCRIPTION ? 'Order' : description;
+}

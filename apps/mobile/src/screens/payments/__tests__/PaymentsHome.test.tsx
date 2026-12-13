@@ -23,6 +23,8 @@ import {
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { dueInAll, PaymentsHomeScreen } from '../PaymentsHomeScreen';
 import { obligationTitle } from '../PaymentsScreen';
+import { feeName } from '../../../features/money/format';
+import { todoItems } from '../../../features/home/todo';
 import { ReceiptScreen } from '../ReceiptScreen';
 import { historyRows, refundWords, rowAmount } from '../receipts-model';
 
@@ -312,7 +314,21 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(obligationTitle(fee as never, camp as never, () => 'Maya')).toBe(
       'Winter Break Camp · week 1 + 1 more · Maya',
     );
-    expect(obligationTitle(fee as never, undefined, () => 'Maya')).toBe('Registration order');
+    // Until the order is read it has the one name every screen uses for it (family walkthrough).
+    expect(obligationTitle(fee as never, undefined, () => 'Maya')).toBe('Order');
+  });
+
+  it('family walkthrough: the API\'s "Registration order" reads "Order" on every screen; other fees keep their words', () => {
+    expect(feeName('Registration order')).toBe('Order');
+    expect(feeName('Spring league team fee · Maya')).toBe('Spring league team fee · Maya');
+    const todo = todoItems({
+      obligations: [obligation({ description: 'Registration order' }) as never],
+      waivers: [],
+      invitations: [],
+      selfId: null,
+      now: new Date('2026-10-24T12:00:00.000Z'),
+    });
+    expect(todo.map((t) => (t.kind === 'pay' ? t.label : null))).toEqual(['Order']);
   });
 
   it('pure parts: only payments that went through, refunds after their payment, amounts', () => {

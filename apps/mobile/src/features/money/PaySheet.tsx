@@ -67,7 +67,7 @@ import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, radius, spacing, tabular, type, useTheme } from '../../ui/theme';
 import { DEV_CARD_SETUPS, DEV_PAYMENT_METHODS } from './dev';
-import { formatMoney } from './format';
+import { feeName, formatMoney } from './format';
 import { IN_APP_PAYMENT, usePayMethods, type PayMethod } from './pay-methods';
 import { PAYMENT_EFFECT_KEYS } from './payment-effects';
 import { PLAN_KEYS, scheduleLabel, splitLabel } from './plans';
@@ -311,7 +311,13 @@ export function PaySheet({
     <Sheet
       open={open && obligation !== null}
       onClose={onClose}
-      title={obligation ? `Pay for ${obligation.description}` : 'Pay'}
+      title={
+        obligation
+          ? feeName(obligation.description) === 'Order'
+            ? 'Pay for your order'
+            : `Pay for ${obligation.description}`
+          : 'Pay'
+      }
       locked={processing}
       returnFocusTo={returnFocusTo}
       headerContent={
@@ -320,7 +326,7 @@ export function PaySheet({
             <Artwork source={art} aspectRatio={1} style={styles.tileArt} />
             <View style={styles.tileWords}>
               <Text variant="headline" style={styles.tileTitle}>
-                {obligation.description}
+                {feeName(obligation.description)}
               </Text>
               <Text variant="footnote" tone="muted">
                 {subtitle}

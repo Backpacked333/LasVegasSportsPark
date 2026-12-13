@@ -31,7 +31,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { useTodoReads } from '../../features/home/todo';
 import { useMoneyDocuments, YearSummaryDocumentButton } from '../../features/money/documents';
-import { creditsTileWords, formatMoney } from '../../features/money/format';
+import { creditsTileWords, feeName, formatMoney } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
 import { dayWord } from '../../features/home/when';
@@ -114,7 +114,9 @@ function NextPayment({
       <Text style={styles.nextAmount}>
         {formatMoney(fee.totals.remainingMinor, fee.totals.currency)}
       </Text>
-      <Text style={styles.nextLine}>{[due, fee.description, who].filter(Boolean).join(' · ')}</Text>
+      <Text style={styles.nextLine}>
+        {[due, feeName(fee.description), who].filter(Boolean).join(' · ')}
+      </Text>
       {inAll ? (
         <Text style={styles.nextLine} testID="payments-due-in-all">
           {inAll}

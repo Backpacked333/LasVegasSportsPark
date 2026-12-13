@@ -20,7 +20,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
-import { formatMoney } from '../money/format';
+import { feeName, formatMoney } from '../money/format';
 import {
   useApiReads,
   useCalendarWindow,
@@ -136,13 +136,13 @@ export function todoItems(input: {
     .filter((o) => o.status === 'open' && o.totals.remainingMinor > 0)
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
     .map((o) => {
-      const words = feeWords(o.description, input.people);
+      const words = feeWords(feeName(o.description), input.people);
       return {
         kind: 'pay',
         id: `pay:${o.id}`,
         personId: words.personId ?? o.debtor.personId ?? input.selfId ?? '',
         title: words.title,
-        label: o.description,
+        label: feeName(o.description),
         obligation: o,
         amount: shortMoney(o.totals.remainingMinor, o.totals.currency),
       };
