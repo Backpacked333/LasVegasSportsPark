@@ -14,7 +14,12 @@ import {
   oneFacilityMe,
   personNames,
 } from '../../../features/operations/testing';
-import { FACILITY_A, createTestApp, facilityDirectoryOf } from '../../../testing/test-app';
+import {
+  FACILITY_A,
+  TEST_NOW,
+  createTestApp,
+  facilityDirectoryOf,
+} from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
 
 const COACH = '0192f1a0-0000-7000-8000-000000000002';
@@ -243,6 +248,26 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
       ).toBe(COACH),
     );
     expect(screen.getByLabelText('Whose availability')).toHaveValue(COACH);
+  });
+
+  it("SPK-STAFF-001 (walkthrough issue 15): another person's availability finishes loading while the clock moves between renders", async () => {
+    const user = userEvent.setup();
+    // A clock that moves a little on every read of it, as a real one does between renders.
+    let tick = 0;
+    const app = createTestApp({
+      routes: routes(),
+      now: () => new Date(TEST_NOW.getTime() + 37 * tick++),
+    });
+    render(app.at('/staff/availability'));
+    const coaches = await screen.findByRole('list', { name: 'Coaches' });
+    const casey = within(coaches).getByRole('listitem', { name: 'Casey Lee' });
+    await user.click(within(casey).getByRole('button', { name: 'Availability of Casey Lee' }));
+    expect(await screen.findByText('No windows')).toBeInTheDocument();
+    const reads = app.fake.requests.filter(
+      (r) => r.route === '/availability' && r.query.personId === COACH,
+    );
+    // One window for the hour: the same read, not one per render.
+    expect(new Set(reads.map((r) => `${r.query.from}|${r.query.to}`)).size).toBe(1);
   });
 
   it('records evidence for an official chosen from the directory', async () => {

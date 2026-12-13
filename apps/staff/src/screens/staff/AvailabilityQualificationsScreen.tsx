@@ -564,8 +564,12 @@ function AvailabilitySection({
     ...people,
   ];
   const personId = choice === 'me' ? myPersonId : choice === 'other' ? picked || null : choice;
-  const from = useMemo(() => new Date(now.getTime() - 86_400_000).toISOString(), [now]);
-  const to = useMemo(() => new Date(now.getTime() + 30 * 86_400_000).toISOString(), [now]);
+  // The window moves by the hour: `now` is a new instant on every render, and a read keyed on it
+  // started again each time the screen re-rendered (choosing another person re-renders while their
+  // names load), so "Loading availability…" never finished (walkthrough issue 15).
+  const hour = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+  const from = useMemo(() => new Date(hour - 86_400_000).toISOString(), [hour]);
+  const to = useMemo(() => new Date(hour + 30 * 86_400_000).toISOString(), [hour]);
   const windows = useApiQuery({
     path: '/availability',
     request: { query: { personId: personId ?? undefined, from, to, includeWithdrawn: 'true' } },
