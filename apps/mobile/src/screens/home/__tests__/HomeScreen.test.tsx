@@ -214,7 +214,7 @@ describe('SCR-C-03 Home', () => {
     expect(screen.queryByText(/device's time zone/)).toBeNull();
   });
 
-  it('SPK-UX-004 (family walkthrough issue 13): the card names the place the calendar names, the session\'s space before the offering\'s label', async () => {
+  it("SPK-UX-004 (family walkthrough issue 13): the card names the place the calendar names, the session's space before the offering's label", async () => {
     const app = createTestApp({
       routes: routes({
         'GET /me/family-calendar': ok(calendar([calendarItem({ place: 'Court 2' }), BOOKING_ITEM])),
@@ -415,6 +415,31 @@ describe('family walkthrough issue 1: one happening, everyone in it', () => {
     const listed = within(rows).getAllByRole('button');
     expect(listed).toHaveLength(1);
     expect(within(rows).getByText(/^(Sam and Leo|Leo and Sam) · to 11:00 AM$/)).toBeOnTheScreen();
+  });
+});
+
+describe('family walkthrough issue 29: settled action notices leave To do', () => {
+  it('SPK-UX-003: a waitlist offer already taken is no longer asked for on Home', async () => {
+    const OFFER = '0192f1a0-0000-7000-8000-00000000aa01';
+    const taken = notice({
+      kind: 'waitlist_offer',
+      title: 'A place is available',
+      body: 'Goalkeeper Basics has a place for Sam.',
+      subject: { type: 'waitlist_offer', id: OFFER },
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/inbox': inboxPage([taken]),
+        'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    await screen.findByTestId('next-activity-card');
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/me/waitlist-entries')).toBe(true),
+    );
+    await act(async () => undefined);
+    expect(screen.queryByText('A place is available')).toBeNull();
   });
 });
 

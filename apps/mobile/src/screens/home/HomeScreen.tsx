@@ -62,6 +62,7 @@ import {
   type TodayEntry,
 } from '../../features/today/entries';
 import { noticeTarget } from '../../features/today/notice-target';
+import { useSettledNotices } from '../../features/today/resolved-notices';
 import {
   availabilityRequestOf,
   noticeSection,
@@ -269,6 +270,8 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   const filterPeople = useFilterPeople(people);
   const { selected, select } = usePersonFilter(people);
   const inbox = useInbox();
+  // Action notices whose matter is settled leave To do (family walkthrough issue 29).
+  const settled = useSettledNotices(inbox.data?.items ?? []);
   const calendar = useCalendarWindow(now, SCHEDULE_WINDOW_DAYS, zone);
   const fixtures = useMyFixtures(calendarWindowQuery(now, 0, SCHEDULE_WINDOW_DAYS, zone));
   const teams = useMyTeams();
@@ -385,7 +388,8 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
     if (selected !== null && about.length > 0 && !about.includes(selected)) continue;
     bySection.set(section, [...(bySection.get(section) ?? []), item]);
   }
-  const notices = (section: NoticeSection) => bySection.get(section) ?? [];
+  const notices = (section: NoticeSection) =>
+    (bySection.get(section) ?? []).filter((n) => !settled.has(n.attemptId));
   // Notices already acted on in place by a To do row are not listed twice.
   const payIds = new Set(todo.obligations.map((o) => `/payments/${o.id}`));
   const actionNotices = notices('actions').filter(
