@@ -105,6 +105,11 @@ const RENTAL_KINDS = new Set(['rental', 'party']);
  * affected events or leaving them for staff resolution (an operational exception owned by the
  * scheduler queue), and lifted by an authorized release. Active closures block validation.
  */
+
+/** "1 event", "2 events": exception titles staff read (management walkthrough issue 7). */
+function eventsWord(n: number): string {
+  return `${n} ${n === 1 ? 'event' : 'events'}`;
+}
 @Injectable()
 export class ClosuresService implements ClosurePort {
   constructor(
@@ -282,7 +287,7 @@ export class ClosuresService implements ClosurePort {
           facilityId: closure.facility_id,
           category: CLOSURE_RESOLUTION_REQUIRED,
           severity: 'high',
-          title: `${unresolved.length} event(s) affected by a closure need resolution`,
+          title: `${eventsWord(unresolved.length)} affected by a closure ${unresolved.length === 1 ? 'needs' : 'need'} resolution`,
           affectedType: 'closure',
           affectedId: closureId,
           ownerQueue: 'scheduler',
@@ -579,7 +584,7 @@ export class ClosuresService implements ClosurePort {
               correlationId: input.correlationId ?? undefined,
             }
           : {
-              reason: `Closure lifted: ${displaced.length} event(s) it left for resolution held the closed area before the lift and still need resolution on a narrower exception.${liftReason}`,
+              reason: `Closure lifted: ${eventsWord(displaced.length)} it left for resolution held the closed area before the lift and still need resolution on a narrower exception.${liftReason}`,
               resolution: {
                 outcome: 'narrowed_on_lift',
                 closureId: closure.id,
@@ -600,7 +605,7 @@ export class ClosuresService implements ClosurePort {
         facilityId: closure.facility_id,
         category: CLOSURE_RESOLUTION_REQUIRED,
         severity: 'high',
-        title: `${displaced.length} event(s) blocked by a closure before it was lifted need resolution`,
+        title: `${eventsWord(displaced.length)} blocked by a closure before it was lifted ${displaced.length === 1 ? 'needs' : 'need'} resolution`,
         affectedType: 'closure',
         affectedId: closure.id,
         ownerQueue: 'scheduler',

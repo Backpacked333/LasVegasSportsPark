@@ -820,13 +820,13 @@ describe('closure lift after left-for-resolution events started (SPK-AT-021, SPK
       details: { eventIds: displaced, supersedes: [exceptionId] },
     });
     expect(narrowed!.title).toBe(
-      '2 event(s) blocked by a closure before it was lifted need resolution',
+      '2 events blocked by a closure before it was lifted need resolution',
     );
     expect(await resolvedAudits(exceptionId)).toEqual([
       {
         actor: expect.objectContaining({ kind: 'system', actorLabel: 'scheduling.closure_lifted' }),
         reason:
-          'Closure lifted: 2 event(s) it left for resolution held the closed area before the lift and still need resolution on a narrower exception.',
+          'Closure lifted: 2 events it left for resolution held the closed area before the lift and still need resolution on a narrower exception.',
       },
     ]);
     expect((await liftAudit(closureId)).details).toEqual({
