@@ -595,7 +595,7 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
     expect(summary.dead).toBe(0);
   });
 
-  it("SPK-COMMS-005 (family walkthrough issue 40): a game called off that was still to come stays in the team's upcoming games, as canceled", async () => {
+  it("SPK-COMMS-005 (family walkthrough issues 37 and 40): a game called off that was still to come keeps its time and stays, as canceled, in the team's upcoming games and the family's games", async () => {
     const created = await post('/fixtures', leagueManager, {
       seasonId: season.seasonId,
       homeEntryId: lions.teamEntryId,
@@ -624,6 +624,16 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
       workspace.body.upcomingFixtures as Array<{ fixture: { id: string; status: string } }>
     ).find((u) => u.fixture.id === id);
     expect(listed?.fixture.status).toBe('canceled');
+    // family walkthrough issue 37: the family's games of that day list it as canceled, so the
+    // app can show the called-off game itself (handoff 3g), not only a one-line notice
+    const mine = await t.http
+      .get('/v1/me/fixtures')
+      .query({ from: at('2027-02-20', '00:00'), to: at('2027-02-21', '00:00') })
+      .set(lions.captain.header);
+    expect(mine.status).toBe(200);
+    expect(
+      (mine.body as Array<{ id: string; status: string }>).find((f) => f.id === id)?.status,
+    ).toBe('canceled');
   });
 
   it('R2-TENANCY-INPUT-02: two 200-character team names give a fixture event title within the scheduling title limit (the notice titles communications builds from it are not covered here)', async () => {
