@@ -810,7 +810,7 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
     await drain(t);
   });
 
-  it('SPK-PAY-018 (family walkthrough issue 32): after a declined first charge the payer reads the fee owed again among their open fees, with the replaced fee\'s source, description, amount and due date, and neither the plan nor its first part is open', async () => {
+  it("SPK-PAY-018 (family walkthrough issue 32): after a declined first charge the payer reads the fee owed again among their open fees, with the replaced fee's source, description, amount and due date, and neither the plan nor its first part is open", async () => {
     const { dana, maya, cardId } = await family(FakeSetupTokens.declines);
     const obligationId = await fee(maya);
     const replaced = await t.http.get(`/v1/obligations/${obligationId}`).set(dana.header);

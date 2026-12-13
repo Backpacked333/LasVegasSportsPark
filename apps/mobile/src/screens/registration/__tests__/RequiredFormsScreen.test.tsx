@@ -125,7 +125,9 @@ describe('SCR-C-13 RequiredFormsScreen', () => {
     // The app never names a signer: the API records the signed-in customer.
     expect(sent?.body).not.toHaveProperty('signedByPersonId');
     expect(sent?.headers['idempotency-key']).toMatch(/^key-/);
-    expect(await screen.findByLabelText(/^Signed on [A-Z][a-z]{2} [0-9]{1,2}, 20[0-9]{2}$/)).toBeOnTheScreen();
+    expect(
+      await screen.findByLabelText(/^Signed on [A-Z][a-z]{2} [0-9]{1,2}, 20[0-9]{2}$/),
+    ).toBeOnTheScreen();
     expect(await screen.findByLabelText('1 of 2 activity forms signed')).toBeOnTheScreen();
     // Signing closes the sheet; Ben's form still waits to be read and signed.
     expect(screen.queryByTestId('sheet')).toBeNull();

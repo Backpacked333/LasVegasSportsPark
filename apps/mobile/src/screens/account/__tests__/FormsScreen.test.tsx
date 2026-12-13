@@ -285,38 +285,41 @@ describe('SCR-C-30 FormsScreen', () => {
 describe('family walkthrough issue 8: Forms lists what To do lists', () => {
   it('SPK-REG-009: a form a coming activity asks for, not signed yet, is listed to sign here, named with its child and activity', async () => {
     const OFFERING = '0192f1a0-0000-7000-8000-00000000b001';
-    const app = formsApp({ [SELF]: DEFAULT_LISTS[SELF] as unknown[], [CHILD]: [] }, {
-      'GET /me/family-calendar': ok({
-        from: '2026-10-24T07:00:00.000Z',
-        to: '2026-11-07T07:00:00.000Z',
-        participants: [SELF, CHILD],
-        items: [
-          {
-            id: `enrollment:x:${CHILD}`,
-            personId: CHILD,
-            kind: 'enrollment_session',
-            enrollmentId: '0192f1a0-0000-7000-8000-00000000d001',
-            sessionBookingId: null,
-            bookingKind: null,
-            offeringId: OFFERING,
-            sessionId: '0192f1a0-0000-7000-8000-00000000c001',
-            title: 'Junior Skills',
-            place: null,
-            start: '2026-10-25T17:00:00.000Z',
-            end: '2026-10-25T18:00:00.000Z',
-            status: 'confirmed',
-            facilityId: null,
-            timezone: 'America/Los_Angeles',
-          },
-        ],
-        overlaps: [],
-      }),
-      'GET /offerings/{id}': ok({
-        id: OFFERING,
-        name: 'Junior Skills',
-        requiredFormPolicyVersionIds: [PHOTO],
-      }),
-    });
+    const app = formsApp(
+      { [SELF]: DEFAULT_LISTS[SELF] as unknown[], [CHILD]: [] },
+      {
+        'GET /me/family-calendar': ok({
+          from: '2026-10-24T07:00:00.000Z',
+          to: '2026-11-07T07:00:00.000Z',
+          participants: [SELF, CHILD],
+          items: [
+            {
+              id: `enrollment:x:${CHILD}`,
+              personId: CHILD,
+              kind: 'enrollment_session',
+              enrollmentId: '0192f1a0-0000-7000-8000-00000000d001',
+              sessionBookingId: null,
+              bookingKind: null,
+              offeringId: OFFERING,
+              sessionId: '0192f1a0-0000-7000-8000-00000000c001',
+              title: 'Junior Skills',
+              place: null,
+              start: '2026-10-25T17:00:00.000Z',
+              end: '2026-10-25T18:00:00.000Z',
+              status: 'confirmed',
+              facilityId: null,
+              timezone: 'America/Los_Angeles',
+            },
+          ],
+          overlaps: [],
+        }),
+        'GET /offerings/{id}': ok({
+          id: OFFERING,
+          name: 'Junior Skills',
+          requiredFormPolicyVersionIds: [PHOTO],
+        }),
+      },
+    );
     render(<FormsScreen />, { wrapper: app.wrapper });
     const card = await screen.findByTestId('forms-to-sign-activity');
     expect(within(card).getByText('Photo consent')).toBeOnTheScreen();

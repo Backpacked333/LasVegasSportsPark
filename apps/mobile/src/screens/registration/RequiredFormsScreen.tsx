@@ -301,7 +301,10 @@ function FormCard({
     <View style={styles.card} testID={`form-${policyVersionId}-${participantPersonId}`}>
       <Text variant="headline">{policy ? `${title} (version ${policy.version})` : title}</Text>
       {signedAt ? (
-        <StatusBadge tone="success" label={`Signed on ${formatCalendarDate(localDayKey(signedAt, zone))}`} />
+        <StatusBadge
+          tone="success"
+          label={`Signed on ${formatCalendarDate(localDayKey(signedAt, zone))}`}
+        />
       ) : canSign ? (
         <StatusBadge tone="pending" label="Needs your signature" />
       ) : (

@@ -249,7 +249,7 @@ describe('SCR-C-28 StandingsScreen', () => {
     expect(app.requestsTo('GET', '/seasons/{id}/standings')).toHaveLength(0);
   });
 
-  it('DEC-078 (family walkthrough issue 4): with tournaments on, the division\'s pools are listed, the team\'s own first, and a pool opens its table', async () => {
+  it("DEC-078 (family walkthrough issue 4): with tournaments on, the division's pools are listed, the team's own first, and a pool opens its table", async () => {
     const other = pool({
       id: '0192f1a0-0000-7000-8000-00000000c0c2',
       name: 'Pool B',

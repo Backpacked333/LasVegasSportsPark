@@ -502,7 +502,7 @@ describe('SCR-C-27 TeamEntryScreen', () => {
     expect(screen.queryByRole('radio', { name: /^Adult Coed League: Fall 2026/ })).toBeNull();
   });
 
-  it('empty: every season\'s entries closed reads as no season open for new teams', async () => {
+  it("empty: every season's entries closed reads as no season open for new teams", async () => {
     renderEntry(null, {
       'GET /seasons': {
         status: 200,

@@ -301,9 +301,7 @@ describe('Pay sheet: instalments chosen when paying (SPK-PAY-018 Proposed, PA-16
     expect(within(sheet).queryByTestId('pay-plan-made')).toBeNull();
     expect(within(sheet).queryByTestId('pay-plan')).toBeNull();
     expect(within(sheet).getByTestId('pay-amount')).toHaveTextContent('$120.00');
-    fireEvent.press(
-      await within(sheet).findByRole('button', { name: 'Pay $120.00 with 8810' }),
-    );
+    fireEvent.press(await within(sheet).findByRole('button', { name: 'Pay $120.00 with 8810' }));
     await waitFor(() => expect(onPaid).toHaveBeenCalledTimes(1));
     const pay = app.fake.requests.find((r) => r.route === '/obligations/{id}/payments');
     expect(pay?.params.id).toBe(RESTORED);
@@ -311,8 +309,16 @@ describe('Pay sheet: instalments chosen when paying (SPK-PAY-018 Proposed, PA-16
   });
 
   it('feeOwedAgain: the open balance made from the replaced fee, never another one', () => {
-    const same = obligation({ ...fee, id: '0192f1a0-0000-7000-8000-00000000b0b3', dueAt: fee.dueAt });
-    const other = obligation({ ...fee, id: '0192f1a0-0000-7000-8000-00000000b0b4', description: 'Camp' });
+    const same = obligation({
+      ...fee,
+      id: '0192f1a0-0000-7000-8000-00000000b0b3',
+      dueAt: fee.dueAt,
+    });
+    const other = obligation({
+      ...fee,
+      id: '0192f1a0-0000-7000-8000-00000000b0b4',
+      description: 'Camp',
+    });
     expect(feeOwedAgain(fee as never, [other, same] as never)?.id).toBe(same.id);
     expect(feeOwedAgain(fee as never, [fee, other] as never)).toBeNull();
   });

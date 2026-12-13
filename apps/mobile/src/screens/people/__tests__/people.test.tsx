@@ -518,7 +518,9 @@ describe('handoff M 3e Child profile', () => {
       }),
     });
     render(<ChildProfileScreen personId={CHILD} />, { wrapper: on.wrapper });
-    fireEvent.press(await screen.findByRole('button', { name: 'Coach feedback. Nothing shared yet' }));
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'Coach feedback. Nothing shared yet' }),
+    );
     expect(mockPush).toHaveBeenCalledWith('/youth-feedback');
     expect(feedbackWords(2)).toBe('2 shared with you');
   });
@@ -758,9 +760,7 @@ describe('handoff M 3h Add a child', () => {
     const join = app.fake.requests.find((r) => r.route === '/households/{id}/members');
     expect(join?.params.id).toBe(HOUSEHOLD);
     expect(join?.body).toEqual({ personId: created.id });
-    const order = app.fake.requests
-      .filter((r) => r.method === 'POST')
-      .map((r) => r.route);
+    const order = app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route);
     expect(order).toEqual(['/people', '/relationships', '/households/{id}/members']);
     // The account is read again, so the new chip appears everywhere.
     expect(app.fake.requests.filter((r) => r.route === '/me').length).toBeGreaterThan(1);

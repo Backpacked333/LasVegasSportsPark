@@ -307,9 +307,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     ).toBeOnTheScreen();
 
     fireEvent.press(screen.getByRole('radio', { name: 'Going' }));
-    expect(await screen.findByTestId('rsvp-recorded')).toHaveTextContent(
-      'Answer recorded: Going.',
-    );
+    expect(await screen.findByTestId('rsvp-recorded')).toHaveTextContent('Answer recorded: Going.');
     expect(screen.getByRole('radio', { name: 'Going' })).toHaveProp(
       'accessibilityState',
       expect.objectContaining({ checked: true }),
@@ -635,10 +633,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     await act(async () => answerMe());
     // Known now: the answer is the viewer's own, shown in the RSVP control, and no family list.
     await waitForAbsent(() => screen.queryByTestId('fixture-family-answers'), 'Family answers');
-    expect(within(card).getByTestId('rsvp-current')).toHaveProp(
-      'accessibilityLabel',
-      'Not going',
-    );
+    expect(within(card).getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Not going');
 
     screen.unmount();
     renderFixture({

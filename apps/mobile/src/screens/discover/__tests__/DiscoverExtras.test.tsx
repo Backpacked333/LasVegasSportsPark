@@ -372,7 +372,9 @@ describe('family walkthrough issues 6 and 39: chips with something behind them, 
     fireEvent.press(within(applied).getByRole('button', { name: 'This week, filter on' }));
     await waitFor(() => expect(screen.queryByTestId('discover-applied')).toBeNull());
     expect(
-      appliedFilters({ when: null, filter: { format: '7v7', from: '', to: '' } }).map((f) => f.label),
+      appliedFilters({ when: null, filter: { format: '7v7', from: '', to: '' } }).map(
+        (f) => f.label,
+      ),
     ).toEqual(['7v7']);
   });
 });

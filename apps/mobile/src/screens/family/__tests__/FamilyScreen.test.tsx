@@ -231,7 +231,7 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/me/access-grants')).toBe(false);
   });
 
-  it("SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never \"ask the front desk\"; pickup (DEC-075, DEC-005), other adults' permissions (DEC-004) and ending them (DEC-089) stay pending", async () => {
+  it('SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never "ask the front desk"; pickup (DEC-075, DEC-005), other adults\' permissions (DEC-004) and ending them (DEC-089) stay pending', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByTestId('family-add-child'));

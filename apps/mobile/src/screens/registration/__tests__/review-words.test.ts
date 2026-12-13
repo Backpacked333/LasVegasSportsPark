@@ -20,7 +20,7 @@ describe('review words (family walkthrough issue 17)', () => {
     expect(heldForWords(['Loading name…'], 1)).toBe('The place');
   });
 
-  it('SPK-UX-010: a field rental\'s line is a booking, a program\'s a registration', () => {
+  it("SPK-UX-010: a field rental's line is a booking, a program's a registration", () => {
     expect(lineLabel(line, () => null, 'rental')).toBe('Booking');
     expect(lineLabel(line, () => null, 'membership')).toBe('Membership');
     expect(lineLabel(line, () => null, 'season')).toBe('Registration');

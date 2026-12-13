@@ -452,7 +452,8 @@ export function appliedFilters({
   else if (when === 'month') out.push({ key: 'when', label: 'This month' });
   else if (filter.from && filter.to)
     out.push({ key: 'when', label: shortRange(filter.from, filter.to) });
-  else if (filter.from) out.push({ key: 'when', label: `From ${shortRange(filter.from, filter.from)}` });
+  else if (filter.from)
+    out.push({ key: 'when', label: `From ${shortRange(filter.from, filter.from)}` });
   else if (filter.to) out.push({ key: 'when', label: `Until ${shortRange(filter.to, filter.to)}` });
   if (filter.format) out.push({ key: 'format', label: filter.format });
   return out;
@@ -499,7 +500,12 @@ export function DiscoverScreen() {
   // matches"). Until the list is known, or when it is empty, every chip stays.
   const [kindsListed, setKindsListed] = useState<ReadonlySet<string> | null>(null);
   const unfiltered =
-    kind === null && search === '' && when === null && filter.format === '' && !filter.from && !filter.to;
+    kind === null &&
+    search === '' &&
+    when === null &&
+    filter.format === '' &&
+    !filter.from &&
+    !filter.to;
   useEffect(() => {
     if (!unfiltered || !pages.data || pages.hasNextPage || pages.data.length === 0) return;
     setKindsListed(new Set(pages.data.map((o) => o.kind)));

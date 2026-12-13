@@ -66,9 +66,7 @@ export function HomePickedFor({ personId, name }: { personId: string; name: stri
         title={offering.name}
         // The age is the one the activity counts, on its reference date, said with that date
         // as Explore says it (tour issue 3-7): never read as the age today.
-        meta={[
-          `${ageOnDate(name, reason.ageYears, reason.referenceDate)}. Suggested by age only.`,
-        ]}
+        meta={[`${ageOnDate(name, reason.ageYears, reason.referenceDate)}. Suggested by age only.`]}
         onPress={() => router.push(registrationRoutes.offering(offering.id) as Href)}
         accessibilityHint="Opens the activity details. Whether someone can take part is checked when you register."
         testID={`home-suggestion-${offering.id}`}
