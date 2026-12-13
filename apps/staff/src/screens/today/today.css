@@ -268,10 +268,13 @@
 .board-legend i[data-legend='closed'] {
   background: repeating-linear-gradient(135deg, var(--night-warn) 0 2px, transparent 2px 4px);
 }
+/* The "Now" column keeps room for its word and the row's state: at minmax(0, 1fr) a narrow board
+   gave it nothing, and the header's "Now" ran over the timeline's first hour (walkthrough
+   issue 16). The timeline gives way first. */
 .board-head,
 .board > li {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) minmax(160px, 300px) 130px;
+  grid-template-columns: 110px minmax(5.5rem, 1fr) minmax(120px, 300px) 130px;
   gap: 14px;
   align-items: center;
   padding: 9px 18px;
