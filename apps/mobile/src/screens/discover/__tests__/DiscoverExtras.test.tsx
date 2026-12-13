@@ -17,6 +17,7 @@ import {
   page,
 } from '../../../features/registration/testing/fixtures';
 import {
+  appliedFilters,
   DiscoverScreen,
   exploreQuery,
   forPerson,
@@ -347,5 +348,31 @@ describe('M 1d Explore: shop for one child', () => {
     expect(grouped[0]?.members.map((m) => m.id)).toEqual([week1.id, week2.id]);
     expect(forPerson([FUTSAL, TOTS], { age: null })).toHaveLength(2);
     expect(forPerson([FUTSAL, TOTS], { age: 4 }).map((o) => o.name)).toEqual(['Tiny Tots']);
+  });
+});
+
+describe('family walkthrough issues 6 and 39: chips with something behind them, filters said on the page', () => {
+  it('SPK-CAT-002: once the whole list is read, a type with nothing published has no chip', async () => {
+    const app = createRegistrationTestApp({ routes: exploreRoutes() });
+    render(<DiscoverScreen />, { wrapper: app.wrapper });
+    const chips = await screen.findByTestId('discover-categories');
+    await waitFor(() => expect(within(chips).queryByRole('button', { name: 'Trials' })).toBeNull());
+    expect(within(chips).getByRole('button', { name: 'Camps' })).toBeOnTheScreen();
+    expect(within(chips).getByRole('button', { name: 'Classes' })).toBeOnTheScreen();
+    expect(within(chips).queryByRole('button', { name: 'Leagues' })).toBeNull();
+    expect(within(chips).queryByRole('button', { name: 'Coaching' })).toBeNull();
+  });
+
+  it('SPK-UX-010: "This week" chosen in the sheet is said under the chips and taken off there', async () => {
+    const app = createRegistrationTestApp({ routes: exploreRoutes() });
+    render(<DiscoverScreen />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByTestId('discover-filters'));
+    fireEvent.press(await screen.findByRole('button', { name: 'This week' }));
+    const applied = await screen.findByTestId('discover-applied');
+    fireEvent.press(within(applied).getByRole('button', { name: 'This week, filter on' }));
+    await waitFor(() => expect(screen.queryByTestId('discover-applied')).toBeNull());
+    expect(
+      appliedFilters({ when: null, filter: { format: '7v7', from: '', to: '' } }).map((f) => f.label),
+    ).toEqual(['7v7']);
   });
 });

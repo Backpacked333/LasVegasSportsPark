@@ -33,7 +33,7 @@
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -439,6 +439,25 @@ function RowSkeletons() {
   );
 }
 
+/** The filters chosen in the sheet, each in words, for the line under the chips. */
+export function appliedFilters({
+  when,
+  filter,
+}: {
+  when: WhenChoice | null;
+  filter: DiscoverFilter;
+}): { key: 'when' | 'format'; label: string }[] {
+  const out: { key: 'when' | 'format'; label: string }[] = [];
+  if (when === 'week') out.push({ key: 'when', label: 'This week' });
+  else if (when === 'month') out.push({ key: 'when', label: 'This month' });
+  else if (filter.from && filter.to)
+    out.push({ key: 'when', label: shortRange(filter.from, filter.to) });
+  else if (filter.from) out.push({ key: 'when', label: `From ${shortRange(filter.from, filter.from)}` });
+  else if (filter.to) out.push({ key: 'when', label: `Until ${shortRange(filter.to, filter.to)}` });
+  if (filter.format) out.push({ key: 'format', label: filter.format });
+  return out;
+}
+
 export function DiscoverScreen() {
   const styles = useStyles();
   const { session, services } = useApp();
@@ -475,6 +494,19 @@ export function DiscoverScreen() {
     },
     enabled: session.status !== 'loading' && canBrowse,
   });
+  // The kinds the whole unfiltered list holds, once it is all loaded: a chip for a kind with
+  // nothing published is not offered (family walkthrough issue 6: four chips each led to "Nothing
+  // matches"). Until the list is known, or when it is empty, every chip stays.
+  const [kindsListed, setKindsListed] = useState<ReadonlySet<string> | null>(null);
+  const unfiltered =
+    kind === null && search === '' && when === null && filter.format === '' && !filter.from && !filter.to;
+  useEffect(() => {
+    if (!unfiltered || !pages.data || pages.hasNextPage || pages.data.length === 0) return;
+    setKindsListed(new Set(pages.data.map((o) => o.kind)));
+  }, [unfiltered, pages.data, pages.hasNextPage]);
+  const offeredCategories = categories.filter(
+    (c) => kindsListed === null || kindsListed.has(c.kind) || c.kind === kind,
+  );
   const zone = useKnownFacilityZone(pages.data?.[0]?.facility.timezone).zone;
   const lookingFor = useLookingFor(zone);
   const person = signedIn ? lookingFor.selected : null;
@@ -673,7 +705,7 @@ export function DiscoverScreen() {
       <View style={styles.categories}>
         <ChipRow label="Activity type" testID="discover-categories">
           <Chip label="All" selected={kind === null} onPress={() => setKind(null)} />
-          {categories.map((c) => (
+          {offeredCategories.map((c) => (
             <Chip
               key={c.kind}
               label={c.label}
@@ -683,6 +715,35 @@ export function DiscoverScreen() {
           ))}
         </ChipRow>
       </View>
+      {appliedFilters({ when, filter }).length > 0 ? (
+        // Family walkthrough issue 39: a filter chosen in the sheet is said on the page, each
+        // with its own way off, and why "Picked for <child>" is not shown meanwhile.
+        <View style={styles.gutter} testID="discover-applied">
+          <ChipRow label="Filters on" testID="discover-applied-chips" inset={0}>
+            {appliedFilters({ when, filter }).map((f) => (
+              <Chip
+                key={f.key}
+                label={`${f.label} ✕`}
+                accessibilityLabel={`${f.label}, filter on`}
+                accessibilityHint="Removes this filter"
+                selected
+                onPress={() => {
+                  if (f.key === 'format') setFilter((x) => ({ ...x, format: '' }));
+                  else {
+                    setWhen(null);
+                    setFilter((x) => ({ ...x, from: '', to: '' }));
+                  }
+                }}
+              />
+            ))}
+          </ChipRow>
+          {person && !person.self && (picked.data?.items.length ?? 0) > 0 ? (
+            <Text variant="footnote" tone="muted">
+              {`What's picked for ${person.givenName} shows again once the filters are off.`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {pickedItems.length > 0 && person ? (
         <View style={styles.section} testID="discover-picked">
           <Text variant="title3" heading style={styles.gutter}>
