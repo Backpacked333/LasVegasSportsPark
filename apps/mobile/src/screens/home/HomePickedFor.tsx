@@ -16,9 +16,6 @@ import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { ageOnDate } from '../../features/registration/format';
-import { useKnownFacilityZone } from '../../features/today/known-zone';
-import { localDayKey } from '../../features/today/time';
-import { useNow } from '../../providers/AppProviders';
 import { registrationRoutes } from '../../features/registration/routes';
 import { MediaCard } from '../../ui/MediaCard';
 import { layout, makeStyles, spacing } from '../../ui/theme';
@@ -52,7 +49,6 @@ export function pickedForPerson(me: Schema<'Me'> | undefined): string | null {
 export function HomePickedFor({ personId, name }: { personId: string; name: string }) {
   const router = useRouter();
   const styles = useStyles();
-  const today = localDayKey(useNow(60_000), useKnownFacilityZone().zone);
   const suggestions = useApiQuery({
     path: '/me/offering-suggestions',
     request: { query: { participantPersonId: personId, limit: HOME_SUGGESTIONS } },
@@ -71,7 +67,7 @@ export function HomePickedFor({ personId, name }: { personId: string; name: stri
         // The age is the one the activity counts, on its reference date, said with that date
         // as Explore says it (tour issue 3-7): never read as the age today.
         meta={[
-          `${ageOnDate(name, reason.ageYears, reason.referenceDate, today)}. Suggested by age only.`,
+          `${ageOnDate(name, reason.ageYears, reason.referenceDate)}. Suggested by age only.`,
         ]}
         onPress={() => router.push(registrationRoutes.offering(offering.id) as Href)}
         accessibilityHint="Opens the activity details. Whether someone can take part is checked when you register."

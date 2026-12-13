@@ -92,13 +92,23 @@ export function quoteUsable(quote: Pick<Quote, 'status' | 'expiresAt'>, now: Dat
 }
 
 /** The words of a quote line on Review. */
+/** What a cart line of this kind of activity is called when no week names it. */
+const LINE_WORD: Partial<Record<Offering['kind'], string>> = {
+  rental: 'Booking',
+  party: 'Party booking',
+  membership: 'Membership',
+  package: 'Class pack',
+};
+
 export function lineLabel(
   line: QuoteLine,
   weekNameOf: (offeringId: string) => string | null,
+  kind?: Offering['kind'] | null,
 ): string {
   if (line.lineKind === 'addon') return line.addon?.name ?? line.description;
   if (line.lineKind === 'uniform') return line.uniform?.name ?? 'Uniform';
-  return weekNameOf(line.offeringId) ?? 'Registration';
+  // A field rental is a booking, not a "Registration" (family walkthrough issue 17).
+  return weekNameOf(line.offeringId) ?? (kind ? LINE_WORD[kind] : undefined) ?? 'Registration';
 }
 
 export interface FormRow {
@@ -311,8 +321,10 @@ export function ReviewStep({
     if (offerEndsAt) return `${heldFor} held until the offer ends · ${countdown(offerEndsAt, now)}`;
     if (held && basket?.holdExpiresAt)
       return `${heldFor} held for ${countdown(basket.holdExpiresAt, now)}`;
-    if (status === 'needs_forms') return `Sign the form below to hold ${heldFor}`;
-    if (status === 'working') return `Holding ${heldFor}…`;
+    // Mid-sentence the account holder's place is "your place" (heldFor starts "Your" for them).
+    const inSentence = heldFor.replace(/^Your /u, 'your ');
+    if (status === 'needs_forms') return `Sign the form below to hold ${inSentence}`;
+    if (status === 'working') return `Holding ${inSentence}…`;
     return null;
   })();
   const registrationLines = quote?.lines.filter((l) => l.lineKind === 'registration') ?? [];
@@ -375,7 +387,7 @@ export function ReviewStep({
                     <View key={line.id} style={styles.line}>
                       {line.lineKind === 'uniform' && uniform ? (
                         <Row
-                          label={lineLabel(line, weekNameOf)}
+                          label={lineLabel(line, weekNameOf, offering?.kind)}
                           value={
                             line.uniform?.charged === false
                               ? 'Not charged'
@@ -398,8 +410,8 @@ export function ReviewStep({
                         <Row
                           label={
                             registrationLines.length > 1 && line.lineKind === 'registration'
-                              ? `${lineLabel(line, weekNameOf)} · ${nameOf(line.participantPersonId)}`
-                              : lineLabel(line, weekNameOf)
+                              ? `${lineLabel(line, weekNameOf, offering?.kind)} · ${nameOf(line.participantPersonId)}`
+                              : lineLabel(line, weekNameOf, offering?.kind)
                           }
                           value={money(line.totalMinor + line.discountMinor)}
                         />

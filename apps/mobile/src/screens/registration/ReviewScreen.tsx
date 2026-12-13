@@ -20,6 +20,7 @@ import { RequireSession } from '../../session/RequireSession';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { useTheme } from '../../ui/theme';
 import { ReviewController } from './register/ReviewController';
+import { heldForWords } from './RegisterFlowScreen';
 import { namesList } from './register/WhoStep';
 
 type Basket = Schema<'Basket'>;
@@ -45,7 +46,7 @@ function CartReview({ basket, offerEndsAt }: { basket: Basket; offerEndsAt?: str
       waiting={false}
       offering={offering ?? (camp ? (first ?? null) : null)}
       subtitle={`For ${namesList(people.map(nameOf))}`}
-      heldFor={`${namesList(people.map(nameOf))}'s ${lines.length > 1 ? 'places' : 'place'}`}
+      heldFor={heldForWords(people.map(nameOf), lines.length)}
       weekNameOf={(id) => {
         const o = offerings[id]?.data;
         if (!o || offeringIds.length < 2) return null;

@@ -20,6 +20,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { possessive } from '../../copy/grammar';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -97,8 +98,8 @@ export function whenLine(
 
 /** "Maya's place", "Maya and Leo's places", "Maya's places" (two weeks). */
 export function heldForWords(names: readonly string[], lines: number): string {
-  const who = namesList(names);
-  return `${who}'s ${lines > 1 ? 'places' : 'place'}`;
+  // "Your place" for the account holder, never "You's place" (family walkthrough issue 17).
+  return `${possessive(namesList(names))} ${lines > 1 ? 'places' : 'place'}`;
 }
 
 function Flow({ offering, personParam }: { offering: Offering; personParam: string | null }) {
