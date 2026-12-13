@@ -810,6 +810,41 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
     await drain(t);
   });
 
+  it('SPK-PAY-018 (family walkthrough issue 32): after a declined first charge the payer reads the fee owed again among their open fees, with the replaced fee\'s source, description, amount and due date, and neither the plan nor its first part is open', async () => {
+    const { dana, maya, cardId } = await family(FakeSetupTokens.declines);
+    const obligationId = await fee(maya);
+    const replaced = await t.http.get(`/v1/obligations/${obligationId}`).set(dana.header);
+    expect(replaced.status).toBe(200);
+    const res = await choose(dana, obligationId, { paymentMethodId: cardId });
+    expect(res.status).toBe(201);
+    expect(res.body.plan.status).toBe('canceled');
+    expect(res.body.firstPayment.payment.status).toBe('failed');
+    expect(res.body.firstPayment.obligation.status).toBe('canceled');
+    const open = await t.http
+      .get('/v1/obligations')
+      .query({ debtorPersonId: maya, status: 'open' })
+      .set(dana.header);
+    expect(open.status).toBe(200);
+    const items = open.body.items as Array<Record<string, unknown>>;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      status: 'open',
+      source: replaced.body.source,
+      description: replaced.body.description,
+      dueAt: replaced.body.dueAt,
+      totals: { amountMinor: 12_000, remainingMinor: 12_000, currency: 'USD' },
+    });
+    expect(items[0]?.id).not.toBe(obligationId);
+    // The replaced fee and the plan's first part are closed: paying either is refused.
+    for (const closed of [obligationId, res.body.firstPayment.obligation.id as string]) {
+      const again = await post(t, `/v1/obligations/${closed}/payments`, dana.header, {
+        paymentMethodToken: FakePaymentTokens.succeed,
+      });
+      expect(again.status).toBe(409);
+    }
+    await drain(t);
+  });
+
   it('SPK-PAY-018, SPK-PAY-007: an unknown first charge undoes nothing; once reconciliation settles it as failed the plan is undone and the fee owed again, once', async () => {
     const { dana, maya, cardId } = await family();
     const obligationId = await fee(maya);

@@ -24,8 +24,13 @@
  *   Choosing "3 × $40" shows "Today, then 2 monthly", the dates and amounts of the later charges
  *   and what paying agrees to, and the button reads "Pay $40.00 today". Paying sends one command
  *   (`POST /v1/obligations/{id}/installment-plan`: the plan on the chosen saved card and the first
- *   charge). If that first charge is declined the plan stands and the sheet goes on to pay its
- *   first instalment as an ordinary balance with another card.
+ *   charge). If that first charge is declined the API undoes the plan in the same unit of work
+ *   (`PayTimePlanUndo`: the plan and its parts canceled, the fee owed again in full as a new
+ *   balance with the same source, description, amount and due date): the sheet says "You weren't
+ *   charged" and that no plan was set up, finds the fee owed again (`feeOwedAgain`) and offers to
+ *   pay it in full with the next card, so the family is where they started (family walkthrough
+ *   issue 32). Only when the API kept the plan (money already on it, a decision for finance) does
+ *   the sheet go on to pay its first instalment as an ordinary balance.
  * - **Payment methods** (DEC-019, the provider is not selected; `pay-methods.ts`): release builds
  *   show "Paying in the app isn't available yet. Pay at the front desk for now." and no Pay
  *   button. "Or pay at the front desk" is always shown. Development builds pay with:
@@ -43,6 +48,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { Pressable, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
+import { useApi } from '../../providers/AppProviders';
 import { useApiQuery } from '../../api/useApiQuery';
 import { activityArtwork } from '../../artwork/manifest';
 import { useKnownFacilityZone } from '../today/known-zone';
@@ -71,6 +77,31 @@ import { PAY_AT_DESK_MESSAGE, PAY_AT_DESK_SUPPORT } from './surfaces';
 
 type Obligation = Schema<'Obligation'>;
 type PaymentOutcome = Schema<'PaymentOutcome'>;
+
+/**
+ * The fee owed again after a declined first charge undid a plan (SPK-PAY-018): among the debtor's
+ * open balances, the one the API made from the replaced fee (same source when it names one, and
+ * the same description, amount, currency and due date). Null when none matches (pure, for tests).
+ */
+export function feeOwedAgain(replaced: Obligation, open: readonly Obligation[]): Obligation | null {
+  return (
+    open.find(
+      (o) =>
+        o.id !== replaced.id &&
+        o.status === 'open' &&
+        o.source.kind === replaced.source.kind &&
+        o.source.id === replaced.source.id &&
+        o.description === replaced.description &&
+        o.totals.amountMinor === replaced.totals.amountMinor &&
+        o.totals.currency === replaced.totals.currency &&
+        o.dueAt === replaced.dueAt,
+    ) ?? null
+  );
+}
+
+/** Said when a declined first charge undid the plan: nothing changed. */
+export const PLAN_NOT_SET_UP =
+  'No payment plan was set up, so the fee is due in full as before. Pay it with another card, or at the front desk.';
 
 /** The methods this build can pay with: the fake provider's scenarios in development, none in release. */
 export const PAY_METHODS: readonly { token: string; label: string }[] = DEV_PAYMENT_METHODS ?? [];
@@ -104,6 +135,7 @@ export function PaySheet({
   const { colors } = useTheme();
   const router = useRouter();
   const offline = useConnectivity().reachable === false;
+  const api = useApi();
   const pay = useApiCommand('post', '/obligations/{id}/payments', {
     invalidate: PAYMENT_EFFECT_KEYS,
   });
@@ -116,6 +148,8 @@ export function PaySheet({
   // After a plan was made and its first charge did not go through, the sheet pays the plan's first
   // instalment (an ordinary balance) instead of the fee the plan replaced.
   const [target, setTarget] = useState<Obligation | null>(null);
+  // The declined first charge undid the plan (the API's answer), so the fee is owed in full again.
+  const [undone, setUndone] = useState(false);
   const [split, setSplit] = useState(false);
   const planOptions = useApiQuery({
     path: '/obligations/{id}/installment-options',
@@ -148,12 +182,15 @@ export function PaySheet({
     setAddFailure(null);
     setPicked(null);
     setTarget(null);
+    setUndone(false);
     setSplit(false);
   }, [open, obligation?.id]);
 
   const current = target ?? obligation;
   const option =
-    plansOn && target === null && planOptions.data?.available ? planOptions.data.option : null;
+    plansOn && target === null && !undone && planOptions.data?.available
+      ? planOptions.data.option
+      : null;
   const splitting = split && option !== null;
   const amount = current
     ? formatMoney(
@@ -174,6 +211,8 @@ export function PaySheet({
 
   const submit = async () => {
     if (!current || !obligation || !method) return;
+    // After an undone plan only the fee owed again is payable; the replaced one is closed.
+    if (undone && target === null) return;
     setFailure(null);
     try {
       let outcome: PaymentOutcome;
@@ -189,9 +228,25 @@ export function PaySheet({
           },
         })) as Schema<'ChosenInstallmentPlan'>;
         outcome = chosen.firstPayment;
-        // The plan exists whatever the first charge answered: from here the sheet is about its
-        // first instalment.
-        if (outcome.payment.status !== 'succeeded') setTarget(outcome.obligation);
+        setSplit(false);
+        if (outcome.payment.status === 'failed' && chosen.plan.status === 'canceled') {
+          // The API undid the plan: the fee is owed again in full, as a new balance. The sheet
+          // pays that one (the replaced fee is closed); until it is found, nothing is payable.
+          setUndone(true);
+          setTarget(null);
+          const debtor = obligation.debtor.personId;
+          const open = debtor
+            ? await api
+                .get('/obligations', { query: { debtorPersonId: debtor, status: 'open' } })
+                .then((page) => page.items)
+                .catch(() => [])
+            : [];
+          setTarget(feeOwedAgain(obligation, open));
+        } else if (outcome.payment.status !== 'succeeded') {
+          // The plan stands (an unknown charge, or money already on it): from here the sheet is
+          // about its first instalment.
+          setTarget(outcome.obligation);
+        }
       } else {
         outcome = (await pay.submit({
           path: { id: current.id },
@@ -309,7 +364,14 @@ export function PaySheet({
               testID="pay-plan"
             />
           ) : null}
-          {target ? (
+          {undone ? (
+            <InfoCard
+              tone="info"
+              icon="event_repeat"
+              message={PLAN_NOT_SET_UP}
+              testID="pay-plan-undone"
+            />
+          ) : target ? (
             <InfoCard
               tone="info"
               icon="event_repeat"
@@ -548,7 +610,13 @@ export function PaySheet({
               size="lg"
               block
               busy={processing}
-              disabled={!method || offline || blocked || (splitting && !method.saved)}
+              disabled={
+                !method ||
+                offline ||
+                blocked ||
+                (splitting && !method.saved) ||
+                (undone && target === null)
+              }
               onPress={() => void submit()}
               accessibilityHint="Pays the amount due now"
               testID="pay-submit"

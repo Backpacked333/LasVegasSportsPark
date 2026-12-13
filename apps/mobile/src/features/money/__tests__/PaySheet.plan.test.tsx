@@ -6,7 +6,7 @@
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
-import { PaySheet } from '../PaySheet';
+import { feeOwedAgain, PaySheet, PLAN_NOT_SET_UP } from '../PaySheet';
 import {
   installmentPlan,
   obligation,
@@ -202,7 +202,7 @@ describe('Pay sheet: instalments chosen when paying (SPK-PAY-018 Proposed, PA-16
     );
   });
 
-  it('M 3b: a declined first charge says no money moved; the plan stands and the sheet pays its first part with the next card, never making a second plan', async () => {
+  it('M 3b: when the API keeps the plan after a declined first charge (money already on it), the sheet pays its first part with the next card, never making a second plan', async () => {
     const { app, onPaid } = renderSheet({
       'POST /obligations/{id}/installment-plan': chosen('failed'),
       'POST /obligations/{id}/payments': () =>
@@ -235,5 +235,85 @@ describe('Pay sheet: instalments chosen when paying (SPK-PAY-018 Proposed, PA-16
     expect(
       app.fake.requests.filter((r) => r.route === '/obligations/{id}/installment-plan'),
     ).toHaveLength(1);
+  });
+
+  it('SPK-PAY-018 (family walkthrough issue 32): a declined first charge undid the plan, so the sheet says no plan was set up and pays the fee owed again in full with the next card, never the closed plan', async () => {
+    const RESTORED = '0192f1a0-0000-7000-8000-00000000b0b2';
+    const restored = obligation({
+      id: RESTORED,
+      description: 'Spring Rec League',
+      orderId: null,
+      source: { kind: 'manual', id: null },
+      dueAt: fee.dueAt,
+      totals: totals(12000),
+    });
+    const { app, onPaid } = renderSheet({
+      'POST /obligations/{id}/installment-plan': () =>
+        fakeResponse(201, {
+          plan: installmentPlan({
+            orderId: null,
+            sourceObligationId: FEE,
+            paymentMethodId: VISA,
+            status: 'canceled',
+            outstandingMinor: 0,
+          }),
+          firstPayment: {
+            payment: paymentAttempt({
+              status: 'failed',
+              failureReason: 'card_declined',
+              amountMinor: 4000,
+              obligationId: FIRST,
+              paymentMethodId: VISA,
+            }),
+            receipt: null,
+            obligation: { ...firstInstalment, status: 'canceled', totals: totals(0) },
+            overpaymentCreditId: null,
+          },
+        }),
+      'GET /obligations': (req) =>
+        fakeResponse(200, {
+          items: req.query.status === 'open' ? [restored] : [],
+          nextCursor: null,
+        }),
+      'POST /obligations/{id}/payments': () =>
+        fakeResponse(201, {
+          payment: paymentAttempt({
+            amountMinor: 12000,
+            obligationId: RESTORED,
+            paymentMethodId: MASTERCARD,
+          }),
+          receipt: receipt({ amountMinor: 12000, allocatedMinor: 12000 }),
+          obligation: { ...restored, status: 'settled' },
+          overpaymentCreditId: null,
+        }),
+    });
+    const sheet = await screen.findByTestId('pay-sheet');
+    const plan = await within(sheet).findByTestId('pay-plan');
+    fireEvent.press(within(plan).getByRole('radio', { name: '3 payments, Today, then 2 monthly' }));
+    fireEvent.press(within(sheet).getByRole('button', { name: 'Pay $40.00 today' }));
+    expect(await within(sheet).findByTestId('pay-declined')).toHaveTextContent(
+      /^You weren't charged\./u,
+    );
+    // Where they started: the whole fee, no plan, no "set up" claim, no plan choice.
+    expect(
+      within(within(sheet).getByTestId('pay-plan-undone')).getByText(PLAN_NOT_SET_UP),
+    ).toBeOnTheScreen();
+    expect(within(sheet).queryByTestId('pay-plan-made')).toBeNull();
+    expect(within(sheet).queryByTestId('pay-plan')).toBeNull();
+    expect(within(sheet).getByTestId('pay-amount')).toHaveTextContent('$120.00');
+    fireEvent.press(
+      await within(sheet).findByRole('button', { name: 'Pay $120.00 with 8810' }),
+    );
+    await waitFor(() => expect(onPaid).toHaveBeenCalledTimes(1));
+    const pay = app.fake.requests.find((r) => r.route === '/obligations/{id}/payments');
+    expect(pay?.params.id).toBe(RESTORED);
+    expect(pay?.body).toEqual({ paymentMethodId: MASTERCARD });
+  });
+
+  it('feeOwedAgain: the open balance made from the replaced fee, never another one', () => {
+    const same = obligation({ ...fee, id: '0192f1a0-0000-7000-8000-00000000b0b3', dueAt: fee.dueAt });
+    const other = obligation({ ...fee, id: '0192f1a0-0000-7000-8000-00000000b0b4', description: 'Camp' });
+    expect(feeOwedAgain(fee as never, [other, same] as never)?.id).toBe(same.id);
+    expect(feeOwedAgain(fee as never, [fee, other] as never)).toBeNull();
   });
 });
