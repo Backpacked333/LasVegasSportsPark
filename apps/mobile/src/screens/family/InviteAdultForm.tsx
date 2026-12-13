@@ -253,10 +253,6 @@ export function InviteAdultForm({
         owner="Operator/privacy owner (DEC-004)"
         message={pendingMessage('POL-044')}
       />
-      <Text variant="body" tone="muted">
-        The app does not set an expiry. After you create the invitation, it shows the date the
-        facility's system gives it.
-      </Text>
       <View style={styles.actions}>
         <Button
           label="Create invitation"

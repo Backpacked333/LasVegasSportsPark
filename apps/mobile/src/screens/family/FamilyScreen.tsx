@@ -20,7 +20,10 @@
  *   Read only when opened (every read is audited); adding and retiring for oneself and for holders
  *   of `complete_forms`.
  *
- * Pending decisions, shown as such: adding a child from the app (DEC-004); supervised pickup
+ * "Add a child" opens M 3h (`/people/new`): the API lets an adult create a child record and become
+ * its guardian (SPK-IAM-001 self-service, under the engineering defaults DEC-004 leaves in place),
+ * so the screen no longer sends the family to the desk for it (family walkthrough issue 19).
+ * Pending decisions, shown as such: supervised pickup
  * (DEC-075, DEC-005); the other adults' permissions over the people one manages are not readable
  * (DEC-004) and ending another adult's access is DEC-089.
  *
@@ -42,7 +45,7 @@
  * again" under the same key.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
@@ -168,6 +171,7 @@ function nameOf(entry: PersonNameEntry | undefined): string {
 }
 
 function FamilyBody({ me }: { me: MeData }) {
+  const router = useRouter();
   const claimToken = useLinkSecret('claim');
   const held = useApiPages({
     path: '/me/access-grants',
@@ -230,14 +234,19 @@ function FamilyBody({ me }: { me: MeData }) {
           intro="If the front desk registered your child, enter the claim code they gave you. You become guardian with exactly the permissions on the claim, and no second record is made."
         />
       </Section>
-      <Section title="Ask the front desk" variant="plain">
-        <StateView
-          variant="pending-decision"
-          subject="Adding a child from the app"
-          decisions={['DEC-004']}
-          owner="Operator/privacy owner"
-          message={pendingMessage('DEC-004')}
+      <Section title="Add a child" variant="plain">
+        <Text variant="body" tone="muted">
+          A child you add becomes yours to manage, with every permission, and joins your family
+          group.
+        </Text>
+        <Button
+          label="Add a child"
+          variant="secondary"
+          onPress={() => router.push('/people/new' as Href)}
+          testID="family-add-child"
         />
+      </Section>
+      <Section title="Ask the front desk" variant="plain">
         <StateView
           variant="pending-decision"
           subject="Supervised pickup arrangements"

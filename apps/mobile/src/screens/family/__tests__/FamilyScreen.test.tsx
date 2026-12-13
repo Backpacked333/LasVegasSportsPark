@@ -27,6 +27,12 @@ import { SHARE_MESSAGE, WITHHELD_REVOKE_REASON } from '../InviteAdultForm';
 import { illustrations } from '../../../artwork/manifest';
 import { openSupportDetails, pullToRefresh } from '../../../testing/ui-surfaces';
 
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  ...jest.requireActual('expo-router'),
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+}));
+
 const SAM = person(CHILD, 'Sam', 'Morgan', 'child');
 const INVITATION = '0192f1a0-0000-7000-8000-00000000c001';
 
@@ -225,17 +231,15 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/me/access-grants')).toBe(false);
   });
 
-  it("shows adding a child (DEC-004), pickup (DEC-075, DEC-005), other adults' permissions (DEC-004) and ending them (DEC-089) as pending", async () => {
+  it("SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never \"ask the front desk\"; pickup (DEC-075, DEC-005), other adults' permissions (DEC-004) and ending them (DEC-089) stay pending", async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
-    expect(
-      await screen.findByLabelText(
-        'Adding a child from the app. Ask the front desk to make this change for you.',
-      ),
-    ).toBeOnTheScreen();
+    fireEvent.press(await screen.findByTestId('family-add-child'));
+    expect(mockPush).toHaveBeenCalledWith('/people/new');
+    expect(screen.queryByLabelText(/^Adding a child from the app/)).toBeNull();
     expect(
       screen.getByLabelText(
-        'Supervised pickup arrangements. Tell the front desk who is collecting your child.',
+        'Supervised pickup arrangements. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
       ),
     ).toBeOnTheScreen();
     expect(
@@ -249,8 +253,8 @@ describe('SCR-C-31 FamilyScreen', () => {
       ),
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
-    // Adding a child and seeing other adults' permissions both wait on DEC-004.
-    expect(screen.getAllByText('Decision: DEC-004')).toHaveLength(2);
+    // Seeing other adults' permissions waits on DEC-004.
+    expect(screen.getAllByText('Decision: DEC-004')).toHaveLength(1);
     expect(screen.getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
     expect(screen.getByText('Decisions: DEC-089, DEC-004')).toBeOnTheScreen();
   });
@@ -334,7 +338,7 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(within(form).queryByText(/supervised sessions \(pickup\)/)).toBeNull();
     expect(
       within(form).getByLabelText(
-        'Supervised pickup. Tell the front desk who is collecting your child.',
+        'Supervised pickup. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
       ),
     ).toBeOnTheScreen();
     await openSupportDetails(within(form));

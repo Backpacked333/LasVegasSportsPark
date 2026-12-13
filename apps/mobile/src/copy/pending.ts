@@ -24,8 +24,10 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   // Guardian and child-account policy: adding a child, other adults' permissions.
   'DEC-004': 'Ask the front desk to make this change for you.',
   // Pickup procedure and supervised pickup.
-  'DEC-005': 'Tell the front desk who is collecting your child.',
-  'DEC-075': 'Tell the front desk who is collecting your child.',
+  'DEC-005':
+    'To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
+  'DEC-075':
+    'To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
   // Team billing model and overpayments.
   'DEC-008': 'Ask the front desk how payments for your team work.',
   'POL-015': 'Ask the front desk if you paid more than you owe.',

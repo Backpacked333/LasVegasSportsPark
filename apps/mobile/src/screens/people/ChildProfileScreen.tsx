@@ -498,7 +498,7 @@ export function ChildProfileRoute() {
  */
 export function pickupWords(givenName: string, youCollect: boolean): string {
   return youCollect
-    ? `You can pick up ${givenName}. The front desk keeps the full list; ask them to add someone.`
+    ? `You can pick up ${givenName}. To let another adult pick up, invite them from Family with Collect; the front desk keeps the full list.`
     : `The front desk keeps the list of who may pick up ${givenName}. Ask them to see or change it.`;
 }
 

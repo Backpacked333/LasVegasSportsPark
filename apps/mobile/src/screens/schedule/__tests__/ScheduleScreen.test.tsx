@@ -691,7 +691,7 @@ describe('SCR-C-19 family calendar in Calendar (PA-11)', () => {
     );
     expect(
       screen.getByLabelText(
-        'Choosing who collects a child from a supervised session. Tell the front desk who is collecting your child.',
+        'Choosing who collects a child from a supervised session. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
       ),
     ).toBeOnTheScreen();
     await openSupportDetails(screen);

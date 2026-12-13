@@ -343,7 +343,7 @@ describe('handoff M 3e Child profile', () => {
     ).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Who can pick up: You can pick up Maya. The front desk keeps the full list; ask them to add someone.',
+        'Who can pick up: You can pick up Maya. To let another adult pick up, invite them from Family with Collect; the front desk keeps the full list.',
       ),
     ).toBeOnTheScreen();
     expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
