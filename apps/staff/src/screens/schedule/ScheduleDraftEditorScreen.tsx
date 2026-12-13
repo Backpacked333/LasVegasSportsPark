@@ -24,6 +24,7 @@
  *   available, naming the permission). "Review and publish" needs scheduling.publish_schedule.
  */
 import type { ApiError, ApiResponse, Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { apiQueryKey } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -478,7 +479,9 @@ function DraftEditor({
           <dt>Facility</dt>
           <dd>{facility.name}</dd>
           <dt>Author</dt>
-          <dd>{draft.author.actorLabel || 'not recorded'}</dd>
+          <dd>
+            <ActorName actor={draft.author} />
+          </dd>
           <dt>Base captured</dt>
           <dd>{formatInstant(draft.baseRevision.capturedAt, tz)}</dd>
           <dt>Last saved</dt>

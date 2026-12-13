@@ -11,6 +11,7 @@
  * values and other record content the owning screen already presents, §4.14).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useId, useState } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -63,7 +64,7 @@ function AuditRecords({
                   <div className="row-text">
                     <span className="row-title">{actionLabel(r.action)}</span>
                     <span className="caption">
-                      {formatDateTime(r.occurredAt, zone)} · {r.actor.actorLabel}
+                      {formatDateTime(r.occurredAt, zone)} · <ActorName actor={r.actor} />
                       {revision ? ` · ${revision}` : ''}
                       {r.operationId ? ` · operation ${r.operationId}` : ''}
                     </span>

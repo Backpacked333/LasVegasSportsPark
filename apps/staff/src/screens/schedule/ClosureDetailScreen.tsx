@@ -19,6 +19,7 @@
  * - Lift (`POST /v1/closures/{id}/lift`) for closures not created by maintenance; a maintenance
  *   restriction returns to service by an authorized release on SCR-S-42 (SPK-FAC-004).
  */
+import { eventCount } from '../../ui/codes';
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -554,7 +555,7 @@ function ClosureDetail({ closure, facility }: { closure: Closure; facility: Faci
         <div role="status" className="banner" data-testid="closure-applied">
           <StatusBadge tone="success" label="Closure applied" />
           <span>
-            {applied.resolution?.canceledEventIds.length ?? 0} event(s) canceled,{' '}
+            {eventCount(applied.resolution?.canceledEventIds.length ?? 0)} canceled,{' '}
             {applied.resolution?.unresolvedEventIds.length ?? 0} awaiting resolution.
           </span>
           {added.length > 0 || removed.length > 0 ? (

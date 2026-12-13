@@ -543,9 +543,8 @@ export function OfferingForm({
         <legend>Capacity units</legend>
         <p className="caption">
           Capacity counts active holds and accepted commitments. Group size and the staffing ratio
-          limit what commercial capacity can sell. Approved youth values are pending{' '}
-          {PENDING.youthStaffing.ids.join(', ')} (owner: {PENDING.youthStaffing.owner}); nothing is
-          preset.
+          limit what commercial capacity can sell. Approved youth values are pending a decision
+          (owner: {PENDING.youthStaffing.owner}); nothing is preset.
         </p>
         {err('capacityUnits') ? <p className="rf-error">{err('capacityUnits')}</p> : null}
         <ul className="list" aria-label="Capacity units">

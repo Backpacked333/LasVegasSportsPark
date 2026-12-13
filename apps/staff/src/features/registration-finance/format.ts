@@ -28,7 +28,8 @@ export function formatMoney(
   currency: string | null | undefined,
 ): string {
   if (minor === null || minor === undefined) return 'Not stated';
-  if (!currency) return `${minor} minor units (currency not stated)`;
+  // Walkthrough issue 7: never "0 minor units (currency not stated)".
+  if (!currency) return minor === 0 ? 'None' : 'An amount without its currency (not shown)';
   const digits = minorDigits(currency);
   const negative = minor < 0;
   const abs = Math.abs(minor);

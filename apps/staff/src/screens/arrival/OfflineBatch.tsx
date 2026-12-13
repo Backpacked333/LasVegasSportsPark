@@ -15,6 +15,7 @@
  * section is shown only where `entry.read_offline_batch` is held at that facility.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -196,7 +197,7 @@ function FacilityBatchRow({
           {review} for review
           {b.counts.duplicate > 0 ? `, ${b.counts.duplicate} already recorded` : ''}
           {b.stale ? ', roster older than the maximum age' : ''} · sent by{' '}
-          {b.submittedBy.actorLabel}
+          <ActorName actor={b.submittedBy} />
         </span>
         {b.needsReview ? <StatusBadge tone="warning" label="For review" /> : null}
       </div>

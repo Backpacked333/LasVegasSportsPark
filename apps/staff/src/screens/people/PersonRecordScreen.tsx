@@ -37,7 +37,7 @@ import { Facts } from '../../ui/FormFields';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { RecordRef, isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 import { Icon } from '../../ui/Icon';
 import { Avatar } from '../../features/grow/Grow';
@@ -401,7 +401,7 @@ function TimelineScope({ timeline }: { timeline: CustomerTimeline }) {
               <li key={d.id}>
                 <Link to={`/people/${d.id}`}>{d.displayName}</Link>
                 <span className="caption">
-                  {d.kind} · status {d.status}
+                  {d.kind} · status {plainWords(d.status)}
                 </span>
               </li>
             ))}
@@ -706,7 +706,7 @@ function MoneyCard({ personId }: { personId: string }) {
               </span>
               <span className="caption">
                 {formatDateTime(e.occurredAt, facilities.timezone(e.facilityId))}
-                {e.status ? ` · ${e.status}` : ''}
+                {e.status ? ` · ${plainWords(e.status)}` : ''}
               </span>
             </li>
           ))}

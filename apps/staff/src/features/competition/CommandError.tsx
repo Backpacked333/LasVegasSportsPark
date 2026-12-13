@@ -13,6 +13,7 @@
  * - validation and eligibility: the code, the API's message, and each field message or reason;
  * - anything else: code, safe message, correlation reference and the API's recovery action.
  */
+import { queueLabel } from '../../ui/codes';
 import { presentationForError, type ApiError } from '@sportspark/api-client';
 import { Button } from '../../ui/Button';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
@@ -83,7 +84,7 @@ export function ReasonList({
               <span className="caption">Code: {humanizeCode(reason.code)}</span>
               {reason.responsibleRole ? (
                 <span className="caption">
-                  Resolved by: {humanizeCode(reason.responsibleRole)}
+                  Resolved by: {queueLabel(reason.responsibleRole)}
                   {reason.requiredAction ? `. Required action: ${reason.requiredAction}` : ''}
                 </span>
               ) : null}

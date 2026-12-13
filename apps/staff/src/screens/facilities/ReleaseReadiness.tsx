@@ -14,6 +14,7 @@
  * release. It shows nothing extra when the read fails: the restriction list below reports that.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -250,7 +251,7 @@ export function ChecklistItemsEditor({
                 {item.completedAt ? (
                   <span className="caption">
                     {' '}
-                    confirmed by {item.completedBy?.actorLabel ?? 'staff'}
+                    confirmed by <ActorName actor={item.completedBy} />
                     {item.completionNote ? `: ${item.completionNote}` : ''}
                   </span>
                 ) : null}

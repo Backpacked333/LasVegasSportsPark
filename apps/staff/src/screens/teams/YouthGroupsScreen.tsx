@@ -43,7 +43,7 @@ import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { ProgressionRecommendations } from './ProgressionRecommendations';
 
 type Pool = Schema<'CapacityPool'>;
@@ -342,7 +342,7 @@ function OfferingGroups({ offeringId }: { offeringId: string }) {
                         <PersonName personId={enrollment.participantPersonId} names={names} />
                       </span>
                       <span className="caption">
-                        Enrollment {enrollment.status} · Group: not recorded
+                        Enrollment {plainWords(enrollment.status)} · Group: not recorded
                       </span>
                     </div>
                   </li>

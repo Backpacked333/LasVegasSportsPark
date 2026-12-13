@@ -66,7 +66,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     const payments = await screen.findByRole('listitem', {
       name: 'Payment processor and merchant arrangement',
     });
-    await user.click(within(payments).getByText('Register fields (§5.1): 0 of 12 recorded'));
+    await user.click(within(payments).getByText('Register fields: 0 of 12 recorded'));
     expect(within(payments).getByText('Product and vendor')).toBeInTheDocument();
     expect(within(payments).getByText('Exit procedure')).toBeInTheDocument();
     expect(within(payments).getAllByText('Not recorded (pending DEC-019)')).toHaveLength(12);
@@ -187,7 +187,9 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(first!).getByText('valid IANA time zone')).toBeInTheDocument();
     expect(within(first!).getByText(/Local date 2026-10-24/)).toBeInTheDocument();
     expect(within(first!).getByText('checkInOpensMinutesBefore')).toBeInTheDocument();
-    expect(within(first!).getByText(/address not set \(DEC-001\)/)).toBeInTheDocument();
+    expect(
+      within(first!).getByText(/address not set \(waiting on a decision\)/),
+    ).toBeInTheDocument();
     expect(within(second!).getByText('not a recognised IANA time zone')).toBeInTheDocument();
     expect(within(second!).getByText(/revision 4/)).toBeInTheDocument();
     expect(
@@ -197,7 +199,8 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
       screen.getByRole('region', {
         name: 'Editing organization and facility settings: not available yet',
       }),
-    ).toHaveTextContent('DEC-013');
+    ).toHaveTextContent('waiting on the provider decision');
+    // Walkthrough issue 7 (adapted): the decision in words; no code in the text.
   });
 
   it('shows settings the API refuses as not available to the viewer', async () => {
@@ -267,9 +270,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
         'Error code: INTEGRATION_UNAVAILABLE. Reference: test-correlation-id',
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Owner: Technical lead\/account owners \(DEC-013\)/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Owner: Technical lead\/account owners\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

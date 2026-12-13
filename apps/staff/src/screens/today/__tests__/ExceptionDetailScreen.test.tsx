@@ -66,7 +66,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       within(affected).getByText(/closing or resolving here does not change that/),
     ).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Resolution history' });
-    expect(within(history).getByText(/Opened by system/)).toBeInTheDocument();
+    expect(within(history).getByText(/Opened by the system/)).toBeInTheDocument();
     expect(
       screen.getByText('Closing does not mark the affected payment, booking or delivery resolved.'),
     ).toBeInTheDocument();
@@ -304,7 +304,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(within(facts).getByText('Whole organization')).toBeInTheDocument();
     expect(within(facts).getByText(/Oct 23.*11:15.*PDT/)).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Resolution history' });
-    expect(history).toHaveTextContent(/Oct 23.*11:15.*PDT: Opened by system/);
+    expect(history).toHaveTextContent(/Oct 23.*11:15.*PDT: Opened by the system/);
     const page = screen
       .getByRole('region', { name: 'Next permitted actions' })
       .closest('.exception');

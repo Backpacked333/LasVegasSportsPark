@@ -95,3 +95,19 @@ export function actorWords(label: string | null | undefined): string {
   if (/\s/.test(text) || /^[A-Z]/.test(text)) return text;
   return 'The system';
 }
+
+/** "1 event", "3 events": a count in words, never "event(s)" (walkthrough issue 7). */
+export function eventCount(n: number): string {
+  return `${n} ${n === 1 ? 'event' : 'events'}`;
+}
+
+/**
+ * `actorWords` inside a sentence ("Opened by the system", "approved by a customer"): the words for
+ * the platform and a customer start in lower case; a role or a name is kept as written.
+ */
+export function actorPhrase(label: string | null | undefined): string {
+  const words = actorWords(label);
+  return words === 'The system' || words === 'A customer' || words === 'Not recorded'
+    ? `${words[0]!.toLowerCase()}${words.slice(1)}`
+    : words;
+}

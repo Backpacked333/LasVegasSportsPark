@@ -26,6 +26,7 @@
  *   authority is never asserted.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useMemo, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -739,7 +740,8 @@ function ReleaseRecordView({
           <span className="caption">Raised for follow-up in the Today workspace.</span>
         ) : null}
         <span className="caption">
-          Checked {formatInstant(r.authorityCheckedAt, timezone)} by {r.staffActor.actorLabel}
+          Checked {formatInstant(r.authorityCheckedAt, timezone)} by{' '}
+          <ActorName actor={r.staffActor} />
           {recorded.departure ? '; departure recorded' : ''}.
         </span>
       </div>

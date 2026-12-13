@@ -156,7 +156,7 @@ export function AuditTrail({
       {open ? (
         <>
           <p className="caption">
-            Reading the audit is itself audited (§4.14). Record {shortRef(targetId)}.
+            Reading the audit is itself audited. Record {shortRef(targetId)}.
           </p>
           <AuditList targetType={targetType} targetId={targetId} subject={subject} zone={zone} />
         </>

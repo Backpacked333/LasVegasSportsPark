@@ -35,7 +35,7 @@ import { Facts, SelectField, TextAreaField } from '../../../ui/FormFields';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
-import { StatusBadge } from '../../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../../ui/StatusBadge';
 import { BookCoveredSession } from '../participation/BookCoveredSession';
 import { CommandProblem } from '../participation/CommandProblem';
 import { AppliesToView, DefinitionView } from '../participation/DefinitionView';
@@ -141,7 +141,7 @@ function SessionOfRedemption({ id }: { id: string }) {
     const zone = sessionOffering.data?.facility.timezone ?? null;
     return (
       <span>
-        {formatRange(b.scheduledStart, b.scheduledEnd, zone)}, booking {b.status}
+        {formatRange(b.scheduledStart, b.scheduledEnd, zone)}, booking {plainWords(b.status)}
         {b.creditDisposition ? `; ${CREDIT_DISPOSITION[b.creditDisposition]}` : ''}
       </span>
     );

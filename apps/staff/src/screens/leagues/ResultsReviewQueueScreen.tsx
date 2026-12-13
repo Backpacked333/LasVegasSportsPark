@@ -8,6 +8,7 @@
  * (`GET /v1/seasons/{id}/result-revisions?status=submitted`, CMP-05), newest first, with "Load
  * more" so nothing is silently cut off; each links to the fixture's results screen.
  */
+import { queueLabel } from '../../ui/codes';
 import { formatAge, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -62,7 +63,7 @@ function TaskRow({ task, now }: { task: OperationalException; now: Date }) {
           {task.overdue ? <StatusBadge tone="danger" label="Overdue" /> : null}
         </span>
         <span className="caption">
-          Opened {opened} · Owner queue: {task.ownerQueue} · Deadline:{' '}
+          Opened {opened} · Owner queue: {queueLabel(task.ownerQueue)} · Deadline:{' '}
           {task.deadlineAt ? formatInstant(task.deadlineAt) : 'none'}
         </span>
         {task.category === RESULT_REVIEW_CATEGORY ? (

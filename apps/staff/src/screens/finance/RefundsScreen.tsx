@@ -70,8 +70,8 @@ function RequestRefund({ paymentId, currency }: { paymentId: string; currency: s
       <h3 id="request-refund-title">Request a refund</h3>
       <p className="caption">
         The amount is reserved before the refund runs; a concurrent request cannot reserve the same
-        funds. Refund eligibility and amounts are pending {PENDING.refundsCreditsCash.ids[0]}{' '}
-        (owner: {PENDING.refundsCreditsCash.owner}).
+        funds. Refund eligibility and amounts are pending a decision (owner:{' '}
+        {PENDING.refundsCreditsCash.owner}).
       </p>
       <form
         noValidate

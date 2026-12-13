@@ -238,7 +238,7 @@ describe('SCR-S-05 PublicationReviewScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Publish 1 change' }));
     expect(
       await screen.findByRole('list', { name: 'Unmet fixture obligations' }),
-    ).toHaveTextContent('Round 3 is missing 1 fixture. (missing_fixtures, owner league_manager)');
+    ).toHaveTextContent('Round 3 is missing 1 fixture. (owner League manager)'); // Walkthrough issues 4 and 7 (adapted): words, no code, id or raw state.
     expect(screen.getByRole('heading', { name: 'Nothing was published' })).toBeInTheDocument();
   });
 

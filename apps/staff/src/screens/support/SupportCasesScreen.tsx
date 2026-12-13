@@ -7,6 +7,7 @@
  * the customer opened it, due time in the facility's zone and overdue. Cases outside the viewer's
  * scope are never listed by the API; ACCESS_DENIED is shown as not available.
  */
+import { queueLabel } from '../../ui/codes';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -89,7 +90,7 @@ function CasesPage({
                       {c.title}
                     </Link>
                     <span className="caption">
-                      {c.category} · owner {c.owner.queue ?? 'no queue'}
+                      {c.category} · owner {c.owner.queue ? queueLabel(c.owner.queue) : 'no queue'}
                       {c.owner.personId ? ' (assigned)' : ' (unassigned)'}
                       {c.facilityId ? ` · ${facilities.name(c.facilityId)}` : ''}
                       {c.dueAt

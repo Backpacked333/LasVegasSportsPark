@@ -22,6 +22,6 @@ export const ACCESS_HARDWARE = {
     subject: 'Hardware interfaces, offline device behaviour and the access hardware policy',
     decisions: ['DEC-023', 'DEC-032', 'POL-043'],
     owner:
-      'Technical lead/account owners (DEC-023); Operations and Technical lead/operator (DEC-032); Product owner and Technical lead/account owners (POL-043)',
+      'Technical lead/account owners; Operations and Technical lead/operator; Product owner and Technical lead/account owners',
   },
 } as const satisfies PackageGScreen;

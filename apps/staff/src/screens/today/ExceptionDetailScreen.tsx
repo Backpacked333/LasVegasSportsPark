@@ -35,7 +35,7 @@ import { StateView } from '../../ui/StateView';
 import { Icon } from '../../ui/Icon';
 import './today.css';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
-import { codeLabel, exceptionCategoryLabel, queueLabel } from '../../ui/codes';
+import { codeLabel, exceptionCategoryLabel, queueLabel, actorPhrase } from '../../ui/codes';
 import { formatDateTime, formatMinutes } from '../../ui/time';
 import {
   EXCEPTION_STATUS_TONE,
@@ -287,7 +287,7 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
           <ol aria-label="Resolution history">
             {exception.history.map((h, i) => (
               <li key={`${h.at}-${i}`}>
-                {formatDateTime(h.at, zone)}: {codeLabel(h.action)} by {h.actorLabel}
+                {formatDateTime(h.at, zone)}: {codeLabel(h.action)} by {actorPhrase(h.actorLabel)}
                 {h.reason ? `. Note: ${h.reason}` : ''}
               </li>
             ))}

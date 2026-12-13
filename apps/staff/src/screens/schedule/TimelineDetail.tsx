@@ -16,6 +16,7 @@
  * - A closure: its reason, time, status and the way to its impact or release.
  * - Nothing selected: the day at a glance, from the data loaded; it never invents counts.
  */
+import { eventCount } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -505,7 +506,7 @@ function ClosureDetail({
         <dt>Affected</dt>
         <dd>
           {closure.impact
-            ? `${closure.impact.affectedEvents.length} event(s) in the interval`
+            ? `${eventCount(closure.impact.affectedEvents.length)} in the interval`
             : 'Impact not evaluated yet'}
         </dd>
       </dl>

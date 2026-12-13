@@ -18,7 +18,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Button } from '../../ui/Button';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { namesOf } from '../../features/schedule-facilities/inventory';
 import { EVENT_KIND_LABEL, eventBadge } from '../../features/schedule-facilities/labels';
 import { usePersonNames } from '../../features/schedule-facilities/person-names';
@@ -265,7 +265,7 @@ export function ImpactParties({ impact }: { impact: ClosureImpact }) {
                 <div className="row-text">
                   <span className="row-title">{words(m.kind)}</span>
                   <span className="caption">
-                    About {eventTitles(impact, [m.eventId])} · status {m.status}
+                    About {eventTitles(impact, [m.eventId])} · status {plainWords(m.status)}
                   </span>
                 </div>
               </li>

@@ -9,6 +9,7 @@
  * procedure is pending DEC-010, so no outcome is preselected and the API decides who may act.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
@@ -28,7 +29,7 @@ import { PersonName, usePersonNames } from '../../features/competition/names';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { actorWords } from '../../ui/codes';
 
 type Decision = Schema<'DisciplinaryDecision'>;
@@ -93,7 +94,7 @@ function OverturnDecision({ decision }: { decision: Decision }) {
         </Button>
       </div>
       {overturn.status === 'success' && overturn.data ? (
-        <SuccessNote>{`Decision ${overturn.data.status}`}</SuccessNote>
+        <SuccessNote>{`Decision ${plainWords(overturn.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={overturn.error}
@@ -312,7 +313,7 @@ function AppealActions({ appeal }: { appeal: Appeal }) {
         </form>
       ) : null}
       {decide.status === 'success' && decide.data ? (
-        <SuccessNote>{`Appeal ${decide.data.status}`}</SuccessNote>
+        <SuccessNote>{`Appeal ${plainWords(decide.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={decide.error}
@@ -387,7 +388,13 @@ export function Appeals() {
                       </div>
                       <div>
                         <dt>Reviewer</dt>
-                        <dd>{appeal.reviewer?.actorLabel ?? 'Not assigned yet'}</dd>
+                        <dd>
+                          {appeal.reviewer ? (
+                            <ActorName actor={appeal.reviewer} />
+                          ) : (
+                            'Not assigned yet'
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt>Decided</dt>

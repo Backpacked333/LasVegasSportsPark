@@ -17,6 +17,6 @@ export const PARTIES = {
   pending: {
     subject: 'Party terms, and whether approval reserves a booking or takes a deposit first',
     decisions: ['POL-040', 'DEC-029', 'DEC-030'],
-    owner: 'Product and operations; Finance for refund rules (DEC-030)',
+    owner: 'Product and operations; Finance for refund rules',
   },
 } as const satisfies PackageGScreen;

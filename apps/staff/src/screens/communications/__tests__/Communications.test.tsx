@@ -460,13 +460,13 @@ describe('SCR-S-40 Delivery status', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Retry the failed delivery/ })).toBeNull();
     // SPK-UX-006: recipients by the name the API gives, never a contact detail.
-    const first = 'Sam Rivera (staff role: front_desk)';
+    const first = 'Sam Rivera (staff role: Front desk)';
     const sam = await screen.findByRole('listitem', { name: first });
     const deliveries = within(sam).getByRole('list', { name: `Deliveries to ${first}` });
     // SPK-COMMS-006: recipients are not read one by one (the person read carries contacts).
     expect(app.fake.requests.some((r) => r.route === '/people/{id}')).toBe(false);
     expect(
-      screen.getByRole('listitem', { name: 'Robin Park (staff role: front_desk)' }),
+      screen.getByRole('listitem', { name: 'Robin Park (staff role: Front desk)' }),
     ).toBeInTheDocument();
     expect(within(deliveries).getByText(/Push/)).toBeInTheDocument();
     expect(within(deliveries).getByText(/Provider rejected/)).toBeInTheDocument();
@@ -560,7 +560,7 @@ describe('SCR-S-40 Delivery status', () => {
         }),
       });
       render(app.at(`/communications/notifications/${NOTICE}`));
-      const label = 'Email to Sam Rivera (staff role: front_desk)';
+      const label = 'Email to Sam Rivera (staff role: Front desk)';
       await user.click(
         await screen.findByRole('button', { name: `Retry the failed delivery: ${label}` }),
       );
@@ -673,7 +673,7 @@ describe('R4-COMMS-AUTOMATION-07 / §4.11 recording an unknown delivery outcome'
       }),
     });
     render(app.at(`/communications/notifications/${NOTICE}`));
-    const label = 'Push to Sam Rivera (staff role: front_desk)';
+    const label = 'Push to Sam Rivera (staff role: Front desk)';
     await user.click(await screen.findByRole('button', { name: `Record the outcome: ${label}` }));
     // Only the unknown push is offered: not the failed email nor the in-app copy.
     expect(screen.getAllByRole('button', { name: /^Record the outcome:/ })).toHaveLength(1);

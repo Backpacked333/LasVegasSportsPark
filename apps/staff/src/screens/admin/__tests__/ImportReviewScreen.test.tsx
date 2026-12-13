@@ -118,7 +118,7 @@ describe('SCR-S-48 ImportReviewScreen', () => {
     expect(within(list).getByText('Staged amount €25.00')).toBeInTheDocument();
     expect(within(list).getByText('Approved amount €24.00')).toBeInTheDocument();
     expect(
-      within(list).getByText('Staged amount 1,000 (minor units, currency not stated)'),
+      within(list).getByText('Staged amount An amount without its currency (not shown)'),
     ).toBeInTheDocument();
   });
 

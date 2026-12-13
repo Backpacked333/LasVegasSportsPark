@@ -82,7 +82,7 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
         /2 permission\(s\) restricted now · decisions available: restrict, lift, escalate, decide, note, reassign/,
       ),
     ).toBeInTheDocument();
-    expect(within(list).getByText(/owner support_operator \(unassigned\)/)).toBeInTheDocument();
+    expect(within(list).getByText(/owner Support operator \(unassigned\)/)).toBeInTheDocument();
     // Default: the API's "not closed"; no status sent.
     expect(app.fake.requests.find((r) => r.route === '/access-reviews')?.query).toEqual({
       limit: '25',

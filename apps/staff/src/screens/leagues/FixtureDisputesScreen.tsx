@@ -10,6 +10,7 @@
  * Submission, protest-window and decision times are shown in the venue's time zone when the
  * fixture has one (SPK-SCHED-008); otherwise in the device's zone, named.
  */
+import { useNow } from '../../providers/AppProviders';
 import type { Schema } from '@sportspark/api-client';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -31,7 +32,7 @@ import { EntryName, useSeasonEntries, type EntryNames } from '../../features/com
 import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { fixtureTitle } from './FixtureScreen';
 import { actorWords } from '../../ui/codes';
 
@@ -92,7 +93,7 @@ function WithdrawOwnDispute({ dispute }: { dispute: Dispute }) {
         </Button>
       </div>
       {withdraw.status === 'success' && withdraw.data ? (
-        <SuccessNote>{`Dispute ${withdraw.data.status}`}</SuccessNote>
+        <SuccessNote>{`Dispute ${plainWords(withdraw.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={withdraw.error}
@@ -250,7 +251,7 @@ export function DisputeActions({ dispute }: { dispute: Dispute }) {
         </form>
       ) : null}
       {decide.status === 'success' && decide.data ? (
-        <SuccessNote>{`Dispute ${decide.data.status}`}</SuccessNote>
+        <SuccessNote>{`Dispute ${plainWords(decide.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={decide.error}
@@ -278,6 +279,10 @@ export function DisputeCard({
   timeZone?: string | null;
 }) {
   const badge = DISPUTE_STATUS[dispute.status];
+  // Walkthrough issue 7: a window still open reads "closes", never "closed" on a future date
+  // (compared with the API's clock, `useNow`).
+  const now = useNow(60_000);
+  const windowClosed = new Date(dispute.submissionDeadlineAt).getTime() <= now.getTime();
   return (
     <li aria-labelledby={`dispute-${dispute.id}`}>
       <div className="row-text">
@@ -304,12 +309,14 @@ export function DisputeCard({
             <dd>{formatInstant(dispute.submittedAt, timeZone)}</dd>
           </div>
           <div>
-            <dt>Submission window closed</dt>
+            <dt>{windowClosed ? 'Submission window closed' : 'Submission window closes'}</dt>
             <dd>{formatInstant(dispute.submissionDeadlineAt, timeZone)}</dd>
           </div>
           <div>
             <dt>Disputed result</dt>
-            <dd>{dispute.resultRevisionId ? shortRef(dispute.resultRevisionId) : 'The fixture'}</dd>
+            <dd data-id={dispute.resultRevisionId ?? undefined}>
+              {dispute.resultRevisionId ? 'A recorded result of the fixture' : 'The fixture'}
+            </dd>
           </div>
           <div>
             <dt>Reviewer</dt>

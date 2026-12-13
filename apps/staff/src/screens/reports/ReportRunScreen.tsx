@@ -7,6 +7,7 @@
  * Exports of the run are made on the exports page, which holds the one-time download token.
  */
 import { Link, useParams } from 'react-router';
+import { ActorName } from '../../features/operations/ActorName';
 import { useApiQuery } from '../../api/useApiQuery';
 import { InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { formatInstant, formatScalar, shortId } from '../../features/insight-admin/format';
@@ -43,7 +44,9 @@ export function ReportRunScreen() {
               <dt>Produced</dt>
               <dd>{formatInstant(data.producedAt, data.result.scope.timezone)}</dd>
               <dt>Requested by</dt>
-              <dd>{data.requestedBy.actorLabel}</dd>
+              <dd>
+                <ActorName actor={data.requestedBy} />
+              </dd>
               <dt>Reproducibility</dt>
               <dd>{POINT_IN_TIME_LABELS[data.pointInTime]}</dd>
               <dt>Result digest</dt>

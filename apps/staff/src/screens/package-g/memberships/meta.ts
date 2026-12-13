@@ -17,6 +17,6 @@ export const MEMBERSHIPS = {
   pending: {
     subject: 'Membership entitlement terms and member pricing',
     decisions: ['POL-038', 'DEC-007'],
-    owner: 'Finance (DEC-007)',
+    owner: 'Finance',
   },
 } as const satisfies PackageGScreen;

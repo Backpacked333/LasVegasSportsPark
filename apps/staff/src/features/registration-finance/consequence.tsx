@@ -117,7 +117,7 @@ export function ConsequenceView({ consequence }: { consequence: Consequence | nu
       <span>{consequence.explanation}</span>
       <span className="caption">
         Policy {consequence.policyVersionId ? shortRef(consequence.policyVersionId) : 'none'}. Rules
-        pending {PENDING.refundsCreditsCash.ids[0]} (owner: {PENDING.refundsCreditsCash.owner}).
+        pending a decision (owner: {PENDING.refundsCreditsCash.owner}).
       </span>
     </div>
   );

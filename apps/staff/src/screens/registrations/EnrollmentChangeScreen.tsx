@@ -22,6 +22,7 @@
  * - Times are in the offering facility's zone the enrollment names (SPK-SCHED-008).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -405,10 +406,7 @@ function EnrollmentView({ enrollment }: { enrollment: Enrollment }) {
         label="Enrollment"
         items={[
           ['Intent', REGISTRATION_INTENT[enrollment.intent]],
-          [
-            'Registered by',
-            `${enrollment.registeredBy.actorLabel} (${enrollment.registeredBy.kind})`,
-          ],
+          ['Registered by', <ActorName key="by" actor={enrollment.registeredBy} />],
           ['Payer', <PersonName key="payer" id={enrollment.payerPersonId} fallback="Payer" />],
           [
             'Price basis',

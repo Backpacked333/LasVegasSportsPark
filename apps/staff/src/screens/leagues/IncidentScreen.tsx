@@ -21,7 +21,7 @@ import { LeaguesNav } from '../../features/competition/nav';
 import { PersonName } from '../../features/competition/names';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { actorWords } from '../../ui/codes';
 
 type Incident = Schema<'Incident'>;
@@ -109,7 +109,7 @@ function IncidentActions({ incident }: { incident: Incident }) {
         </form>
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Incident ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Incident ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}

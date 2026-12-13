@@ -14,7 +14,7 @@ import { useState, type FormEvent } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { CommandError, CommandSuccess, PendingNote } from './feedback';
 import { ActionGate } from './permission';
 import { CheckboxGroup, RadioGroup, SelectField, TextField } from './fields';
@@ -214,8 +214,8 @@ export function ExceptionCard({ exception }: { exception: ImportException }) {
         </span>
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
-          Review owner: {roleLabel(exception.reviewOwnerRole)} · {exception.phase} phase · raised{' '}
-          {formatInstant(exception.createdAt)} · batch {shortId(exception.batchId)}
+          Review owner: {roleLabel(exception.reviewOwnerRole)} · {plainWords(exception.phase)} phase
+          · raised {formatInstant(exception.createdAt)} · batch {shortId(exception.batchId)}
         </span>
         {exception.stagedAmountMinor !== null ? (
           <span className="caption">
@@ -388,7 +388,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
       ) : null}
       <div className="ia-table-wrap" role="region" aria-label="Reconciliation levels" tabIndex={0}>
         <table className="ia-table">
-          <caption>Four reconciliation levels (§5.5)</caption>
+          <caption>Four reconciliation levels</caption>
           <thead>
             <tr>
               <th scope="col">Level</th>

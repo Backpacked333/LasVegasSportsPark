@@ -150,9 +150,9 @@ export function SecretWithheldNotice({
     <section className="state" aria-live="polite" data-testid="state-secret-withheld">
       <StatusBadge tone="warning" label={`Created, but the ${secret} cannot be shown again`} />
       <p>
-        The first attempt succeeded, and its {secret} was only in the answer that never arrived
-        (§4.14). It is listed {where}. Revoke it, then create a new one; creating again before that
-        leaves the first one active.
+        The first attempt succeeded, and its {secret} was only in the answer that never arrived . It
+        is listed {where}. Revoke it, then create a new one; creating again before that leaves the
+        first one active.
       </p>
       <Reference error={error} />
       {children}

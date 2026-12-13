@@ -22,6 +22,6 @@ export const POINT_OF_SALE = {
   pending: {
     subject: 'Approved taxes and fees on sales, card tenders and the cash procedure',
     decisions: ['DEC-057', 'DEC-019', 'POL-018'],
-    owner: 'Finance (DEC-057, POL-018); Technical lead/account owners (DEC-019)',
+    owner: 'Finance; Technical lead/account owners',
   },
 } as const satisfies PackageGScreen;

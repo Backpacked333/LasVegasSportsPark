@@ -216,8 +216,7 @@ export function OfferingUniformsScreen() {
           <>
             <OfferingName id={offeringId} />
             {teamEntryId ? ', one team entry' : ''}: what was ordered, what is paid and what was
-            handed over. Proposed, pending {PENDING.uniforms.ids.join(', ')} (owner:{' '}
-            {PENDING.uniforms.owner}).
+            handed over. Proposed, pending a decision (owner: {PENDING.uniforms.owner}).
           </>
         }
         actions={<Link to={`/programs/offerings/${offeringId}`}>Back to the offering</Link>}

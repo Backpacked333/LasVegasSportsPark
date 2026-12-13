@@ -97,8 +97,8 @@ function ObligationList() {
         />
       </div>
       <p className="caption">
-        Team liability and balance consequences are pending {PENDING.teamLiability.ids.join(', ')}{' '}
-        (owner: {PENDING.teamLiability.owner}).
+        Team liability and balance consequences are pending a decision (owner:{' '}
+        {PENDING.teamLiability.owner}).
       </p>
       <QueryBoundary
         query={obligations}

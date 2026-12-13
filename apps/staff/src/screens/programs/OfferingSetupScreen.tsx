@@ -426,9 +426,8 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
       <h3 id="price-rules-title">Price and obligations</h3>
       <p className="caption">
         Prices are versioned: an effective rule is never edited, a change is a new version, and
-        historical purchases keep their price basis. Approved taxes, fees and rounding are pending{' '}
-        {PENDING.pricesAndTaxes.ids.join(', ')} (owner: {PENDING.pricesAndTaxes.owner}); only what
-        finance enters here is applied.
+        historical purchases keep their price basis. Approved taxes, fees and rounding are pending a
+        decision (owner: {PENDING.pricesAndTaxes.owner}); only what finance enters here is applied.
       </p>
       <QueryBoundary
         query={rules}
@@ -556,7 +555,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
           {perSessionOn ? (
             <SelectField
               label="The base price is for"
-              hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending ${PENDING.perSessionPricing.ids.join(', ')}: a session counts until it starts, with no minimum charge.`}
+              hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending a decision: a session counts until it starts, with no minimum charge.`}
               value={basis}
               onChange={(v) => setBasis(v as PricingBasis)}
               options={[
@@ -571,7 +570,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
               <TextField
                 label="Member price"
                 inputMode="decimal"
-                hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending ${PENDING.memberPricing.ids.join(', ')}.`}
+                hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending a decision.`}
                 value={memberPrice}
                 onChange={setMemberPrice}
                 error={local.memberPriceMinor ?? server.memberPriceMinor}

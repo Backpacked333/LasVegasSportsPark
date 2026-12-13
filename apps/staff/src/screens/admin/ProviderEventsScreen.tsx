@@ -131,8 +131,8 @@ export function ProviderEventsScreen() {
       <AdminNav />
       <p className="caption">
         Events received from payment, messaging and other providers, as the inbox recorded them.
-        Their payloads are never shown here (§4.14). No provider is selected yet, so these come from
-        the test adapters (§5.2).
+        Their payloads are never shown here. No provider is selected yet, so these come from the
+        test adapters.
       </p>
       <form className="ia-form" onSubmit={submit} aria-label="Filter provider events" noValidate>
         <div className="ia-filters">

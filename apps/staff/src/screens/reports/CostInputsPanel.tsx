@@ -8,6 +8,7 @@
  * amount or date is preset. The API decides who may read or record them.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -303,7 +304,7 @@ export function CostInputsPanel({ facilityId }: { facilityId: string }) {
                   <span className="caption">
                     Effective {input.effectiveFrom}
                     {input.effectiveTo ? ` to ${input.effectiveTo}` : ', open-ended'} · approval{' '}
-                    {input.approvalReference} · recorded by {input.approvedBy.actorLabel},{' '}
+                    {input.approvalReference} · recorded by <ActorName actor={input.approvedBy} />,{' '}
                     {formatInstant(input.recordedAt)}
                   </span>
                   <StatusBadge

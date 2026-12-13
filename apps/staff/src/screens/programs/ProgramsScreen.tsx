@@ -166,8 +166,8 @@ export function ProgramForm({
       </div>
       <TextArea label="Description" value={description} onChange={setDescription} />
       <p className="caption">
-        Age bands are entered per program; the approved youth bands and staffing are pending{' '}
-        {PENDING.youthStaffing.ids.join(', ')} (owner: {PENDING.youthStaffing.owner}).
+        Age bands are entered per program; the approved youth bands and staffing are pending a
+        decision (owner: {PENDING.youthStaffing.owner}).
       </p>
       <div className="rf-actions">
         <Button type="submit" busy={busy} disabled={disabled}>
@@ -474,8 +474,8 @@ function ReadinessRail({
           <p className="caption">
             Enrolled by age:{' '}
             {totals.ages.map((a) => `${ageLabel(a.ageYears)}: ${a.count}`).join(' · ')}. Ages are
-            counted in whole years on each offering&rsquo;s reference date; age bands are pending{' '}
-            {PENDING.youthStaffing.ids.join(', ')}.
+            counted in whole years on each offering&rsquo;s reference date; age bands are pending a
+            decision.
           </p>
         ) : null}
         {enrollmentUnavailable && !enrollment ? (

@@ -20,6 +20,7 @@
  *   times are on the service's clock as seen at that load (`offline/clock.ts`).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useCallback, useMemo, useState } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import {
@@ -382,7 +383,8 @@ function AttendanceRow({
               aria-label={`Correct the ${OBSERVED_STATE[h.observedState].label.toLowerCase()} observation of ${name}`}
               onClick={() => setCorrecting({ observationId: h.id, state: h.observedState })}
             >
-              Correct “{OBSERVED_STATE[h.observedState].label}” by {h.recordedBy.actorLabel}
+              Correct “{OBSERVED_STATE[h.observedState].label}” by{' '}
+              <ActorName actor={h.recordedBy} />
             </Button>
           ))}
         </div>
@@ -512,7 +514,7 @@ function History({
               tone={OBSERVED_STATE[h.observedState].tone}
               label={OBSERVED_STATE[h.observedState].label}
             />{' '}
-            observed {formatInstant(h.observedAt, timezone)} by {h.recordedBy.actorLabel}
+            observed {formatInstant(h.observedAt, timezone)} by <ActorName actor={h.recordedBy} />
             {h.source === 'offline_sync' ? ' (synchronised from an offline device)' : ''}
             {h.correctsObservationId ? `; correction: ${h.correctionReason ?? ''}` : ''}
             {h.correctedByObservationId ? '; later corrected' : ''}

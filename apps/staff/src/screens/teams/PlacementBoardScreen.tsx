@@ -58,7 +58,7 @@ import { Button } from '../../ui/Button';
 import { BalanceBadges, ProfileEditor, usePlayerProfiles } from './PlayerProfile';
 import './teams.css';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { StatusBadge, type StatusTone, plainWords } from '../../ui/StatusBadge';
 
 type PlacementRequest = Schema<'PlacementRequest'>;
 type PlacementStatus = Schema<'PlacementStatus'>;
@@ -197,7 +197,7 @@ function ReasonedAction({
         {label}
       </CommandButton>
       {command.status === 'success' && command.data ? (
-        <SuccessNote>{`Placement ${command.data.status}`}</SuccessNote>
+        <SuccessNote>{`Placement ${plainWords(command.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={command.error}
@@ -526,11 +526,11 @@ function TeamColumns({
         list
       )}
       {propose.status === 'success' && propose.data ? (
-        <SuccessNote>{`Placement ${propose.data.status}`}</SuccessNote>
+        <SuccessNote>{`Placement ${plainWords(propose.data.status)}`}</SuccessNote>
       ) : null}
       {assign.status === 'success' && assign.data ? (
         <>
-          <SuccessNote>{`Placement ${assign.data.status}`}</SuccessNote>
+          <SuccessNote>{`Placement ${plainWords(assign.data.status)}`}</SuccessNote>
           <OperationStatus operationId={assign.data.lastOperationId} />
         </>
       ) : null}

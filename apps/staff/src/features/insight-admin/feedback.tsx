@@ -96,8 +96,7 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
   const providerOwner =
     error.code === 'INTEGRATION_UNAVAILABLE' && !refusedBeforeRunning(error) ? (
       <p className="caption">
-        A provider this depends on is unavailable. Owner: {DECISIONS.providers.owner} (
-        {DECISIONS.providers.ids.join(', ')}).
+        A provider this depends on is unavailable. Owner: {DECISIONS.providers.owner}.
       </p>
     ) : null;
   const shared = sharedCommandOutcome(error, { onRetry, onReload });

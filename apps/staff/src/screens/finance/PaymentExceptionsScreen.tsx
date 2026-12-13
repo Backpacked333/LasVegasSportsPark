@@ -345,8 +345,8 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
   return (
     <>
       <p className="caption">
-        What the inbox received from providers, newest first. Payloads are never shown (§4.14). A
-        duplicate or reordered delivery of the same provider event is processed once.
+        What the inbox received from providers, newest first. Payloads are never shown. A duplicate
+        or reordered delivery of the same provider event is processed once.
       </p>
       <div className="rf-grid">
         <SelectField

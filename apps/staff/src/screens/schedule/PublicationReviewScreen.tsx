@@ -12,6 +12,7 @@
  * with owner and deadline (SPK-FIX-002). The publication's operation is read back
  * (`GET /v1/operations/{id}`); `recovery_required` is shown as needing attention (SPK-AT-023).
  */
+import { queueLabel } from '../../ui/codes';
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -22,7 +23,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import {
   blockingObligations,
@@ -189,7 +190,8 @@ function PublishFailure({
             {conflicts.map((c, i) => (
               <li key={`${c.code}-${i}`}>
                 {c.changeSequence ? `Change ${c.changeSequence}: ` : ''}
-                {c.message} <span className="caption">({c.code})</span>
+                {/* The conflict's code stays on the element, not in the words (walkthrough issue 7). */}
+                <span data-code={c.code}>{c.message}</span>
               </li>
             ))}
           </ul>
@@ -200,13 +202,16 @@ function PublishFailure({
           <p>Fixture obligations that must be met before this group can publish:</p>
           <ul className="list" aria-label="Unmet fixture obligations">
             {obligations.map((o, i) => (
-              <li key={`${o.code}-${i}`}>
-                {o.message}{' '}
-                <span className="caption">
-                  ({o.code}
-                  {o.owner ? `, owner ${o.owner}` : ''}
-                  {o.deadline ? `, deadline ${formatInstant(o.deadline, facility.timezone)}` : ''})
-                </span>
+              <li key={`${o.code}-${i}`} data-code={o.code}>
+                {o.message}
+                {o.owner || o.deadline ? (
+                  <span className="caption">
+                    {' '}
+                    ({o.owner ? `owner ${queueLabel(o.owner)}` : ''}
+                    {o.owner && o.deadline ? ', ' : ''}
+                    {o.deadline ? `deadline ${formatInstant(o.deadline, facility.timezone)}` : ''})
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -447,7 +452,7 @@ function Review({ draft, facility }: { draft: ScheduleDraft; facility: FacilityC
         )}
         {!online ? <p className="caption">Publishing needs a connection.</p> : null}
         {!PUBLISHABLE.has(draft.status) ? (
-          <p className="caption">A {draft.status} draft cannot be published.</p>
+          <p className="caption">A {plainWords(draft.status)} draft cannot be published.</p>
         ) : null}
         {publish.error ? (
           <PublishFailure

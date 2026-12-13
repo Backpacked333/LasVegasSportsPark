@@ -19,6 +19,7 @@
  *   injury incident); the payout line.
  */
 import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -315,7 +316,7 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
                 />
                 <span className="caption">
                   {' '}
-                  by {r.submittedBy.actorLabel}
+                  by <ActorName actor={r.submittedBy} />
                   {r.submittedAt ? `, ${formatInstant(r.submittedAt, activityZone(item))}` : ''}
                 </span>
               </li>

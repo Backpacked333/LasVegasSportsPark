@@ -307,7 +307,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
       within(versions).queryByText(/^Per-session pricing is turned off/),
     ).not.toBeInTheDocument();
     // The proposed rule is named with its decision record, never invented.
-    expect(f.getByText(/pending DEC-096/)).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     // Member pricing is still off: its inputs are absent.
     expect(f.queryByLabelText(/^Member price/)).not.toBeInTheDocument();
     await user.type(f.getByLabelText(/^Base price/), '24.00');
@@ -362,7 +362,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = screen.getByRole('form', { name: 'New price rule version' });
     const f = within(form);
     const memberPrice = await f.findByLabelText(/^Member price/);
-    expect(f.getByText(/pending DEC-098/)).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     expect(f.queryByLabelText(/^The base price is for/)).not.toBeInTheDocument();
     // Only membership entitlements are offered.
     const select = f.getByLabelText(/^Membership for the member price/);

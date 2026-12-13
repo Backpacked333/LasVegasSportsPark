@@ -375,7 +375,7 @@ export const PROVIDER_EVENT_BADGES: Record<Schema<'ProviderEventStatus'>, Badge>
 export const ENFORCEMENT_LABELS: Record<Schema<'CapabilityEnforcement'>, string> = {
   commands: 'New commitments check this switch; existing records stay readable and can be ended.',
   recorded_only:
-    'Recorded only: nothing checks this switch; whether it is enforced is itself a DEC-016 question.',
+    'Recorded only: nothing checks this switch; whether it is enforced is itself an open product decision.',
 };
 
 export const FACILITY_STATUS_BADGES: Record<Schema<'FacilityStatus'>, Badge> = {

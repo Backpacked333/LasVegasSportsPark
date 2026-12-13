@@ -56,7 +56,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     render(app.at('/registrations/assisted'));
     await user.type(await screen.findByLabelText(/^Household adult/), ADULT_ID);
     expect(await screen.findByText('Sam Rivera')).toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-026/)).toBeInTheDocument();
+    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start basket' }));
     expect(await screen.findByRole('list', { name: 'Basket lines' })).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.method === 'POST' && r.route === '/baskets');
@@ -80,7 +80,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       within(line).getByText(/Staff never sign a guardian acknowledgment/),
     ).toBeInTheDocument();
     const facts = screen.getByLabelText('Basket');
-    expect(within(facts).getByText('Front desk 1 (staff)')).toBeInTheDocument();
+    expect(await within(facts).findByText('Front desk 1')).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): words, no code, id or raw state.
     // Household adult and payer (the adult, as no other payer is named).
     expect(await within(facts).findAllByText('Sam Rivera')).toHaveLength(2);
   });

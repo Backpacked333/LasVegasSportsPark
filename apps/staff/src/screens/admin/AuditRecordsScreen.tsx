@@ -109,7 +109,7 @@ export function AuditRecordsScreen() {
       <AdminNav />
       <p className="caption">
         Privileged actions as the API audited them, newest first. Reading the audit is itself an
-        audited action (§4.14).
+        audited action.
       </p>
       <form className="ia-form" onSubmit={submit} aria-label="Filter audit records" noValidate>
         <div className="ia-filters">

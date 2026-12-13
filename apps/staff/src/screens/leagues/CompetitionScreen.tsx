@@ -29,7 +29,7 @@ import { Button } from '../../ui/Button';
 import { PublicationPanel } from '../../features/competition/PublicationPanel';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 type Competition = Schema<'Competition'>;
@@ -85,7 +85,7 @@ function CompetitionLifecycle({ competition }: { competition: Competition }) {
         />
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Competition ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Competition ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}

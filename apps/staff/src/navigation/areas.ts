@@ -59,7 +59,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     group: 'Operate',
     screenIds: 'SCR-S-01, SCR-S-02, SCR-S-50',
     purpose:
-      'Operating home: current activities, field status, arrivals, readiness, coverage, exceptions (SPK-UX-006).',
+      'Operating home: current activities, field status, arrivals, readiness, coverage, exceptions.',
     ownRoutes: true,
   },
   {

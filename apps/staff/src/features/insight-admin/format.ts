@@ -22,7 +22,8 @@ export function minorDigits(currency: string): number | null {
 }
 
 export function formatMinor(amountMinor: number, currency: string | null | undefined): string {
-  if (!currency) return `${amountMinor.toLocaleString(LOCALE)} (minor units, currency not stated)`;
+  // Walkthrough issue 7: never "0 minor units (currency not stated)".
+  if (!currency) return amountMinor === 0 ? 'None' : 'An amount without its currency (not shown)';
   const digits = minorDigits(currency);
   if (digits === null) return `${amountMinor.toLocaleString(LOCALE)} minor units ${currency}`;
   return new Intl.NumberFormat(LOCALE, { style: 'currency', currency }).format(

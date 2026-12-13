@@ -22,7 +22,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
 import { Facts, TextField } from '../../ui/FormFields';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 import { PERSON_NAMES_MAX, PersonName, usePeopleNames, type PeopleNames } from './names';
 import { INVITATION_STATUS_TONE } from './people';
@@ -125,7 +125,7 @@ export function InvitationCard({
       <span className="actions-row">
         <StatusBadge tone={INVITATION_STATUS_TONE[status]} label={`Status: ${status}`} />
         {status !== invitation.status ? (
-          <span className="caption">(recorded as {invitation.status})</span>
+          <span className="caption">(recorded as {plainWords(invitation.status)})</span>
         ) : null}
       </span>
       <Facts

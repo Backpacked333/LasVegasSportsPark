@@ -48,7 +48,7 @@ import { PersonSearchField } from '../../features/competition/PersonSearchField'
 import { readZonedInput, type ZonedInput } from '../../features/schedule-facilities/time';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 type Member = Schema<'RosterMember'>;
@@ -339,7 +339,7 @@ function AddMember({ workspace, clock }: { workspace: Workspace; clock: Facility
       {change.status === 'success' ? (
         <SuccessNote>
           {added
-            ? `${added.displayName} ${added.status}, effective from ${formatInstant(added.effectiveFrom, clock.zone)}`
+            ? `${added.displayName} ${plainWords(added.status)}, effective from ${formatInstant(added.effectiveFrom, clock.zone)}`
             : 'Roster changed'}
         </SuccessNote>
       ) : null}

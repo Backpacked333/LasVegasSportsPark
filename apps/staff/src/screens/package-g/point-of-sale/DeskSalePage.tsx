@@ -352,7 +352,7 @@ export function DeskSalePage() {
       : chosenProducts.length === 0
         ? null
         : !DevCardMethodPicker
-          ? 'Card payments wait for the payment provider (DEC-019).'
+          ? 'Card payments wait for the payment provider.'
           : !payer
             ? 'Choose the family to charge a card.'
             : !token

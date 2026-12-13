@@ -108,7 +108,7 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     const f = within(form);
     await user.click(await f.findByRole('button', { name: 'Add a price tier' }));
     // The proposed rule is named with its decision record.
-    expect(f.getByText(/pending DEC-097/)).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     await user.type(f.getByLabelText(/^Base price/), '300.00');
     await user.type(f.getByLabelText(/^Currency/), 'usd');
     await user.selectOptions(f.getByLabelText('This price starts'), 'later');
@@ -290,7 +290,7 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     render(app.at(at));
     expect(await screen.findByRole('heading', { name: 'Uniform' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Add-ons' })).not.toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-101/)).toBeInTheDocument();
+    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Uniforms ordered and hand-over' })).toHaveAttribute(
       'href',
       `/programs/offerings/${OFFERING_ID}/uniforms`,

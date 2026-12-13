@@ -28,6 +28,7 @@
  * rule 4).
  */
 import { ApiError, networkError, secretWithheldOf, type Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -76,7 +77,7 @@ const RUNS_KEY = ['api', '/reports/runs'] as const;
 const EXPORTS_KEY = ['api', '/reports/exports'] as const;
 const EXPORT_KEY = ['api', '/reports/exports/{id}'] as const;
 const DENIED_EXPORT =
-  'Exporting needs its own permission, checked separately from viewing the report (SPK-REPORT-007).';
+  'Exporting needs its own permission, checked separately from viewing the report.';
 
 /** An export the page holds: its one-time token while it is unspent (none for a withheld one). */
 function handleOf(created: ReportExportCreated): ExportHandle {
@@ -282,7 +283,7 @@ function RunRow({
         </span>
         <span className="caption">
           As of {formatInstant(run.asOf)} · produced {formatInstant(run.producedAt)} · by{' '}
-          {run.requestedBy.actorLabel} · {run.rowCount} row{run.rowCount === 1 ? '' : 's'}
+          <ActorName actor={run.requestedBy} /> · {run.rowCount} row{run.rowCount === 1 ? '' : 's'}
         </span>
         <span className="caption">{POINT_IN_TIME_LABELS[run.pointInTime]}</span>
         {run.reproducesRunId ? (
@@ -567,7 +568,8 @@ function SessionExport({
                 <span className="caption">
                   Run {shortId(record.reportRunId)} · {record.rowCount} row
                   {record.rowCount === 1 ? '' : 's'} · requested {formatInstant(record.requestedAt)}{' '}
-                  by {record.requestedBy.actorLabel} · checked against {record.authorizedAction}
+                  by <ActorName actor={record.requestedBy} /> · checked against{' '}
+                  {record.authorizedAction}
                 </span>
                 {record.status === 'ready' && handle.token === null ? (
                   <span className="caption">
@@ -752,8 +754,8 @@ export function ExportsScreen() {
       <ReportsNav />
       <p className="caption">
         Exports contain the stored run’s aggregate figures only: reports carry no person-level rows
-        and no child information (§4.14). Each export is checked against its own permission,
-        audited, downloads once and expires at the time the API sets.
+        and no child information. Each export is checked against its own permission, audited,
+        downloads once and expires at the time the API sets.
       </p>
 
       <section className="ia-section" aria-labelledby="session-exports-title">

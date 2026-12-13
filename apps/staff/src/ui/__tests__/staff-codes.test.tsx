@@ -24,7 +24,8 @@ const SRC = path.resolve(__dirname, '../..');
 const BASELINE = path.join(SRC, 'ui/staff-copy.baseline.json');
 
 /** A code that is not a word. */
-export const STAFF_CODE = /\b(?:DEC|POL|PA)-\d|\bSPK-[A-Z]|\bSCR-[A-Z]|Pending decision \d/u;
+export const STAFF_CODE =
+  /\b(?:DEC|POL|PA|MET)-\d|\bSPK-[A-Z]|\bSCR-[A-Z]|Pending decision \d|§\s?\d/u;
 
 /**
  * Attributes that never reach the screen or a screen reader as words. `decisions` is the list of
@@ -95,6 +96,111 @@ export function scanStaffSource(source: string, fileName: string): string[] {
   return found;
 }
 
+/**
+ * Management walkthrough issues 4 and 7: fields that carry a reference or a machine word, never
+ * words: who did something (`actorLabel`, "staff:facilities_operator+…:01a26d…"), a queue or role
+ * id (`ownerQueue`, `responsibleRole`, `reviewOwnerRole`), a lifecycle state (`status`, `state`,
+ * `phase`: "registration_open") and decision ids (`PENDING.x.ids`). Rendered as JSX text, or inside
+ * a template literal there, each goes through a words helper (`actorWords`/`ActorName`,
+ * `queueLabel`, `plainWords` or a label map); passed to a prop (`decisions`) it stays on the
+ * element.
+ */
+const RAW_FIELD =
+  /^(?:actorLabel|ownerQueue|responsibleRole|reviewOwnerRole|status|state|phase|ids)$/u;
+
+export function scanRawFields(source: string, fileName: string): string[] {
+  const file = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const found: string[] = [];
+  const check = (x: ts.Expression): void => {
+    if (ts.isPropertyAccessExpression(x) && RAW_FIELD.test(x.name.text)) {
+      found.push(x.getText(file));
+    } else if (ts.isConditionalExpression(x)) {
+      check(x.whenTrue);
+      check(x.whenFalse);
+    } else if (
+      ts.isBinaryExpression(x) &&
+      (x.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        x.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    ) {
+      check(x.left);
+    } else if (ts.isTemplateExpression(x)) {
+      for (const span of x.templateSpans) check(span.expression);
+    } else if (ts.isParenthesizedExpression(x)) {
+      check(x.expression);
+    } else if (
+      ts.isCallExpression(x) &&
+      ts.isPropertyAccessExpression(x.expression) &&
+      x.expression.name.text === 'join'
+    ) {
+      check(x.expression.expression);
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isJsxExpression(node) &&
+      node.expression &&
+      (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))
+    ) {
+      check(node.expression);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+/**
+ * Walkthrough issue 7: a sentence (a string with a space) that carries a code, in any file of the
+ * dashboard, a label map or a constant included: the JSX guard above reads JSX only, and such a
+ * sentence reached the screen through a constant ("Card payments wait for the payment provider
+ * (DEC-019)."). A code alone ('DEC-016', a list of ids) is a reference, not a sentence.
+ */
+/** Properties that hold references for the documentation and tests, never shown. */
+const REFERENCE_KEYS = /^(?:requirements|screenIds|screenId|decisions|ids|references|id)$/u;
+/** One code token, removed before looking for words. */
+const CODE_TOKEN = /\b(?:DEC|POL|PA|MET)-\d+|\bSPK-[A-Z]+(?:-\d+)?|\bSCR-[A-Z]-\d+|§\s?[\d.]+/gu;
+
+export function scanCodeSentences(source: string, fileName: string): string[] {
+  const file = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    let text: string | null = null;
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) text = node.text;
+    else if (ts.isTemplateExpression(node)) {
+      text = [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join('…');
+    }
+    const parent = node.parent;
+    const referenceField =
+      parent !== undefined &&
+      ts.isPropertyAssignment(parent) &&
+      REFERENCE_KEYS.test(parent.name.getText(file));
+    if (
+      text !== null &&
+      !referenceField &&
+      STAFF_CODE.test(text) &&
+      // Words besides the codes: a list of references ("DEC-012 DEC-062") is not a sentence.
+      /[A-Za-z]{3,}/u.test(text.replace(CODE_TOKEN, ' '))
+    ) {
+      found.push(snippet(text));
+    }
+    if (!ts.isTemplateExpression(node)) ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
 function staffFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -107,6 +213,30 @@ function staffFiles(dir: string): string[] {
     }
   }
   return out;
+}
+
+/** Every `.ts` and `.tsx` source of the dashboard (not tests, test helpers, demo or dev). */
+function allSourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (['__tests__', 'testing', 'demo', 'dev'].includes(entry.name)) continue;
+      out.push(...allSourceFiles(full));
+    } else if (/\.tsx?$/u.test(entry.name) && !/\.(test|spec)\./u.test(entry.name)) {
+      if (!entry.name.endsWith('.d.ts') && entry.name !== 'testing.tsx') out.push(full);
+    }
+  }
+  return out;
+}
+
+function findingsOf(files: string[], scan: (source: string, file: string) => string[]): string[] {
+  return files
+    .flatMap((file) => {
+      const rel = path.relative(SRC, file).split(path.sep).join('/');
+      return scan(fs.readFileSync(file, 'utf8'), file).map((t) => `${rel} :: ${t}`);
+    })
+    .sort();
 }
 
 function currentFindings(): string[] {
@@ -188,6 +318,44 @@ describe('staff copy guard (tour issue 4-4, PA-11 applied to staff screens)', ()
       const source = fs.readFileSync(path.join(SRC, file), 'utf8');
       expect([file, scanStaffSource(source, file)]).toEqual([file, []]);
     }
+  });
+
+  it('walkthrough issues 4 and 7: catches a raw actor label, queue, state or decision id in JSX text', () => {
+    const source = `const A = () => (
+      <p>
+        by {r.actor.actorLabel} · owner {c.ownerQueue} · {x.phase} phase
+        {\`Competition \${update.data.status}\`} pending {PENDING.x.ids.join(', ')}
+        <Badge label={s.status} decisions={PENDING.x.ids} /> {plainWords(x.status)} {actorWords(r.actorLabel)}
+      </p>
+    );`;
+    expect(scanRawFields(source, 'A.tsx')).toEqual([
+      'r.actor.actorLabel',
+      'c.ownerQueue',
+      'x.phase',
+      'update.data.status',
+      'PENDING.x.ids',
+    ]);
+  });
+
+  it('walkthrough issues 4 and 7: no screen renders an actor label, a queue id, a raw state or a decision id as text', () => {
+    expect(findingsOf(staffFiles(SRC), scanRawFields)).toEqual([]);
+  });
+
+  it('walkthrough issue 7: catches a sentence with a code in any source file, not a bare reference', () => {
+    const source = `const A = 'Card payments wait for the payment provider (DEC-019).';
+      const ids = ['DEC-016', 'POL-018']; const m = v.metric === 'MET-004';
+      const T = \`Owner: Finance (§4.11)\`;`;
+    expect(scanCodeSentences(source, 'a.ts')).toEqual([
+      'Card payments wait for the payment provider (DEC-019).',
+      'Owner: Finance (§4.11)',
+    ]);
+  });
+
+  it('walkthrough issue 7: no source file of the dashboard keeps a sentence carrying a code (beyond the copy baseline)', () => {
+    const baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as string[];
+    expect(
+      findingsOf(allSourceFiles(SRC), scanCodeSentences).filter((f) => !baseline.includes(f)),
+    ).toEqual([]);
   });
 
   it('PA-11: no screen adds a code; the list of screens still carrying one only shrinks', () => {

@@ -55,6 +55,7 @@ import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { queueLabel } from '../../ui/codes';
 
 import { PageHeader } from '../../ui/Page';
 type Notification = Schema<'Notification'>;
@@ -238,7 +239,7 @@ function PreviewAndSend({ notification: n }: { notification: Notification }) {
                   <span>{r.displayName}</span>
                   <span className="caption">
                     {RECIPIENT_BASIS[r.basis]}
-                    {r.basisDetail ? ` (${humanize(r.basisDetail)})` : ''}
+                    {basisWords(r.basisDetail) ? ` (${basisWords(r.basisDetail)})` : ''}
                   </span>
                 </li>
               ))}
@@ -302,6 +303,18 @@ function DeliveryStatus({ notification: n }: { notification: Notification }) {
   );
 }
 
+const RECORD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * The detail of a recipient's basis in words: a staff role reads as the role; a team member's
+ * basis is the team entry's record id, which is not words, so it is left out (the basis already
+ * says "team member"; walkthrough issue 4).
+ */
+export function basisWords(detail: string | null): string | null {
+  if (!detail || RECORD_ID.test(detail)) return null;
+  return queueLabel(detail);
+}
+
 /**
  * SPK-COMMS-006 "names and a count, never a shared contact list": a recipient is named by the
  * display name the API gives (never a contact detail), with the basis; one without a name in the
@@ -310,7 +323,8 @@ function DeliveryStatus({ notification: n }: { notification: Notification }) {
 function recipientLabel(r: Deliveries['recipients'][number], index: number): string {
   const subjects = r.subjectPersonIds.length;
   const who = r.displayName ?? `Recipient ${index + 1}`;
-  return `${who} (${RECIPIENT_BASIS[r.basis]}${r.basisDetail ? `: ${r.basisDetail}` : ''}${
+  const detail = basisWords(r.basisDetail);
+  return `${who} (${RECIPIENT_BASIS[r.basis]}${detail ? `: ${detail}` : ''}${
     subjects > 0 ? `, for ${subjects} ${subjects === 1 ? 'person' : 'people'}` : ''
   })`;
 }

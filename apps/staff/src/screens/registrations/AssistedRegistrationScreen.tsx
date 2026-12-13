@@ -36,6 +36,7 @@
  *   add-on and the uniform is its own quote line, shown with the basis the quote stored, and the
  *   basket line shows the estimate the API worked out, never the price of one session.
  */
+import { ActorName } from '../../features/operations/ActorName';
 import {
   CAPABILITY_PRESENTATION,
   turnedOffLabel,
@@ -196,8 +197,7 @@ function StartBasket() {
         </div>
         <p className="caption">
           Fulfillment: all or nothing. Partial fulfillment needs the customer&apos;s own acceptance
-          and is pending {PENDING.basketFulfillment.ids.join(', ')} (owner:{' '}
-          {PENDING.basketFulfillment.owner}).
+          and is pending a decision (owner: {PENDING.basketFulfillment.owner}).
         </p>
         <div className="rf-actions">
           <Button type="submit" busy={create.isProcessing} disabled={!online}>
@@ -810,8 +810,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           </div>
           <p className="caption">
             Prices come from the server&apos;s price rules, never from this screen. Installment
-            plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
-            {PENDING.installments.owner}).
+            plans are pending a decision (owner: {PENDING.installments.owner}).
           </p>
         </>
       ) : null}
@@ -974,7 +973,7 @@ function BasketView({ basket }: { basket: Basket }) {
         items={[
           ['Household adult', <PersonName key="owner" id={basket.ownerPersonId} />],
           ['Payer', <PersonName key="payer" id={basket.payerPersonId ?? basket.ownerPersonId} />],
-          ['Recorded by', `${basket.createdBy.actorLabel} (${basket.createdBy.kind})`],
+          ['Recorded by', <ActorName key="by" actor={basket.createdBy} />],
           [
             'Fulfillment',
             basket.fulfillmentMode === 'all_or_nothing'

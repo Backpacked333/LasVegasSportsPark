@@ -141,7 +141,7 @@ describe('SCR-S-54 Session packages', () => {
     const redemptions = within(item).getByRole('list', { name: 'Redemptions' });
     expect(
       await within(redemptions).findByText(
-        /booking canceled; credit kept: no approved policy returns it \(POL-007, POL-039 pending\)/,
+        /booking canceled; credit kept: no approved policy returns it \(waiting on a policy decision\)/,
       ),
     ).toBeInTheDocument();
     await user.click(

@@ -74,7 +74,8 @@ describe('SCR-S-53 Memberships', () => {
     const app = createTestApp({ routes: { ...routes(), 'GET /me/permissions': mePermissions() } });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Memberships' }));
+    // Walkthrough issue 10 (adapted): the tab stays while the switch is off, and says so.
+    await user.click(await within(nav).findByRole('link', { name: 'Memberships · turned off' }));
     const pageEl = await screen.findByTestId('package-g-memberships');
     expect(pageEl).toHaveAccessibleName('Memberships');
     const off = await within(pageEl).findByTestId('state-turned-off');
@@ -101,7 +102,7 @@ describe('SCR-S-53 Memberships', () => {
     expect(within(first).queryByText(/Unlimited/)).toBeNull();
     expect(
       within(first).getByText(
-        /\$120\.00 \(as the catalog prices it; member pricing is not built, DEC-007\)/,
+        /\$120\.00 \(as the catalog prices it; member pricing is not built\)/,
       ),
     ).toBeInTheDocument();
     expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-038', 'DEC-007');

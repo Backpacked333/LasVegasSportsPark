@@ -149,7 +149,7 @@ export function PurchaseChoices({
           label="Price tier"
           required
           placeholder="Choose a tier"
-          hint={`Exactly one tier applies to a registration. Proposed, pending ${PENDING.priceTiersAddons.ids.join(', ')}.`}
+          hint={`Exactly one tier applies to a registration. Proposed, pending a decision.`}
           value={value.priceTierId}
           onChange={(priceTierId) =>
             onChange({ ...value, priceTierId, selectedSessionIds: [], addons: {} })
@@ -235,7 +235,7 @@ export function PurchaseChoices({
             uniform.returningHolderFree
               ? '; a participant who already holds this uniform is not charged again'
               : ''
-          }. Proposed, pending ${PENDING.uniforms.ids.join(', ')}.`}
+          }. Proposed, pending a decision.`}
           value={value.uniformSize}
           onChange={(uniformSize) => onChange({ ...value, uniformSize })}
           options={uniform.sizes.map((size) => ({ value: size, label: size }))}

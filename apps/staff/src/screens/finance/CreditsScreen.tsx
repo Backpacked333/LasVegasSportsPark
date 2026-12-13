@@ -241,8 +241,8 @@ function IssueCredit({ ownerId }: { ownerId: string }) {
     <details className="rf-panel">
       <summary>Issue a credit</summary>
       <p className="caption">
-        Credit expiry and permitted uses are pending {PENDING.refundsCreditsCash.ids.join(', ')}{' '}
-        (owner: {PENDING.refundsCreditsCash.owner}); enter what finance approved.
+        Credit expiry and permitted uses are pending a decision (owner:{' '}
+        {PENDING.refundsCreditsCash.owner}); enter what finance approved.
       </p>
       <form
         noValidate

@@ -30,6 +30,7 @@
  *   reported at panel level, because a settled recommendation leaves the lists it was shown in
  *   (an applied one is no longer awaiting review) and its form closes once the outcome is known.
  */
+import { ActorName } from '../../features/operations/ActorName';
 import {
   ApiError,
   CAPABILITY_PRESENTATION,
@@ -51,7 +52,7 @@ import { Facts, RadioGroup, TextAreaField } from '../../ui/FormFields';
 import { LastUpdated } from '../../ui/LastUpdated';
 import { RecordRef } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { StatusBadge, type StatusTone, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 
 type AssistantRequest = Schema<'AssistantRequest'>;
@@ -170,7 +171,7 @@ function SettlementList({ settlements }: { settlements: readonly Settlement[] })
             <div className="row-text">
               <span className="row-title">Outcome: {s.outcome}</span>
               <span className="caption">
-                {s.settledBy.actorLabel} at {formatDateTime(s.settledAt)} · operation{' '}
+                <ActorName actor={s.settledBy} /> at {formatDateTime(s.settledAt)} · operation{' '}
                 {s.applyOperationId}
               </span>
               <span>Evidence: {s.evidence}</span>
@@ -411,7 +412,7 @@ function RecommendationCard({
       <MissingEvidenceList missing={shown.missingEvidence} />
       {shown.review ? (
         <p className="caption">
-          {shown.review.decision} by {shown.review.reviewer.actorLabel} at{' '}
+          {shown.review.decision} by <ActorName actor={shown.review.reviewer} /> at{' '}
           {formatDateTime(shown.review.reviewedAt)}
           {shown.review.reason ? `: ${shown.review.reason}` : ''}
         </p>
@@ -435,7 +436,9 @@ function RecommendationCard({
           Applied to <RecordRef type={shown.apply.record.type} id={shown.apply.record.id} />
         </p>
       ) : null}
-      {operation.data ? <p className="caption">Operation status: {operation.data.status}</p> : null}
+      {operation.data ? (
+        <p className="caption">Operation status: {plainWords(operation.data.status)}</p>
+      ) : null}
       <SettlementList settlements={shown.apply.settlements} />
       {canReview ? (
         <>

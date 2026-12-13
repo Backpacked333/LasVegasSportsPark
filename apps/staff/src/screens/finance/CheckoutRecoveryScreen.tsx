@@ -111,8 +111,8 @@ function RecoveryActions({ checkout }: { checkout: Checkout }) {
             ]}
           />
           <p className="caption">
-            Compensation rules are pending {PENDING.refundsCreditsCash.ids[0]} (owner:{' '}
-            {PENDING.refundsCreditsCash.owner}). A refund reserves the amount before it runs.
+            Compensation rules are pending a decision (owner: {PENDING.refundsCreditsCash.owner}). A
+            refund reserves the amount before it runs.
           </p>
           <div className="rf-actions">
             <Button

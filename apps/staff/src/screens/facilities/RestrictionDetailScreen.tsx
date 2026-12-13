@@ -20,7 +20,9 @@
  *   applies.
  * - Recovery required: affected events of the closure that are still unresolved link to SCR-S-06.
  */
+import { eventCount } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -217,7 +219,7 @@ function ClosureFollowUp({ closureId }: { closureId: string }) {
         </div>
       ) : (
         <p>
-          {closure.data.impact?.affectedEvents.length ?? 0} event(s) were affected; none await
+          {eventCount(closure.data.impact?.affectedEvents.length ?? 0)} were affected; none await
           resolution. <Link to={`/schedule/closures/${closureId}`}>Closure impact</Link>
         </p>
       )}
@@ -568,20 +570,20 @@ function RestrictionView({
         <dt>Approved</dt>
         <dd>
           {restriction.approvedAt
-            ? `${formatInstant(restriction.approvedAt, tz)} by ${restriction.approvedBy?.actorLabel || 'staff'}`
+            ? `${formatInstant(restriction.approvedAt, tz)} by ${actorPhrase(restriction.approvedBy?.actorLabel)}`
             : 'Not yet'}
         </dd>
         <dt>Released</dt>
         <dd>
           {restriction.releasedAt
-            ? `${formatInstant(restriction.releasedAt, tz)} by ${restriction.releasedBy?.actorLabel || 'staff'}: ${restriction.releaseReason ?? ''}`
+            ? `${formatInstant(restriction.releasedAt, tz)} by ${actorPhrase(restriction.releasedBy?.actorLabel)}: ${restriction.releaseReason ?? ''}`
             : 'Not yet'}
         </dd>
         {restriction.withdrawnAt ? (
           <>
             <dt>Withdrawn</dt>
             <dd>
-              {`${formatInstant(restriction.withdrawnAt, tz)} by ${restriction.withdrawnBy?.actorLabel || 'staff'}: ${restriction.withdrawalReason ?? ''}`}
+              {`${formatInstant(restriction.withdrawnAt, tz)} by ${actorPhrase(restriction.withdrawnBy?.actorLabel)}: ${restriction.withdrawalReason ?? ''}`}
             </dd>
           </>
         ) : null}

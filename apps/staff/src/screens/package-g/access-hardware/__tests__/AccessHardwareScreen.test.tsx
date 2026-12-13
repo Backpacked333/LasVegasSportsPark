@@ -42,6 +42,9 @@ import { expectDecisions } from '../../../../testing/decisions';
 const BASE = '/admin/access-hardware';
 const DEVICE_PATH = `${BASE}/facilities/${FACILITY_A}/devices/${DEVICE_ID}`;
 const HARDWARE = [
+  // Every role that registers devices reads them (entry.actions.ts); the Administration tile
+  // needs the read (walkthrough issue 8).
+  'entry.read_access_devices',
   'entry.register_access_device',
   'entry.update_access_device',
   'entry.retire_access_device',

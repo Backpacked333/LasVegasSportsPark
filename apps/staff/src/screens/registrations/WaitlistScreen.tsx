@@ -127,8 +127,8 @@ function OfferPlace({
     >
       <p className="caption">
         The API offers a free place to the next waiting entry in priority order and holds it until
-        the offer expires. The expiry comes from the waitlist policy, pending{' '}
-        {PENDING.waitlistOfferExpiry.ids.join(', ')} (owner: {PENDING.waitlistOfferExpiry.owner}).
+        the offer expires. The expiry comes from the waitlist policy, pending a decision (owner:{' '}
+        {PENDING.waitlistOfferExpiry.owner}).
       </p>
       <TextArea
         label="Reason for offering the place"
@@ -460,9 +460,8 @@ function OfferingWaitlist({ offeringId }: { offeringId: string }) {
           <section className="card">
             <h4>Waitlist policy</h4>
             <p className="caption">
-              Priority basis and offer expiry come from the waitlist policy, pending{' '}
-              {PENDING.waitlistPolicy.ids.join(', ')} (owner: {PENDING.waitlistPolicy.owner}). A
-              late payment never displaces a valid offer.
+              Priority basis and offer expiry come from the waitlist policy, pending a decision
+              (owner: {PENDING.waitlistPolicy.owner}). A late payment never displaces a valid offer.
             </p>
           </section>
         </aside>

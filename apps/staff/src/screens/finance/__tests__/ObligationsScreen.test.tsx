@@ -89,7 +89,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     expect(within(individual!).getByText('open')).toBeInTheDocument();
     expect(await within(team!).findByText('Riverside Rovers')).toBeInTheDocument();
     expect(within(team!).queryByText('Excess held per the overpayment policy')).toBeNull();
-    expect(screen.getByText(/pending DEC-008, DEC-073/)).toBeInTheDocument();
+    expect(screen.getByText(/pending a decision/)).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
   });
 
   it("tour issue 5 (SPK-SCHED-008): a due date is the facility's day, the day the family's app shows, never the UTC day", async () => {

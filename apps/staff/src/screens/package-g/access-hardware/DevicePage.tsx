@@ -23,6 +23,7 @@
  * read again and the next attempt sends the revision just read (§4.9).
  */
 import { formatAge, type Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../../ui/codes';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
@@ -125,7 +126,7 @@ function DeviceBody({ device }: { device: Device }) {
           ],
           [
             'Registered',
-            `${formatInstant(device.registeredAt, zone)} by ${device.registeredBy.actorLabel}`,
+            `${formatInstant(device.registeredAt, zone)} by ${actorPhrase(device.registeredBy.actorLabel)}`,
           ],
           ...(device.retiredAt
             ? ([

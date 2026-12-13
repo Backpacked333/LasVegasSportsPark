@@ -46,7 +46,7 @@ import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { RESULT_CLASSIFICATION } from '../../features/competition/labels';
 import { RESULT_REVIEW_CATEGORY } from './ResultsReviewScreen';
 import { INCOMPLETE_SEASON_CATEGORY } from './ResultsReviewQueueScreen';
-import { actorWords } from '../../ui/codes';
+import { actorWords, queueLabel } from '../../ui/codes';
 
 type OperationalException = Schema<'OperationalException'>;
 type Revision = Schema<'ResultRevision'>;
@@ -101,7 +101,7 @@ function TaskCall({ task, now }: { task: OperationalException; now: Date }) {
       </span>
       <span className="call-title">{task.title}</span>
       <span className="caption">
-        Opened {formatAge(new Date(task.openedAt), now)} · Owner: {task.ownerQueue}
+        Opened {formatAge(new Date(task.openedAt), now)} · Owner: {queueLabel(task.ownerQueue)}
       </span>
       {fixtureId ? (
         <Link

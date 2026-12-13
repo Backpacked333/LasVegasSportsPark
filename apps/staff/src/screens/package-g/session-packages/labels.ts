@@ -23,7 +23,7 @@ export const CREDIT_DISPOSITION: Record<Schema<'SessionBookingCreditDisposition'
   returned: 'credit returned',
   retained_by_policy: 'credit kept under the approved cancellation policy',
   retained_pending_policy:
-    'credit kept: no approved policy returns it (POL-007, POL-039 pending); staff may reverse the redemption',
+    'credit kept: no approved policy returns it (waiting on a policy decision); staff may reverse the redemption',
   retained_entitlement_ended:
     'credit kept: the package or membership has ended, so nothing can be returned to it',
 };

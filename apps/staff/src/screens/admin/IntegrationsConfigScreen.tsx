@@ -188,7 +188,7 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
         </span>
         <details className="ia-definition">
           <summary>
-            Register fields (§5.1): {recorded} of {fields.length} recorded
+            Register fields: {recorded} of {fields.length} recorded
           </summary>
           <dl className="ia-dl">
             {fields.map(([key, label]) => (
@@ -234,7 +234,7 @@ function ProviderGates() {
             <>
               <p className="caption" role="status">
                 {live.length === 0
-                  ? 'No provider is selected: the API runs against its test adapters only, and no production account exists (§5.2).'
+                  ? 'No provider is selected: the API runs against its test adapters only, and no production account exists.'
                   : `${live.length} adapter${live.length === 1 ? '' : 's'} may serve production.`}
               </p>
               <ul className="list" aria-label="Provider-selection gates">
@@ -295,9 +295,7 @@ function FacilitySettingsRow({ facility }: { facility: Schema<'AdminFacilitySett
         </span>
         <span className="caption">
           {facility.slug} · revision {facility.revision} · address{' '}
-          {facility.address
-            ? formatScalar(facility.address)
-            : `not set (${DECISIONS.facilityInventory.ids.join(', ')})`}
+          {facility.address ? formatScalar(facility.address) : 'not set (waiting on a decision)'}
         </span>
         <SettingsValues settings={facility.settings} label={`settings of ${facility.name}`} />
       </div>
@@ -347,8 +345,8 @@ function OrganizationSettings() {
       </InsightQueryBoundary>
       <ApiGap title="Editing organization and facility settings">
         Changing organization or facility settings, such as a facility time zone, is proposed and
-        has no API command yet ({DECISIONS.providers.ids.join(', ')}); addresses wait on{' '}
-        {DECISIONS.facilityInventory.ids.join(', ')}. They are read-only here.
+        cannot be changed here yet (waiting on the provider decision); addresses wait on the
+        facility inventory decision. They are read-only here.
       </ApiGap>
       <p className="caption">
         <Link to="/admin/capabilities">Capability switches (conditional capabilities)</Link>

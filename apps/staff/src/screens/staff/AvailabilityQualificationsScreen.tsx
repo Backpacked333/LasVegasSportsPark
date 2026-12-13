@@ -14,6 +14,7 @@
  *   by name and paged. People are chosen from it, never typed as record ids.
  */
 import type { Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -348,7 +349,7 @@ function QualificationRow({
           Valid from {formatInstant(q.validFrom, timezone)}
           {q.validTo ? ` to ${formatInstant(q.validTo, timezone)}` : ''}
           {q.evidenceReference ? ` · Evidence: ${q.evidenceReference}` : ' · No evidence reference'}
-          {q.verifiedBy ? ` · Verified by ${q.verifiedBy.actorLabel}` : ''}
+          {q.verifiedBy ? ` · Verified by ${actorPhrase(q.verifiedBy.actorLabel)}` : ''}
           {q.statusReason ? ` · ${q.statusReason}` : ''}
         </span>
       </div>

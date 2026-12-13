@@ -20,6 +20,7 @@
  * Partial completion is expected per row: every row's outcome and reasons are listed.
  * Staged payloads are never shown (personal and child data, §4.14).
  */
+import { codeLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
@@ -259,7 +260,7 @@ function ApplyAction({ batch, onDone }: { batch: ImportBatch; onDone: OnDone }) 
       </Button>
       <p className="caption">
         Creates or matches each record through the module that owns it. Repeatable: a record already
-        imported is matched; no payment is taken and no notice is sent (§5.4).
+        imported is matched; no payment is taken and no notice is sent.
       </p>
       <CommandError error={apply.error} onRetry={send} onReload={() => void refresh()} />
     </div>
@@ -622,7 +623,7 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
         {summary.length > 0 ? (
           <>
             <dt>Validation summary</dt>
-            <dd>{summary.map(([k, v]) => `${k}: ${formatScalar(v)}`).join(' · ')}</dd>
+            <dd>{validationWords(batch.validationSummary)}</dd>
           </>
         ) : null}
         {extraction.length > 0 ? (
@@ -826,6 +827,38 @@ function BatchExceptions({ batchId }: { batchId: string }) {
       ))}
     </section>
   );
+}
+
+/**
+ * The validation summary in sentences (walkthrough issue 7: it printed the API's JSON): the
+ * checksum, the row count and the control totals; any other entry by its words, never as JSON.
+ */
+export function validationWords(summary: Record<string, unknown>): string {
+  const obj = (v: unknown): Record<string, unknown> =>
+    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(summary)) {
+    const v = obj(value);
+    if (key === 'checksum') {
+      parts.push(v['matches'] === false ? 'Checksum does not match' : 'Checksum matches');
+    } else if (key === 'rowCount') {
+      parts.push(
+        `${formatScalar(v['staged'])} rows staged of ${formatScalar(v['declared'])} declared`,
+      );
+    } else if (key === 'controlTotals') {
+      const discrepancies = Array.isArray(v['discrepancies']) ? v['discrepancies'].length : 0;
+      parts.push(
+        v['balanced'] === false
+          ? `Control totals: ${discrepancies} ${discrepancies === 1 ? 'difference' : 'differences'}`
+          : `Control totals balance (${formatScalar(v['checked'])} checked)`,
+      );
+    } else if (value === null || typeof value !== 'object') {
+      parts.push(
+        `${codeLabel(key.replace(/([a-z])([A-Z])/gu, '$1_$2').toLowerCase())}: ${formatScalar(value)}`,
+      );
+    }
+  }
+  return parts.join(' · ');
 }
 
 export function ImportBatchScreen() {

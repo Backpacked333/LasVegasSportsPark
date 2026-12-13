@@ -222,7 +222,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     await user.click(screen.getByLabelText(/Leave them for resolution/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
     expect(await screen.findByTestId('closure-applied')).toHaveTextContent(
-      '0 event(s) canceled, 2 awaiting resolution.',
+      '0 events canceled, 2 awaiting resolution.',
     );
     expect(screen.getByTestId('affected-set-changed')).toHaveTextContent(
       'The affected set changed since the preview: 1 more event affected, 1 no longer affected.',

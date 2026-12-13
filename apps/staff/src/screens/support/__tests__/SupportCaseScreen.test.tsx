@@ -145,7 +145,7 @@ describe('SCR-S-49 SupportCasesScreen', () => {
     expect(within(row as HTMLElement).getByText('Status: open')).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText('Priority: high')).toBeInTheDocument();
     expect(
-      within(row as HTMLElement).getByText(/payment · owner support_operator/),
+      within(row as HTMLElement).getByText(/payment · owner Support operator/),
     ).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'waiting_customer');
     await waitFor(() =>
@@ -385,7 +385,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Status' });
     const notice = await within(panel).findByRole('list', { name: 'Records still in recovery' });
-    expect(within(notice).getByText(/Checkout .*: state recovery_required/)).toBeInTheDocument();
+    expect(within(notice).getByText(/Checkout .*: state recovery required/)).toBeInTheDocument();
     expect(within(notice).getByText(/Origin exception .*: state open/)).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
     expect(
@@ -457,7 +457,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     expect(await within(panel).findByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
     const notice = await within(panel).findByRole('list', { name: 'Records still in recovery' });
     expect(
-      within(notice).getByText(/Operation finance.refund .*: state recovery_required/),
+      within(notice).getByText(/Operation finance.refund .*: state recovery required/),
     ).toBeInTheDocument();
     await user.click(
       within(panel).getByLabelText(/I understand these records are still in recovery/),

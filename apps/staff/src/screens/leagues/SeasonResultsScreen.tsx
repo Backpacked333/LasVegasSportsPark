@@ -9,6 +9,8 @@
  * (DEC-065). Times are in the venue's time zone when the fixture has one (SPK-SCHED-008).
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
@@ -67,10 +69,10 @@ export function ResultRevisionRow({ revision }: { revision: Revision }) {
           {RESULT_CLASSIFICATION[revision.classification]}: {score}
         </span>
         <span className="caption">
-          Submitted by {revision.submittedBy.actorLabel}{' '}
+          Submitted by <ActorName actor={revision.submittedBy} />{' '}
           {revision.submittedAt ? formatInstant(revision.submittedAt, zone) : '(not submitted)'}
           {revision.publishedBy
-            ? ` · published by ${revision.publishedBy.actorLabel} ${formatInstant(
+            ? ` · published by ${actorPhrase(revision.publishedBy.actorLabel)} ${formatInstant(
                 revision.publishedAt,
                 zone,
               )}`

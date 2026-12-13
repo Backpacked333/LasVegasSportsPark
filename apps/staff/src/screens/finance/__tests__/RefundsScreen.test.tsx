@@ -547,7 +547,9 @@ describe('SCR-S-37 CreditsScreen', () => {
       reason: 'Field closure',
       expiresAt: '2027-07-01T00:00:00.000Z',
     });
-    expect(screen.getByText(/pending DEC-009, DEC-058/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Credit expiry and permitted uses are pending a decision/),
+    ).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
   });
 
   it('shows a credit the viewer may not see as not available', async () => {

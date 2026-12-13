@@ -60,7 +60,7 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     expect(await within(facets).findByText('Financial status not confirmed')).toBeInTheDocument();
     expect(
       within(facets).getByText(
-        /No financial obligation has been recorded for this entry yet\. Resolved by: finance_operator\./,
+        /No financial obligation has been recorded for this entry yet\. Resolved by: Finance operator\./,
       ),
     ).toBeInTheDocument();
     expect(within(facets).getByText('Roster incomplete')).toBeInTheDocument();

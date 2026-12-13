@@ -71,7 +71,10 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Accounting export batches' }));
+    // Walkthrough issue 10 (adapted): the tab stays while the switch is off, and says so.
+    await user.click(
+      await within(nav).findByRole('link', { name: 'Accounting export batches · turned off' }),
+    );
     const pageEl = await screen.findByTestId('package-g-accounting-exports');
     expect(pageEl).toHaveAccessibleName('Accounting export batches');
     const notice = await within(pageEl).findByTestId('state-turned-off');

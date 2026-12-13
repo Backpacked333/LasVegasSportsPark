@@ -66,7 +66,8 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Point of sale' }));
+    // Walkthrough issue 10 (adapted): the tab stays while the switch is off, and says so.
+    await user.click(await within(nav).findByRole('link', { name: 'Point of sale · turned off' }));
     const pageEl = await screen.findByTestId('package-g-point-of-sale');
     expect(pageEl).toHaveAccessibleName('Point of sale');
     const notice = await within(pageEl).findByTestId('state-turned-off');

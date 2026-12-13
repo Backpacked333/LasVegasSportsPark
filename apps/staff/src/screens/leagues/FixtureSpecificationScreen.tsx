@@ -42,6 +42,19 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { SpecificationForm } from './FixtureGenerationScreen';
 import { SolverRunView } from './SolverRunView';
 
+/** The specification's spaces by name, from the facility's inventory (walkthrough issue 4). */
+function SpaceNames({ facilityId, ids }: { facilityId: string; ids: readonly string[] }) {
+  const resources = useApiQuery({
+    path: '/resources',
+    request: { query: { facilityId } },
+    enabled: ids.length > 0,
+  });
+  if (ids.length === 0) return <>None</>;
+  if (!resources.data) return <>{resources.error ? `${ids.length} spaces` : '…'}</>;
+  const names = new Map(resources.data.map((r) => [r.id, r.name]));
+  return <>{ids.map((id) => names.get(id) ?? 'A space not available to you').join(', ')}</>;
+}
+
 type Specification = Schema<'FixtureSpecification'>;
 
 function SpecificationSummary({
@@ -113,8 +126,11 @@ function SpecificationSummary({
             <dd>{spec.matchDurationMinutes} minutes</dd>
           </div>
           <div>
-            <dt>Resources</dt>
-            <dd>{spec.requiredResourceIds.map(shortRef).join(', ')}</dd>
+            <dt>Spaces</dt>
+            {/* Walkthrough issue 4: the spaces by name (the ids stay on the element). */}
+            <dd data-ids={spec.requiredResourceIds.join(' ')}>
+              <SpaceNames facilityId={spec.facilityId} ids={spec.requiredResourceIds} />
+            </dd>
           </div>
           <div>
             <dt>Playoff</dt>

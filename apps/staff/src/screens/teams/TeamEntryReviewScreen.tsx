@@ -15,6 +15,7 @@
  * full division makes the entry wait, and the season's waiting list shows the order, the free
  * places and the offers, where staff offer a place to the team they choose.
  */
+import { queueLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -33,7 +34,7 @@ import { WAITING_KEYS, WaitingListPanel } from '../../features/competition/Waiti
 import { SeasonEyebrow } from '../../features/competition/season-context';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Toolbar } from '../../ui/glass/GlassCard';
 
 type TeamEntry = Schema<'TeamEntry'>;
@@ -74,7 +75,7 @@ function FinancialFacet({ entryId }: { entryId: string }) {
         }
       />{' '}
       <span className="caption">
-        {issue.message} Resolved by: {issue.responsibleRole}. Required action:{' '}
+        {issue.message} Resolved by: {queueLabel(issue.responsibleRole)}. Required action:{' '}
         {issue.requiredAction}
       </span>
     </>
@@ -294,7 +295,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
         <SuccessNote>
           {last === 'approve' && success.status === 'waiting'
             ? 'The division is full: the team is now waiting'
-            : `Entry ${success.status}`}
+            : `Entry ${plainWords(success.status)}`}
         </SuccessNote>
       ) : null}
       {/* SPK-COMP-006 (QA M-5): the move to waiting changes no money; staff are told what stays. */}

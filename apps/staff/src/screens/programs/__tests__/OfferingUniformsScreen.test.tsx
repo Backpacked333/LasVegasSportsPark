@@ -94,7 +94,7 @@ describe('Uniforms of a class or team (SPK-REG-012)', () => {
   it('SPK-REG-012: lists each uniform with its size, paid state and hand-over, and names the pending decision', async () => {
     const app = setup();
     expect(await screen.findByRole('heading', { name: 'Uniforms' })).toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-101/)).toBeInTheDocument();
+    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     const alex = await rowOf('Alex Rivera');
     expect(within(alex).getByText('Club kit, size YM')).toBeInTheDocument();
     expect(within(alex).getByText('paid')).toBeInTheDocument();
