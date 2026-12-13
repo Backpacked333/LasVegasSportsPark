@@ -287,7 +287,7 @@ export function OfferView({
               busy={accept.isProcessing}
               disabled={offline}
               onPress={() => void take()}
-              accessibilityHint="Holds the place until the offer ends and opens Review and pay"
+              accessibilityHint="Holds the place while you pay and opens Review and pay"
               testID="offer-take"
             />
             <Button

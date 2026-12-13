@@ -17,6 +17,7 @@ describe('review words (family walkthrough issue 17)', () => {
     expect(heldForWords(['You'], 1)).toBe('Your place');
     expect(heldForWords(['Maya'], 2)).toBe("Maya's places");
     expect(heldForWords(['Maya', 'Leo'], 2)).toBe("Maya and Leo's places");
+    expect(heldForWords(['Loading name…'], 1)).toBe('The place');
   });
 
   it('SPK-UX-010: a field rental\'s line is a booking, a program\'s a registration', () => {

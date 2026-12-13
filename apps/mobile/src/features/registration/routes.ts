@@ -11,7 +11,7 @@ export const registrationRoutes = {
     `/registration/start/${offeringId}?person=${personId}` as const,
   /** Review & pay (1f) of a cart that already holds its lines. */
   review: (basketId: string) => `/registration/review/${basketId}` as const,
-  /** Review & pay of a taken waitlist place (2e → 1f): held until the offer ends. */
+  /** Review & pay of a taken waitlist place (2e → 1f): held while the family pays. */
   offerReview: (basketId: string) => `/registration/review/${basketId}?offer=1` as const,
   placement: (basketId: string, lineId: string) =>
     `/registration/placement/${lineId}?basketId=${basketId}` as const,

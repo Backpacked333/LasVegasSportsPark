@@ -318,7 +318,10 @@ export function ReviewStep({
     (due === 0 || method !== null);
   const pay = onPay;
   const holdLine = (() => {
-    if (offerEndsAt) return `${heldFor} held until the offer ends · ${countdown(offerEndsAt, now)}`;
+    // A taken offer's place is held as long as the cart's hold, which the API sets when the offer
+    // is taken (the hold minutes), not until the offer would have ended: said as a hold (family
+    // walkthrough issue 26: "until the offer ends" beside a ten-minute countdown).
+    if (offerEndsAt) return `${heldFor} held for ${countdown(offerEndsAt, now)} while you pay`;
     if (held && basket?.holdExpiresAt)
       return `${heldFor} held for ${countdown(basket.holdExpiresAt, now)}`;
     // Mid-sentence the account holder's place is "your place" (heldFor starts "Your" for them).

@@ -430,4 +430,29 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(app.fake.requests.some((r) => r.route === '/registration-quotes')).toBe(false);
     expect(app.fake.requests.some((r) => r.route === '/baskets/{id}/hold')).toBe(false);
   });
+
+  it('SPK-REG-006 (family walkthrough issue 26): a taken waitlist place says it is held while you pay, with the hold\'s own countdown, never "until the offer ends"', async () => {
+    const app = createRegistrationTestApp({
+      routes: {
+        ...familyRoutes(),
+        'GET /baskets/{id}': {
+          status: 200,
+          body: basket({
+            status: 'held',
+            holdExpiresAt: inMinutes(10),
+            lines: [line({ outcome: 'held' })],
+          }),
+        },
+        'GET /offerings/{id}': { status: 200, body: offering() },
+        'GET /acknowledgments': { status: 200, body: [] },
+        'GET /me/registration-checkouts': { status: 200, body: { items: [], nextCursor: null } },
+        'POST /registration-quotes': { status: 201, body: quote() },
+      },
+    });
+    render(<ReviewScreen basketId={IDS.basket} offerEndsAt={null} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText(/^Ada's place held for \d+:\d\d while you pay$/u),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/until the offer ends/)).toBeNull();
+  });
 });

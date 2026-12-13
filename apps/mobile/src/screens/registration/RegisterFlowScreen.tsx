@@ -21,6 +21,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { possessive } from '../../copy/grammar';
+import { LOADING_NAME } from '../../features/registration/participants';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -98,8 +99,11 @@ export function whenLine(
 
 /** "Maya's place", "Maya and Leo's places", "Maya's places" (two weeks). */
 export function heldForWords(names: readonly string[], lines: number): string {
-  // "Your place" for the account holder, never "You's place" (family walkthrough issue 17).
-  return `${possessive(namesList(names))} ${lines > 1 ? 'places' : 'place'}`;
+  // "Your place" for the account holder, never "You's place" (family walkthrough issue 17), and
+  // "The place" until every name is read, never "Loading name…'s place".
+  const noun = lines > 1 ? 'places' : 'place';
+  if (names.length === 0 || names.some((n) => n === LOADING_NAME)) return `The ${noun}`;
+  return `${possessive(namesList(names))} ${noun}`;
 }
 
 function Flow({ offering, personParam }: { offering: Offering; personParam: string | null }) {

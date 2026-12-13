@@ -98,7 +98,7 @@ describe('SCR-C-16 WaitlistScreen', () => {
     ).toEqual({ expectedRevision: 2 });
   });
 
-  it('SPK-REG-008 (handoff 2e): an open offer shows the time left in big units and the exact deadline on the facility clock; taking it consumes it once and opens Review & pay held until the offer ends', async () => {
+  it('SPK-REG-008 (handoff 2e): an open offer shows the time left in big units and the exact deadline on the facility clock; taking it consumes it once and opens Review & pay with the place held', async () => {
     const held = basket({ status: 'held', holdExpiresAt: inMinutes(120) });
     const app = renderEntry({
       routes: routes({

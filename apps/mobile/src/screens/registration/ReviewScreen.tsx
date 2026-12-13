@@ -142,7 +142,7 @@ export function QuoteReviewScreen({ quoteId }: { quoteId: string }) {
 export function ReviewRoute() {
   const params = useLocalSearchParams<{ basketId: string; offer?: string }>();
   const basketId = param(params.basketId) ?? '';
-  // `?offer=1`: a taken waitlist place, held until the offer ends (the cart's hold expiry).
+  // `?offer=1`: a taken waitlist place, held while the family pays (the cart's hold expiry).
   const fromOffer = param(params.offer) === '1';
   return (
     <>
