@@ -22,6 +22,8 @@
  *   who may collect (`GET /v1/people/{id}/authority`) is a staff read (`identity.read_authority`,
  *   no customer access in SPK-IAM-003), so the app never asks for it (tour issue 10); changing
  *   who may collect is done with the desk (supervised pickup is DEC-075).
+ * - Coach feedback (SCR-C-37): a row opening `/youth-feedback`, while youth progression is on or
+ *   once something was shared for this child (`GET /v1/me/youth-feedback`).
  * - The header names the child (the route sets the stack title from the record).
  */
 import type { Schema } from '@sportspark/api-client';
@@ -228,6 +230,16 @@ function Profile({ person }: { person: Person }) {
     request: { path: { id: person.id } },
   });
 
+  // SCR-C-37: the coach's feedback, reached from the child it is about (family walkthrough issue
+  // 5: no row opened it). Offered while the organization uses youth progression, or once anything
+  // was shared with this family for this child (reads are never gated, DEC-016).
+  const progressionOn = usePermissions().isCapabilityEnabled('youth_progression') === true;
+  const feedback = useApiQuery({ path: '/me/youth-feedback' });
+  const sharedForChild =
+    (feedback.data?.assessments ?? []).filter((a) => a.participantPersonId === person.id).length +
+    (feedback.data?.recommendations ?? []).filter((r) => r.participantPersonId === person.id)
+      .length;
+
   useEffect(() => setEditing(false), [person.revision]);
 
   const active = (enrollments.data?.items ?? []).filter(
@@ -406,6 +418,26 @@ function Profile({ person }: { person: Person }) {
           </View>
           <Icon name="chevron_right" size={22} color={theme.colors.primary} />
         </Pressable>
+        {progressionOn || sharedForChild > 0 ? (
+          <Pressable
+            onPress={() => router.push('/youth-feedback' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={`Coach feedback. ${feedbackWords(sharedForChild)}`}
+            style={[styles.record, styles.divider]}
+            testID="child-feedback"
+          >
+            <View style={[styles.recordIcon, { backgroundColor: theme.colors.surface }]}>
+              <Icon name="insights" size={20} color={theme.colors.text} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>Coach feedback</Text>
+              <Text variant="footnote" tone="muted">
+                {feedbackWords(sharedForChild)}
+              </Text>
+            </View>
+            <Icon name="chevron_right" size={22} color={theme.colors.primary} />
+          </Pressable>
+        ) : null}
         <View
           style={[styles.record, styles.divider]}
           accessible
@@ -497,6 +529,11 @@ export function ChildProfileRoute() {
  * The pickup line for a parent: what their own grants say, and that the desk keeps the full list
  * (the parent may not read the other adults' grants, SPK-IAM-003).
  */
+/** "2 shared with you", or "Nothing shared yet". */
+export function feedbackWords(count: number): string {
+  return count > 0 ? `${count} shared with you` : 'Nothing shared yet';
+}
+
 /**
  * An activity's dates: "Sat, Dec 12" for a one-day activity, else "Sat, Dec 12 to Sat, Feb 6"
  * (family walkthrough issue 21: "Sat, Dec 12 to Sat, Dec 12").

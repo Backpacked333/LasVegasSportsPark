@@ -22,6 +22,7 @@ import {
   ageOn,
   ChildProfileRoute,
   ChildProfileScreen,
+  feedbackWords,
   formToShow,
   offeringDates,
   pickupWords,
@@ -480,6 +481,46 @@ describe('handoff M 3e Child profile', () => {
     expect(await screen.findByText('✓ Signed until Dec 12, 2027')).toBeOnTheScreen();
     expect(offeringDates('2026-12-12', '2026-12-12')).toBe('Sat, Dec 12');
     expect(offeringDates('2026-12-12', '2027-02-06')).toBe('Sat, Dec 12 to Sat, Feb 6');
+  });
+
+  it('SCR-C-37 (family walkthrough issue 5): with youth progression on, the child profile opens the coach feedback; off and with nothing shared, no row', async () => {
+    const maya = {
+      id: CHILD,
+      kind: 'child',
+      givenName: 'Maya',
+      familyName: 'Ortiz',
+      dateOfBirth: '2018-03-14',
+      status: 'active',
+      mergedIntoPersonId: null,
+      revision: 1,
+      createdAt: AT,
+      updatedAt: AT,
+      contactPoints: [],
+    };
+    const base = {
+      'GET /people/{id}': ok(maya),
+      'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+      'GET /me/youth-feedback': ok({ assessments: [], recommendations: [] }),
+    };
+    const off = createTestApp({ routes: routes(base) });
+    const { unmount } = render(<ChildProfileScreen personId={CHILD} />, { wrapper: off.wrapper });
+    expect(await screen.findByTestId('child-pickup')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(off.fake.requests.some((r) => r.route === '/me/youth-feedback')).toBe(true),
+    );
+    await act(async () => undefined);
+    expect(screen.queryByTestId('child-feedback')).toBeNull();
+    unmount();
+    const on = createTestApp({
+      routes: routes({
+        ...base,
+        'GET /me/permissions': mePermissions({ enabled: ['youth_progression'] }),
+      }),
+    });
+    render(<ChildProfileScreen personId={CHILD} />, { wrapper: on.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Coach feedback. Nothing shared yet' }));
+    expect(mockPush).toHaveBeenCalledWith('/youth-feedback');
+    expect(feedbackWords(2)).toBe('2 shared with you');
   });
 
   it('tour issue 10: without the pickup grant the line says the desk keeps the list', () => {
