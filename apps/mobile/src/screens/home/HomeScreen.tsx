@@ -62,7 +62,7 @@ import {
   type TodayEntry,
 } from '../../features/today/entries';
 import { noticeTarget } from '../../features/today/notice-target';
-import { useSettledNotices } from '../../features/today/resolved-notices';
+import { useReleasedHoldNotices, useSettledNotices } from '../../features/today/resolved-notices';
 import {
   availabilityRequestOf,
   noticeSection,
@@ -272,6 +272,8 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   const inbox = useInbox();
   // Action notices whose matter is settled leave To do (family walkthrough issue 29).
   const settled = useSettledNotices(inbox.data?.items ?? []);
+  // A hold the family let go of is not an urgent cancellation (family walkthrough issue 33).
+  const releasedHolds = useReleasedHoldNotices(inbox.data?.items ?? []);
   const calendar = useCalendarWindow(now, SCHEDULE_WINDOW_DAYS, zone);
   const fixtures = useMyFixtures(calendarWindowQuery(now, 0, SCHEDULE_WINDOW_DAYS, zone));
   const teams = useMyTeams();
@@ -410,7 +412,9 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   // A change to the next game is on the hero card itself; the others get a line above it.
   const heroEventId = next?.type === 'fixture' ? next.fixture.schedulingEventId : null;
   const urgent = notices('urgent').filter(
-    (n) => !(heroEventId && n.subject?.type === 'event' && n.subject.id === heroEventId),
+    (n) =>
+      !(heroEventId && n.subject?.type === 'event' && n.subject.id === heroEventId) &&
+      !releasedHolds.has(n.attemptId),
   );
   const fixturesFailed =
     fixtures.error !== null && !fixturesHidden && fixtures.data === undefined ? fixtures : null;
