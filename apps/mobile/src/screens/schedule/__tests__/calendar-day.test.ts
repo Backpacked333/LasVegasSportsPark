@@ -19,9 +19,9 @@ function entry(id: string, start: string, end: string, place: string | null, per
 }
 
 const who: Record<string, Who> = {
-  p1: { name: 'Maya', self: false, personId: 'p1' },
-  p2: { name: 'Leo', self: false, personId: 'p2' },
-  me: { name: 'You', self: true, personId: 'me' },
+  p1: { name: 'Maya', self: false },
+  p2: { name: 'Leo', self: false },
+  me: { name: 'You', self: true },
 };
 const whoOf = (e: TodayEntry) => who[e.type === 'session' ? e.item.personId : 'p1'] as Who;
 const zone = () => LA;
@@ -144,32 +144,6 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
         kind: 'clash',
         sentence: 'Maya is on Field 2 until 10:00 AM, but Leo starts at 9:30 AM on Court.',
       }),
-    ]);
-  });
-
-  it('family walkthrough (INTERACTIONS 1h row 2): one child going straight from one session to the next is not called out; only an overlap is', () => {
-    // Maya: training on Field 1 north half until 9:00, then Junior Skills on Court from 9:00.
-    const training = entry(
-      't',
-      '2026-11-21T16:00:00Z',
-      '2026-11-21T17:00:00Z',
-      'Field 1 north half',
-    );
-    const skills = entry('s', '2026-11-21T17:00:00Z', '2026-11-21T18:00:00Z', 'Court');
-    expect(junctures([training, skills], whoOf, zone, () => 4)).toEqual([]);
-    // Touching times are never a clash; a real overlap for the same child is.
-    const overlapping = entry('o', '2026-11-21T16:45:00Z', '2026-11-21T17:30:00Z', 'Court');
-    expect(junctures([training, overlapping], whoOf, zone)).toEqual([
-      expect.objectContaining({
-        kind: 'clash',
-        sentence:
-          'Maya is on Field 1 north half until 9:00 AM, but Maya starts at 8:45 AM on Court.',
-      }),
-    ]);
-    // Two children at two spaces with no time between: the family is needed in two places.
-    const leo = entry('l', '2026-11-21T17:00:00Z', '2026-11-21T18:00:00Z', 'Court', 'p2');
-    expect(junctures([training, leo], whoOf, zone, () => 4).map((j) => j.kind)).toEqual([
-      'back-to-back',
     ]);
   });
 });

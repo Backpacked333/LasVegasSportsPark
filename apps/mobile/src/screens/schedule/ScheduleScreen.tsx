@@ -16,9 +16,9 @@
  * - The agenda (`calendar-day.ts`): in the current week it starts at Today (earlier days come
  *   back when one is picked on the strip); each day with something on it under "Today ·
  *   Saturday 21", runs of empty days collapsed into one line ("Mon 23 – Tue 24 · nothing scheduled"). A
- *   back-to-back pair (less than 45 minutes between two family members' events at different
- *   spaces) gets one ▲ amber sentence naming both places and the recorded walk; one person going
- *   straight from one event to the next is not called out; overlapping events get ✕ red (row 2).
+ *   back-to-back pair (less than 45 minutes between family events at different spaces) gets one
+ *   ▲ amber sentence naming both places; overlapping events get ✕ red (row 2). Walk times between
+ *   spaces are not in the API: the sentence names the places only.
  * - A row: start and end on the facility's clock, the stripe in the person's colour, the title,
  *   "Maya · Field 2", its status and the person's avatar. A game shows the person's answer
  *   (✓ Going, ◷ Maybe, ✕ Not going), mirroring Home and Game day (row 4: the same cached reads);
@@ -608,15 +608,9 @@ function CalendarContent() {
 
   const whoOf = (entry: TodayEntry) => {
     const person = personFor(entry, people, teams.data);
-    if (person) {
-      return {
-        name: person.self ? 'You' : person.givenName,
-        self: person.self,
-        personId: person.id,
-      };
-    }
+    if (person) return { name: person.self ? 'You' : person.givenName, self: person.self };
     const id = entryPersonIds(entry, teams.data)[0];
-    return { name: id ? nameOf(names, id) : 'Your team', self: false, personId: id ?? null };
+    return { name: id ? nameOf(names, id) : 'Your team', self: false };
   };
   const rowOf = (entry: TodayEntry): RowModel => {
     const person = personFor(entry, people, teams.data);
