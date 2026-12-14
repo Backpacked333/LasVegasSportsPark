@@ -360,6 +360,7 @@ describe('M 1b Home "Today first"', () => {
     expect(await within(sheet).findByText('In short')).toBeOnTheScreen();
     expect(within(sheet).getByDisplayValue('Alex Morgan')).toBeOnTheScreen();
     expect(within(sheet).getByRole('checkbox', { name: 'Also sign for Sam' })).toBeOnTheScreen();
+    expect(within(sheet).getByText(/^Signed as Leo's parent · /)).toBeOnTheScreen();
     fireEvent.press(within(sheet).getByRole('button', { name: 'Sign for Leo and Sam' }));
     expect(await screen.findByText('Signed for Leo and Sam. Leo is cleared.')).toBeOnTheScreen();
     const posts = app.fake.requests.filter((r) => r.route === '/waiver-acceptances');
@@ -371,6 +372,25 @@ describe('M 1b Home "Today first"', () => {
     expect((posts[0]?.body as { evidence: { typedName: string } }).evidence.typedName).toBe(
       'Alex Morgan',
     );
+  });
+
+  it('SPK-REG-011 (walkthrough wording): the account holder\'s own waiver reads "Signed by you", not as their own parent', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /people/{id}/waivers': (req) =>
+          fakeResponse(200, {
+            personId: req.params.id,
+            evaluated: true,
+            waivers: req.params.id === SELF ? [waiver()] : [],
+          }),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const rows = await screen.findByTestId('home-todo-rows');
+    fireEvent.press(await within(rows).findByRole('button', { name: 'Sign, Liability waiver' }));
+    const sheet = await screen.findByTestId('sign-sheet');
+    expect(await within(sheet).findByText(/^Signed by you · /)).toBeOnTheScreen();
+    expect(within(sheet).queryByText(/parent/)).toBeNull();
   });
 
   it('2c: fewer than 3 characters reads "Type your name to sign" and cannot be pressed', async () => {

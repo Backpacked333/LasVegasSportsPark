@@ -112,6 +112,7 @@ import {
   spaceRefOf,
   personFor,
   placeOf,
+  withSpaceName,
   type DayBlock,
   type Juncture,
 } from './calendar-day';
@@ -469,7 +470,11 @@ function CalendarContent() {
   const fixtureState = combine(fixtureReads);
   const fixtures = fixturesHidden ? [] : fixtureReads.flatMap((r) => r.data ?? []);
   const fixturesFailed = !fixturesHidden && fixtureState.read.error !== null;
-  const entries = mergeEntries(calendar?.items ?? [], fixtures);
+  const merged = mergeEntries(calendar?.items ?? [], fixtures);
+  // Recorded walk times between the week's spaces, per facility (handoff M 1h "a 4 min walk"),
+  // and the names of the spaces sessions are placed on by id (see `withSpaceName`).
+  const wayfindings = useWayfindings(merged.map((e) => spaceRefOf(e).facilityId));
+  const entries = merged.map((e) => withSpaceName(e, wayfindings));
   const names = usePersonNames(
     [
       ...(calendar?.participantPersonIds ?? []),
@@ -504,8 +509,6 @@ function CalendarContent() {
     ),
   );
 
-  // Recorded walk times between the week's spaces, per facility (handoff M 1h "a 4 min walk").
-  const wayfindings = useWayfindings(entries.map((e) => spaceRefOf(e).facilityId));
   const walkOf = (first: TodayEntry, second: TodayEntry) => {
     const from = spaceRefOf(first);
     const to = spaceRefOf(second);

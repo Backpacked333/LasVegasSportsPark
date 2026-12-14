@@ -20,6 +20,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useOpenObligationReads } from '../money/due';
 import { feeName, formatMoney } from '../money/format';
 import {
   useApiReads,
@@ -202,19 +203,12 @@ export function useTodoCount(): number {
 /** The To do reads for a household. */
 export function useTodoReads(people: readonly HouseholdPerson[], selfId: string | null) {
   const signedIn = useSignedIn();
-  const payers = useMemo(() => people.filter((p) => holds(p, 'pay')), [people]);
   // The account holder's own waivers too: the Forms page asks for them, so To do does (family
   // walkthrough issue 8: Forms listed three waivers, To do two).
   const signers = useMemo(() => people.filter((p) => holds(p, 'complete_forms')), [people]);
-  const obligationRequests = useMemo(
-    () =>
-      payers.map((p) => ({
-        query: { debtorPersonId: p.id, status: 'open' as const, limit: 50 },
-      })),
-    [payers],
-  );
   const waiverRequests = useMemo(() => signers.map((p) => ({ path: { id: p.id } })), [signers]);
-  const obligations = useApiReads('/obligations', obligationRequests, signedIn && !!selfId);
+  // The same reads Payments counts "due in all" from (`money/due`), so the totals never differ.
+  const obligations = useOpenObligationReads(people, signedIn && !!selfId);
   const waivers = useApiReads('/people/{id}/waivers', waiverRequests, signedIn && !!selfId);
   const invitations = useApiQuery({
     path: '/me/team-invitations',

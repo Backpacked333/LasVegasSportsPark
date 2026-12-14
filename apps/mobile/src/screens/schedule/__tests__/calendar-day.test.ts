@@ -1,7 +1,7 @@
 /**
  * Handoff M 1h Calendar, the day model (INTERACTIONS 1h row 2 and "Screen states"; SPK-YOUTH-007).
  */
-import { calendarItem, LA } from '../../../features/today/__tests__/fixtures';
+import { calendarItem, FACILITY, LA } from '../../../features/today/__tests__/fixtures';
 import { sessionEntry, type TodayEntry } from '../../../features/today/entries';
 import {
   blockKeyOf,
@@ -9,6 +9,8 @@ import {
   dayHeading,
   emptyRunLine,
   junctures,
+  placeOf,
+  withSpaceName,
   type Who,
 } from '../calendar-day';
 
@@ -145,5 +147,35 @@ describe('handoff M 1h row 2: back to back and clashes (SPK-YOUTH-007)', () => {
         sentence: 'Maya is on Field 2 until 10:00 AM, but Leo starts at 9:30 AM on Court.',
       }),
     ]);
+  });
+});
+
+describe('family walkthrough: a Calendar row names the space as Home does', () => {
+  const COURT_2 = '0192f1a0-0000-7000-8000-00000000b702';
+  const wayfindings = new Map([
+    [
+      FACILITY,
+      {
+        facilityId: FACILITY,
+        gates: [],
+        spaces: [{ resourceId: COURT_2, name: 'Court 2', gateId: null, gateRevision: null }],
+        walkTimes: [],
+        availableActions: [],
+      },
+    ],
+  ]);
+
+  it('a session placed on one space by id is named by that space ("Court 2"), not the offering\'s "Court"', () => {
+    const item = sessionEntry(calendarItem({ place: 'Court', spaceResourceId: COURT_2 }) as Item);
+    expect(placeOf(withSpaceName(item, wayfindings))).toBe('Court 2');
+  });
+
+  it('a label naming the same space, or a space not recorded, is kept as it is', () => {
+    const same = sessionEntry(
+      calendarItem({ place: 'Court 2 · Indoor', spaceResourceId: COURT_2 }) as Item,
+    );
+    expect(withSpaceName(same, wayfindings)).toBe(same);
+    const unknown = sessionEntry(calendarItem({ place: 'Court', spaceResourceId: null }) as Item);
+    expect(placeOf(withSpaceName(unknown, wayfindings))).toBe('Court');
   });
 });

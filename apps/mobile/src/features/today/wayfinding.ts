@@ -84,6 +84,25 @@ export function spaceOf(wayfinding: Wayfinding | undefined, ref: SpaceRef) {
   return null;
 }
 
+/**
+ * The place to name for a session: its label, unless the id of its one space names another
+ * recorded space. A session placed on one space by id alone carries the offering's label (the
+ * family calendar's `place`), so "Court" would stand for "Court 2" while its gate and walk times
+ * follow Court 2 (family walkthrough): the recorded space's own name is said instead. Without a
+ * recorded space for the id the label stays, so nothing is guessed.
+ */
+export function placeLabel(wayfinding: Wayfinding | undefined, ref: SpaceRef): string | null {
+  const label = ref.name?.trim() || null;
+  if (!wayfinding || !ref.resourceId || !ref.facilityId) return label;
+  if (wayfinding.facilityId !== ref.facilityId) return label;
+  const byId = wayfinding.spaces.find((space) => space.resourceId === ref.resourceId);
+  if (!byId) return label;
+  if (label && spaceOf(wayfinding, { facilityId: ref.facilityId, name: label }) === byId) {
+    return label;
+  }
+  return byId.name;
+}
+
 /** The gate a space is reached through, when one is recorded. */
 export function gateOf(wayfinding: Wayfinding | undefined, ref: SpaceRef): Gate | null {
   const space = spaceOf(wayfinding, ref);

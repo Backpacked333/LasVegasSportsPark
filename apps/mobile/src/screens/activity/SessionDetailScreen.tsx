@@ -25,6 +25,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { pendingMessage } from '../../copy/pending';
 import { usePersonNames } from '../../api/person-names';
+import { joinNames } from '../../features/today/fixture-model';
 import { UNNAMED_PERSON, useMe, useSignedIn } from '../../features/today/queries';
 import { SectionQueryState } from '../../features/today/read-state';
 import { useSessionActivity, type SessionRef } from '../../features/today/session-activity';
@@ -113,18 +114,56 @@ function SessionContent({
   // walkthrough: never "For Family member" while the name is still on its way); the neutral word
   // only when the API does not name the person to this account (§4.10, §4.14).
   const selfId = me.data?.principal.personId ?? null;
-  const other = ref && me.data && ref.personId !== selfId ? [ref.personId] : [];
+  // The other people of the family in this same session (family walkthrough: a class both
+  // children take reads "For Maya and Leo", as Home's card names them): the family calendar's
+  // items of this session at its time, read once the session's time is known (the same public
+  // sessions read the card makes).
+  const sessions = useApiQuery({
+    path: '/offerings/{id}/sessions',
+    request: { path: { id: ref?.offeringId ?? '' } },
+    enabled: signedIn && !!ref,
+  });
+  const own = sessions.data?.find((s) => s.id === sessionId);
+  const calendar = useApiQuery({
+    path: '/me/family-calendar',
+    request: { query: { from: own?.scheduledStart ?? '', to: own?.scheduledEnd ?? '' } },
+    enabled: signedIn && !!ref && !!own,
+  });
+  const companions = ref
+    ? [
+        ...new Set(
+          (calendar.data?.items ?? [])
+            .filter(
+              (item) =>
+                item.sessionId === sessionId &&
+                item.offeringId === ref.offeringId &&
+                item.personId !== ref.personId &&
+                item.start === own?.scheduledStart,
+            )
+            .map((item) => item.personId),
+        ),
+      ]
+    : [];
+  const everyone = ref ? [ref.personId, ...companions] : [];
+  const other = me.data ? everyone.filter((id) => id !== selfId) : [];
   const names = usePersonNames(other);
-  const entry = ref ? names.get(ref.personId) : undefined;
-  const participant = !ref
-    ? ''
-    : ref.personId === selfId
-      ? 'You'
-      : entry?.state === 'ready'
-        ? entry.name.givenName
-        : entry?.state === 'unavailable' || entry?.state === 'error'
-          ? UNNAMED_PERSON
-          : '';
+  // Each person: "You", else the given name once it is read (never "For Family member" while the
+  // name is still on its way); the neutral word only when the API does not name the person to
+  // this account (§4.10, §4.14). A companion not named yet is left out until it is.
+  const nameOf = (personId: string): string => {
+    if (personId === selfId) return 'You';
+    const entry = names.get(personId);
+    if (entry?.state === 'ready') return entry.name.givenName;
+    if (entry?.state === 'unavailable' || entry?.state === 'error') return UNNAMED_PERSON;
+    return '';
+  };
+  const main = ref ? nameOf(ref.personId) : '';
+  const participant = main
+    ? joinNames([
+        main,
+        ...companions.map(nameOf).filter((name) => name !== '' && name !== UNNAMED_PERSON),
+      ])
+    : '';
   const activity = useSessionActivity(ref, participant, {
     sessionBooking: booking.data,
   });

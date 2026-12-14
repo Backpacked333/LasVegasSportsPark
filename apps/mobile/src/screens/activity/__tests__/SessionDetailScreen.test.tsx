@@ -6,7 +6,10 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, within } from '@testing-library/react-native';
 import {
   BOOKING,
+  calendar,
+  calendarItem,
   CHILD,
+  CHILD_TWO,
   ENROLLMENT,
   enrollment,
   fail,
@@ -18,6 +21,7 @@ import {
   ok,
   names,
   facility,
+  FACILITY,
   DENVER,
   scheduleChange,
   SELF,
@@ -163,6 +167,51 @@ describe('SCR-C-20 SessionDetailScreen', () => {
       ),
     ).toBeOnTheScreen();
     expect(within(card).queryByText(/North field/)).toBeNull();
+  });
+
+  it('family walkthrough: a session placed on one space by id names that space ("Court 2"), not the offering\'s "Court"', async () => {
+    const COURT_2 = '0192f1a0-0000-7000-8000-00000000b702';
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      {
+        'GET /offerings/{id}': ok(offering(undefined, undefined, 'Court')),
+        'GET /offerings/{id}/sessions': ok([session({ location: { resourceIds: [COURT_2] } })]),
+        'GET /facilities/{id}/wayfinding': ok({
+          facilityId: FACILITY,
+          gates: [],
+          spaces: [{ resourceId: COURT_2, name: 'Court 2', gateId: null, gateRevision: null }],
+          walkTimes: [],
+          availableActions: [],
+        }),
+      },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(
+      await within(card).findByLabelText(
+        'For: Sam. When: Sat, Oct 24, 10:00 AM to 11:00 AM PDT. Where: Main Park, Court 2',
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('family walkthrough: a class both children take is "For Sam and Leo", as Home names it', async () => {
+    const both = [
+      { subjectPersonId: CHILD, permissions: ['view', 'register'] },
+      { subjectPersonId: CHILD_TWO, permissions: ['view', 'register'] },
+    ];
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      {
+        'GET /me': ok(me(both)),
+        'GET /person-names': names({ [CHILD]: 'Sam', [CHILD_TWO]: 'Leo' }),
+        'GET /me/family-calendar': ok(
+          calendar([calendarItem(), calendarItem({ id: 'item-leo', personId: CHILD_TWO })], {
+            participants: [CHILD, CHILD_TWO],
+          }),
+        ),
+      },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(await within(card).findByText('For Sam and Leo')).toBeOnTheScreen();
   });
 
   it('SPK-COMMS-005: shows the latest change with old and new details in the facility zone', async () => {

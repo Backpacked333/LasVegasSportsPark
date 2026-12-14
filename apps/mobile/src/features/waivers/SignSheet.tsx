@@ -38,6 +38,7 @@ import { Text } from '../../ui/Text';
 import { fonts, makeStyles, radius, spacing, useTheme } from '../../ui/theme';
 import { formWording } from '../registration/forms';
 import { useKnownFacilityZone } from '../today/known-zone';
+import { useMe } from '../today/queries';
 import { localDayKey } from '../today/time';
 import { formatCalendarDate, PERSON_WAIVERS_KEY, type PersonWaiver } from './waivers';
 
@@ -121,6 +122,7 @@ export function SignSheet({
     enabled: open && version !== null,
   });
   const queryClient = useQueryClient();
+  const me = useMe();
   const invalidate = [PERSON_WAIVERS_KEY, ['api', '/acknowledgments']] as const;
   const accept = useApiCommand('post', '/waiver-acceptances', { invalidate: [...invalidate] });
   const [name, setName] = useState(typedNameMemory ?? signerName);
@@ -136,6 +138,8 @@ export function SignSheet({
   }, [signerName]);
 
   const sibling = siblings[0] ?? null;
+  // A parent signing their own waiver signs as themselves, not as their own parent (walkthrough).
+  const signsOwn = person !== null && me.data?.principal.personId === person.id;
   const content = (policy.data?.content ?? {}) as Record<string, unknown>;
   const summary = typeof content.summary === 'string' ? content.summary : null;
   const { summary: _omit, ...rest } = content;
@@ -253,7 +257,7 @@ export function SignSheet({
             testID="sign-name"
           />
           <Text variant="footnote" tone="muted">
-            {`Signed as ${person.givenName}'s parent · ${formatCalendarDate(localDayKey(services.now(), zone))} · recorded with your account`}
+            {`${signsOwn ? 'Signed by you' : `Signed as ${person.givenName}'s parent`} · ${formatCalendarDate(localDayKey(services.now(), zone))} · recorded with your account`}
           </Text>
           {sibling ? (
             <Pressable

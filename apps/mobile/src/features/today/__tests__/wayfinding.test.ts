@@ -7,6 +7,7 @@ import {
   mapsHint,
   mapsTarget,
   mapsUrl,
+  placeLabel,
   siteWithGate,
   spaceOf,
   walkMinutesBetween,
@@ -191,5 +192,37 @@ describe('handoff M 1h: walking minutes between two spaces', () => {
     expect(
       walkMinutesBetween(data, field2, { facilityId: OTHER, name: 'Indoor court 1' }),
     ).toBeNull();
+  });
+});
+
+describe('family walkthrough: the place a session is named by', () => {
+  const data = wayfinding();
+
+  it('names the recorded space its id names when the label names another ("Field 2", not "Fields")', () => {
+    expect(placeLabel(data, { facilityId: FACILITY, resourceId: FIELD_2, name: 'Fields' })).toBe(
+      'Field 2',
+    );
+    expect(placeLabel(data, { facilityId: FACILITY, resourceId: FIELD_2, name: null })).toBe(
+      'Field 2',
+    );
+  });
+
+  it('keeps a label that names the same space, and any label without a recorded space for the id', () => {
+    expect(
+      placeLabel(data, { facilityId: FACILITY, resourceId: FIELD_2, name: 'Field 2 · North side' }),
+    ).toBe('Field 2 · North side');
+    expect(
+      placeLabel(data, {
+        facilityId: FACILITY,
+        resourceId: '0198c0de-0000-7000-8000-00000000b0ff',
+        name: 'Fields',
+      }),
+    ).toBe('Fields');
+    expect(placeLabel(data, { facilityId: OTHER, resourceId: FIELD_2, name: 'Fields' })).toBe(
+      'Fields',
+    );
+    expect(
+      placeLabel(undefined, { facilityId: FACILITY, resourceId: FIELD_2, name: 'Fields' }),
+    ).toBe('Fields');
   });
 });

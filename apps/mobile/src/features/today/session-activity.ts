@@ -24,6 +24,7 @@ import { latestChangeForEvent } from './notices';
 import { useFacility, useInbox, useSignedIn } from './queries';
 import { bookingStatus, calendarItemStatus, checkoutStateOf, enrollmentStatus } from './status';
 import { zoneOf } from './time';
+import { placeLabel, useWayfinding } from './wayfinding';
 
 type FamilyCalendarItem = Schema<'FamilyCalendarItem'>;
 
@@ -41,7 +42,7 @@ export type SessionRef = Pick<
   | 'end'
   | 'status'
 > &
-  Partial<Pick<FamilyCalendarItem, 'facilityId' | 'timezone' | 'place'>>;
+  Partial<Pick<FamilyCalendarItem, 'facilityId' | 'timezone' | 'place' | 'spaceResourceId'>>;
 
 /** The detail route for a calendar item (opaque ids only, never names, §4.14); null without a session. */
 export function sessionHref(
@@ -117,7 +118,9 @@ export function useSessionActivity(
     request: { path: { id: assignedEntryId ?? '' } },
     enabled: signedIn && !!assignedEntryId,
   });
-  const facility = useFacility(ref ? (ref.facilityId ?? offering.data?.facilityId ?? null) : null);
+  const facilityId = ref ? (ref.facilityId ?? offering.data?.facilityId ?? null) : null;
+  const facility = useFacility(facilityId);
+  const wayfinding = useWayfinding(facilityId);
 
   if (!ref) {
     return {
@@ -167,16 +170,21 @@ export function useSessionActivity(
   }
 
   const fieldNames = after?.resources.map((r) => r.name).join(', ');
-  // The calendar's own place first (the session's label, else the offering's: "Court 2"), so
-  // the card and the Calendar row name one space alike (family walkthrough issue 13). A screen
-  // opened from a link has no calendar item: the session's own place comes before the offering's,
-  // as the calendar chooses it, so the session page and Home name the same space ("Court 2",
-  // never the offering's "Court").
+  // The session's own label first, then the space its one resource is (the calendar item's
+  // `spaceResourceId`, else the session's own), then the calendar's place (the session's label,
+  // else the offering's), then the offering's label. A session placed on one space by id only
+  // carries the offering's label in the calendar ("Court"): the space's recorded name ("Court 2")
+  // is said instead, as the gate and the Calendar row follow it, so Home, the Calendar row and the
+  // session page name one space alike (family walkthrough issue 13).
+  const ownIds = session?.location?.resourceIds ?? [];
   const place =
     fieldNames ||
-    ref?.place ||
     session?.location?.label?.trim() ||
-    offering.data?.locationLabel ||
+    placeLabel(wayfinding.data, {
+      facilityId,
+      resourceId: (ownIds.length === 1 ? ownIds[0] : null) ?? ref.spaceResourceId ?? null,
+      name: ref.place || offering.data?.locationLabel || null,
+    }) ||
     null;
   const model: ActivityCardModel = {
     participant,

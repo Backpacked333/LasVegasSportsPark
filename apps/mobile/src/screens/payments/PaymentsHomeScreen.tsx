@@ -31,6 +31,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { useTodoReads } from '../../features/home/todo';
 import { useMoneyDocuments, YearSummaryDocumentButton } from '../../features/money/documents';
+import { dueInAll, openFees } from '../../features/money/due';
 import { creditsTileWords, feeName, formatMoney } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
@@ -71,23 +72,7 @@ type Obligation = Schema<'Obligation'>;
 export const receiptRoute = (paymentId: string) =>
   ({ pathname: '/payments/receipt/[paymentId]', params: { paymentId } }) as Href;
 
-/**
- * "$222 due in all · 4 to pay" under the next payment, per currency (family walkthrough issue 9:
- * the next payment, everyone's total and one person's amount due read as three disagreeing
- * totals). Null with one fee.
- */
-export function dueInAll(open: readonly Obligation[]): string | null {
-  if (open.length < 2) return null;
-  const byCurrency = new Map<string, number>();
-  for (const o of open) {
-    byCurrency.set(
-      o.totals.currency,
-      (byCurrency.get(o.totals.currency) ?? 0) + o.totals.remainingMinor,
-    );
-  }
-  const sums = [...byCurrency].map(([currency, minor]) => formatMoney(minor, currency));
-  return `${sums.join(' and ')} due in all · ${open.length} to pay`;
-}
+export { dueInAll };
 
 function NextPayment({
   fee,
@@ -270,10 +255,9 @@ function PaymentsHome() {
     dataOf(orders as never),
     dataOf(obligations as never),
   );
-  const openFees = [...reads.obligations]
-    .filter((o) => o.status === 'open' && o.totals.remainingMinor > 0)
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  const next = openFees[0];
+  // Counted as the "Everyone" total of All payments counts it (`money/due`).
+  const open = openFees(reads.obligations);
+  const next = open[0];
   const nextFor = next?.debtor.personId
     ? (people.find((p) => p.id === next.debtor.personId && !p.self)?.givenName ?? null)
     : null;
@@ -306,7 +290,7 @@ function PaymentsHome() {
           <NextPayment
             fee={next}
             who={nextFor}
-            inAll={dueInAll(openFees)}
+            inAll={dueInAll(open)}
             onPay={() => setPaying(next)}
             onManage={plansOn ? () => setManaging(true) : null}
           />

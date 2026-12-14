@@ -26,6 +26,7 @@ export function PeopleGate({
   pickerLabel,
   everyone = false,
   startWithEveryone = false,
+  everyoneHeader,
   children,
 }: {
   /** "Show enrollments for". */
@@ -34,6 +35,8 @@ export function PeopleGate({
   everyone?: boolean;
   /** Open on "Everyone" (only with `everyone`). */
   startWithEveryone?: boolean;
+  /** Shown above everyone's records while "Everyone" is chosen (All payments' total due). */
+  everyoneHeader?: ReactNode;
   children: (person: AccountPerson) => ReactNode;
 }) {
   const { me, people, namesLoading, namesError, refetchNames } = useAccountPeople();
@@ -119,6 +122,7 @@ export function PeopleGate({
           <QueryErrorView error={namesError} onRetry={refetchNames} />
         </Section>
       ) : null}
+      {all ? everyoneHeader : null}
       {all
         ? people.map((p) => (
             <View key={p.personId} testID={`people-gate-${p.personId}`}>

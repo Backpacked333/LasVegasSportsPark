@@ -16,7 +16,7 @@ import type { Schema } from '@sportspark/api-client';
 import { shortTime } from '../../features/home/when';
 import { entryPersonIds, type TodayEntry } from '../../features/today/entries';
 import { venueOf } from '../../features/today/fixture-model';
-import type { SpaceRef } from '../../features/today/wayfinding';
+import { placeLabel, type SpaceRef, type Wayfinding } from '../../features/today/wayfinding';
 import { isoWeekday, WEEKDAYS } from '../../ui/DateField';
 
 type MyTeamEntry = Schema<'MyTeamEntry'>;
@@ -85,6 +85,23 @@ export function placeOf(entry: TodayEntry): string | null {
   if (entry.type === 'session') return entry.item.place ?? null;
   const venue = venueOf(entry.fixture);
   return venue?.resources[0]?.name ?? venue?.facilityName ?? null;
+}
+
+/**
+ * A session entry whose place is the recorded name of its one space when the calendar's label
+ * names another (`placeLabel`: "Court 2", not the offering's "Court"), so a Calendar row names
+ * the space as Home and the session page do. Games and other entries are unchanged.
+ */
+export function withSpaceName(
+  entry: TodayEntry,
+  wayfindings: ReadonlyMap<string, Wayfinding>,
+): TodayEntry {
+  if (entry.type !== 'session') return entry;
+  const ref = spaceRefOf(entry);
+  const place = placeLabel(ref.facilityId ? wayfindings.get(ref.facilityId) : undefined, ref);
+  return place === (entry.item.place ?? null)
+    ? entry
+    : { ...entry, item: { ...entry.item, place } };
 }
 
 /**
