@@ -196,6 +196,13 @@ describe('demo dataset (ADR-007)', () => {
     const households = await t.db.selectFrom('households').select('name').execute();
     expect(households.map((h) => h.name)).toContain('Ortiz household');
     expect(households.map((h) => h.name)).not.toContain('Dev household');
+    // The staff accounts people sign in as carry plain names too, never "Dev Desk" and the like.
+    const people = await t.db.selectFrom('persons').select(['given_name', 'family_name']).execute();
+    const roleNamed = ['Admin', 'Desk', 'League', 'Coach', 'Official', 'Parent'];
+    expect(
+      people.filter((p) => p.given_name === 'Dev' && roleNamed.includes(p.family_name)),
+    ).toEqual([]);
+    expect(people).toContainEqual({ given_name: 'Rowan', family_name: 'Sample-Ellis' });
   });
 
   it('runs a second time without creating anything twice', async () => {

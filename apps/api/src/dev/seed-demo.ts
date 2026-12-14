@@ -111,7 +111,18 @@ export async function seedDemo(
   // Plain made-up names for what families and staff read, never "(synthetic)" (walkthrough).
   const base = await seedDevelopment(app, {
     timezone: DEMO_TIMEZONE,
-    names: { organization: 'Sportspark', facility: 'Sportspark Las Vegas' },
+    names: {
+      organization: 'Sportspark',
+      facility: 'Sportspark Las Vegas',
+      people: {
+        'dev-admin': { givenName: 'Avery', familyName: 'Sample-Nair' },
+        'dev-desk': { givenName: 'Rowan', familyName: 'Sample-Ellis' },
+        'dev-league': { givenName: 'Marcus', familyName: 'Sample-Bell' },
+        'dev-coach': { givenName: 'Tamsin', familyName: 'Sample-Okafor' },
+        'dev-official': { givenName: 'Luis', familyName: 'Sample-Romero' },
+        'dev-parent': { givenName: 'Casey', familyName: 'Sample-Lane' },
+      },
+    },
   });
   const ctx: DemoContext = {
     app,

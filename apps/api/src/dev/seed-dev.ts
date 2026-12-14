@@ -41,7 +41,12 @@ export interface SeedOptions {
    * The names the organization and facility are created with (the demo gives them plain made-up
    * names people read on its screens). Default: the development names, which say they are synthetic.
    */
-  names?: { organization?: string; facility?: string };
+  names?: {
+    organization?: string;
+    facility?: string;
+    /** Display names for the seeded accounts by subject (e.g. 'dev-desk'); others keep "Dev <role>". */
+    people?: Readonly<Record<string, { givenName: string; familyName: string }>>;
+  };
 }
 
 export interface SeededAccount {
@@ -169,8 +174,8 @@ export async function seedDevelopment(
         system,
         {
           kind: 'adult',
-          givenName: spec.givenName,
-          familyName: spec.familyName,
+          givenName: options.names?.people?.[spec.subject]?.givenName ?? spec.givenName,
+          familyName: options.names?.people?.[spec.subject]?.familyName ?? spec.familyName,
           contactPoints: [],
         },
         null,
