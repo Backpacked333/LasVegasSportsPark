@@ -216,8 +216,11 @@ describe('SCR-C-16 WaitlistScreen', () => {
     });
     fireEvent.press(await screen.findByRole('button', { name: 'Pass to the next family' }));
     expect(await screen.findByRole('header', { name: 'Pass on this place?' })).toBeOnTheScreen();
+    // The child's name may still be on its way under load: wait for it rather than race it.
     expect(
-      screen.getByText('It goes to the next family. Ada stays on the waitlist for later places.'),
+      await screen.findByText(
+        'It goes to the next family. Ada stays on the waitlist for later places.',
+      ),
     ).toBeOnTheScreen();
     expect(app.fake.requests.some((r) => r.route === '/waitlist-offers/{id}/decline')).toBe(false);
     await act(async () => {

@@ -180,6 +180,24 @@ describe('demo dataset (ADR-007)', () => {
     expect(JSON.stringify(first).startsWith('{"organization"')).toBe(true);
   });
 
+  it('walkthrough wording: the names families and staff read are plain made-up names, never "(synthetic)" or "Dev household"', async () => {
+    const organization = await t.db
+      .selectFrom('organizations')
+      .select('name')
+      .where('slug', '=', 'dev')
+      .executeTakeFirstOrThrow();
+    const facility = await t.db
+      .selectFrom('facilities')
+      .select('name')
+      .where('slug', '=', 'dev-facility')
+      .executeTakeFirstOrThrow();
+    expect(organization.name).toBe('Sportspark');
+    expect(facility.name).toBe('Sportspark Las Vegas');
+    const households = await t.db.selectFrom('households').select('name').execute();
+    expect(households.map((h) => h.name)).toContain('Ortiz household');
+    expect(households.map((h) => h.name)).not.toContain('Dev household');
+  });
+
   it('runs a second time without creating anything twice', async () => {
     const before = await tableCounts(t);
     const second = await seedDemo(t.app);

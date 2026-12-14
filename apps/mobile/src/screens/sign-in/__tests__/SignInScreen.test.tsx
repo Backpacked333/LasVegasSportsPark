@@ -39,6 +39,9 @@ describe('SCR-C-01 sign-in in a release build (DEC-018 open)', () => {
     expect(screen.getByText('Decision: DEC-018')).toBeOnTheScreen();
     expect(screen.getByText('Owner: Technical lead/account owners')).toBeOnTheScreen();
     expect(screen.queryByText('Development sign-in')).toBeNull();
+    // The demo's code hint ("Demo mode: the code is …") lives only in the demo welcome, which a
+    // release bundle does not contain.
+    expect(screen.queryByText(/Demo mode/)).toBeNull();
     expect(app.fake.requests).toHaveLength(0);
   });
 

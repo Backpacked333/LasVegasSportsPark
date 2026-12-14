@@ -228,6 +228,8 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
       "Ada's place held for 15:00",
     );
     expect(within(screen.getByTestId('review-total')).getByText('$125.00')).toBeOnTheScreen();
+    // Walkthrough wording: no internal status word ("In-app payment proposed") on the review.
+    expect(screen.queryByText(/proposed/i)).toBeNull();
   });
 
   it('SPK-PAY-003 (1f row 6): a code is re-quoted and shown in green with ✕; an unknown code reads "That code isn\'t valid for this activity."', async () => {

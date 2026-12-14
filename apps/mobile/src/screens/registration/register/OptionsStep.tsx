@@ -304,7 +304,6 @@ export function OptionsStep({
               </View>
             ) : (
               <View style={styles.proposed} testID="extras-proposed">
-                <StatusBadge tone="pending" label="Extras proposed" />
                 <Text variant="footnote" tone="muted">
                   Early drop-off and lunch can&apos;t be added in the app for this camp yet. The
                   front desk can help.

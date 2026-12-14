@@ -37,6 +37,11 @@ export interface SeedOptions {
   timezone?: string;
   /** Capabilities to enable (recorded with DEC-016, reason 'local development'). Default none. */
   enable?: readonly CapabilityId[];
+  /**
+   * The names the organization and facility are created with (the demo gives them plain made-up
+   * names people read on its screens). Default: the development names, which say they are synthetic.
+   */
+  names?: { organization?: string; facility?: string };
 }
 
 export interface SeededAccount {
@@ -112,7 +117,10 @@ export async function seedDevelopment(
     organization = { id: newId(), slug: 'dev' };
     await db
       .insertInto('organizations')
-      .values({ ...organization, name: 'Development organization (synthetic)' })
+      .values({
+        ...organization,
+        name: options.names?.organization ?? 'Development organization (synthetic)',
+      })
       .execute();
   }
   const organizationId = organization.id;
@@ -129,7 +137,7 @@ export async function seedDevelopment(
       .values({
         ...facility,
         organization_id: organizationId,
-        name: 'Development facility (synthetic)',
+        name: options.names?.facility ?? 'Development facility (synthetic)',
         address: null,
       })
       .execute();

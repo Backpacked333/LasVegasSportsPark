@@ -16,8 +16,9 @@
  *   Pay never sends anyone elsewhere. Once signed the places are held.
  * - **Paying** behaves like the Pay sheet (2b): never optimistic, a spinner and "Paying…", one
  *   Idempotency-Key per intent, an unknown outcome is "Do not pay again" (SPK-PAY-007). Development
- *   builds pay with the API's fake provider; release builds say "Pay at the front desk for now"
- *   (**Pending decision** DEC-019, the "In-app payment proposed" tag).
+ *   builds pay with the API's fake provider; release builds say in plain words "Paying in the app
+ *   isn't available yet. Pay at the front desk." (**Pending decision** DEC-019; no internal
+ *   status word is shown).
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
@@ -728,10 +729,11 @@ export function ReviewStep({
             Sign the forms above to pay.
           </Text>
         ) : null}
-        {due > 0 ? (
-          <View style={styles.center}>
-            <StatusBadge tone="pending" label="In-app payment proposed" />
-          </View>
+        {due > 0 && !payInApp ? (
+          // No internal status word for families (walkthrough): a plain line says what to do.
+          <Text variant="footnote" tone="muted" style={styles.center} testID="review-pay-at-desk">
+            Paying in the app isn&apos;t available yet. Pay at the front desk.
+          </Text>
         ) : null}
       </View>
 

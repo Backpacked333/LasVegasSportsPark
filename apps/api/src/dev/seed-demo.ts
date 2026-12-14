@@ -108,7 +108,11 @@ export async function seedDemo(
 ): Promise<DemoSeedSummary> {
   const config = app.get<AppConfig>(APP_CONFIG);
   assertSeedAllowed(config);
-  const base = await seedDevelopment(app, { timezone: DEMO_TIMEZONE });
+  // Plain made-up names for what families and staff read, never "(synthetic)" (walkthrough).
+  const base = await seedDevelopment(app, {
+    timezone: DEMO_TIMEZONE,
+    names: { organization: 'Sportspark', facility: 'Sportspark Las Vegas' },
+  });
   const ctx: DemoContext = {
     app,
     config,

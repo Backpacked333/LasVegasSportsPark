@@ -316,9 +316,10 @@ export async function seedFamilies(
       accountId: parent.accountId as string,
       principal: parent,
     },
-    children: [{ personId: devChildPersonId, givenName: 'Dev' }],
+    // Dana and Maya Ortiz once `nameParentHousehold` renames them later in the seed.
+    children: [{ personId: devChildPersonId, givenName: 'Maya' }],
   };
-  await ensureHousehold(seededFamily, 'Dev household');
+  await ensureHousehold(seededFamily, 'Ortiz household');
   families.push(seededFamily);
   return families;
 }
