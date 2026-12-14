@@ -22,6 +22,7 @@
  * - Times are in the offering facility's zone the enrollment names (SPK-SCHED-008).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -188,7 +189,7 @@ function CancelSection({ enrollment }: { enrollment: Enrollment }) {
                   ) : null}
                   {consequence && mustAccept && acceptance.outdated ? <AcceptanceOutdated /> : null}
                   {!consequence ? (
-                    <p>The API did not state the financial consequence: preview again first.</p>
+                    <p>The system did not state the financial consequence: preview again first.</p>
                   ) : null}
                   <div className="rf-actions">
                     <Button
@@ -405,10 +406,7 @@ function EnrollmentView({ enrollment }: { enrollment: Enrollment }) {
         label="Enrollment"
         items={[
           ['Intent', REGISTRATION_INTENT[enrollment.intent]],
-          [
-            'Registered by',
-            `${enrollment.registeredBy.actorLabel} (${enrollment.registeredBy.kind})`,
-          ],
+          ['Registered by', <ActorName key="by" actor={enrollment.registeredBy} />],
           ['Payer', <PersonName key="payer" id={enrollment.payerPersonId} fallback="Payer" />],
           [
             'Price basis',

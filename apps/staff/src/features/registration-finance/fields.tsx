@@ -5,6 +5,7 @@
  * their values when a command fails, so staff never retype after a validation or stale answer.
  */
 import { useId, type ReactNode } from 'react';
+import { plainWords } from '../../ui/StatusBadge';
 
 interface BaseProps {
   label: string;
@@ -174,7 +175,7 @@ export function SelectField({
         {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {plainWords(option.label)}
           </option>
         ))}
       </select>

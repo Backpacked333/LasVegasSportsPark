@@ -32,7 +32,48 @@ export interface CreatePaymentRequest {
   currency: string;
   /** Opaque token from the provider's hosted fields (card details never touch this API). */
   paymentMethodRef: string;
+  /**
+   * SPK-PAY-017: set when `paymentMethodRef` is a saved method's reference from the provider's
+   * vault (`saveMethod`), charged for the customer it was vaulted under. Absent for a one-time
+   * hosted-fields token.
+   */
+  savedMethod?: { customerKey: string };
   metadata: { organizationId: string; paymentAttemptId: string };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The provider's vault (SPK-PAY-017, proposed amendment PA-16): saved payment methods
+// ---------------------------------------------------------------------------------------------
+
+/** What a customer recognises a saved method by. Never a full number, a name or an address. */
+export interface ProviderMethodDisplay {
+  /** The provider's word for the network or method kind, lower case (`visa`, `mastercard`). */
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+}
+
+export interface ProviderSavedMethod {
+  /** The provider's own reference of the vaulted method; the only thing a later charge names. */
+  methodReference: string;
+  display: ProviderMethodDisplay;
+}
+
+export type ProviderSaveMethodResult =
+  ({ status: 'saved' } & ProviderSavedMethod) | { status: 'failed'; failureReason: string };
+
+export interface SaveMethodRequest {
+  /** The saved-method record id: the provider deduplicates on it. */
+  idempotencyKey: string;
+  /** The single-use token the provider's hosted fields returned for this set-up (never card data). */
+  setupToken: string;
+  /**
+   * The provider-side customer the method is vaulted under: an opaque id of this system, never a
+   * name, an email address or a phone number.
+   */
+  customerKey: string;
+  metadata: { organizationId: string; paymentMethodId: string };
 }
 
 export type ProviderRefundStatus = 'succeeded' | 'processing' | 'failed';
@@ -79,6 +120,23 @@ export interface PaymentProviderPort {
    * `rawBody` holds the exact bytes received, which a real provider's signature covers.
    */
   verifyWebhook(body: unknown, signature: string | undefined, rawBody?: Buffer): boolean;
+  /**
+   * SPK-PAY-017: completes a set-up the customer made in the provider's hosted fields and vaults
+   * the method. Answers the method's reference and display facts, or that the provider refused it.
+   * A repeated call with the same idempotency key answers the first outcome and never vaults a
+   * second method. Throws when no answer arrives: the caller records `unknown` and asks again
+   * through `retrieveSavedMethod`.
+   */
+  saveMethod(request: SaveMethodRequest): Promise<ProviderSaveMethodResult>;
+  /** Authoritative lookup of a set-up by its idempotency key; null when the provider has no record. */
+  retrieveSavedMethod(idempotencyKey: string): Promise<ProviderSaveMethodResult | null>;
+  /** The methods the vault holds for a customer (removed ones are not listed). */
+  listSavedMethods(customerKey: string): Promise<ProviderSavedMethod[]>;
+  /**
+   * Deletes a method from the vault. Idempotent: a reference the vault no longer holds is not an
+   * error. Throws when no answer arrives (the caller asks again later).
+   */
+  removeSavedMethod(methodReference: string): Promise<void>;
 }
 
 /** The provider did not answer with an outcome (timeout or transport failure). */

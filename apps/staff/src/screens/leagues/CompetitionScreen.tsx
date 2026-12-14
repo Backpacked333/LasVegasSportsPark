@@ -29,7 +29,7 @@ import { Button } from '../../ui/Button';
 import { PublicationPanel } from '../../features/competition/PublicationPanel';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 type Competition = Schema<'Competition'>;
@@ -85,7 +85,7 @@ function CompetitionLifecycle({ competition }: { competition: Competition }) {
         />
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Competition ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Competition ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}
@@ -255,7 +255,7 @@ function Seasons({ competition }: { competition: Competition }) {
         </Button>
       </div>
       <p className="caption" id="copy-season-unavailable">
-        Copying a season is not available yet: the API has no copy command. A copy will carry no
+        Copying a season is not available yet: the system has no copy command. A copy will carry no
         payments, attendance, enrollments, results or permissions.
       </p>
       {creating ? <CreateSeasonForm competition={competition} /> : null}

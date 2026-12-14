@@ -43,6 +43,7 @@ import { PageHeader } from '../../ui/Page';
 import { CapacityMeter } from '../../features/grow/Grow';
 import { useNow } from '../../providers/AppProviders';
 import './registrations.css';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Entry = Schema<'WaitlistEntry'>;
 type EntryStatus = Schema<'WaitlistEntryStatus'>;
@@ -126,9 +127,9 @@ function OfferPlace({
       }}
     >
       <p className="caption">
-        The API offers a free place to the next waiting entry in priority order and holds it until
-        the offer expires. The expiry comes from the waitlist policy, pending{' '}
-        {PENDING.waitlistOfferExpiry.ids.join(', ')} (owner: {PENDING.waitlistOfferExpiry.owner}).
+        The system offers a free place to the next waiting entry in priority order and holds it
+        until the offer expires. The expiry comes from the waitlist policy, pending a decision
+        (owner: {PENDING.waitlistOfferExpiry.owner}).
       </p>
       <TextArea
         label="Reason for offering the place"
@@ -150,7 +151,7 @@ function OfferPlace({
         <p role="status">
           Offered.{' '}
           {made
-            ? `The place is held until ${formatInstant(made.expiresAt, zone)} (the API's expiry).`
+            ? `The place is held until ${formatInstant(made.expiresAt, zone)} (the system's expiry).`
             : `The entry is now ${WAITLIST_ENTRY_STATUS[offer.data.status].label}.`}
         </p>
       ) : null}
@@ -168,7 +169,7 @@ function OfferPlace({
             ) : null}
             . Nothing was offered.
           </p>
-          <p className="caption">Error code: {offer.error?.code}</p>
+          {offer.error ? <ErrorReference error={offer.error} /> : null}
           <Button onClick={reload}>Reload</Button>
         </section>
       ) : (
@@ -460,9 +461,8 @@ function OfferingWaitlist({ offeringId }: { offeringId: string }) {
           <section className="card">
             <h4>Waitlist policy</h4>
             <p className="caption">
-              Priority basis and offer expiry come from the waitlist policy, pending{' '}
-              {PENDING.waitlistPolicy.ids.join(', ')} (owner: {PENDING.waitlistPolicy.owner}). A
-              late payment never displaces a valid offer.
+              Priority basis and offer expiry come from the waitlist policy, pending a decision
+              (owner: {PENDING.waitlistPolicy.owner}). A late payment never displaces a valid offer.
             </p>
           </section>
         </aside>

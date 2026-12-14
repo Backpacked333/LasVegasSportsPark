@@ -31,6 +31,15 @@ export interface EnrollmentPolicy {
    * rather than taken by a new registrant who did not queue.
    */
   waitlistFirst: boolean;
+  /**
+   * PA-19 (SPK-REG-013, DEC-121 proposed): staff may give an offer in flight more time, by one of
+   * these steps, at most this many times and this many hours in all per offer.
+   */
+  waitlistOfferExtension: {
+    stepsHours: readonly number[];
+    maxExtensions: number;
+    maxTotalHours: number;
+  };
 }
 
 export const ENROLLMENT_POLICY = Symbol('ENROLLMENT_POLICY');
@@ -44,6 +53,7 @@ export const DEFAULT_ENROLLMENT_POLICY: EnrollmentPolicy = {
   approvalPolicyKey: 'registration',
   defaultFulfillmentMode: 'all_or_nothing',
   waitlistFirst: true,
+  waitlistOfferExtension: { stepsHours: [12, 24], maxExtensions: 2, maxTotalHours: 48 },
 };
 
 /**

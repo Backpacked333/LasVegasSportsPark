@@ -27,6 +27,13 @@ const LINK_ICON: Record<string, IconName> = {
   '/admin/access-hardware': 'qr_code_scanner',
 };
 
+/**
+ * The Administration page's one-line description (walkthrough wording): what staff do here, in
+ * a sentence, not the list of screens the area links (those are the tiles below).
+ */
+const ADMIN_INTRO =
+  'Who works here and what they may do, the services the park connects to, and the settings that apply everywhere.';
+
 export function AreaScreen({ area }: { area: StaffArea }) {
   const permissions = usePermissions();
   const links = (area.links ?? []).filter(
@@ -35,15 +42,10 @@ export function AreaScreen({ area }: { area: StaffArea }) {
   return (
     <section aria-labelledby={`area-${area.id}`} className="area">
       <PageHeader
-        eyebrow={
-          <>
-            {area.group}
-            <span className="screen-id"> · {area.screenIds}</span>
-          </>
-        }
+        eyebrow={area.group}
         title={area.title}
         titleId={`area-${area.id}`}
-        intro={area.purpose}
+        intro={area.id === 'admin' ? ADMIN_INTRO : area.purpose}
         actions={
           area.id === 'admin' ? (
             <Link className="button button-primary" to="/admin/accounts">
@@ -65,7 +67,6 @@ export function AreaScreen({ area }: { area: StaffArea }) {
                 </span>
                 <span className="area-tile-text">
                   <Link to={link.path}>{link.title}</Link>
-                  <span className="label-caps screen-id">{link.screenIds}</span>
                 </span>
                 <span className="area-tile-chevron" aria-hidden="true">
                   <Icon name="chevron_right" size={20} />

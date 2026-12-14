@@ -91,6 +91,7 @@ import { SessionRetimedFollowUp } from './services/session-retimed-follow-up';
 import { SessionParticipants } from './services/session-participants';
 import { TeamPlayerCommitmentsReader } from './services/team-player-commitments';
 import { TrialsService } from './services/trials.service';
+import { WaitlistOfferRulesService } from './services/waitlist-offer-rules.service';
 import { WaitlistService } from './services/waitlist.service';
 import { YouthProgressionService } from './services/youth-progression.service';
 
@@ -154,6 +155,7 @@ const providers: Provider[] = [
   BasketsService,
   SessionBookingsService,
   WaitlistService,
+  WaitlistOfferRulesService,
   MakeupsService,
   TrialsService,
   PlacementService,
@@ -248,6 +250,7 @@ export class EnrollmentModule implements OnModuleInit {
     private readonly capacity: CapacityService,
     private readonly baskets: BasketsService,
     private readonly waitlist: WaitlistService,
+    private readonly offerRules: WaitlistOfferRulesService,
     private readonly bookings: SessionBookingsService,
     private readonly makeups: MakeupsService,
     private readonly sessionParticipants: SessionParticipants,
@@ -323,6 +326,9 @@ export class EnrollmentModule implements OnModuleInit {
       'enrollment.offer_waitlist',
       (event, ctx) =>
         runWithTransaction(ctx.trx, async () => {
+          // PA-19 (SPK-REG-013): while the organization paused offering by itself, the freed
+          // place waits for staff's offer command. Unchanged when the rule is off or never set.
+          if (!(await this.offerRules.automaticOffers(ctx.trx, event.organizationId))) return;
           await this.waitlist.offerFromPool(
             ctx.trx,
             event.organizationId,
@@ -591,6 +597,14 @@ export class EnrollmentModule implements OnModuleInit {
       (event, ctx) => runWithTransaction(ctx.trx, () => this.notices.waitlistOffer(ctx.trx, event)),
       { failureOwner: 'program_manager' },
     );
+    // PA-19 (SPK-REG-013): "More time to decide" when staff extend an offer in flight.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.waitlistOfferExtended>>(
+      EnrollmentEvents.waitlistOfferExtended.type,
+      'enrollment.notify_waitlist_offer_extended',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.waitlistOfferExtended(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
     // CAPABILITIES-04, SPK-YOUTH-004, GAPS-TRIAGE-01: a waiter offer generation retired because no
     // offer could ever be accepted is told why (replay composes nothing new: one notice per event).
     this.registry.on<EventPayload<typeof EnrollmentEvents.waitlistLeft>>(
@@ -661,6 +675,15 @@ export class EnrollmentModule implements OnModuleInit {
       'enrollment.resume_after_capability_enabled',
       (event, ctx) =>
         runWithTransaction(ctx.trx, async () => {
+          if (event.payload.capability === 'waitlist_offer_rules') {
+            // PA-19 (SPK-REG-013): switched off while offers were paused, the pause ends.
+            await this.offerRules.onCapabilityChanged(
+              ctx.trx,
+              event.organizationId,
+              event.payload.enabled,
+              event.correlationId,
+            );
+          }
           if (!event.payload.enabled) return;
           await this.waitlist.resumeQueuesOf(
             ctx.trx,

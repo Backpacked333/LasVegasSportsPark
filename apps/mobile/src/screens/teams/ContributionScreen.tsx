@@ -51,6 +51,7 @@ import { formatMoney } from '../../features/teams/format';
 import { ObligationTotals } from '../../features/teams/ObligationTotals';
 import { useMe, useSignedIn } from '../../features/teams/queries';
 import { idParam } from '../../features/teams/routes';
+import { failureWords } from '../../features/money/status';
 import { contributionStatus, obligationStatus, paymentStatus } from '../../features/teams/status';
 import { ChoiceList } from '../../ui/ChoiceList';
 import { CommandError } from '../../ui/CommandError';
@@ -95,7 +96,7 @@ const UNSETTLED: ReadonlySet<PaymentAttempt['status']> = new Set([
 function paymentProgressWords(current: PaymentAttempt): string {
   return sentences(
     paymentStatus(current.status).label,
-    current.status === 'failed' ? current.failureReason : null,
+    current.status === 'failed' ? failureWords(current.failureReason) : null,
     UNSETTLED.has(current.status) ? 'Check again' : null,
   );
 }
@@ -118,8 +119,8 @@ function PaymentProgress({
   const body = (
     <>
       <StatusBadge {...paymentStatus(current.status)} />
-      {current.status === 'failed' && current.failureReason ? (
-        <Text variant="body">{current.failureReason}</Text>
+      {current.status === 'failed' ? (
+        <Text variant="body">{failureWords(current.failureReason)}</Text>
       ) : null}
       {UNSETTLED.has(current.status) ? (
         <Button

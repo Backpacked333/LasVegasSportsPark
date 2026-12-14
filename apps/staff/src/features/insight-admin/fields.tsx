@@ -6,6 +6,7 @@
  * so a failed command keeps what was typed.
  */
 import { useId, type ReactNode } from 'react';
+import { plainWords } from '../../ui/StatusBadge';
 
 interface FieldFrameProps {
   label: string;
@@ -170,7 +171,7 @@ export function SelectField({
           {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
-              {option.label}
+              {plainWords(option.label)}
             </option>
           ))}
         </select>
@@ -223,7 +224,7 @@ export function CheckboxGroup({
                 )
               }
             />
-            {option.label}
+            {plainWords(option.label)}
           </label>
         );
       })}

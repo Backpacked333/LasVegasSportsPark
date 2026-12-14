@@ -22,8 +22,12 @@
  *   phone) are listed under "Other active passes" with "Withdraw this pass" (`POST
  *   /v1/passes/{id}/revoke` with reason and the listed revision), so a lost reference can be
  *   stopped by its holder. The reference itself can never be shown again (only its hash is kept).
- * - The scannable symbol depends on the desk scanners, which are DEC-023 (Technical lead/account
- *   owners): until then the reference is shown as text, and that is labelled as pending.
+ * - The scannable symbol (SPK-ENTRY-010 **Proposed**, amendment PA-22, capability `pass_symbol`,
+ *   DEC-127): with the organization's switch on, the card draws a QR Code of the reference and
+ *   nothing else, made on this device (PassCard.tsx, qr-code.ts); the last known state of the
+ *   switch is kept with the stored pass, so the symbol also shows offline. With the switch off the
+ *   reference is shown as text and the code as pending. Which scanners the desk buys is DEC-023
+ *   (Technical lead/account owners); the staff camera scan reads the symbol today.
  * - A failed issue or withdrawal is shown by the shared `ui/CommandError` (§4.9, SPK-UX-008):
  *   no definite answer (`mayHaveTakenEffect`) reads "No answer yet" with "Check again", which
  *   resends the same request under the same key; IDEMPOTENCY_OUTCOME_UNAVAILABLE reads "This may
@@ -56,12 +60,15 @@ import {
 } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useInsets } from '../../ui/insets';
+import { IconButton } from '../../ui/IconButton';
 import {
   keepsIntentAfterFailure,
   secretWithheldOf,
   tookEffectOutcomeLost,
 } from '../../api/command-outcome';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery, type ApiQueryResult } from '../../api/useApiQuery';
 import { useMe } from '../../features/today/queries';
@@ -82,7 +89,9 @@ import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { continuousCorners, layout, makeStyles, radius, spacing } from '../../ui/theme';
 import { CommandError, type NotAvailableCopy } from '../../ui/CommandError';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { NightCard, PassCard } from './PassCard';
+import { PassPeople } from './PassPeople';
 import { usePassStore, type StoredPass } from './pass-store';
 import { pendingMessage } from '../../copy/pending';
 
@@ -147,8 +156,11 @@ export function otherActivePasses(
 /** Codes after which the old pass is known to be unusable already (revoked or gone). */
 const ALREADY_WITHDRAWN = new Set(['STALE_REVISION', 'INVALID_TRANSITION', 'NOT_FOUND']);
 
-function PassContent() {
+function PassContent({ personFor }: { personFor: string | null }) {
   const styles = useStyles();
+  const router = useRouter();
+  const insets = useInsets();
+  const { height } = useWindowDimensions();
   const { session } = useApp();
   const { reachable } = useConnectivity();
   const offline = reachable === false;
@@ -182,6 +194,21 @@ function PassContent() {
       active = false;
     };
   }, [store, accountKey]);
+
+  // The scannable symbol follows the organization's switch; its last known state is kept with
+  // the pass so the symbol still shows when the switches cannot be read (offline, §4.15).
+  const symbolNow = usePermissions().isCapabilityEnabled(PASS_SYMBOL_CAPABILITY);
+  const symbol = symbolNow ?? stored.pass?.symbol ?? false;
+  useEffect(() => {
+    const current = stored.pass;
+    if (symbolNow === undefined || !current || !accountKey) return;
+    if ((current.symbol ?? false) === symbolNow) return;
+    const { symbol: _was, ...rest } = current;
+    const next: StoredPass = symbolNow ? { ...rest, symbol: true } : rest;
+    setStored({ loaded: true, pass: next });
+    // A failed save only means the symbol needs a connection next time.
+    void store.save(accountKey, next).catch(() => undefined);
+  }, [symbolNow, stored.pass, accountKey, store]);
 
   const personId = me.data?.principal.personId ?? null;
 
@@ -325,7 +352,20 @@ function PassContent() {
 
   return (
     <Screen onRefresh={() => void refresh()} refreshing={refreshing}>
-      <View testID="pass-content" style={styles.page}>
+      <View testID="pass-content" style={[styles.page, styles.night, { minHeight: height }]}>
+        {/* 1j: the full-screen night view draws its own title and close button. */}
+        <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
+          <Text variant="title1" tone="inverse" heading>
+            Facility pass
+          </Text>
+          <IconButton
+            icon="close"
+            label="Close"
+            variant="onMedia"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            testID="pass-close"
+          />
+        </View>
         {revoked ? (
           <View style={styles.block} testID="pass-revoked">
             <Text variant="title3" heading>
@@ -340,9 +380,16 @@ function PassContent() {
           </View>
         ) : pass ? (
           <View testID="pass-ready">
-            <PassCard
-              reference={pass.reference}
-              issued={`Issued ${formatWhen(pass.issuedAt, zone.zone)} (${formatAge(new Date(pass.issuedAt), now)}).`}
+            <PassPeople
+              initialPersonId={personFor}
+              card={(who) => (
+                <PassCard
+                  who={who}
+                  reference={pass.reference}
+                  symbol={symbol}
+                  issued={`Issued ${formatWhen(pass.issuedAt, zone.zone)} (${formatAge(new Date(pass.issuedAt), now)}).`}
+                />
+              )}
             />
             <PassStateLine held={held} passes={passes} offline={offline} now={now} />
           </View>
@@ -394,13 +441,19 @@ function PassContent() {
               The pass carries no name or family details. At the front desk, staff choose who is
               arriving.
             </Text>
-            <StateView
-              variant="pending-decision"
-              subject="A scannable code for this pass"
-              decisions={['DEC-023']}
-              owner="Technical lead/account owners"
-              message={SCANNABLE_CODE_MESSAGE}
-            />
+            {symbol ? (
+              <Text variant="callout" tone="muted" testID="pass-symbol-note">
+                {SYMBOL_NOTE}
+              </Text>
+            ) : (
+              <StateView
+                variant="pending-decision"
+                subject="A scannable code for this pass"
+                decisions={['DEC-023']}
+                owner="Technical lead/account owners"
+                message={SCANNABLE_CODE_MESSAGE}
+              />
+            )}
             {canAct && !confirmReplace ? (
               <Button
                 label="Replace pass"
@@ -538,6 +591,13 @@ function PassContent() {
 const NO_PASS_TITLE = 'No pass on this device';
 const NO_PASS_TEXT =
   'Get your own pass to show at the front desk. A pass for your whole family comes from the front desk.';
+/** The organization shows the pass as a scannable symbol (PA-22, DEC-127). */
+export const PASS_SYMBOL_CAPABILITY = 'pass_symbol';
+
+/** What the symbol is, in the "More" fold. */
+export const SYMBOL_NOTE =
+  'The code on the pass holds the same reference that is written under it, and nothing else. The front desk can scan it or type the reference.';
+
 /** The scanner decision (DEC-023) is open: what the person does at the desk until then. */
 export const SCANNABLE_CODE_MESSAGE = pendingMessage('DEC-023');
 
@@ -718,10 +778,22 @@ function OtherPass({
   );
 }
 
-export function PassScreen() {
+/** Route component for app/pass.tsx: `?person=<id>` preselects that household member (1j). */
+export function PassRoute() {
+  const params = useLocalSearchParams<{ person?: string | string[] }>();
+  const person = Array.isArray(params.person) ? params.person[0] : params.person;
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <PassScreen personId={person ?? null} />
+    </>
+  );
+}
+
+export function PassScreen({ personId = null }: { personId?: string | null } = {}) {
   const { session } = useApp();
   // Signed in: the pass screen draws its own frame, with pull to refresh.
-  if (session.status === 'signed_in') return <PassContent />;
+  if (session.status === 'signed_in') return <PassContent personFor={personId} />;
   return (
     <Screen>
       <RequireSession what="your facility pass">{null}</RequireSession>
@@ -731,6 +803,13 @@ export function PassScreen() {
 
 const useStyles = makeStyles(({ colors }) => ({
   page: { gap: spacing.lg, paddingBottom: spacing.xl },
+  night: { backgroundColor: colors.night },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: layout.gutter,
+  },
   block: {
     marginHorizontal: layout.gutter,
     padding: spacing.lg,

@@ -19,6 +19,7 @@ import {
   familyRoutes,
   line,
   offering,
+  offeringSession,
   operation,
   payment,
 } from '../../../features/registration/testing/fixtures';
@@ -73,48 +74,175 @@ function renderOutcome(options: Parameters<typeof createRegistrationTestApp>[0] 
 }
 
 describe('SCR-C-15 CheckoutOutcomeScreen', () => {
-  it('SPK-UX-004: names each line\'s confirmed state, keeping "awaiting placement" distinct from "confirmed"', async () => {
-    const app = renderOutcome({
-      progress: { pendingCheckoutQuoteId: IDS.quote },
-      routes: routes(),
+  it('SPK-UX-004 (family walkthrough issue 18): a rental paid for says when and where it is booked and opens the booking', async () => {
+    const BOOKING = '0192f1a0-0000-7000-8000-00000000f9b1';
+    const rental = basket({
+      status: 'fulfilled',
+      lines: [
+        line({ outcome: 'confirmed', enrollmentId: IDS.enrollmentA, offeringKind: 'rental' }),
+      ],
     });
-    expect(await screen.findByLabelText('Registration complete')).toBeOnTheScreen();
+    renderOutcome({
+      routes: routes({
+        'GET /baskets/{id}': { status: 200, body: rental },
+        'GET /offerings/{id}/sessions': { status: 200, body: [] },
+        'GET /me/bookings': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: BOOKING,
+                kind: 'rental',
+                offeringId: IDS.offering,
+                offeringName: 'Field 1 rental',
+                facilityId: IDS.facility,
+                timezone: 'America/Los_Angeles',
+                bookerPersonId: IDS.parent,
+                status: 'confirmed',
+                outstanding: [],
+                firstStart: '2026-12-20T02:00:00.000Z',
+                lastEnd: '2026-12-20T04:00:00.000Z',
+                occurrences: [
+                  {
+                    start: '2026-12-20T02:00:00.000Z',
+                    end: '2026-12-20T04:00:00.000Z',
+                    eventId: null,
+                    resources: [{ id: IDS.offering, name: 'Field 1' }],
+                  },
+                ],
+                guestCount: null,
+                equipmentAssetIds: [],
+                terms: {
+                  policyVersionId: IDS.offering,
+                  confirmationMode: 'instant',
+                  accessConditions: null,
+                  hostResponsibilities: null,
+                },
+                basketId: rental.id,
+                enrollmentId: IDS.enrollmentA,
+                decisionReason: null,
+                endReason: null,
+                revision: 1,
+                createdAt: '2026-10-24T12:00:00.000Z',
+                updatedAt: '2026-10-24T12:00:00.000Z',
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+      }),
+    });
     expect(
-      await screen.findByLabelText(
-        'Ada: Autumn Youth Program. Confirmed in Autumn Youth Program. Awaiting placement.',
-      ),
+      await screen.findByLabelText('Sat, Dec 19, 6:00 PM to 8:00 PM. Booked · Field 1'),
     ).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText('Ben: Autumn Youth Program. Confirmed in Autumn Youth Program'),
-    ).toBeOnTheScreen();
-    expect(screen.getByLabelText('Request status: Done')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Payment received')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Received: $226.00')).toBeOnTheScreen();
-    // The API has this checkout: the device forgets the request it remembered for its quote.
-    await waitFor(() => expect(app.progressStore.snapshot().pendingCheckoutQuoteId).toBeNull());
-    fireEvent.press(screen.getByRole('button', { name: 'See it in Calendar' }));
-    expect(mockRouter.push).toHaveBeenCalledWith('/schedule');
+    fireEvent.press(screen.getByRole('button', { name: 'See the booking' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/bookings/${BOOKING}`);
   });
 
-  it('PA-11 ADR-008: a completed registration shows the success illustration, the exact status, "See it in Calendar" and plays one success haptic', async () => {
+  it('handoff 1g, SPK-UX-004: Done says who is in and what happens next: the calendar, team placement still to come, Done goes Home', async () => {
+    const app = renderOutcome({
+      progress: { pendingCheckoutQuoteId: IDS.quote },
+      routes: routes({
+        'GET /offerings/{id}/sessions': {
+          status: 200,
+          body: [
+            offeringSession({
+              scheduledStart: '2026-11-07T17:00:00.000Z',
+              scheduledEnd: '2026-11-07T18:00:00.000Z',
+            }),
+            offeringSession({
+              id: IDS.lineB,
+              sequence: 2,
+              scheduledStart: '2026-11-14T17:00:00.000Z',
+              scheduledEnd: '2026-11-14T18:00:00.000Z',
+            }),
+          ],
+        },
+      }),
+    });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Confirmed')).toBeOnTheScreen();
+    // The names arrive after the checkout does.
+    expect(await screen.findByRole('header', { name: 'Ada and Ben are in.' })).toBeOnTheScreen();
+    expect(
+      await screen.findByLabelText('2 Saturdays added to Calendar. First: Sat, Nov 7, 9:00 AM'),
+    ).toBeOnTheScreen();
+    // The API's placement is still open: no date of our own, only "before the first game".
+    expect(
+      await screen.findByLabelText("Team placement. ◷ We'll tell you before the first game"),
+    ).toBeOnTheScreen();
+    // The API has this checkout: the device forgets the request it remembered for its quote.
+    await waitFor(() => expect(app.progressStore.snapshot().pendingCheckoutQuoteId).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Sign forms now' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/');
+  });
+
+  it('tour issue 12 (handoff 1g, SPK-UX-009): while the names are still being read, Done never says "Loading name… is in."', async () => {
+    renderOutcome({
+      routes: routes({
+        // The names read has not answered yet.
+        'GET /person-names': () => new Promise<Response>(() => undefined),
+      }),
+    });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Registration confirmed.' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Loading name/)).toBeNull();
+  });
+
+  it('family walkthrough issue 36 (SPK-UX-009): while the cart naming the people is still being read, Done never says " is in."', async () => {
+    renderOutcome({
+      routes: routes({ 'GET /baskets/{id}': () => new Promise<Response>(() => undefined) }),
+    });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Registration confirmed.' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/^ ?is in\.$/)).toBeNull();
+  });
+
+  it('SPK-YOUTH-007 (family walkthrough issue 34): a completed registration reads every family calendar window again, so a later week read before it is not left empty', async () => {
+    const app = createRegistrationTestApp({ routes: routes() });
+    app.queryClient.setQueryData(['api', '/me/family-calendar', null, { from: 'a', to: 'b' }], {
+      items: [],
+    });
+    render(<CheckoutOutcomeScreen checkoutId={IDS.checkout} />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(
+        app.queryClient.getQueryState(['api', '/me/family-calendar', null, { from: 'a', to: 'b' }])
+          ?.isInvalidated,
+      ).toBe(true),
+    );
+  });
+
+  it('handoff 1g: Done shows the success illustration and plays one success haptic, never again on a re-read', async () => {
     const app = renderOutcome({ routes: routes() });
-    expect(await screen.findByLabelText('Registration complete')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
     expect(
       screen.getByTestId('outcome-success-art', { includeHiddenElements: true }),
     ).toBeOnTheScreen();
-    // ADR-008: a headline under the picture says what happened.
-    expect(screen.getByRole('header', { name: "You're registered" })).toBeOnTheScreen();
-    expect(screen.getByText("You'll find it in Calendar and under You.")).toBeOnTheScreen();
     await waitFor(() => expect(app.haptics.events).toEqual(['success']));
-    // Re-reads of the same completed checkout never play it again.
     await act(async () => {
       await app.queryClient.invalidateQueries();
     });
     await app.settle();
     expect(app.haptics.events).toEqual(['success']);
-    fireEvent.press(screen.getByRole('button', { name: 'See it in Calendar' }));
-    expect(mockRouter.push).toHaveBeenCalledWith('/schedule');
-    expect(screen.getByRole('button', { name: 'Explore more activities' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Add to phone' })).toBeOnTheScreen();
+  });
+
+  it('handoff 1g, INTERACTIONS 1e–1g row 8: "Add to phone" opens the "Add to calendar" sheet that offers the family calendar feed, and creates nothing by itself', async () => {
+    const app = renderOutcome({
+      routes: routes({ 'GET /me/calendar-feeds': { status: 200, body: { feeds: [] } } }),
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Add to phone' }));
+    expect(
+      await screen.findByRole('button', { name: 'Create link and open calendar' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/Anyone who has the link can see these events/)).toBeOnTheScreen();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
   it('PA-11 ADR-008: before the API reports it complete there is no success illustration, haptic or calendar link', async () => {
@@ -131,8 +259,7 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
       'Payment processing',
     );
     expect(screen.queryByTestId('outcome-success-art', { includeHiddenElements: true })).toBeNull();
-    expect(screen.queryByRole('header', { name: "You're registered" })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'See it in Calendar' })).toBeNull();
+    expect(screen.queryByTestId('register-done')).toBeNull();
     expect(app.haptics.events).not.toContain('success');
     await app.settle();
   });
@@ -160,7 +287,7 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
       app.sources.setForeground(false);
       app.sources.setForeground(true);
     });
-    expect(await screen.findByLabelText('Registration complete')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
   });
 
   it('SPK-PAY-007: an unknown outcome says do not pay again and offers no new payment', async () => {
@@ -213,6 +340,29 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     expect(sent?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
+  it('SPK-PAY-007 (family walkthrough issue 15): a declined card is said in words, its code kept for support, and the request waits for a payment rather than "Processing"', async () => {
+    renderOutcome({
+      routes: routes({
+        'GET /registration-checkouts/{id}': {
+          status: 200,
+          body: checkout({
+            status: 'awaiting_payment',
+            payment: payment({ status: 'failed', failureReason: 'card_declined' }),
+            receipt: null,
+            nextAction: 'retry_payment',
+          }),
+        },
+        'GET /operations/{id}': { status: 200, body: operation('running') },
+      }),
+    });
+    expect(
+      await screen.findByText("Your bank said no to this card. You weren't charged."),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('card_declined')).toBeNull();
+    expect(await screen.findByLabelText('Request status: Waiting for a payment')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Request status: Processing')).toBeNull();
+  });
+
   it('§4.11: recovery required and compensation are explicit, never "confirmed" or "failed"', async () => {
     const app = renderOutcome({
       routes: routes({
@@ -260,7 +410,7 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
       progress: { pendingCheckoutQuoteId: IDS.quote2 },
       routes: routes(),
     });
-    expect(await screen.findByLabelText('Registration complete')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
     await act(async () => undefined);
     expect(app.progressStore.snapshot().pendingCheckoutQuoteId).toBe(IDS.quote2);
   });
@@ -270,7 +420,7 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     const listed = ['api', '/me/registration-checkouts', null, { limit: 20 }];
     app.queryClient.setQueryData(listed, { data: { items: [], nextCursor: null } });
     render(<CheckoutOutcomeScreen checkoutId={IDS.checkout} />, { wrapper: app.wrapper });
-    expect(await screen.findByLabelText('Registration complete')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
     await waitFor(() => expect(app.queryClient.getQueryState(listed)?.isInvalidated).toBe(true));
   });
 
@@ -442,13 +592,13 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
   it('§4.15: offline shows the last known status with its age', async () => {
     let now = new Date('2026-10-24T12:00:00.000Z');
     const app = renderOutcome({ now: () => now, routes: routes() });
-    expect(await screen.findByLabelText('Registration complete')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();
     now = new Date('2026-10-24T12:05:00.000Z');
     act(() => app.sources.setReachable(false));
     // ADR-008: under the app's offline banner the section says its own age and needs on one quiet line.
     expect(
       screen.getByText('Showing information from 5 minutes ago. Needs a connection: Paying again.'),
     ).toBeOnTheScreen();
-    expect(screen.getByLabelText('Registration complete')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Confirmed')).toBeOnTheScreen();
   });
 });

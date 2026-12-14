@@ -9,6 +9,7 @@ const SUMMARY: FinanceWorkerSummary = {
   paymentsCanceled: 0,
   paymentsReconciled: 0,
   installmentsCollected: 0,
+  paymentMethodsSettled: 0,
 };
 
 /**

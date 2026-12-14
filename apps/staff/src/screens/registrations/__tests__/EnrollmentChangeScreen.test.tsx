@@ -44,6 +44,7 @@ import {
   program,
   transferPreview,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const OFFERINGS = [
   offering(),
@@ -97,7 +98,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     expect(within(consequence).getByText('Credit')).toBeInTheDocument();
     expect(within(consequence).getByText(/\$50\.00/)).toBeInTheDocument();
     expect(within(consequence).getByText(/partial credit applies/)).toBeInTheDocument();
-    expect(within(consequence).getByText(/pending DEC-009/)).toBeInTheDocument();
+    expect(within(consequence).getAllByText(/pending a decision/)[0]).toBeInTheDocument();
 
     // ENR-03: a credit needs the customer's acceptance before the command can be sent.
     const submit = c.getByRole('button', { name: 'Cancel the enrollment' });
@@ -148,9 +149,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.click(c.getByRole('button', { name: 'Cancel the enrollment' }));
     expect(await c.findByText('The financial consequence changed')).toBeInTheDocument();
     expect(c.getByText('Half the sessions have run.')).toBeInTheDocument();
-    expect(
-      c.getByText(/Error code: RESOURCE_CONFLICT \(CONSEQUENCE_CHANGED\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(cancel, 'RESOURCE_CONFLICT (CONSEQUENCE_CHANGED)')).toBeInTheDocument();
     const reads = app.fake.requests.filter(
       (r) => r.route === '/enrollments/{id}/cancellation-preview',
     ).length;
@@ -591,7 +590,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.type(p.getByLabelText(/^Reason for the suspension/), 'Injury');
     await user.click(p.getByRole('button', { name: 'Suspend the membership' }));
     expect(await p.findByText(/already suspended in that period/)).toBeInTheDocument();
-    expect(p.getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(panel, 'RESOURCE_CONFLICT')).toBeInTheDocument();
   });
 
   it('ENR-11: a package purchase lists its session package and reverses a redemption with a reason', async () => {
@@ -666,7 +665,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.type(within(list).getByLabelText(/^Reason for reversing/), 'Duplicate');
     await user.click(within(list).getByRole('button', { name: 'Reverse the redemption' }));
     expect(await within(list).findByText(/already reversed/)).toBeInTheDocument();
-    expect(within(list).getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(list, 'RESOURCE_CONFLICT')).toBeInTheDocument();
   });
 
   it('ENR-12: a suspension refused with CAPABILITY_DISABLED shows turned off with its code', async () => {
@@ -688,9 +687,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.type(await p.findByLabelText(/^Suspended from/), '2026-11-02T00:00');
     await user.type(p.getByLabelText(/^Reason for the suspension/), 'Injury');
     await user.click(p.getByRole('button', { name: 'Suspend the membership' }));
-    expect(
-      await p.findByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('ENR-11: a redemption already reversed is shown without Reverse, with its reversal', async () => {
@@ -812,7 +809,10 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Alex Rivera as the participant' }),
     );
-    expect(screen.getByLabelText(/^Or participant reference/)).toHaveValue(PERSON_ID);
+    expect(screen.getByLabelText(/^Or participant reference/)).toHaveAttribute(
+      'data-person-id',
+      PERSON_ID,
+    );
     await waitFor(() =>
       expect(app.fake.requests.find((r) => r.route === '/enrollments')?.query).toMatchObject({
         participantPersonId: PERSON_ID,

@@ -25,6 +25,17 @@ const READERS: readonly StaffRole[] = [
   'league_manager',
   'program_manager',
 ];
+/**
+ * Household money is customer-private (§4.10): the desk and finance staff who take or correct
+ * payments, and support; not league or program managers, coaches or officials.
+ */
+const HOUSEHOLD_MONEY_READERS: readonly StaffRole[] = [
+  'front_desk',
+  'finance_operator',
+  'general_manager',
+  'system_administrator',
+  'support_operator',
+];
 
 /**
  * Finance actions (specification §3.15, §4.11, §4.14). Customer authority is the `pay`
@@ -168,15 +179,7 @@ export const FinanceActions = defineActions({
     id: 'finance.read_person_money',
     description:
       "Read a person's money summary: account balance, credits and paid this year (protected household money)",
-    // Household money is customer-private (§4.10): the desk and finance staff who take or correct
-    // payments, and support; not league or program managers, coaches or officials.
-    staffRoles: [
-      'front_desk',
-      'finance_operator',
-      'general_manager',
-      'system_administrator',
-      'support_operator',
-    ],
+    staffRoles: HOUSEHOLD_MONEY_READERS,
     allowSelf: true,
     subjectPermission: 'pay',
     requirements: ['SPK-PAY-004', 'SPK-PAY-009', 'SPK-PAY-011', '§4.10'],
@@ -186,6 +189,70 @@ export const FinanceActions = defineActions({
     description: 'Collect or extend installments',
     staffRoles: FINANCE,
     requirements: ['SPK-PAY-006'],
+  },
+  // SPK-PAY-017 (proposed amendment PA-16; capability saved_payment_methods, DEC-116 pending). A
+  // saved method is its owner's alone: the adult themselves, never a guardian, never staff (a card
+  // on file charged from the desk is not built). Listing, removing and choosing the default never
+  // check the capability; saving a method and paying with one do.
+  savePaymentMethod: {
+    id: 'finance.save_payment_method',
+    description:
+      "Save one's own payment method with the payment provider (the adult themselves; a provider reference and display facts only)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'saved_payment_methods',
+    requirements: ['SPK-PAY-017', '§4.14'],
+  },
+  manageOwnPaymentMethods: {
+    id: 'finance.manage_own_payment_methods',
+    description:
+      "List, remove and choose the default of one's own saved payment methods (the adult themselves)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    requirements: ['SPK-PAY-017', '§4.10'],
+  },
+  chooseInstallmentPlan: {
+    id: 'finance.choose_installment_plan',
+    description:
+      "Replace an open fee one may pay by an installment plan on one's own saved payment method, paying the first installment (the payer themselves)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'pay_time_installments',
+    requirements: ['SPK-PAY-018', 'SPK-PAY-002', 'SPK-PAY-004'],
+  },
+  manageOwnInstallmentPlan: {
+    id: 'finance.manage_own_installment_plan',
+    description:
+      "List one's own installment plans and choose which of one's saved payment methods a plan charges (the plan's payer)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    requirements: ['SPK-PAY-018', '§4.10'],
+  },
+  openReceiptDocument: {
+    id: 'finance.open_receipt_document',
+    description:
+      'Make a short-lived link to the receipt of a payment as a PDF (whoever may read the payment)',
+    // The same people as `finance.read_checkout`, which the command also passes (SPK-PAY-019).
+    staffRoles: READERS,
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'money_documents',
+    requirements: ['SPK-PAY-019', 'SPK-PAY-005', '§4.10', '§4.14'],
+  },
+  openPaymentSummaryDocument: {
+    id: 'finance.open_payment_summary_document',
+    description:
+      "Make a short-lived link to a person's payments of one calendar year as a PDF (whoever may read the person's money summary)",
+    // The same people as `finance.read_person_money`, which the command also passes.
+    staffRoles: HOUSEHOLD_MONEY_READERS,
+    allowSelf: true,
+    subjectPermission: 'pay',
+    capability: 'money_documents',
+    requirements: ['SPK-PAY-019', 'SPK-PAY-005', '§4.10', '§4.14'],
   },
   recordTender: {
     id: 'finance.record_tender',

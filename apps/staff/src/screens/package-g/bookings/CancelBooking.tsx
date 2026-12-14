@@ -39,7 +39,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { CommandProblem, detailCode } from '../participation/CommandProblem';
-import { formatMoney, shortRef } from '../participation/format';
+import { formatMoney } from '../participation/format';
 import { ACTIONS, NotAvailableToYou, useActionAllowed } from '../participation/permission';
 import { BOOKING_KEYS, useReloadBooking } from './BookingDecision';
 import { BOOKING_STATUS, KIND_WORDS, type Booking } from './labels';
@@ -87,11 +87,16 @@ export function ConsequenceView({ consequence }: { consequence: Consequence }) {
           : null}
       </span>
       <span>{consequence.explanation}</span>
-      <span className="caption">
-        Cancellation policy{' '}
-        {consequence.policyVersionId ? shortRef(consequence.policyVersionId) : 'none stated'}.
-        Refund, credit and deposit rules are pending DEC-009 and DEC-030 (owner: Finance); the
-        amount is the API&apos;s.
+      <span
+        className="caption"
+        data-decisions="DEC-009 DEC-030"
+        data-policy-version-id={consequence.policyVersionId ?? undefined}
+      >
+        {consequence.policyVersionId
+          ? 'Under the approved cancellation policy.'
+          : 'No cancellation policy stated.'}{' '}
+        Refund, credit and deposit rules wait on decisions (owner: Finance); the amount is the one
+        the system worked out.
       </span>
     </div>
   );

@@ -402,6 +402,30 @@ represent reads as the first page, never a server fault (`__tests__/keyset-pagin
   approved (DEC-012, DEC-062) and communications addresses people, not bare email addresses, so
   issuing records `identity.staff_invitation_created` without the address or token.
 
+## A person's colour, and which care notes flag at check-in (proposed amendment PA-21, migration 0182)
+
+**Proposed** rules behind the capabilities `person_colours` (SPK-IAM-008, DEC-125) and
+`care_note_flags` (SPK-IAM-009, DEC-126), both off by default. **Verified** by
+`__tests__/person-colours-and-care-flags.spec.ts`, `__tests__/person-reads.spec.ts` and entry's
+`__tests__/scan-care-notes.spec.ts`, `__tests__/participant-care.spec.ts`:
+
+- **Colour.** `persons.colour` is one of `pink`, `blue`, `orange`, `teal`, `purple` or null (database
+  check). `POST /v1/people` and `PATCH /v1/people/{id}` accept `colour`; the update is the ordinary
+  revision-checked, audited person update, authorized as any other change of the person, and
+  `null` clears it. Choosing, changing or clearing is refused `CAPABILITY_DISABLED` while the
+  switch is off; an edit that names no colour is unaffected. The colour is returned on the person,
+  on `GET /v1/person-names` and by the `displayNames` port (so entry's attendance read carries it),
+  to exactly who may read the name.
+- **Flags.** `person_care_notes.flag_at_check_in` (default true). `POST /v1/people/{id}/care-notes`
+  accepts `flagAtCheckIn`; `POST /v1/care-notes/{id}/check-in-flag` (expected revision, optional
+  reason) changes it on an active note and nothing else; both are authorized as recording a note
+  (`identity.manage_care_notes`, protected) and audited with ids and the flag, never the text.
+  With the switch on, `readForArrivalIn(..., { flaggedOnly: true })` (the pass scan) and `kindsIn`
+  (the coach's flags) return flagged notes only; the audited reads return every active note with
+  `flagAtCheckIn`. With the switch off the stored flag is ignored and every note flags; leaving a
+  note off, or changing a flag, is refused `CAPABILITY_DISABLED`.
+- **Not built:** profile photos (DEC-128 is reserved and unused; no table, route or capability).
+
 ## Staff directory lookup by person id (ID-10, SCR-S-41) — verified
 
 `GET /staff-directory?personIds=a,b` (1 to 100 ids, or repeated) lists only those people, under

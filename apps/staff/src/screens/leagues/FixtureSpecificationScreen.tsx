@@ -11,7 +11,7 @@
  * (`PATCH /v1/fixture-specifications/{id}`, CMP-12) with its `expectedRevision`; compressed play
  * (games per team per day, officials per game, CMP-15) is part of the summary.
  */
-import type { Schema } from '@sportspark/api-client';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -41,6 +41,19 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { SpecificationForm } from './FixtureGenerationScreen';
 import { SolverRunView } from './SolverRunView';
+
+/** The specification's spaces by name, from the facility's inventory (walkthrough issue 4). */
+function SpaceNames({ facilityId, ids }: { facilityId: string; ids: readonly string[] }) {
+  const resources = useApiQuery({
+    path: '/resources',
+    request: { query: { facilityId } },
+    enabled: ids.length > 0,
+  });
+  if (ids.length === 0) return <>None</>;
+  if (!resources.data) return <>{resources.error ? `${ids.length} spaces` : '…'}</>;
+  const names = new Map(resources.data.map((r) => [r.id, r.name]));
+  return <>{ids.map((id) => names.get(id) ?? 'A space not available to you').join(', ')}</>;
+}
 
 type Specification = Schema<'FixtureSpecification'>;
 
@@ -113,8 +126,11 @@ function SpecificationSummary({
             <dd>{spec.matchDurationMinutes} minutes</dd>
           </div>
           <div>
-            <dt>Resources</dt>
-            <dd>{spec.requiredResourceIds.map(shortRef).join(', ')}</dd>
+            <dt>Spaces</dt>
+            {/* Walkthrough issue 4: the spaces by name (the ids stay on the element). */}
+            <dd data-ids={spec.requiredResourceIds.join(' ')}>
+              <SpaceNames facilityId={spec.facilityId} ids={spec.requiredResourceIds} />
+            </dd>
           </div>
           <div>
             <dt>Playoff</dt>
@@ -164,6 +180,56 @@ function SpecificationSummary({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Walkthrough issue 11 (SPK-FIX-001): a plan's games per team follow from its teams and how often
+ * they meet; once a team joins the division, the stored number no longer matches and the API
+ * refuses the run (`games_per_team_inconsistent`). The refusal names the number that matches; one
+ * button sets it on the plan (`PATCH /v1/fixture-specifications/{id}` with the expected revision),
+ * then the run can be sent again.
+ */
+function MatchTheTeams({
+  spec,
+  error,
+  onFixed,
+}: {
+  spec: Specification;
+  error: ApiError | null;
+  onFixed: () => void;
+}) {
+  const update = useApiCommand('patch', '/fixture-specifications/{id}', {
+    invalidate: keys('/fixture-specifications/{id}', '/divisions/{id}/fixture-specifications'),
+  });
+  const details = (error?.details ?? {}) as {
+    code?: unknown;
+    teams?: unknown;
+    expectedGamesPerTeam?: unknown;
+  };
+  if (details.code !== 'games_per_team_inconsistent') return null;
+  const expected =
+    typeof details.expectedGamesPerTeam === 'number' ? details.expectedGamesPerTeam : null;
+  if (expected === null) return null;
+  const send = () =>
+    void update
+      .submit({
+        path: { id: spec.id },
+        body: { gamesPerTeam: expected, expectedRevision: spec.revision },
+      })
+      .then(onFixed)
+      .catch(() => undefined);
+  return (
+    <div className="actions" data-code="games_per_team_inconsistent">
+      <p className="caption">
+        The division has {String(details.teams)} teams now; meeting {spec.opponentFrequency}{' '}
+        {spec.opponentFrequency === 1 ? 'time' : 'times'}, each plays {expected} games.
+      </p>
+      <CommandButton busy={update.isProcessing} onClick={send}>
+        Set the plan to {expected} games each
+      </CommandButton>
+      <CommandError error={update.error} onRetry={send} onReload={() => update.reset()} />
+    </div>
   );
 }
 
@@ -278,6 +344,7 @@ function GenerateForm({
           </p>
         ) : null}
         <CommandError error={generate.error} onRetry={submit} />
+        <MatchTheTeams spec={spec} error={generate.error} onFixed={() => generate.reset()} />
       </form>
       {generate.status === 'success' && generate.data ? (
         <>

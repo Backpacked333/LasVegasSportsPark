@@ -24,6 +24,7 @@ describe('noticeTarget (PA-11 SPK-UX-003)', () => {
     ['contribution_request', 'your share', `/team/contribution/${ID}`],
     ['booking', 'a booking', `/bookings/${ID}`],
     ['offering', 'an activity', `/registration/offering/${ID}`],
+    ['message_thread', 'a conversation', `/messages/thread/${ID}`],
   ])('a notice about a %s (%s) opens %s', (type, _word, href) => {
     expect(noticeTarget(notice({ subject: { type, id: ID } }))).toEqual({
       kind: 'subject',
@@ -31,13 +32,14 @@ describe('noticeTarget (PA-11 SPK-UX-003)', () => {
     });
   });
 
-  it('covers exactly the ten subject kinds with a screen of their own', () => {
+  it('covers exactly the eleven subject kinds with a screen of their own', () => {
     expect([...NOTICE_TARGET_SUBJECTS].sort()).toEqual(
       [
         'booking',
         'contribution_request',
         'enrollment',
         'fixture',
+        'message_thread',
         'obligation',
         'offering',
         'order',

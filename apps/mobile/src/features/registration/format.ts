@@ -7,6 +7,7 @@
  * not carry its facility's time zone (SPK-SCHED-008; reported as an API gap).
  */
 import { formatMinorUnits, type Schema } from '@sportspark/api-client';
+import { possessive } from '../../copy/grammar';
 
 export type OfferingKind = Schema<'OfferingKind'>;
 export type RegistrationIntent = Schema<'RegistrationIntent'>;
@@ -23,6 +24,15 @@ export function formatDateOnly(date: string): string {
   if (!match) return date;
   const [, year, month, day] = match;
   return `${MONTHS[Number(month) - 1] ?? month} ${Number(day)}, ${year}`;
+}
+
+/**
+ * "Fits Maya's age: 8 on Nov 22, 2026, the date it counts ages on": the age an activity counts on
+ * its reference date (SPK-REG-002), said without a tense, so a date already behind reads as
+ * plainly as one ahead (family walkthrough issue 2; tour issues 3-7 and 4-6).
+ */
+export function ageOnDate(name: string, ageYears: number, referenceDate: string): string {
+  return `Fits ${name === 'You' ? 'your' : possessive(name)} age: ${ageYears} on ${formatDateOnly(referenceDate)}, the date it counts ages on`;
 }
 
 export function formatDateRange(startsOn: string, endsOn: string): string {

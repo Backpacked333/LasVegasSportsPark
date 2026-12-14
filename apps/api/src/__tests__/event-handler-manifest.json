@@ -19,11 +19,13 @@
     ],
     "communications.delivery_requested": ["communications.dispatch_notification"],
     "communications.notification_dispatched": ["support.index_message"],
+    "communications.thread_message_posted": ["communications.notify_thread_message"],
     "competition.availability_requested": ["communications.notify_availability_request"],
     "competition.fixture_changed": [
       "communications.follow_season_first_game",
       "workforce.follow_fixture"
     ],
+    "competition.incident_reported": ["communications.notify_injury_report"],
     "competition.result_published": ["communications.notify_result_published"],
     "competition.result_reminder_requested": ["communications.notify_result_reminder"],
     "competition.season_created": ["communications.schedule_season_messages"],
@@ -61,6 +63,7 @@
       "enrollment.retire_redundant_waitlist_entries"
     ],
     "enrollment.waitlist_left": ["enrollment.notify_waitlist_retired"],
+    "enrollment.waitlist_offer_extended": ["enrollment.notify_waitlist_offer_extended"],
     "enrollment.waitlist_offer_made": ["enrollment.notify_waitlist_offer"],
     "entry.pass_revoked": ["entry.queue_device_revocations"],
     "facilities.maintenance_task_due_reached": ["facilities.escalate_overdue_task"],

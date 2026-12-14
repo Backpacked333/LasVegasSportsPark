@@ -8,6 +8,7 @@
  * never that the person exists. Search results show names only (a child by given name only).
  * Enter in the search box runs the search; it never submits the command form around the field.
  */
+import { plainWords } from '../../ui/StatusBadge';
 import { useState, type KeyboardEvent } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -41,7 +42,7 @@ export function PersonPreview({ personId }: { personId: string }) {
   if (person.data) {
     return (
       <span className="caption" data-testid="person-preview">
-        {displayName(person.data)} · {person.data.kind} · status {person.data.status}
+        {displayName(person.data)} · {person.data.kind} · status {plainWords(person.data.status)}
       </span>
     );
   }
@@ -85,7 +86,7 @@ function FindResults({
                 <span>
                   {displayName(p)}{' '}
                   <span className="caption">
-                    · {p.kind} · {p.status}
+                    · {p.kind} · {plainWords(p.status)}
                   </span>
                 </span>
                 <Button

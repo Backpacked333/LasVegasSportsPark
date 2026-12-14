@@ -110,7 +110,9 @@ export function CommandPalette({
       run: go(d.path),
     });
     const offered = DESTINATIONS.filter(
-      (d) => d.area === null || permissions.isAreaVisible(d.area) === true,
+      (d) =>
+        (d.area === null || permissions.isAreaVisible(d.area) === true) &&
+        (!d.actionId || permissions.isPermitted(d.actionId) === true),
     );
     const actions: PaletteItem[] = [
       {
@@ -141,10 +143,11 @@ export function CommandPalette({
                 ]
               : []),
             ...facilities.options
-              .filter((id) => id !== facilityId)
-              .map((id): PaletteItem => ({
+              .map((id, index) => ({ id, position: index + 1 }))
+              .filter(({ id }) => id !== facilityId)
+              .map(({ id, position }): PaletteItem => ({
                 id: `action:facility:${id}`,
-                title: `Work in ${facilityLabel(id, facilities.names)}`,
+                title: `Work in ${facilityLabel(id, facilities.names, position)}`,
                 context: 'Facility',
                 icon: 'location_on',
                 keywords: 'switch facility',

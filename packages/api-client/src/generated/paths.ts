@@ -4208,6 +4208,94 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/arrival-lookups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the arrival selection for a household or person found by name, as a scan of their pass would (S 2a; records nobody, SPK-ENTRY-003) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ArrivalLookupRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ArrivalLookup"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assessment-templates": {
         parameters: {
             query?: never;
@@ -7097,6 +7185,148 @@ export type paths = {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/care-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which participants of an activity have operational care notes, by kind only (the assigned coach's tiles, S 2d; SPK-ENTRY-004) */
+        get: {
+            parameters: {
+                query: {
+                    activityId: string;
+                    activityType: "session" | "event";
+                    offeringId?: string;
+                    personIds: string[];
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ParticipantCareFlags"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/care-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One participant's operational care notes for the assigned coach or desk; every read is audited (S 2d, §4.14) */
+        get: {
+            parameters: {
+                query: {
+                    activityId: string;
+                    activityType: "session" | "event";
+                    offeringId?: string;
+                    personId: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ParticipantCareNotes"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10349,6 +10579,110 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/care-notes/{id}/check-in-flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether an active care note shows as a flag at check-in (Proposed; capability care_note_flags)
+         * @description Implements SPK-IAM-009, §4.9, §4.14. Requires an Idempotency-Key header (§4.9).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SetCareNoteCheckInFlagRequest"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CareNote"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (stale revision, invalid transition, idempotency) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/care-notes/{id}/retire": {
         parameters: {
             query?: never;
@@ -13051,6 +13385,252 @@ export type paths = {
                     };
                 };
                 /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff contact log of a person, or of the records of one type (newest first; PA-19, SPK-SUPPORT-004) */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    personId?: string;
+                    subjectIds?: string;
+                    subjectType?: components["schemas"]["ContactSubjectType"];
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactLogList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Note that staff contacted a person, or tried to (PA-19, SPK-SUPPORT-004; behind the contact_log switch) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["LogContactRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactLogEntry"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or capability switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-log/{id}/retract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a contact logged in error: a new row that names it, with the reason (PA-19, SPK-SUPPORT-004) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RetractContactRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactLogEntry"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or capability switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (IDEMPOTENCY_*) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -19002,6 +19582,251 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/expected-absences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who the desk was told is not coming to an activity, with the reason and who told staff (desk staff; PA-19, SPK-ENTRY-009) */
+        get: {
+            parameters: {
+                query: {
+                    activityId: string;
+                    activityType: "session" | "event";
+                    offeringId?: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpectedAbsenceList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Note that a participant is not coming to an activity, as told to the desk (PA-19, SPK-ENTRY-009; behind the expected_absence switch) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RecordExpectedAbsenceRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpectedAbsence"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or capability switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expected-absences/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a "not coming" note: the participant is coming after all; a new row with the reason (PA-19, SPK-ENTRY-009) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawExpectedAbsenceRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExpectedAbsence"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or capability switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/external-mappings": {
         parameters: {
             query?: never;
@@ -19768,6 +20593,348 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/facilities/{id}/wayfinding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gates, the gate each space is reached through and recorded walk times of a facility (SPK-UX-004) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FacilityWayfinding"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/facility-gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a gate of a facility: a name and a map pin */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateFacilityGateRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FacilityGate"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/facility-gates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a gate or move its map pin */
+        patch: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateFacilityGateRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FacilityGate"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/facility-gates/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a gate and what was recorded through it */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RemoveFacilityGateRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FacilityGateRemoved"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fee-export-batches": {
         parameters: {
             query?: never;
@@ -20440,6 +21607,250 @@ export type paths = {
                     };
                 };
                 /** @description Eligibility failed (for example a required qualification is missing) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/field-preparations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The day's pitch preparations of a facility (field crew checklist, SPK-READY-001) */
+        get: {
+            parameters: {
+                query: {
+                    date?: string;
+                    facilityId: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FieldPreparationDay"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Tick or untick a pitch's preparation checklist for a day (SPK-FAC-001) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RecordFieldPreparationRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FieldPreparation"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/field-preparations/{id}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a pitch ready for the day: every checklist item ticked (SPK-READY-001) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MarkFieldReadyRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FieldPreparation"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Eligibility failed (a checklist item is not ticked) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -21736,6 +23147,404 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/fixtures/{id}/game-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the side's game log: score, timeline and minutes (SPK-UX-007, SPK-RESULT-001) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RecordGameLogRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GameLog"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fixtures/{id}/game-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sides' game log scores, for the official's match check (SPK-RESULT-001) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FixtureGameLogs"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fixtures/{id}/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The coach's team sheet: players with answers and season minutes, the lineup and the game log */
+        get: {
+            parameters: {
+                query?: {
+                    teamEntryId?: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamSheet"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Save a side's lineup for the fixture (SPK-CAP-001) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SaveLineupRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Lineup"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fixtures/{id}/lineup/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the side's saved lineup to its families (SPK-CAP-001) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ShareLineupRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Lineup"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fixtures/{id}/match-sheet": {
         parameters: {
             query?: never;
@@ -22252,6 +24061,104 @@ export type paths = {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a household and its members (staff who read people's authority; S 4c household record)
+         * @description Implements SPK-IAM-001, SPK-IAM-003, §4.5, §4.10.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Household"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (stale revision, invalid transition, idempotency) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -23584,6 +25491,7 @@ export type paths = {
                 query?: {
                     fixtureId?: string;
                     seasonId?: string;
+                    sessionId?: string;
                     status?: components["schemas"]["IncidentStatus"];
                     subjectPersonId?: string;
                 };
@@ -23940,6 +25848,107 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installment-plans/{id}/payment-method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Charge the rest of my installment plan to another of my saved payment methods (SPK-PAY-018, Proposed PA-16) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ChangePlanPaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The plan, now charging the method named */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstallmentPlan"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_METHOD_NOT_ACTIVE, STALE_REVISION, INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -28700,6 +30709,65 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/me/installment-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The installment plans I pay (SPK-PAY-018, Proposed PA-16) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "active" | "all";
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My plans, the one with the earliest open installment first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyInstallmentPlanList"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/invitations": {
         parameters: {
             query?: never;
@@ -28970,6 +31038,223 @@ export type paths = {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/me/message-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads the caller is part of, as a family or as a coach, with unread counts (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    side?: components["schemas"]["ThreadSide"];
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyMessageThreads"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notice topics, muted participants and quiet hours of the signed-in person (Proposed)
+         * @description Implements SPK-COMMS-011 (proposed amendment PA-20, DEC-124 pending). A read: available whether or not the capability is on; without stored choices it answers the defaults.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationSettings"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Switch a topic, mute or un-mute a participant, or set quiet hours; each choice saves on its own (Proposed)
+         * @description Implements SPK-COMMS-011 (proposed amendment PA-20, DEC-124 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned notice topics on. Changes and cancellations cannot be named. Muting needs the permission to receive messages for the participant; un-muting never does.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNotificationSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description The settings after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationSettings"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The participant is not available */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/me/offering-suggestions": {
@@ -29257,6 +31542,332 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My saved payment methods: display facts only, never a card number (SPK-PAY-017, Proposed PA-16) */
+        get: {
+            parameters: {
+                query?: {
+                    include?: "usable" | "all";
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My saved payment methods, the default first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethodList"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Save a payment method from the provider's hosted-fields set-up token (capability saved_payment_methods; SPK-PAY-017, Proposed PA-16) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AddPaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The method as the provider answered: active, failed (failureReason) or unknown (being confirmed) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_METHOD_LIMIT or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many set-ups; try again later */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/payment-methods/{id}/make-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make one of my saved payment methods the default */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MakeDefaultPaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The method, now the default */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/payment-methods/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove one of my saved payment methods (refused while an active installment plan charges it) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RemovePaymentMethodRequest"];
+                };
+            };
+            responses: {
+                /** @description The removed method */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_METHOD_IN_USE, PAYMENT_OUTCOME_UNKNOWN, STALE_REVISION, INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -30472,6 +33083,87 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/message-contexts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the caller may write to around a game or a team: the coaches, the participant and the threads that exist (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    fixtureId?: string;
+                    teamEntryId?: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageContextList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/message-placeholders": {
         parameters: {
             query?: never;
@@ -31647,6 +34339,670 @@ export type paths = {
         };
         trace?: never;
     };
+    "/message-thread-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Safeguarding review: read the threads of a team with their original text; every read is audited (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). It creates no new message, so it stays available while messages with coaches are turned off. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ReviewMessageThreadsRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThreadReview"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the direct thread with a team’s coaches for a participant, or the team thread as its coach (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned messages with coaches on. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["OpenMessageThreadRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThread"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One thread, as the caller sees it (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThread"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages of a thread in order, withdrawn ones without their text (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). A read: available whether or not messages with coaches are turned on. Names only, never a contact detail. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    afterSeq?: number | null;
+                    limit?: number;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadMessageList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Write a message: a family or a coach in a direct thread, a coach in the team thread (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). Refused with ACCESS_DENIED `CAPABILITY_DISABLED` while the organization has not turned messages with coaches on. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PostThreadMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadMessage"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}/messages/{messageId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a message one wrote: a correction is added and participants stop seeing its text (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). It creates no new message, so it stays available while messages with coaches are turned off. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawThreadMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadMessage"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/message-threads/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record how far the caller has read a thread (SPK-COMMS-010, proposed)
+         * @description Implements SPK-COMMS-010 (proposed amendment PA-12, DEC-108 pending). Requires an Idempotency-Key header (§4.9). It creates no new message, so it stays available while messages with coaches are turned off. A thread the caller is not part of answers NOT_FOUND (§4.10).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["MarkThreadReadRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessageThread"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or the capability is turned off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many messages in the window (RATE_LIMITED) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/metrics": {
         parameters: {
             query?: never;
@@ -31688,6 +35044,70 @@ export type paths = {
                 };
                 /** @description Metrics scraping is not configured */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/money-documents/{id}.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a money document by its link (PDF)
+         * @description Implements SPK-PAY-019 (Proposed PA-17). Authorized by the link alone: the secret is the `key` query parameter, which is never logged. An unknown or expired link and a wrong secret are not found. The document is rendered from the recorded facts as they are now and is never cacheable.
+         */
+        get: {
+            parameters: {
+                query: {
+                    key: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                    };
+                };
+                /** @description Unknown or expired link, or a wrong secret */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -32702,6 +36122,175 @@ export type paths = {
                     };
                 };
                 /** @description Integration unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/obligations/{id}/installment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this fee can be paid in installments, and the schedule offered (SPK-PAY-018, Proposed PA-16) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The option, or why none is offered */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstallmentOptions"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/obligations/{id}/installment-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace an open fee by an installment plan on a saved payment method and charge the first installment (capability pay_time_installments; SPK-PAY-018, Proposed PA-16) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ChooseInstallmentPlanRequest"];
+                };
+            };
+            responses: {
+                /** @description The plan and the outcome of the first charge */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChosenInstallmentPlan"];
+                    };
+                };
+                /** @description Validation failed (the count is not the one offered; amounts are never accepted) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description INSTALLMENT_PLAN_NOT_AVAILABLE, PAYMENT_METHOD_NOT_ACTIVE, PAYMENT_OUTCOME_UNKNOWN, INVALID_TRANSITION or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -34052,6 +37641,74 @@ export type paths = {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offerings/{id}/coaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The coaches assigned to the published sessions of a published offering, by name only (SPK-STAFF-002, §4.14) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfferingCoaches"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -36926,6 +40583,101 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/payments/{id}/receipt-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A short-lived link to the receipt of a payment as a PDF; the link is returned once (capability money_documents; SPK-PAY-019, Proposed PA-17)
+         * @description Authorized exactly like GET /payments/{id}. Only a payment that went through has a receipt.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ReceiptDocumentRequest"];
+                };
+            };
+            responses: {
+                /** @description The link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoneyDocumentLink"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description RECEIPT_NOT_AVAILABLE (the payment did not go through), or IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments/{id}/reconcile": {
         parameters: {
             query?: never;
@@ -38262,6 +42014,101 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{id}/payment-summary-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A short-lived link to a person's payments of one calendar year as a PDF; the link is returned once (capability money_documents; SPK-PAY-019, Proposed PA-17)
+         * @description Authorized exactly like GET /people/{id}/money-summary. The year is a calendar year on the facility clock, not later than the current one.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["YearSummaryDocumentRequest"];
+                };
+            };
+            responses: {
+                /** @description The link */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MoneyDocumentLink"];
+                    };
+                };
+                /** @description Validation failed (a year that has not begun) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied, or CAPABILITY_DISABLED */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description IDEMPOTENCY_* */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -46411,6 +50258,77 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/releases/authorized-collectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The adults who may collect a participant of the activity now, for the assigned coach or the pickup desk (S 3g, SPK-ENTRY-007) */
+        get: {
+            parameters: {
+                query: {
+                    activityId: string;
+                    activityType: "session" | "event";
+                    offeringId?: string;
+                    participantPersonId: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthorizedCollectors"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/releases/collector-checks": {
         parameters: {
             query?: never;
@@ -53586,6 +57504,411 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/slot-holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live slot holds of a facility in a window, with the hold policy (SPK-SCHED-011) */
+        get: {
+            parameters: {
+                query: {
+                    end: string;
+                    facilityId: string;
+                    start: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SlotHoldList"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Hold a space and time range while a booking is taken; refused when it overlaps a booking, an event, a closure or another live hold (SPK-SCHED-011) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateSlotHoldRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SlotHold"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied (or the capability is turned off) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, INVALID_TRANSITION, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slot-holds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a slot hold in any state (SPK-SCHED-011) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SlotHold"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slot-holds/{id}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep holding: a new expiry from now, as often as the policy allows (SPK-SCHED-011) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExtendSlotHoldRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SlotHold"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied (or the capability is turned off) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, INVALID_TRANSITION, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slot-holds/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release a slot hold; the range is free at once (SPK-SCHED-011) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ReleaseSlotHoldRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SlotHold"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied (or the capability is turned off) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (RESOURCE_CONFLICT, INVALID_TRANSITION, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/solver-runs/{id}": {
         parameters: {
             query?: never;
@@ -53648,6 +57971,96 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/space-gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record, change or clear the gate a space is reached through */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SetSpaceGateRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SpaceGateOutcome"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -59052,6 +63465,107 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/waitlist-offers/{id}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a waitlist offer in flight more time; the family is told (PA-19, SPK-REG-013; behind the waitlist_offer_rules switch) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ExtendWaitlistOfferRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistOffer"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible (protected records never reveal existence) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Eligibility failed or acknowledgment missing */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/waitlist-queue": {
         parameters: {
             query?: never;
@@ -59128,6 +63642,155 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How waitlist offers behave for the organization: whether a freed place is offered to the next family by itself, the offer window and the extension limits (PA-19, SPK-REG-013) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistSettings"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Turn offering the next family by itself on or off (general manager, system administrator; PA-19, SPK-REG-013; behind the waitlist_offer_rules switch) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateWaitlistSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistSettings"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible (protected records never reveal existence) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Eligibility failed or acknowledgment missing */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -59289,6 +63952,96 @@ export type paths = {
                     };
                 };
                 /** @description Conflict (RESOURCE_CONFLICT, STALE_REVISION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/walk-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record, change or remove walking minutes from a gate to a space or between two spaces */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SetWalkTimeRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WalkTimeOutcome"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (STALE_REVISION, IDEMPOTENCY_*) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -59612,7 +64365,7 @@ export type components = {
             personId?: string;
             policyReferences?: string[];
             reason?: string;
-            token: string;
+            token?: string;
         };
         AcceptTeamPlaceOfferRequest: {
             expectedRevision: number;
@@ -59981,6 +64734,7 @@ export type components = {
         ActivityAttendance: {
             activity: components["schemas"]["ActivityDetail"];
             expected: components["schemas"]["ExpectedParticipant"][] | null;
+            notComing: components["schemas"]["NotComing"][] | null;
             people: components["schemas"]["PersonAttendance"][];
         };
         ActivityDetail: {
@@ -60094,6 +64848,14 @@ export type components = {
         };
         /** @enum {string} */
         AddonSelection: "per_registration" | "per_session";
+        AddPaymentMethodRequest: {
+            expectedRevision?: number;
+            /** @default false */
+            makeDefault?: boolean;
+            policyReferences?: string[];
+            reason?: string;
+            setupToken: components["schemas"]["PaymentMethodSetupToken"];
+        };
         AddPoolEntryRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -60418,6 +65180,28 @@ export type components = {
         };
         /** @enum {string} */
         ArrivalIssueCode: "no_participation" | "not_registered_for_session" | "enrollment_not_confirmed" | "missing_acknowledgment" | "waiver_missing" | "waiver_lapsed" | "outstanding_balance" | "balance_unknown" | "activity_canceled" | "activity_ended" | "not_on_site" | "desk_review_required";
+        ArrivalLookup: {
+            /** Format: uuid */
+            facilityId: string;
+            holder: components["schemas"]["PassHolder"];
+            nextAction: string;
+            people: components["schemas"]["ScanPerson"][];
+            /** @enum {string} */
+            recorded: "nothing";
+            /** Format: date-time */
+            scannedAt: string;
+            window: {
+                /** Format: date-time */
+                end: string;
+                /** Format: date-time */
+                start: string;
+            };
+        };
+        ArrivalLookupRequest: {
+            /** Format: uuid */
+            facilityId: string;
+            holder: components["schemas"]["PassHolder"];
+        };
         Assessment: {
             /** Format: uuid */
             authorPersonId: string;
@@ -60918,6 +65702,20 @@ export type components = {
             competitionId: string;
             /** @enum {string} */
             kind: "competition";
+        };
+        AuthorizedCollectors: {
+            /** Format: date-time */
+            checkedAt: string;
+            collectors: {
+                displayName: string;
+                familyName: string;
+                givenName: string;
+                /** Format: uuid */
+                personId: string;
+            }[];
+            /** Format: uuid */
+            participantPersonId: string;
+            restrictions: components["schemas"]["CollectorRestriction"][];
         };
         AutosaveScheduleDraftBody: {
             changes: components["schemas"]["DraftChangeInput"][];
@@ -61426,7 +66224,7 @@ export type components = {
         /** @enum {string} */
         CapabilityEnforcement: "commands" | "recorded_only";
         /** @enum {string} */
-        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist";
+        CapabilityId: "memberships" | "session_packages" | "rentals" | "parties" | "tournaments" | "point_of_sale" | "access_hardware" | "accounting" | "youth_progression" | "pickup_sessions" | "assistant" | "installments" | "supervised_pickup" | "advanced_fairness" | "retention_tools" | "liability_waivers" | "per_session_pricing" | "price_tiers_addons" | "member_pricing" | "message_sequences" | "public_schedule" | "uniforms" | "open_amount_lines" | "rental_rosters" | "team_waitlist" | "coach_messaging" | "tentative_rsvp" | "enough_to_play" | "saved_payment_methods" | "pay_time_installments" | "money_documents" | "slot_holds" | "waitlist_offer_rules" | "contact_log" | "expected_absence" | "notification_topics" | "person_colours" | "care_note_flags" | "pass_symbol";
         CapabilityList: {
             items: components["schemas"]["Capability"][];
         };
@@ -61479,6 +66277,7 @@ export type components = {
         };
         CareNote: {
             body: string;
+            flagAtCheckIn: boolean;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["CareNoteKind"];
@@ -61671,6 +66470,15 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        ChangePlanPaymentMethodRequest: {
+            /** @enum {boolean} */
+            authorizeFutureInstallments: true;
+            expectedRevision: number;
+            /** Format: uuid */
+            paymentMethodId: string;
+            policyReferences?: string[];
+            reason?: string;
+        };
         ChangePosLineQuantityRequest: {
             expectedRevision: number;
             policyReferences?: string[];
@@ -61732,6 +66540,11 @@ export type components = {
             method: "provider";
             paymentMethodToken: components["schemas"]["PaymentMethodToken"];
         } | {
+            /** @enum {string} */
+            method: "saved";
+            /** Format: uuid */
+            paymentMethodId: string;
+        } | {
             evidence: {
                 notes?: string;
                 reference: string;
@@ -61756,6 +66569,20 @@ export type components = {
         };
         /** @enum {string} */
         CheckoutStatus: "prepared" | "awaiting_payment" | "finalizing" | "completed" | "recovery_required" | "compensated" | "aborted";
+        ChooseInstallmentPlanRequest: {
+            /** @enum {boolean} */
+            authorizeFutureInstallments: true;
+            count: number;
+            expectedRevision?: number;
+            /** Format: uuid */
+            paymentMethodId: string;
+            policyReferences?: string[];
+            reason?: string;
+        };
+        ChosenInstallmentPlan: {
+            firstPayment: components["schemas"]["PaymentOutcome"];
+            plan: components["schemas"]["InstallmentPlan"];
+        };
         Claim: {
             /** Format: date-time */
             acceptedAt: string | null;
@@ -62095,7 +66922,7 @@ export type components = {
             /** Format: uuid */
             closureId?: string;
             /** @enum {string} */
-            code: "physical_overlap" | "party_overlap" | "insufficient_rest" | "closure" | "outside_operating_hours" | "resource_unavailable" | "incompatible_format" | "incompatible_sport" | "configuration_not_permitted" | "intra_draft_overlap";
+            code: "physical_overlap" | "party_overlap" | "insufficient_rest" | "closure" | "outside_operating_hours" | "resource_unavailable" | "incompatible_format" | "incompatible_sport" | "configuration_not_permitted" | "intra_draft_overlap" | "slot_hold";
             /** @default [] */
             conflictingEventIds?: string[];
             /** Format: uuid */
@@ -62114,6 +66941,7 @@ export type components = {
             };
             /** Format: uuid */
             resourceId?: string;
+            slotHoldIds?: string[];
         };
         ConflictUnit: {
             /** Format: date-time */
@@ -62125,12 +66953,42 @@ export type components = {
             name: string;
             resourceIds: string[];
         };
+        ConsequenceBasis: {
+            addonsMinor: number;
+            placeMinor: number;
+            uniformMinor: number;
+        };
         ConstraintViolation: {
             constraint: string;
             gameKeys: string[];
             hard: boolean;
             message: string;
         };
+        /** @enum {string} */
+        ContactChannel: "phone" | "text" | "email" | "in_person";
+        ContactLogEntry: {
+            channel: components["schemas"]["ContactChannel"];
+            /** Format: date-time */
+            contactedAt: string;
+            /** Format: uuid */
+            facilityId: string | null;
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            outcome: components["schemas"]["ContactOutcome"] | null;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            recordedByPersonId: string;
+            /** Format: date-time */
+            retractedAt: string | null;
+            subject: components["schemas"]["ContactSubject"] | null;
+        };
+        ContactLogList: {
+            items: components["schemas"]["ContactLogEntry"][];
+        };
+        /** @enum {string} */
+        ContactOutcome: "reached" | "no_answer" | "left_message";
         ContactPoint: {
             /** Format: date-time */
             createdAt: string;
@@ -62160,6 +67018,13 @@ export type components = {
             /** Format: uuid */
             removedContactPointId: string;
         };
+        ContactSubject: {
+            /** Format: uuid */
+            id: string;
+            type: components["schemas"]["ContactSubjectType"];
+        };
+        /** @enum {string} */
+        ContactSubjectType: "waitlist_offer" | "expected_arrival" | "enrollment" | "booking" | "support_case";
         ContributionRequest: {
             amountMinor: number;
             /** Format: date-time */
@@ -62507,6 +67372,8 @@ export type components = {
             reason?: string;
             recurrence?: components["schemas"]["BookingRecurrence"];
             resourceIds: string[];
+            /** Format: uuid */
+            slotHoldId?: string;
             /** Format: date-time */
             start: string;
         };
@@ -62739,6 +67606,16 @@ export type components = {
             reason?: string;
             resolveWithinMinutes?: number;
         };
+        CreateFacilityGateRequest: {
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId: string;
+            latitude: number;
+            longitude: number;
+            name: string;
+            policyReferences?: string[];
+            reason?: string;
+        };
         CreateFeeExportBatchRequest: {
             currency: string;
             expectedRevision?: number;
@@ -62838,10 +67715,14 @@ export type components = {
             narrative?: string;
             /** Format: date-time */
             occurredAt?: string;
+            /** Format: uuid */
+            offeringId?: string;
             policyReferences?: string[];
             reason?: string;
             /** Format: uuid */
             seasonId?: string;
+            /** Format: uuid */
+            sessionId?: string;
             severity: components["schemas"]["IncidentSeverity"];
             /** Format: uuid */
             subjectPersonId?: string;
@@ -63048,6 +67929,7 @@ export type components = {
             reason?: string;
         };
         CreatePersonRequest: {
+            colour?: components["schemas"]["PersonColour"];
             /** @default [] */
             contactPoints?: {
                 /** @default false */
@@ -63466,6 +68348,20 @@ export type components = {
             reason?: string;
             reportedMinor: number;
         };
+        CreateSlotHoldRequest: {
+            /** Format: date-time */
+            end: string;
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId: string;
+            policyReferences?: string[];
+            purpose: string;
+            reason?: string;
+            /** Format: uuid */
+            resourceId: string;
+            /** Format: date-time */
+            start: string;
+        };
         CreateStaffInvitationRequest: {
             /** Format: email */
             email: string;
@@ -63787,6 +68683,25 @@ export type components = {
         DeliveryChannel: "in_app" | "push" | "email" | "sms";
         /** @enum {string} */
         DeliveryFailureCode: "RECIPIENT_REVOKED" | "NO_ADDRESS" | "PROVIDER_REJECTED" | "PROVIDER_ERROR" | "SUPERSEDED" | "CHANNEL_DISABLED";
+        DeliveryPreferenceDecision: {
+            /** Format: uuid */
+            attemptId: string | null;
+            channel: components["schemas"]["DeliveryChannel"];
+            /** Format: date-time */
+            decidedAt: string;
+            /** @enum {string} */
+            decision: "not_sent" | "held";
+            /** Format: date-time */
+            heldUntil: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "topic_off" | "participant_muted" | "quiet_hours";
+            /** Format: uuid */
+            recipientId: string;
+            /** @enum {string} */
+            topic: "reminders" | "coach_requests" | "results" | "new_programs";
+        };
         DeliveryReceipt: {
             /** Format: uuid */
             attemptId: string;
@@ -64589,6 +69504,34 @@ export type components = {
         ExceptionSeverity: "info" | "warning" | "high" | "critical";
         /** @enum {string} */
         ExceptionStatus: "open" | "acknowledged" | "resolved" | "closed";
+        ExpectedAbsence: {
+            activity: components["schemas"]["ActivityDetail"];
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            personId: string;
+            reasonCode: components["schemas"]["ExpectedAbsenceReason"];
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            recordedByPersonId: string;
+            /** @enum {string} */
+            status: "not_coming" | "withdrawn";
+            toldBy: components["schemas"]["ExpectedAbsenceToldBy"];
+            /** Format: uuid */
+            toldByPersonId: string | null;
+            /** Format: date-time */
+            withdrawnAt: string | null;
+        };
+        ExpectedAbsenceList: {
+            items: components["schemas"]["ExpectedAbsence"][];
+        };
+        /** @enum {string} */
+        ExpectedAbsenceReason: "illness" | "family" | "travel" | "transport" | "other";
+        /** @enum {string} */
+        ExpectedAbsenceToldBy: "guardian" | "participant" | "coach" | "other";
         ExpectedParticipant: {
             addons: {
                 /** Format: uuid */
@@ -64596,6 +69539,7 @@ export type components = {
                 code: string;
                 name: string;
             }[];
+            colour?: components["schemas"]["PersonColour"] | null;
             displayName: string | null;
             /** Format: uuid */
             enrollmentId: string;
@@ -64610,6 +69554,17 @@ export type components = {
             expectedRevision: number;
             policyReferences?: string[];
             reason: string;
+        };
+        ExtendSlotHoldRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
+        ExtendWaitlistOfferRequest: {
+            expectedRevision?: number;
+            hours: number;
+            policyReferences?: string[];
+            reason?: string;
         };
         ExternalMapping: {
             /** Format: date-time */
@@ -64690,6 +69645,22 @@ export type components = {
                 start: string;
             };
         };
+        FacilityGate: {
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            id: string;
+            latitude: number;
+            longitude: number;
+            name: string;
+            revision: number;
+        };
+        FacilityGateRemoved: {
+            /** Format: uuid */
+            gateId: string;
+            removedSpaceLinks: number;
+            removedWalkTimes: number;
+        };
         FacilityList: {
             items: components["schemas"]["FacilitySummary"][];
         };
@@ -64761,6 +69732,14 @@ export type components = {
             status: components["schemas"]["FacilityStatus"];
             timezone: string;
         };
+        FacilityWayfinding: {
+            availableActions: "manage"[];
+            /** Format: uuid */
+            facilityId: string;
+            gates: components["schemas"]["FacilityGate"][];
+            spaces: components["schemas"]["WayfindingSpace"][];
+            walkTimes: components["schemas"]["WalkTime"][];
+        };
         FairnessPreference: {
             approvalReference?: string;
             /** @default false */
@@ -64808,10 +69787,13 @@ export type components = {
             offeringId: string;
             /** Format: uuid */
             personId: string;
+            place: string | null;
             /** Format: uuid */
             sessionBookingId: string | null;
             /** Format: uuid */
             sessionId: string | null;
+            /** Format: uuid */
+            spaceResourceId?: string | null;
             /** Format: date-time */
             start: string;
             status: string;
@@ -64893,8 +69875,39 @@ export type components = {
         };
         /** @enum {string} */
         FeeSubmissionStatus: "submitted" | "approved" | "adjusted" | "rejected" | "exported";
+        FieldPreparation: {
+            checkedItems: components["schemas"]["FieldPreparationItem"][];
+            date: string;
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            readyAt: string | null;
+            readyBy: components["schemas"]["ActorSnapshot"] | null;
+            /** Format: uuid */
+            resourceId: string;
+            revision: number;
+            status: components["schemas"]["FieldPreparationStatus"];
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["ActorSnapshot"];
+        };
+        FieldPreparationDay: {
+            checklist: components["schemas"]["FieldPreparationItem"][];
+            date: string;
+            /** Format: uuid */
+            facilityId: string;
+            items: components["schemas"]["FieldPreparation"][];
+            timezone: string;
+        };
+        /** @enum {string} */
+        FieldPreparationItem: "lines" | "goals_anchored" | "nets" | "corner_flags";
+        /** @enum {string} */
+        FieldPreparationStatus: "in_progress" | "ready";
         FinancialConsequence: {
             amountMinor: number | null;
+            basis?: components["schemas"]["ConsequenceBasis"];
             currency: string | null;
             explanation: string;
             /** @enum {string} */
@@ -64979,9 +69992,23 @@ export type components = {
             away: components["schemas"]["FixtureSide"] | null;
             home: components["schemas"]["FixtureSide"];
             myResponse: components["schemas"]["AvailabilityState"] | null;
+            playersNeeded: number | null;
             responses: components["schemas"]["FixtureResponse"][];
             rosterStatus: components["schemas"]["RosterPlayingStatus"] | null;
             venue: components["schemas"]["FixtureVenue"] | null;
+        };
+        FixtureGameLogs: {
+            /** Format: uuid */
+            fixtureId: string;
+            logs: {
+                awayScore: number;
+                homeScore: number;
+                /** Format: date-time */
+                recordedAt: string;
+                /** Format: uuid */
+                teamEntryId: string;
+                teamName: string;
+            }[];
         };
         FixtureReadiness: {
             checks: components["schemas"]["ReadinessCheckOutcome"][];
@@ -65116,6 +70143,7 @@ export type components = {
             scoreAgainst: number;
             scoreFor: number;
         };
+        Formation: string;
         /** @enum {string} */
         FulfillmentMode: "all_or_nothing" | "partial";
         FutsalRules: {
@@ -65129,6 +70157,44 @@ export type components = {
             /** Format: date-time */
             dueAt: string;
             sequence: number;
+        };
+        GameLog: {
+            awayScore: number;
+            events: components["schemas"]["GameLogEvent"][];
+            homeScore: number;
+            /** Format: uuid */
+            id: string;
+            minutes: components["schemas"]["PlayerMinutes"][];
+            /** Format: date-time */
+            recordedAt: string;
+            revision: number;
+            /** Format: uuid */
+            teamEntryId: string;
+        };
+        GameLogEvent: {
+            /** Format: uuid */
+            assistPersonId: string | null;
+            /** @enum {string} */
+            kind: "goal";
+            minute: number;
+            /** Format: uuid */
+            personId: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "opponent_goal";
+            minute: number;
+        } | {
+            /** @enum {string} */
+            kind: "substitution";
+            minute: number;
+            /** Format: uuid */
+            offPersonId: string;
+            /** Format: uuid */
+            onPersonId: string;
+        } | {
+            /** @enum {string} */
+            kind: "half_time";
+            minute: number;
         };
         GenerateBracketRequest: {
             expectedRevision?: number;
@@ -65451,6 +70517,8 @@ export type components = {
             createdAt: string;
             evidence: components["schemas"]["EvidenceRef"][];
             /** Format: uuid */
+            facilityId: string | null;
+            /** Format: uuid */
             fixtureId: string | null;
             /** Format: uuid */
             id: string;
@@ -65465,6 +70533,8 @@ export type components = {
             revision: number;
             /** Format: uuid */
             seasonId: string | null;
+            /** Format: uuid */
+            sessionId: string | null;
             severity: components["schemas"]["IncidentSeverity"];
             status: components["schemas"]["IncidentStatus"];
             /** Format: uuid */
@@ -65525,6 +70595,25 @@ export type components = {
             /** @enum {string} */
             status: "scheduled" | "paid" | "failed" | "canceled";
         };
+        InstallmentOption: {
+            count: number;
+            currency: string;
+            intervalDays: number;
+            schedule: components["schemas"]["InstallmentScheduleStep"][];
+            totalMinor: number;
+        };
+        /**
+         * @description Why no plan is offered for this fee: the organization does not use plans chosen when paying; the installment policy is off; the fee is not open; it is a team fee; it belongs to an order (whose checkout decides its plan); it is itself an installment; part of it is already paid; a payment of it is in progress; each installment would be under the minimum.
+         * @enum {string}
+         */
+        InstallmentOptionReason: "capability_off" | "policy_disabled" | "not_open" | "team_fee" | "part_of_order" | "already_in_plan" | "partly_paid" | "payment_in_progress" | "amount_too_small";
+        InstallmentOptions: {
+            available: boolean;
+            /** Format: uuid */
+            obligationId: string;
+            option: components["schemas"]["InstallmentOption"] | null;
+            reason: components["schemas"]["InstallmentOptionReason"] | null;
+        };
         InstallmentPlan: {
             authorization: {
                 /** Format: date-time */
@@ -65546,18 +70635,28 @@ export type components = {
                 daysBefore: number;
             };
             /** Format: uuid */
-            orderId: string;
+            orderId: string | null;
             outstandingMinor: number;
             /** Format: uuid */
             payerPersonId: string;
+            /** Format: uuid */
+            paymentMethodId?: string | null;
             retryPolicy: {
                 maxAttempts: number;
                 retryIntervalHours: number;
             };
             revision: number;
+            /** Format: uuid */
+            sourceObligationId?: string | null;
             /** @enum {string} */
             status: "active" | "completed" | "defaulted" | "canceled";
             totalMinor: number;
+        };
+        InstallmentScheduleStep: {
+            amountMinor: number;
+            /** Format: date-time */
+            dueAt: string;
+            sequence: number;
         };
         IntegrationAdapter: {
             adapter: {
@@ -65805,6 +70904,23 @@ export type components = {
             eligibilityPolicyVersionId: string | null;
             requiredFormPolicyVersionIds: string[];
         };
+        Lineup: {
+            changedSinceShared: boolean;
+            formation: components["schemas"]["Formation"];
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** Format: date-time */
+            sharedAt: string | null;
+            slots: components["schemas"]["LineupSlot"][];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        LineupSlot: {
+            /** Format: uuid */
+            personId: string;
+            slot: number;
+        };
         LinkCaseActionRequest: {
             actionId: string;
             /** Format: uuid */
@@ -65828,6 +70944,18 @@ export type components = {
             status: "created" | "action_required" | "processing" | "unknown";
             /** Format: date-time */
             unknownSince: string | null;
+        };
+        LogContactRequest: {
+            channel?: components["schemas"]["ContactChannel"];
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId?: string;
+            outcome?: components["schemas"]["ContactOutcome"];
+            /** Format: uuid */
+            personId: string;
+            policyReferences?: string[];
+            reason?: string;
+            subject?: components["schemas"]["ContactSubject"];
         };
         MaintenanceTask: {
             /** Format: uuid */
@@ -65869,6 +70997,11 @@ export type components = {
             status: "open" | "assigned" | "in_progress" | "resolved" | "closed";
             /** Format: date-time */
             updatedAt: string;
+        };
+        MakeDefaultPaymentMethodRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
         };
         MakePrimaryContactPointRequest: {
             expectedRevision?: number;
@@ -65918,10 +71051,21 @@ export type components = {
             /** Format: uuid */
             sessionBookingId: string;
         };
+        MarkFieldReadyRequest: {
+            expectedRevision: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         MarkNotificationReadRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
             reason?: string;
+        };
+        MarkThreadReadRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+            throughSeq: number;
         };
         MatchSheet: {
             canRecordAttendance: boolean;
@@ -66077,6 +71221,24 @@ export type components = {
         };
         /** @enum {string} */
         MessageAnchor: "registration_opens" | "registration_closes" | "starts" | "ends" | "first_game";
+        MessageContext: {
+            about: components["schemas"]["ThreadEventCard"] | null;
+            canMessageCoach: boolean;
+            coaches: components["schemas"]["ThreadPerson"][];
+            /** Format: uuid */
+            contextId: string;
+            contextName: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            /** Format: uuid */
+            directThreadId: string | null;
+            maxBodyLength: number;
+            subject: components["schemas"]["ThreadPerson"];
+            /** Format: uuid */
+            teamThreadId: string | null;
+        };
+        MessageContextList: {
+            items: components["schemas"]["MessageContext"][];
+        };
         MessagePlaceholder: {
             label: string;
             name: string;
@@ -66169,6 +71331,37 @@ export type components = {
         };
         /** @enum {string} */
         MessageTemplateStatus: "active" | "archived";
+        MessageThread: {
+            canPost: boolean;
+            coaches: components["schemas"]["ThreadPerson"][];
+            /** Format: uuid */
+            contextId: string;
+            contextName: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            /** Format: date-time */
+            createdAt: string;
+            family: components["schemas"]["ThreadPerson"] | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["MessageThreadKind"];
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessagePreview: string | null;
+            lastMessageSide: components["schemas"]["ThreadSide"] | null;
+            maxBodyLength: number;
+            messageCount: number;
+            revision: number;
+            subject: components["schemas"]["ThreadPerson"] | null;
+            unreadCount: number;
+            viewerSide: components["schemas"]["ThreadSide"];
+        };
+        /** @enum {string} */
+        MessageThreadKind: "direct" | "team";
+        MessageThreadReview: {
+            /** Format: date-time */
+            reviewedAt: string;
+            threads: components["schemas"]["ReviewedThread"][];
+        };
         MessagingWebhookRequest: {
             data: components["schemas"]["DeliveryReceipt"];
             id: string;
@@ -66307,6 +71500,18 @@ export type components = {
         };
         /** @enum {string} */
         MissingEvidenceReason: "not_available" | "unknown_evidence" | "not_evaluated" | "source_unavailable" | "unsupported_request" | "invalid_request" | "limit_reached";
+        /** @enum {string} */
+        MoneyDocumentKind: "receipt" | "year_summary";
+        /** @description A short-lived link to a PDF. Anyone holding the link can open the document until it expires, so it is handed only to the person who asked. */
+        MoneyDocumentLink: {
+            /** Format: date-time */
+            expiresAt: string;
+            fileName: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["MoneyDocumentKind"];
+            path: string;
+        };
         MultiTeamRestrictions: {
             allowCrossDivision: boolean;
             allowSameDivision: boolean;
@@ -66336,6 +71541,17 @@ export type components = {
         };
         MyHouseholdList: {
             items: components["schemas"]["MyHousehold"][];
+        };
+        MyInstallmentPlan: {
+            description: string;
+            plan: components["schemas"]["InstallmentPlan"];
+        };
+        MyInstallmentPlanList: {
+            items: components["schemas"]["MyInstallmentPlan"][];
+        };
+        MyMessageThreads: {
+            items: components["schemas"]["MessageThread"][];
+            unreadTotal: number;
         };
         MyPass: {
             /** @enum {string} */
@@ -66400,6 +71616,17 @@ export type components = {
         };
         /** @enum {string} */
         NextActionVerb: "acknowledge" | "resolve" | "close" | "open" | "view";
+        NotComing: {
+            displayName: string | null;
+            /** Format: uuid */
+            expectedAbsenceId: string;
+            familyName: string | null;
+            givenName: string | null;
+            /** Format: uuid */
+            personId: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
         Notification: {
             audience: components["schemas"]["Audience"];
             body: string;
@@ -66446,13 +71673,33 @@ export type components = {
         NotificationDeliveries: {
             attempts: components["schemas"]["DeliveryAttempt"][];
             notification: components["schemas"]["Notification"];
+            preferenceDecisions: components["schemas"]["DeliveryPreferenceDecision"][];
             recipients: components["schemas"]["NotificationRecipient"][];
         };
         /** @enum {string} */
-        NotificationKind: "registration_outcome" | "team_invitation" | "placement" | "waitlist_offer" | "schedule_published" | "schedule_changed" | "cancellation" | "payment_attention" | "assignment_offer" | "result_published" | "renewal_opportunity" | "youth_feedback" | "staff_broadcast" | "availability_request" | "activity_reminder" | "result_reminder" | "team_place_offer" | "team_waiting_list";
+        NotificationKind: "registration_outcome" | "team_invitation" | "placement" | "waitlist_offer" | "schedule_published" | "schedule_changed" | "cancellation" | "payment_attention" | "assignment_offer" | "result_published" | "renewal_opportunity" | "youth_feedback" | "staff_broadcast" | "availability_request" | "activity_reminder" | "result_reminder" | "team_place_offer" | "team_waiting_list" | "injury_report" | "thread_message";
         NotificationPage: {
             items: components["schemas"]["Notification"][];
             nextCursor: string | null;
+        };
+        NotificationParticipantSetting: {
+            canMute: boolean;
+            muted: boolean;
+            /** Format: uuid */
+            personId: string;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        NotificationQuietHours: {
+            enabled: boolean;
+            end: string;
+            /** Format: uuid */
+            facilityId: string | null;
+            start: string;
+            stored: boolean;
+            timezone: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
         };
         NotificationRecipient: {
             /** Format: date-time */
@@ -66479,11 +71726,29 @@ export type components = {
             /** Format: uuid */
             supersededByNotificationId: string | null;
         };
+        /** @description What a person chose about the notices they get: topics, muted participants and quiet hours. Changes and cancellations are always on. Delivery follows these only while the organization's `notification_topics` capability is on. */
+        NotificationSettings: {
+            participants: components["schemas"]["NotificationParticipantSetting"][];
+            /** Format: uuid */
+            personId: string;
+            quietHours: components["schemas"]["NotificationQuietHours"];
+            topics: components["schemas"]["NotificationTopicSetting"][];
+        };
         /** @enum {string} */
         NotificationStatus: "composed" | "queued" | "dispatched" | "suppressed";
         NotificationSubject: {
             id: string;
             type: string;
+        };
+        /** @enum {string} */
+        NotificationTopic: "changes" | "reminders" | "coach_requests" | "results" | "new_programs";
+        NotificationTopicSetting: {
+            enabled: boolean;
+            kinds: components["schemas"]["NotificationKind"][];
+            locked: boolean;
+            topic: components["schemas"]["NotificationTopic"];
+            /** Format: date-time */
+            updatedAt: string | null;
         };
         Obligation: {
             contributions: components["schemas"]["ContributionSummary"][] | null;
@@ -66622,6 +71887,20 @@ export type components = {
         OfferingAvailabilityList: {
             items: components["schemas"]["OfferingAvailability"][];
             unavailableOfferingIds: string[];
+        };
+        OfferingCoach: {
+            coachesTeamsOf: {
+                /** Format: uuid */
+                personId: string;
+                teamName: string;
+            }[];
+            displayName: string;
+            sessionCount: number;
+        };
+        OfferingCoaches: {
+            coaches: components["schemas"]["OfferingCoach"][];
+            /** Format: uuid */
+            offeringId: string;
         };
         OfferingEnrollmentSummaries: {
             items: components["schemas"]["OfferingEnrollmentSummary"][];
@@ -66974,6 +72253,17 @@ export type components = {
             subjectPersonId?: string;
             title: string;
         };
+        OpenMessageThreadRequest: {
+            /** Format: uuid */
+            contextId: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            expectedRevision?: number;
+            kind: components["schemas"]["MessageThreadKind"];
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            subjectPersonId?: string;
+        };
         OpenRegisterSessionRequest: {
             currency: string;
             expectedRevision?: number;
@@ -67223,6 +72513,20 @@ export type components = {
             enrollment: components["schemas"]["Enrollment"];
             recentSessions: components["schemas"]["RecentSessionAttendance"][];
         };
+        ParticipantCareFlags: {
+            items: {
+                kinds: ("allergy" | "care_instruction")[];
+                /** Format: uuid */
+                personId: string;
+            }[];
+        };
+        ParticipantCareNotes: {
+            notes: components["schemas"]["ScanCareNote"][];
+            /** Format: uuid */
+            personId: string;
+            /** Format: date-time */
+            readAt: string;
+        };
         ParticipationSummary: {
             /** Format: date */
             endsOn: string;
@@ -67296,7 +72600,9 @@ export type components = {
         };
         PayContributionRequest: {
             expectedRevision?: number;
-            paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+            /** Format: uuid */
+            paymentMethodId?: string;
+            paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
         };
@@ -67326,6 +72632,8 @@ export type components = {
             /** Format: uuid */
             payerPersonId: string;
             /** Format: uuid */
+            paymentMethodId?: string | null;
+            /** Format: uuid */
             posSaleId: string | null;
             provider: string;
             providerReference: string | null;
@@ -67350,6 +72658,7 @@ export type components = {
             refundableMinor: number;
             refunds: components["schemas"]["PaymentRefundSummary"][];
         };
+        PaymentMethodSetupToken: string;
         PaymentMethodToken: string;
         PaymentOutcome: {
             obligation: components["schemas"]["Obligation"];
@@ -67417,11 +72726,14 @@ export type components = {
         PayObligationRequest: {
             amountMinor?: number;
             expectedRevision?: number;
-            paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+            /** Format: uuid */
+            paymentMethodId?: string;
+            paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
         };
         Person: {
+            colour: components["schemas"]["PersonColour"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date */
@@ -67439,6 +72751,7 @@ export type components = {
             updatedAt: string;
         };
         PersonAttendance: {
+            colour?: components["schemas"]["PersonColour"] | null;
             currentObservationIds: string[];
             displayName: string | null;
             effectiveState: components["schemas"]["ObservedState"] | null;
@@ -67475,6 +72788,8 @@ export type components = {
             id: string;
             revision: number;
         };
+        /** @enum {string} */
+        PersonColour: "pink" | "blue" | "orange" | "teal" | "purple";
         PersonDetail: components["schemas"]["Person"] & {
             contactPoints: components["schemas"]["ContactPoint"][];
         };
@@ -67516,6 +72831,7 @@ export type components = {
         PersonName: {
             /** Format: uuid */
             canonicalPersonId: string;
+            colour: components["schemas"]["PersonColour"] | null;
             displayName: string;
             familyName: string;
             givenName: string;
@@ -67630,6 +72946,11 @@ export type components = {
         };
         /** @enum {string} */
         PlacementStatus: "unassigned" | "proposed" | "assigned" | "released";
+        PlayerMinutes: {
+            minutes: number;
+            /** Format: uuid */
+            personId: string;
+        };
         /** @enum {string} */
         PlayerPosition: "goalkeeper" | "defender" | "midfielder" | "forward" | "outfield";
         PlayerProfile: {
@@ -68045,6 +73366,15 @@ export type components = {
         };
         /** @enum {string} */
         PosTenderKind: "cash" | "card" | "external";
+        PostThreadMessageRequest: {
+            about?: components["schemas"]["ThreadEventRef"];
+            body: string;
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            replyToMessageId?: string;
+        };
         PracticalDetails: {
             [key: string]: unknown;
         };
@@ -68901,6 +74231,11 @@ export type components = {
             /** @enum {string} */
             sourceKind: "payment_attempt" | "cash_tender";
         };
+        ReceiptDocumentRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         RecentSessionAttendance: {
             attendance: components["schemas"]["ObservedState"] | null;
             conflict: boolean;
@@ -69147,6 +74482,7 @@ export type components = {
         RecordCareNoteRequest: {
             body: string;
             expectedRevision?: number;
+            flagAtCheckIn?: boolean;
             kind: components["schemas"]["CareNoteKind"];
             policyReferences?: string[];
             reason?: string;
@@ -69213,6 +74549,28 @@ export type components = {
         RecordedVisits: {
             visits: components["schemas"]["Visit"][];
         };
+        RecordExpectedAbsenceRequest: {
+            activity: components["schemas"]["ActivityRef"];
+            expectedRevision?: number;
+            /** Format: uuid */
+            personId: string;
+            policyReferences?: string[];
+            reasonCode: components["schemas"]["ExpectedAbsenceReason"];
+            toldBy: components["schemas"]["ExpectedAbsenceToldBy"];
+            /** Format: uuid */
+            toldByPersonId?: string;
+        };
+        RecordFieldPreparationRequest: {
+            checkedItems: components["schemas"]["FieldPreparationItem"][];
+            date: string;
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId: string;
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            resourceId: string;
+        };
         RecordFixtureAttendanceRequest: {
             expectedRevision?: number;
             /** Format: uuid */
@@ -69220,6 +74578,17 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
             state: components["schemas"]["AttendanceMarkState"];
+            /** Format: uuid */
+            teamEntryId: string;
+        };
+        RecordGameLogRequest: {
+            awayScore: number;
+            events: components["schemas"]["GameLogEvent"][];
+            expectedRevision?: number;
+            homeScore: number;
+            minutes: components["schemas"]["PlayerMinutes"][];
+            policyReferences?: string[];
+            reason?: string;
             /** Format: uuid */
             teamEntryId: string;
         };
@@ -69604,6 +74973,11 @@ export type components = {
             policyReferences?: string[];
             reason: string;
         };
+        ReleaseSlotHoldRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         RelinkAccountRequest: {
             expectedRevision?: number;
             issuer: string;
@@ -69639,7 +75013,17 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        RemoveFacilityGateRequest: {
+            expectedRevision: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         RemoveMessageSequenceStepRequest: {
+            expectedRevision: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
+        RemovePaymentMethodRequest: {
             expectedRevision: number;
             policyReferences?: string[];
             reason?: string;
@@ -70250,9 +75634,16 @@ export type components = {
             policyReferences?: string[];
             reason: string;
         };
+        RetractContactRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason: string;
+        };
         RetryCheckoutPaymentRequest: {
             expectedRevision?: number;
-            paymentMethodToken: components["schemas"]["PaymentMethodToken"];
+            /** Format: uuid */
+            paymentMethodId?: string;
+            paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
         };
@@ -70279,10 +75670,51 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        ReviewedMessage: {
+            about: components["schemas"]["ThreadEventRef"] | null;
+            author: components["schemas"]["ThreadPerson"];
+            authorSide: components["schemas"]["ThreadSide"];
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            replyToMessageId: string | null;
+            seq: number;
+            withdrawal: {
+                /** Format: date-time */
+                at: string;
+                by: components["schemas"]["ThreadPerson"];
+                reason: string | null;
+            } | null;
+        };
+        ReviewedThread: {
+            /** Format: uuid */
+            contextId: string;
+            contextName: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            /** Format: date-time */
+            createdAt: string;
+            family: components["schemas"]["ThreadPerson"] | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["MessageThreadKind"];
+            messages: components["schemas"]["ReviewedMessage"][];
+            subject: components["schemas"]["ThreadPerson"] | null;
+        };
         ReviewImportBatchRequest: {
             expectedRevision: number;
             policyReferences?: string[];
             reason?: string;
+        };
+        ReviewMessageThreadsRequest: {
+            /** Format: uuid */
+            contextId: string;
+            contextType: components["schemas"]["ThreadContextType"];
+            reason: string;
+            /** Format: uuid */
+            subjectPersonId?: string;
         };
         RevokeAccessGrantRequest: {
             expectedRevision?: number;
@@ -70453,6 +75885,40 @@ export type components = {
             } | null;
             tiebreakers: ("points" | "head_to_head" | "goal_difference" | "goals_for" | "goals_against" | "wins" | "fair_play" | "draw_of_lots" | "play_off")[];
         };
+        SavedPaymentMethod: {
+            brand: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            expMonth: number | null;
+            expYear: number | null;
+            failureReason: string | null;
+            /** Format: uuid */
+            id: string;
+            inUseByPlan: boolean;
+            isDefault: boolean;
+            last4: string | null;
+            /** Format: date-time */
+            removedAt: string | null;
+            revision: number;
+            status: components["schemas"]["SavedPaymentMethodStatus"];
+        };
+        SavedPaymentMethodList: {
+            items: components["schemas"]["SavedPaymentMethod"][];
+        };
+        /**
+         * @description pending: the set-up was sent to the provider. active: saved and usable. failed: the provider refused the set-up (failureReason). unknown: the provider gave no answer; it is asked again and nothing can be charged meanwhile. removed: no longer usable.
+         * @enum {string}
+         */
+        SavedPaymentMethodStatus: "pending" | "active" | "failed" | "unknown" | "removed";
+        SaveLineupRequest: {
+            expectedRevision?: number;
+            formation: components["schemas"]["Formation"];
+            policyReferences?: string[];
+            reason?: string;
+            slots: components["schemas"]["LineupSlot"][];
+            /** Format: uuid */
+            teamEntryId: string;
+        };
         ScanActivity: {
             activity: components["schemas"]["ActivityDetail"];
             basis: {
@@ -70469,6 +75935,7 @@ export type components = {
                 /** @enum {string} */
                 status: "held" | "admitted";
             } | null;
+            issues: components["schemas"]["ArrivalIssue"][];
             /** Format: date-time */
             scheduledEnd: string;
             /** Format: date-time */
@@ -70477,6 +75944,7 @@ export type components = {
         };
         ScanCareNote: {
             body: string;
+            flagAtCheckIn: boolean;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["CareNoteKind"];
@@ -70855,6 +76323,12 @@ export type components = {
             withdrawnAt: string | null;
             withdrawnReason: string | null;
         };
+        SetCareNoteCheckInFlagRequest: {
+            expectedRevision: number;
+            flagAtCheckIn: boolean;
+            policyReferences?: string[];
+            reason?: string;
+        };
         SetDefaultCurrencyRequest: {
             currency: string;
             expectedRevision: number;
@@ -70866,6 +76340,17 @@ export type components = {
             policyKeys: string[];
             policyReferences?: string[];
             reason?: string;
+        };
+        SetSpaceGateRequest: {
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            gateId: string | null;
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            resourceId: string;
         };
         SettleCaseActionRequest: {
             /** Format: uuid */
@@ -70919,6 +76404,27 @@ export type components = {
             policyReferences?: string[];
             reason: string;
         };
+        SetWalkTimeRequest: {
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            fromGateId?: string;
+            /** Format: uuid */
+            fromResourceId?: string;
+            minutes: number | null;
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            toResourceId: string;
+        };
+        ShareLineupRequest: {
+            expectedRevision: number;
+            policyReferences?: string[];
+            reason?: string;
+            /** Format: uuid */
+            teamEntryId: string;
+        };
         ShareRecommendationRequest: {
             expectedRevision: number;
             policyReferences?: string[];
@@ -70932,6 +76438,48 @@ export type components = {
             expectedRevision: number;
             policyReferences?: string[];
             reason?: string;
+        };
+        SlotHold: {
+            consumedBy: {
+                /** Format: uuid */
+                id: string;
+                type: string;
+            } | null;
+            /** Format: date-time */
+            end: string;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            extensions: number;
+            extensionsRemaining: number;
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            heldByPersonId: string;
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            /** Format: date-time */
+            placedAt: string;
+            purpose: string;
+            /** Format: uuid */
+            resourceId: string;
+            revision: number;
+            /** Format: date-time */
+            start: string;
+            /** @enum {string} */
+            status: "active" | "released" | "expired" | "consumed";
+            warnSeconds: number;
+        };
+        SlotHoldList: {
+            items: components["schemas"]["SlotHold"][];
+            policy: {
+                extensionMinutes: number;
+                maxExtensions: number;
+                minutes: number;
+                warnSeconds: number;
+            };
         };
         SmallSidedOtherRules: {
             boards: boolean;
@@ -70983,6 +76531,9 @@ export type components = {
             specificationId: string;
             /** Format: date-time */
             startedAt: string;
+        };
+        SpaceGateOutcome: {
+            space: components["schemas"]["WayfindingSpace"];
         };
         /** @enum {string} */
         SportFormat: "outdoor" | "indoor_boarded" | "futsal" | "small_sided_other";
@@ -71289,6 +76840,8 @@ export type components = {
             matchCount?: number;
             scope: components["schemas"]["SuspensionScope"];
         };
+        /** @enum {string} */
+        SwitchableNotificationTopic: "reminders" | "coach_requests" | "results" | "new_programs";
         SyncOfferingPoolsRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -71571,8 +77124,119 @@ export type components = {
             /** Format: uuid */
             teamEntryId: string;
         };
+        TeamSheet: {
+            availableActions: ("save_lineup" | "share_lineup" | "record_game_log")[];
+            /** Format: uuid */
+            fixtureId: string;
+            fixtureStatus: components["schemas"]["FixtureStatus"];
+            gameLog: components["schemas"]["GameLog"] | null;
+            lineup: components["schemas"]["Lineup"] | null;
+            officialResult: {
+                awayScore: number | null;
+                homeScore: number | null;
+                matchesGameLog: boolean | null;
+            } | null;
+            opponentName: string | null;
+            players: components["schemas"]["TeamSheetPlayer"][];
+            playersNeeded: number | null;
+            /** Format: date-time */
+            scheduledEnd: string | null;
+            /** Format: date-time */
+            scheduledStart: string | null;
+            /** @enum {string} */
+            side: "home" | "away";
+            teamAverageMinutes: number;
+            /** Format: uuid */
+            teamEntryId: string;
+            teamName: string;
+            timezone: string | null;
+            venueName: string | null;
+        };
+        TeamSheetPlayer: {
+            availability: components["schemas"]["AvailabilityState"];
+            displayName: string;
+            gamesThisSeason: number;
+            jerseyNumber: number | null;
+            minutesThisSeason: number;
+            /** Format: uuid */
+            personId: string;
+        };
         /** @enum {string} */
         TeamStatus: "active" | "inactive" | "archived";
+        /** @enum {string} */
+        ThreadContextType: "team_entry";
+        ThreadEventCard: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            scheduledEnd: string | null;
+            /** Format: date-time */
+            scheduledStart: string | null;
+            status: components["schemas"]["FixtureStatus"];
+            timezone: string | null;
+            title: string;
+            /** @enum {string} */
+            type: "fixture";
+        };
+        ThreadEventRef: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "fixture";
+        };
+        ThreadMessage: {
+            about: components["schemas"]["ThreadEventCard"] | null;
+            audienceCount: number | null;
+            author: components["schemas"]["ThreadPerson"];
+            authorSide: components["schemas"]["ThreadSide"];
+            body: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            readByOtherSide: boolean | null;
+            readCount: number | null;
+            replies: components["schemas"]["ThreadReply"][];
+            replyTo: {
+                /** Format: uuid */
+                messageId: string;
+                preview: string | null;
+                /** Format: uuid */
+                threadId: string;
+            } | null;
+            seq: number;
+            /** Format: uuid */
+            threadId: string;
+            withdrawn: boolean;
+            /** Format: date-time */
+            withdrawnAt: string | null;
+        };
+        ThreadMessageList: {
+            items: components["schemas"]["ThreadMessage"][];
+            lastSeq: number;
+        };
+        ThreadPerson: {
+            displayName: string;
+            /** Format: uuid */
+            personId: string;
+        };
+        ThreadReply: {
+            author: components["schemas"]["ThreadPerson"];
+            authorSide: components["schemas"]["ThreadSide"];
+            body: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            subject: components["schemas"]["ThreadPerson"] | null;
+            /** Format: uuid */
+            threadId: string;
+            withdrawn: boolean;
+        };
+        /** @enum {string} */
+        ThreadSide: "family" | "coach";
         TiebreakExplanation: {
             points: number;
             resolved: boolean;
@@ -72022,6 +77686,14 @@ export type components = {
             /** @enum {string} */
             status?: "active" | "retired";
         };
+        UpdateFacilityGateRequest: {
+            expectedRevision: number;
+            latitude?: number;
+            longitude?: number;
+            name?: string;
+            policyReferences?: string[];
+            reason?: string;
+        };
         UpdateFixtureRequest: {
             /** @enum {string} */
             action: "schedule" | "reschedule" | "postpone" | "unschedule" | "cancel" | "edit";
@@ -72115,6 +77787,27 @@ export type components = {
             status?: components["schemas"]["MessageTemplateStatus"];
             title?: string;
         };
+        UpdateNotificationSettingsRequest: {
+            expectedRevision?: number;
+            participants?: {
+                muted: boolean;
+                /** Format: uuid */
+                personId: string;
+            }[];
+            policyReferences?: string[];
+            quietHours?: {
+                enabled: boolean;
+                end?: string;
+                /** Format: uuid */
+                facilityId?: string;
+                start?: string;
+            };
+            reason?: string;
+            topics?: {
+                enabled: boolean;
+                topic: components["schemas"]["SwitchableNotificationTopic"];
+            }[];
+        };
         UpdateOfferingRequest: {
             activityType?: string;
             bookingTermsKey?: string | null;
@@ -72147,6 +77840,7 @@ export type components = {
             startsOn?: string;
         };
         UpdatePersonRequest: {
+            colour?: components["schemas"]["PersonColour"] | null;
             /** Format: date */
             dateOfBirth?: string | null;
             expectedRevision: number;
@@ -72259,6 +77953,12 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
             status?: components["schemas"]["TeamStatus"];
+        };
+        UpdateWaitlistSettingsRequest: {
+            autoOfferNext: boolean;
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason: string;
         };
         /** @enum {string} */
         UtilizationWeighting: "conflict_units" | "custom";
@@ -72422,6 +78122,8 @@ export type components = {
             expiredAt: string | null;
             /** Format: date-time */
             expiresAt: string;
+            extendedMinutes: number;
+            extensionCount: number;
             /** Format: uuid */
             holdId: string;
             /** Format: uuid */
@@ -72466,6 +78168,21 @@ export type components = {
             };
             items: components["schemas"]["WaitlistQueueItem"][];
             nextCursor: string | null;
+        };
+        WaitlistSettings: {
+            autoOfferNext: boolean;
+            canChange: boolean;
+            /** Format: date-time */
+            changedAt: string | null;
+            extension: {
+                maxExtensions: number;
+                maxTotalHours: number;
+                stepsHours: number[];
+            };
+            offerHours: number;
+            revision: number;
+            rulesEnabled: boolean;
+            storedAutoOfferNext: boolean;
         };
         WaitTeamEntryRequest: {
             /** Format: uuid */
@@ -72564,6 +78281,31 @@ export type components = {
             title: string;
             version: number;
         };
+        WalkTime: {
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            fromGateId: string | null;
+            /** Format: uuid */
+            fromResourceId: string | null;
+            /** Format: uuid */
+            id: string;
+            minutes: number;
+            revision: number;
+            /** Format: uuid */
+            toResourceId: string;
+        };
+        WalkTimeOutcome: {
+            walkTime: components["schemas"]["WalkTime"] | null;
+        };
+        WayfindingSpace: {
+            /** Format: uuid */
+            gateId: string | null;
+            gateRevision: number | null;
+            name: string;
+            /** Format: uuid */
+            resourceId: string;
+        };
         WebhookAccepted: {
             duplicate: boolean;
             /** Format: uuid */
@@ -72611,6 +78353,11 @@ export type components = {
             policyReferences?: string[];
             reason: string;
         };
+        WithdrawExpectedAbsenceRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason: string;
+        };
         WithdrawRecommendationRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -72635,6 +78382,11 @@ export type components = {
             expectedRevision: number;
             policyReferences?: string[];
             reason: string;
+        };
+        WithdrawThreadMessageRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
         };
         WithdrawWaitlistRequest: {
             expectedRevision?: number;
@@ -72666,6 +78418,12 @@ export type components = {
             side: "home" | "away" | null;
             /** Format: uuid */
             teamEntryId: string | null;
+        };
+        YearSummaryDocumentRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+            year: number;
         };
         YouthFeedback: {
             assessments: {

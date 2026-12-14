@@ -34,10 +34,17 @@ export interface DownloadedFile {
   correlationId: string | null;
 }
 
-/** `attachment; filename="report.csv"` to `report.csv`; only safe characters are kept. */
+/** A record id inside a file name: people read the name, so one that carries an id is not used. */
+const ID_IN_NAME = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
+
+/**
+ * `attachment; filename="report.csv"` to `report.csv`; only safe characters are kept. A name that
+ * carries a record id falls back to the screen's report-and-day name (walkthrough wording).
+ */
 export function filenameFrom(disposition: string | null, fallback: string): string {
   const match = disposition ? /filename="?([^";]+)"?/i.exec(disposition) : null;
-  const raw = match?.[1] ?? fallback;
+  const given = match?.[1];
+  const raw = given && !ID_IN_NAME.test(given) ? given : fallback;
   const safe = raw.replace(/[^A-Za-z0-9._-]/g, '_');
   return safe.length > 0 ? safe : fallback;
 }

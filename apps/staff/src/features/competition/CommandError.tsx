@@ -13,12 +13,14 @@
  * - validation and eligibility: the code, the API's message, and each field message or reason;
  * - anything else: code, safe message, correlation reference and the API's recovery action.
  */
+import { queueLabel } from '../../ui/codes';
 import { presentationForError, type ApiError } from '@sportspark/api-client';
 import { Button } from '../../ui/Button';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { ISSUE_SEVERITY, humanizeCode } from './labels';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 interface FieldIssue {
   path: string;
@@ -83,7 +85,7 @@ export function ReasonList({
               <span className="caption">Code: {humanizeCode(reason.code)}</span>
               {reason.responsibleRole ? (
                 <span className="caption">
-                  Resolved by: {humanizeCode(reason.responsibleRole)}
+                  Resolved by: {queueLabel(reason.responsibleRole)}
                   {reason.requiredAction ? `. Required action: ${reason.requiredAction}` : ''}
                 </span>
               ) : null}
@@ -130,10 +132,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
           Someone else changed this record since it was loaded. Reload to see the current version;
           what you typed is kept.
         </p>
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
         {onReload ? <Button onClick={onReload}>Reload</Button> : null}
       </section>
     );
@@ -159,10 +158,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
           </ul>
         ) : null}
         <ReasonList reasons={reasons} label="Eligibility reasons" />
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
       </section>
     );
   }

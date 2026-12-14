@@ -166,8 +166,8 @@ export function ProgramForm({
       </div>
       <TextArea label="Description" value={description} onChange={setDescription} />
       <p className="caption">
-        Age bands are entered per program; the approved youth bands and staffing are pending{' '}
-        {PENDING.youthStaffing.ids.join(', ')} (owner: {PENDING.youthStaffing.owner}).
+        Age bands are entered per program; the approved youth bands and staffing are pending a
+        decision (owner: {PENDING.youthStaffing.owner}).
       </p>
       <div className="rf-actions">
         <Button type="submit" busy={busy} disabled={disabled}>
@@ -474,8 +474,8 @@ function ReadinessRail({
           <p className="caption">
             Enrolled by age:{' '}
             {totals.ages.map((a) => `${ageLabel(a.ageYears)}: ${a.count}`).join(' · ')}. Ages are
-            counted in whole years on each offering&rsquo;s reference date; age bands are pending{' '}
-            {PENDING.youthStaffing.ids.join(', ')}.
+            counted in whole years on each offering&rsquo;s reference date; age bands are pending a
+            decision.
           </p>
         ) : null}
         {enrollmentUnavailable && !enrollment ? (
@@ -546,7 +546,7 @@ export function ProgramsScreen() {
         eyebrow={eyebrow}
         title="Programs and camps"
         titleId="programs-title"
-        intro="Reusable program definitions. Dated offerings, sessions, prices and publication are set up inside each program (SPK-CAT-001)."
+        intro="Reusable program definitions. Dated offerings, sessions, prices and publication are set up inside each program."
         actions={
           <span className="programs-head-actions">
             <Segmented
@@ -594,8 +594,8 @@ export function ProgramsScreen() {
           <LoadMore pages={programs} label="programs" />
           {capacity.moreOfferings ? (
             <p className="caption">
-              Capacity is summed over the first 200 offerings the API listed; open a program for all
-              of its offerings.
+              Capacity is summed over the first 200 offerings the system listed; open a program for
+              all of its offerings.
             </p>
           ) : null}
         </div>

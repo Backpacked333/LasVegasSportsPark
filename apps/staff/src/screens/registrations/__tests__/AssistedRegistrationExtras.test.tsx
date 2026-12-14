@@ -104,8 +104,8 @@ describe('SCR-S-25 assisted registration: tier, days, add-ons and uniform', () =
     const f = await chooseOffering(user);
     const tier = await f.findByLabelText(/^Price tier/);
     // The proposed rules are named with their decision records.
-    expect(f.getByText(/pending DEC-097/)).toBeInTheDocument();
-    expect(f.getByText(/pending DEC-101/)).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     expect(
       within(tier).getByRole('option', { name: 'Two days: $130.00, 2 days of your choice' }),
     ).toBeInTheDocument();

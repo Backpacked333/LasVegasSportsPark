@@ -15,6 +15,7 @@
  * (the bracket then waits), and the API's SHOOTOUT_NOT_ALLOWED refusal is shown on the field.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -41,8 +42,9 @@ import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { fixtureTitle } from './FixtureScreen';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Revision = Schema<'ResultRevision'>;
 type Fixture = Schema<'FixtureDetail'>;
@@ -345,7 +347,7 @@ function ReturnAction({ revision }: { revision: Revision }) {
         </Button>
       </div>
       {returnResult.status === 'success' && returnResult.data ? (
-        <SuccessNote>{`Result ${returnResult.data.status}: returned for correction`}</SuccessNote>
+        <SuccessNote>{`Result ${plainWords(returnResult.data.status)}: returned for correction`}</SuccessNote>
       ) : null}
       <CommandError
         error={returnResult.error}
@@ -634,7 +636,7 @@ function ResultForm({
         </CommandButton>
       </div>
       {command.status === 'success' && command.data ? (
-        <SuccessNote>{`Revision ${command.data.revisionNo} ${command.data.status}`}</SuccessNote>
+        <SuccessNote>{`Revision ${command.data.revisionNo} ${plainWords(command.data.status)}`}</SuccessNote>
       ) : null}
       {baseChanged ? (
         <p className="error-text" role="alert" data-testid="correction-base-changed">
@@ -652,7 +654,7 @@ function ResultForm({
               : ''}
             . Before then only a forfeit, a cancellation or a postponement can be recorded.
           </p>
-          <p className="caption">Error code: INVALID_TRANSITION (FIXTURE_NOT_STARTED)</p>
+          <ErrorReference error={{ code: 'INVALID_TRANSITION' }} detail="FIXTURE_NOT_STARTED" />
         </section>
       ) : (
         <CommandError error={command.error} onRetry={submit} />
@@ -687,12 +689,13 @@ function RevisionCard({
           <span className="caption">{RESULT_CLASSIFICATION[revision.classification]}</span>
         </span>
         <span className="caption">
-          Submitted by {revision.submittedBy.actorLabel}
+          Submitted by <ActorName actor={revision.submittedBy} />
           {revision.submittedAt ? ` ${formatInstant(revision.submittedAt)}` : ''}
         </span>
         {revision.publishedBy ? (
           <span className="caption">
-            Published by {revision.publishedBy.actorLabel} {formatInstant(revision.publishedAt)}
+            Published by <ActorName actor={revision.publishedBy} />{' '}
+            {formatInstant(revision.publishedAt)}
           </span>
         ) : null}
         {revision.reason ? <span>Correction reason: {revision.reason}</span> : null}

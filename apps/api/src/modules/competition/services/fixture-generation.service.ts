@@ -980,7 +980,7 @@ export function assertSpecificationConsistent(
   const expected = (teams - 1) * spec.opponentFrequency;
   if (spec.gamesPerTeam !== expected) {
     throw errors.validation(
-      `${teams} teams meeting ${spec.opponentFrequency} time(s) play ${expected} games each, not ${spec.gamesPerTeam}.`,
+      `${teams} teams meeting ${spec.opponentFrequency} ${spec.opponentFrequency === 1 ? 'time' : 'times'} play ${expected} games each, not ${spec.gamesPerTeam}.`,
       {
         code: 'games_per_team_inconsistent',
         teams,

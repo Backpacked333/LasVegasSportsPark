@@ -16,6 +16,7 @@ import {
   oneFacilityMe,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
 const POLICY = '0192f1a0-0000-7000-8000-0000000003a1';
@@ -75,7 +76,7 @@ describe('SCR-S-28 care notes on the scan', () => {
         },
       },
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const people = await typeAndScan(user);
     const alex = within(people).getByRole('listitem', { name: 'Alex Rivera' });
     const notes = within(alex).getByRole('list', { name: 'Care notes for Alex Rivera' });
@@ -94,7 +95,7 @@ describe('SCR-S-28 care notes on the scan', () => {
         'POST /passes/scan': { status: 200, body: scanWithNotes(null) },
       },
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const people = await typeAndScan(user);
     const alex = within(people).getByRole('listitem', { name: 'Alex Rivera' });
     expect(within(alex).getByText('Care notes are not shown to your role.')).toBeInTheDocument();
@@ -186,14 +187,14 @@ describe('SCR-S-28 missing form at the desk', () => {
         },
       },
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await typeAndScan(user);
     await user.click(
       screen.getByRole('checkbox', { name: 'Check Alex Rivera in to Junior skills' }),
     );
     await user.click(screen.getByRole('button', { name: 'Record selected' }));
     const missing = await screen.findByRole('group', { name: 'Missing form' });
-    expect(within(missing).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectDecisions(missing, 'DEC-012', 'DEC-062');
     expect(within(missing).getByText(/No override is offered/)).toBeInTheDocument();
     await user.click(within(missing).getByRole('button', { name: 'Sign on this tablet' }));
     const tablet = await screen.findByRole('group', {
@@ -240,7 +241,7 @@ describe('SCR-S-28 camera scanning', () => {
     const app = createTestApp({
       routes: { 'GET /me': oneFacilityMe(), 'GET /facilities/{id}/occupancy': occupancy },
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     expect(await screen.findByTestId('camera-unsupported')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Scan with camera/ })).toBeNull();
     expect(screen.getByLabelText('Pass reference')).toBeInTheDocument();
@@ -267,7 +268,7 @@ describe('SCR-S-28 camera scanning', () => {
         'POST /passes/scan': { status: 200, body: householdScan() },
       },
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await user.click(await screen.findByRole('button', { name: /Scan with camera/ }));
     expect(
       await screen.findByRole('list', { name: 'People on this pass' }, { timeout: 3000 }),

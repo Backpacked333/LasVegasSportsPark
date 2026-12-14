@@ -224,8 +224,13 @@ export const LEDGER_ACCOUNTS: readonly { value: Schema<'LedgerAccount'>; label: 
   { value: 'fees_payable', label: 'Fees payable' },
 ];
 
-/** "Point-of-sale revenue (pos_revenue)"; an account the client does not know keeps its code. */
+/**
+ * "Point-of-sale revenue": the account's name, never its key (walkthrough wording, SPK-UX-010). An
+ * account the client does not know yet is written out from its key ("gift_cards" -> "Gift cards").
+ */
 export function ledgerAccountLabel(account: string): string {
   const known = LEDGER_ACCOUNTS.find((a) => a.value === account);
-  return known ? `${known.label} (${account})` : account;
+  if (known) return known.label;
+  const words = account.replace(/[_.-]+/gu, ' ').trim();
+  return words ? `${words[0]!.toUpperCase()}${words.slice(1)}` : 'An account';
 }

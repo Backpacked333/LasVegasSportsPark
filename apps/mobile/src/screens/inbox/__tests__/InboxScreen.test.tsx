@@ -52,6 +52,8 @@ describe('SCR-C-06 InboxScreen', () => {
 
     expect(await screen.findByText('Kickoff moved')).toBeOnTheScreen();
     expect(screen.getByLabelText('Unread')).toBeOnTheScreen();
+    // Handoff M 2d: unread is the dot (named "Unread"), not a badge with the word.
+    expect(screen.queryByText('Unread')).toBeNull();
     expect(screen.getByText('Updated just now')).toBeOnTheScreen();
 
     const request = app.fake.requests[0];
@@ -488,7 +490,8 @@ describe('SCR-C-06 InboxScreen: reading, acknowledging, revocation and replaced 
     expect(
       await screen.findByRole('button', { name: 'Kit for Saturday, For: You, Sam, Unread' }),
     ).toBeOnTheScreen();
-    expect(screen.getByText('For: You, Sam')).toBeOnTheScreen();
+    // Handoff M 2d: on screen the names lead the notice's one line ("You, Sam · …").
+    expect(screen.getByText(/^You, Sam · /)).toBeOnTheScreen();
     expect(screen.queryByText(/Morgan/)).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/people/{id}')).toBe(false);
   });

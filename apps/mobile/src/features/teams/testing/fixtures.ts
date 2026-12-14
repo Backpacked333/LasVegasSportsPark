@@ -332,6 +332,7 @@ export function me(overrides: Partial<Schema<'Me'>> = {}): Schema<'Me'> {
       givenName: 'Casey',
       familyName: 'Captain',
       dateOfBirth: null,
+      colour: null,
       status: 'active',
       mergedIntoPersonId: null,
       revision: 1,
@@ -456,6 +457,7 @@ export function fixtureDetail(
     responses: [],
     rosterStatus: null,
     venue: null,
+    playersNeeded: null,
     ...overrides,
   };
 }

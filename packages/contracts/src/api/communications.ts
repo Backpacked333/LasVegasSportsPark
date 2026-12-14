@@ -38,6 +38,10 @@ export const NotificationKindSchema = z
     // SPK-COMP-006: a place offered to a waiting team, and the team's waiting state (migration 1014)
     'team_place_offer',
     'team_waiting_list',
+    // S 4d (SPK-DISC-001, SPK-COMMS-002): a child's guardians hear about an injury report (migration 1072)
+    'injury_report',
+    // SPK-COMMS-010 (proposed amendment PA-12): a new message in a thread with a coach (migration 1074)
+    'thread_message',
   ])
   .openapi('NotificationKind');
 export type NotificationKindValue = z.infer<typeof NotificationKindSchema>;
@@ -436,11 +440,33 @@ export const DeliveryAttemptSchema = z
   .openapi('DeliveryAttempt');
 export type DeliveryAttempt = z.infer<typeof DeliveryAttemptSchema>;
 
+/**
+ * SPK-COMMS-011 (proposed amendment PA-20): delivery followed the recipient's own choice. A
+ * channel the notice was not sent on (its topic switched off, or the participant muted), or an
+ * attempt held until the end of the recipient's quiet hours. A fact: never changed.
+ */
+export const DeliveryPreferenceDecisionSchema = z
+  .object({
+    id: z.uuid(),
+    recipientId: z.uuid(),
+    channel: DeliveryChannelSchema,
+    decision: z.enum(['not_sent', 'held']),
+    reason: z.enum(['topic_off', 'participant_muted', 'quiet_hours']),
+    topic: z.enum(['reminders', 'coach_requests', 'results', 'new_programs']),
+    attemptId: z.uuid().nullable(),
+    heldUntil: Instant.nullable(),
+    decidedAt: Instant,
+  })
+  .openapi('DeliveryPreferenceDecision');
+export type DeliveryPreferenceDecision = z.infer<typeof DeliveryPreferenceDecisionSchema>;
+
 export const NotificationDeliveriesSchema = z
   .object({
     notification: NotificationSchema,
     recipients: z.array(NotificationRecipientSchema),
     attempts: z.array(DeliveryAttemptSchema),
+    /** Empty unless the organization uses notice topics (capability `notification_topics`). */
+    preferenceDecisions: z.array(DeliveryPreferenceDecisionSchema),
   })
   .openapi('NotificationDeliveries');
 export type NotificationDeliveries = z.infer<typeof NotificationDeliveriesSchema>;

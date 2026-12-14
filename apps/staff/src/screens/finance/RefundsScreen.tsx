@@ -11,6 +11,7 @@
  * Refund eligibility and amounts are pending DEC-009 (owner Finance): staff enter the amount; no
  * policy is computed here.
  */
+import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -70,8 +71,8 @@ function RequestRefund({ paymentId, currency }: { paymentId: string; currency: s
       <h3 id="request-refund-title">Request a refund</h3>
       <p className="caption">
         The amount is reserved before the refund runs; a concurrent request cannot reserve the same
-        funds. Refund eligibility and amounts are pending {PENDING.refundsCreditsCash.ids[0]}{' '}
-        (owner: {PENDING.refundsCreditsCash.owner}).
+        funds. Refund eligibility and amounts are pending a decision (owner:{' '}
+        {PENDING.refundsCreditsCash.owner}).
       </p>
       <form
         noValidate
@@ -165,7 +166,10 @@ export function RefundsScreen() {
                 items={[
                   ['Amount', formatMoney(data.amountMinor, data.currency)],
                   ['Still refundable', formatMoney(data.refundableMinor, data.currency)],
-                  ['Provider reference', data.providerReference ?? 'None recorded'],
+                  [
+                    'Provider reference',
+                    <ProviderReference key="ref" reference={data.providerReference} />,
+                  ],
                 ]}
               />
               <Link to={`/finance/payments/${data.id}`}>Open the payment attempt</Link>

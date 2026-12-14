@@ -18,6 +18,8 @@ import {
   season,
 } from '../../../features/competition/__tests__/fixtures';
 import { describeCriteria } from '../SeasonScreen';
+import { expectDecisions } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const routes = {
   'GET /seasons/{id}': ok(season()),
@@ -38,7 +40,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
       within(list).getByRole('link', { name: 'Generate fixtures for Division A' }),
     ).toHaveAttribute('href', `/leagues/divisions/${ID.division}/fixture-generation`);
     // DEC-048 approved combinations are pending: named, not invented.
-    expect(screen.getByText(/depends on DEC-048/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-048');
     expect(screen.getByRole('navigation', { name: 'Season screens' })).toBeInTheDocument();
   });
 
@@ -107,7 +109,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     render(app.at(`/leagues/seasons/${ID.season}`));
     await user.click(await screen.findByRole('button', { name: 'Open the season' }));
     expect(await screen.findByText('This record changed')).toBeInTheDocument();
-    expect(screen.getByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
       expect(

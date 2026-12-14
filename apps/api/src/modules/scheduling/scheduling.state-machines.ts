@@ -1,5 +1,10 @@
 import { defineStateMachine } from '@sportspark/contracts';
-import type { ClosureStatus, EventStatus, ScheduleDraftStatus } from '@sportspark/db';
+import type {
+  ClosureStatus,
+  EventStatus,
+  ScheduleDraftStatus,
+  SlotHoldStatus,
+} from '@sportspark/db';
 
 /**
  * Scheduling lifecycles (§4.6 "each command must define allowed source state"). The database check
@@ -64,5 +69,24 @@ export const ScheduleDraftMachine = defineStateMachine<ScheduleDraftStatus, Sche
     },
     published: {},
     discarded: {},
+  },
+});
+
+/**
+ * SPK-SCHED-011 (proposed amendment PA-18; migration 0310 lists the same states): a slot hold is
+ * `active` until it is released by a person, expires by itself or is consumed by the booking
+ * created from it. Keeping it (`extend`) leaves it active with a later expiry.
+ */
+export type SlotHoldEvent = 'extend' | 'release' | 'expire' | 'consume';
+export const SlotHoldMachine = defineStateMachine<SlotHoldStatus, SlotHoldEvent>({
+  name: 'SlotHold',
+  initial: 'active',
+  states: ['active', 'released', 'expired', 'consumed'],
+  terminal: ['released', 'expired', 'consumed'],
+  transitions: {
+    active: { extend: 'active', release: 'released', expire: 'expired', consume: 'consumed' },
+    released: {},
+    expired: {},
+    consumed: {},
   },
 });

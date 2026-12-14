@@ -19,8 +19,10 @@ import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useRefetch } from '../../features/competition/feedback';
 import { useApp, useNow } from '../../providers/AppProviders';
-import { formatInstant, shortRef } from '../../features/competition/format';
+import { formatInstant } from '../../features/competition/format';
 import { ISSUE_SEVERITY, READINESS_STATUS, humanizeCode } from '../../features/competition/labels';
+import { codeLabel } from '../../ui/codes';
+import { RecordRef } from '../../ui/RecordRef';
 import {
   effectiveCounts,
   effectiveReadiness,
@@ -319,7 +321,7 @@ export function ReadinessPanel({
             const c = READINESS_STATUS[check.status];
             return (
               <li key={check.name}>
-                {humanizeCode(check.name)}: <StatusBadge tone={c.tone} label={c.label} />
+                {codeLabel(check.name)}: <StatusBadge tone={c.tone} label={c.label} />
                 {check.issueCount > 0
                   ? ` (${check.issueCount} ${check.issueCount === 1 ? 'issue' : 'issues'})`
                   : ''}
@@ -343,8 +345,7 @@ export function ReadinessPanel({
                     <div>
                       <dt>Source record</dt>
                       <dd>
-                        {humanizeCode(issue.source.type)}
-                        {issue.source.id ? ` ${shortRef(issue.source.id)}` : ''}
+                        <RecordRef type={issue.source.type} id={issue.source.id ?? ''} />
                       </dd>
                     </div>
                     <div>

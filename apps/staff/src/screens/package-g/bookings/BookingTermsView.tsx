@@ -108,7 +108,7 @@ export function BookingTermsView({
     return (
       <p>
         <StatusBadge tone="warning" label="No approved booking terms" /> Not bookable until the
-        finance operator approves its booking terms (POL-040).
+        finance operator approves its booking terms.
       </p>
     );
   }

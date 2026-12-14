@@ -119,6 +119,21 @@ export const EntryActions = defineActions({
     allowSelf: true,
     requirements: ['SPK-ENTRY-005'],
   },
+  recordExpectedAbsence: {
+    id: 'entry.record_expected_absence',
+    description:
+      'Note that a participant is not coming to an activity, as told to the desk, and take the note back',
+    staffRoles: DESK,
+    capability: 'expected_absence',
+    requirements: ['SPK-ENTRY-009'],
+  },
+  readExpectedAbsences: {
+    id: 'entry.read_expected_absences',
+    description:
+      'Read who is noted not coming to an activity, with the reason and who told staff (desk staff)',
+    staffRoles: DESK,
+    requirements: ['SPK-ENTRY-009'],
+  },
   readAssignedAttendance: {
     id: 'entry.read_assigned_attendance',
     description: 'Read attendance of an activity the coach or official is assigned to',

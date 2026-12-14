@@ -169,6 +169,49 @@ describe('Season home (SCR-S-08, SCR-S-10, SCR-S-13)', () => {
   });
 });
 
+describe('Season home: games already played (walkthrough issue 3)', () => {
+  it('SPK-READY-002: a game played in the last hours reads "Game played", never "Blocked", and its readiness is not read', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /seasons/{id}': ok(season({ status: 'active' })),
+        'GET /divisions': ok([division()]),
+        'GET /rule-sets/{id}': ok(ruleSet()),
+        'GET /seasons/{id}/standings': dividedStandings(() => standings()),
+        'GET /seasons/{id}/fixtures': ok(
+          page([fixture({ status: 'played', scheduledStart: '2026-10-24T10:00:00.000Z' })]),
+        ),
+        'GET /seasons/{id}/readiness': ok({
+          seasonId: ID.season,
+          evaluatedAt: '2026-10-24T11:59:00.000Z',
+          items: [
+            {
+              fixtureId: ID.fixture,
+              status: 'blocked',
+              blockingCount: 1,
+              unknownCount: 0,
+              warningCount: 0,
+              checks: [{ name: 'officials', status: 'blocked', issueCount: 1 }],
+            },
+          ],
+        }),
+        'GET /seasons/{id}/result-revisions': ok(page([])),
+        'GET /seasons/{id}/results-awaiting': ok({
+          seasonId: ID.season,
+          evaluatedAt: '2026-10-24T11:59:00.000Z',
+          truncated: false,
+          items: [],
+        }),
+        'GET /exceptions': ok(page([])),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const games = await screen.findByRole('list', { name: 'Games in the next 24 hours' });
+    expect(await within(games).findByText('Game played')).toBeInTheDocument();
+    expect(within(games).queryByText('Blocked')).toBeNull();
+    expect(app.fake.requests.filter((r) => r.route === '/fixtures/{id}/readiness')).toHaveLength(0);
+  });
+});
+
 describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-002, SPK-UX-006)', () => {
   const T0 = '2026-10-24T11:59:00.000Z';
   const base = {

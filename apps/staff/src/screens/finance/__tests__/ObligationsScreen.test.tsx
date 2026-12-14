@@ -89,7 +89,24 @@ describe('SCR-S-35 ObligationsScreen', () => {
     expect(within(individual!).getByText('open')).toBeInTheDocument();
     expect(await within(team!).findByText('Riverside Rovers')).toBeInTheDocument();
     expect(within(team!).queryByText('Excess held per the overpayment policy')).toBeNull();
-    expect(screen.getByText(/pending DEC-008, DEC-073/)).toBeInTheDocument();
+    expect(screen.getByText(/pending a decision/)).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
+  });
+
+  it("tour issue 5 (SPK-SCHED-008): a due date is the facility's day, the day the family's app shows, never the UTC day", async () => {
+    const app = createTestApp({
+      routes: routes({
+        // 18:00 on Thu 17 Dec in Los Angeles is 02:00 UTC on Fri 18 Dec.
+        'GET /obligations': ok({
+          items: [obligation({ dueAt: '2026-12-18T02:00:00.000Z' })],
+          nextCursor: null,
+        }),
+      }),
+    });
+    render(app.at('/finance/obligations'));
+    const list = await screen.findByRole('list', { name: 'Obligations' });
+    await waitFor(() => expect(list).toHaveTextContent(/due Thu, Dec 17, 2026, 6:00 PM PST/));
+    expect(list).not.toHaveTextContent('Dec 18');
+    expect(list).not.toHaveTextContent('UTC');
   });
 
   it('narrows to one customer by reference', async () => {
@@ -213,9 +230,10 @@ describe('SCR-S-35 ObligationsScreen', () => {
       within(live).getByText('Attempt unknown: reconcile before any retry'),
     ).toBeInTheDocument();
     expect(within(live).getByText(/2 hours ago\): do not take payment again/)).toBeInTheDocument();
-    // Money records carry no facility: the time is UTC, named.
+    // Money records carry no facility: the time is in the viewer's facility zone, named, never
+    // UTC (tour issue 4).
     expect(
-      within(live).getByText(/Outcome unknown since Sat, Oct 24, 2026, 10:00 AM UTC/),
+      within(live).getByText(/Outcome unknown since Sat, Oct 24, 2026, 3:00 AM PDT/),
     ).toBeInTheDocument();
     expect(within(live).getByRole('link', { name: 'Open the payment attempt' })).toHaveAttribute(
       'href',
@@ -240,7 +258,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     expect(within(list).getByText('Fulfillment recovery required')).toBeInTheDocument();
     expect(within(list).getByText('Payment paid')).toBeInTheDocument();
     expect(within(list).getByText(/Owner: finance operator\s+queue/)).toBeInTheDocument();
-    expect(within(list).getByRole('link', { name: /^Order 0192f1a0: \$125\.00/ })).toHaveAttribute(
+    expect(within(list).getByRole('link', { name: /^Order of \$125\.00/ })).toHaveAttribute(
       'href',
       `/finance/orders/${ORDER_ID}`,
     );
@@ -280,7 +298,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     render(app.at(`/finance/orders/${ORDER_ID}`));
     expect(await screen.findByRole('table', { name: 'Order lines' })).toBeInTheDocument();
     const obligations = await screen.findByRole('list', { name: 'Obligations of the order' });
-    expect(within(obligations).getByRole('link', { name: 'Obligation 0192f1a0' })).toHaveAttribute(
+    expect(within(obligations).getByRole('link', { name: 'Open the obligation' })).toHaveAttribute(
       'href',
       `/finance/obligations/${OBLIGATION_ID}`,
     );
@@ -346,7 +364,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the customer' }),
     );
-    expect(screen.getByLabelText('Customer reference')).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText('Customer reference')).toHaveAttribute('data-person-id', ADULT_ID);
     await waitFor(() =>
       expect(
         app.fake.requests.filter((r) => r.route === '/obligations').at(-1)?.query,

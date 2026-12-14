@@ -54,6 +54,7 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
   const assignments: AssignmentCheckPort = {
     isAcceptedOfficial: async (_organizationId, fixture, personId) =>
       accepted.has(`${fixture}:${personId}`),
+    sessionCoverage: async () => null,
   };
 
   async function teamOf(name: string): Promise<Team> {
@@ -103,6 +104,8 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
     t = await competitionTestApp({
       providers: [{ provide: ASSIGNMENT_CHECK_IMPL, useValue: assignments }],
     });
+    // PA-14 (DEC-064): the tentative answer is a per-organization switch; these tests use it.
+    await t.enableCapability('tentative_rsvp');
     leagueManager = await staffMember(t, ['league_manager']);
     frontDesk = await staffMember(t, ['front_desk']);
     official = await staffMember(t, ['official']);

@@ -27,6 +27,7 @@ import { sql, type SqlBool } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
+  CapabilityService,
   CLOCK,
   DATABASE,
   Outbox,
@@ -99,6 +100,7 @@ export class PeopleService implements PersonDirectoryPort {
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   /**
@@ -194,6 +196,8 @@ export class PeopleService implements PersonDirectoryPort {
           return this.detail(trx, organizationId, id);
         }
       }
+      // SPK-IAM-008 (proposed amendment PA-21): a chosen colour is a new commitment of the rule.
+      if (input.colour) await this.capabilities.require(organizationId, 'person_colours', trx);
       await trx
         .insertInto('persons')
         .values({
@@ -207,6 +211,7 @@ export class PeopleService implements PersonDirectoryPort {
           created_by: json(snapshotActor(principal)),
           created_by_person_id: createdByPersonId,
           merged_into_person_id: null,
+          colour: input.colour ?? null,
         })
         .execute();
       for (const contact of input.contactPoints) {
@@ -330,6 +335,13 @@ export class PeopleService implements PersonDirectoryPort {
         // POST /staff-memberships/{id}/end and to taking over a staff login.
         await requireStaffLoginAuthority(this.authorization, trx, principal, organizationId, id);
       }
+      // SPK-IAM-008 (proposed amendment PA-21): choosing, changing or clearing the colour is
+      // refused while the organization has not turned person colours on; sending the stored
+      // value back (a form that echoes the record) changes nothing and needs no switch.
+      const colour = input.colour === undefined ? current.colour : input.colour;
+      if (colour !== current.colour) {
+        await this.capabilities.require(organizationId, 'person_colours', trx);
+      }
       const result = await trx
         .updateTable('persons')
         .set({
@@ -337,6 +349,7 @@ export class PeopleService implements PersonDirectoryPort {
           family_name: input.familyName ?? current.family_name,
           date_of_birth: dateOfBirth,
           status: input.status ?? current.status,
+          colour,
           revision: current.revision + 1,
         })
         .where('organization_id', '=', organizationId)
@@ -632,7 +645,7 @@ export class PeopleService implements PersonDirectoryPort {
     if (unique.length === 0) return [];
     const rows = await this.db
       .selectFrom('persons')
-      .select(['id', 'given_name', 'family_name', 'kind', 'merged_into_person_id'])
+      .select(['id', 'given_name', 'family_name', 'kind', 'merged_into_person_id', 'colour'])
       .where('organization_id', '=', organizationId)
       .where('id', 'in', unique)
       .execute();
@@ -655,6 +668,7 @@ export class PeopleService implements PersonDirectoryPort {
         familyName: row.family_name,
         displayName: displayNameOf(row.given_name, row.family_name),
         kind: row.kind,
+        colour: row.colour,
       });
     }
     return items;
@@ -771,7 +785,7 @@ export class PeopleService implements PersonDirectoryPort {
     if (ids.length === 0) return names;
     const rows = await (trx ?? executorFor(this.db))
       .selectFrom('persons')
-      .select(['id', 'given_name', 'family_name', 'kind'])
+      .select(['id', 'given_name', 'family_name', 'kind', 'colour'])
       .where('organization_id', '=', organizationId)
       .where('id', 'in', ids)
       .execute();
@@ -782,6 +796,7 @@ export class PeopleService implements PersonDirectoryPort {
         familyName: row.family_name,
         displayName: displayNameOf(row.given_name, row.family_name),
         kind: row.kind,
+        colour: row.colour,
       });
     }
     return names;

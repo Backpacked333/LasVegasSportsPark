@@ -22,6 +22,7 @@ import { gateTitle, roleLabel } from '../../features/insight-admin/labels';
 import { Icon, type IconName } from '../../ui/Icon';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { withoutCodes } from '../../ui/codes';
 import { useNow } from '../../providers/AppProviders';
 import './admin.css';
 import { DefaultCurrencyCard } from './DefaultCurrencyCard';
@@ -138,7 +139,7 @@ function CapabilitiesCard() {
           query={capabilities}
           label="capability switches"
           isEmpty={(data) => data.items.length === 0}
-          empty={{ title: 'No capabilities', description: 'The API reports no switches.' }}
+          empty={{ title: 'No capabilities', description: 'The system reports no switches.' }}
         >
           {(data) => (
             <ul className="adm-switches" aria-label="Capability switches">
@@ -146,7 +147,7 @@ function CapabilitiesCard() {
                 <li key={c.capability}>
                   <span className="row-text">
                     <span className="row-title">{capabilityLabel(c.capability)}</span>
-                    <span className="caption">{c.description}</span>
+                    <span className="caption">{withoutCodes(c.description)}</span>
                   </span>
                   <span className="adm-switch" data-on={c.enabled} aria-hidden="true">
                     <span />
@@ -197,7 +198,9 @@ function IntegrationsCard() {
                     </span>
                   </span>
                   {/* The register's only status: the provider is not chosen (§5.2). */}
-                  <StatusBadge tone="pending" label={`Waiting on ${g.decisionRef}`} />
+                  <span data-decisions={g.decisionRef}>
+                    <StatusBadge tone="pending" label="Provider not chosen yet" />
+                  </span>
                 </li>
               ))}
             </ul>

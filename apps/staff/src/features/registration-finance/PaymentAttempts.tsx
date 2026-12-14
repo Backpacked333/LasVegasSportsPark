@@ -13,9 +13,11 @@ import { useNow } from '../../providers/AppProviders';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatInstant, formatMoney, humanize, shortRef } from './format';
-import { PAYMENT_STATUS } from './labels';
+import { formatMoney, humanize } from './format';
+import { PAYMENT_STATUS, purposeWords } from './labels';
 import { PersonName } from './names';
+import { useInstant } from './facilities';
+import { providerLabel } from '../../ui/codes';
 
 type Attempt = Schema<'PaymentAttempt'>;
 
@@ -28,13 +30,14 @@ export interface PaymentFilter {
 }
 
 function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boolean }) {
+  const instant = useInstant();
   const now = useNow();
   return (
     <li>
       <div className="row-text">
         <Link className="row-title" to={`/finance/payments/${attempt.id}`}>
-          {formatMoney(attempt.amountMinor, attempt.currency)} · {humanize(attempt.purpose)} ·
-          attempt {shortRef(attempt.id)}
+          {formatMoney(attempt.amountMinor, attempt.currency)} · {purposeWords(attempt.purpose)}{' '}
+          payment attempt
         </Link>
         <span className="caption">
           {showPayer ? (
@@ -42,12 +45,12 @@ function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boole
               Payer <PersonName id={attempt.payerPersonId} fallback="Payer" /> ·{' '}
             </>
           ) : null}
-          {attempt.provider} · created {formatInstant(attempt.createdAt, 'UTC')}
+          {providerLabel(attempt.provider)} · created {instant(attempt.createdAt)}
           {attempt.evidenceSource ? ` · evidence ${humanize(attempt.evidenceSource)}` : ''}
         </span>
         {attempt.status === 'unknown' ? (
           <span>
-            Unknown since {formatInstant(attempt.unknownSince, 'UTC')}
+            Unknown since {instant(attempt.unknownSince)}
             {attempt.unknownSince ? ` (${formatAge(new Date(attempt.unknownSince), now)})` : ''}:
             reconcile before anything else; do not take payment again. Owner: finance operator
             queue.
@@ -95,8 +98,7 @@ export function PaymentAttemptList({
             {items.some((a) => a.status === 'unknown') ? (
               <p data-testid="state-recovery">
                 <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" /> Do
-                not take payment again: reconcile the attempt from provider evidence first
-                (SPK-PAY-007).
+                not take payment again: reconcile the attempt from provider evidence first.
               </p>
             ) : null}
             <ul className="list" aria-label={label}>

@@ -4,7 +4,10 @@ import { z } from './zod';
 /**
  * Conditional capabilities (§1.6, §6.5 Package G; K-12, IF-30). Whether the complex uses each one
  * is pending: DEC-016 decides applicability for all of them, and most have their own Register E
- * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10). A capability is a per-organization switch that defaults to off; only
+ * record (DEC-072 to DEC-082; DEC-095 to DEC-104 for the proposed amendments PA-01 to PA-10;
+ * DEC-108 for PA-12; DEC-064 and DEC-112 for PA-14 and PA-15; DEC-116 to DEC-118 for PA-16 and
+ * PA-17; DEC-120 to DEC-123 for PA-18 and PA-19; DEC-124 to DEC-127 for PA-20 to PA-22). A
+ * capability is a per-organization switch that defaults to off; only
  * a system administrator changes it, naming one of its applicability references, and every change
  * is audited and kept in an append-only history (migration 0011).
  *
@@ -41,6 +44,20 @@ export const CAPABILITY_IDS = [
   'open_amount_lines',
   'rental_rosters',
   'team_waitlist',
+  'coach_messaging',
+  'tentative_rsvp',
+  'enough_to_play',
+  'saved_payment_methods',
+  'pay_time_installments',
+  'money_documents',
+  'slot_holds',
+  'waitlist_offer_rules',
+  'contact_log',
+  'expected_absence',
+  'notification_topics',
+  'person_colours',
+  'care_note_flags',
+  'pass_symbol',
 ] as const;
 
 export const CapabilityIdSchema = z.enum(CAPABILITY_IDS).openapi('CapabilityId');
@@ -253,6 +270,123 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
     owningModules: ['competition'],
     description:
       'A waiting list for team entries when a division or season is full (SPK-COMP-006, proposed amendment PA-10)',
+  },
+  // Park redesign, second pass (ADR-009): one switch per proposed amendment, each lane its own.
+  coach_messaging: {
+    applicabilityReferences: ['DEC-016', 'DEC-108'],
+    relatedDecisions: ['DEC-109', 'DEC-110', 'DEC-012', 'DEC-020', 'DEC-062'],
+    enforcement: 'commands',
+    owningModules: ['communications'],
+    description:
+      'Messages between a family and the coach of their team through the park, and the team thread (SPK-COMMS-010, proposed amendment PA-12)',
+  },
+  // The second redesign's game-answer rules (ADR-009; PA-14, PA-15). Off until decided.
+  tentative_rsvp: {
+    applicabilityReferences: ['DEC-016', 'DEC-064'],
+    relatedDecisions: ['DEC-090'],
+    enforcement: 'commands',
+    owningModules: ['competition'],
+    description:
+      'The tentative ("Maybe") availability answer; off, a new answer is available or unavailable only (SPK-CAP-003 "Tentative, if enabled", proposed amendment PA-14)',
+  },
+  enough_to_play: {
+    applicabilityReferences: ['DEC-016', 'DEC-112'],
+    relatedDecisions: ['DEC-002'],
+    enforcement: 'commands',
+    owningModules: ['competition'],
+    description:
+      'Availability answers compared with the players the rule set needs to start a game, shown to the team and its coach; checked on the fixture reads, which carry no number while it is off (SPK-CAP-006, proposed amendment PA-15)',
+  },
+  // The second redesign's rules at the point of paying (ADR-009; PA-16, PA-17). Off until decided.
+  saved_payment_methods: {
+    applicabilityReferences: ['DEC-016', 'DEC-116'],
+    relatedDecisions: ['DEC-019'],
+    enforcement: 'commands',
+    owningModules: ['finance'],
+    description:
+      'Payment methods a customer saves with the payment provider and pays with: a provider reference and display facts only, never a card number (SPK-PAY-017, proposed amendment PA-16)',
+  },
+  pay_time_installments: {
+    applicabilityReferences: ['DEC-016', 'DEC-117'],
+    relatedDecisions: ['DEC-008', 'DEC-073', 'POL-016'],
+    enforcement: 'commands',
+    owningModules: ['finance'],
+    description:
+      'A customer chooses the installment plan the installment policy offers for a fee of their own when paying it (SPK-PAY-018, proposed amendment PA-16)',
+  },
+  money_documents: {
+    applicabilityReferences: ['DEC-016', 'DEC-118'],
+    relatedDecisions: ['DEC-057'],
+    enforcement: 'commands',
+    owningModules: ['finance'],
+    description:
+      'A receipt and a yearly payment summary as documents, rendered from recorded payments and refunds (SPK-PAY-019, proposed amendment PA-17)',
+  },
+  // The second redesign's desk and schedule rules (ADR-009; PA-18, PA-19). Off until decided.
+  slot_holds: {
+    applicabilityReferences: ['DEC-016', 'DEC-120'],
+    relatedDecisions: ['DEC-076', 'DEC-077'],
+    enforcement: 'commands',
+    owningModules: ['scheduling', 'enrollment'],
+    description:
+      'A staff member holds a space and time for a short, server-kept period while a booking is taken; the hold blocks other bookings and ends by itself (SPK-SCHED-011, proposed amendment PA-18)',
+  },
+  waitlist_offer_rules: {
+    applicabilityReferences: ['DEC-016', 'DEC-121'],
+    relatedDecisions: ['DEC-006'],
+    enforcement: 'commands',
+    owningModules: ['enrollment'],
+    description:
+      'More time on a live waitlist offer, with its notice, and the organization setting that pauses offering a freed place to the next family by itself (SPK-REG-013, proposed amendment PA-19)',
+  },
+  contact_log: {
+    applicabilityReferences: ['DEC-016', 'DEC-122'],
+    relatedDecisions: ['DEC-012'],
+    enforcement: 'commands',
+    owningModules: ['support'],
+    description:
+      'An append-only staff record of a contact with a person or household about a named subject (SPK-SUPPORT-004, proposed amendment PA-19)',
+  },
+  expected_absence: {
+    applicabilityReferences: ['DEC-016', 'DEC-123'],
+    relatedDecisions: ['DEC-005'],
+    enforcement: 'commands',
+    owningModules: ['entry'],
+    description:
+      'A staff-recorded note that an expected participant is not coming to a session, with who said so; distinct from an absence observed at the session (SPK-ENTRY-009, proposed amendment PA-19)',
+  },
+  // The second redesign's people and account rules (ADR-009; PA-20 to PA-22). Off until decided.
+  notification_topics: {
+    applicabilityReferences: ['DEC-016', 'DEC-124'],
+    relatedDecisions: ['DEC-062', 'DEC-012', 'DEC-020'],
+    enforcement: 'commands',
+    owningModules: ['communications'],
+    description:
+      'Notice topics a person switches, a mute per participant they receive notices for, and quiet hours on the facility clock, honoured by delivery; changes and cancellations are never switched off or held (SPK-COMMS-011, proposed amendment PA-20)',
+  },
+  person_colours: {
+    applicabilityReferences: ['DEC-016', 'DEC-125'],
+    relatedDecisions: [],
+    enforcement: 'commands',
+    owningModules: ['identity'],
+    description:
+      "A person's colour chosen by the family from a closed list and kept with the person; off, the apps derive one as before (SPK-IAM-008, proposed amendment PA-21)",
+  },
+  care_note_flags: {
+    applicabilityReferences: ['DEC-016', 'DEC-126'],
+    relatedDecisions: ['DEC-005'],
+    enforcement: 'commands',
+    owningModules: ['identity', 'entry'],
+    description:
+      'Whether each care note shows as a flag at check-in and on attendance; off, every active note does, as before. The full notes stay behind the audited read (SPK-IAM-009, proposed amendment PA-21)',
+  },
+  pass_symbol: {
+    applicabilityReferences: ['DEC-016', 'DEC-127'],
+    relatedDecisions: ['DEC-023'],
+    enforcement: 'commands',
+    owningModules: ['entry'],
+    description:
+      "The facility pass drawn on the phone as a QR symbol of the pass's own reference and nothing else; checked by the parent app, which shows the reference alone while it is off. No command or stored record changes (SPK-ENTRY-010, proposed amendment PA-22)",
   },
 };
 

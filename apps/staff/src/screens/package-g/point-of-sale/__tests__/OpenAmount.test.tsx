@@ -31,6 +31,7 @@ import {
   session,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { getErrorCode } from '../../../../testing/error-code';
 
 const SALE_PATH = `/finance/point-of-sale/sales/${SALE_ID}`;
 const SESSION_PATH = `/finance/point-of-sale/sessions/${SESSION_ID}`;
@@ -90,7 +91,9 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     render(app.at(SALE_PATH));
     const form = await screen.findByRole('form', { name: 'Other amount' });
     await within(form).findByRole('option', { name: 'Lost key' });
-    expect(within(form).getByTestId('open-amount-proposed')).toHaveTextContent('DEC-102');
+    const proposed = within(form).getByTestId('open-amount-proposed');
+    expect(proposed).toHaveAttribute('data-decisions', 'DEC-102');
+    expect(proposed).not.toHaveTextContent('DEC-102');
     // Nothing is sent before the three fields are filled.
     await user.click(within(form).getByRole('button', { name: 'Add the amount to the sale' }));
     expect(within(form).getByText('Describe what the amount is for.')).toBeInTheDocument();
@@ -336,7 +339,7 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     const step = await screen.findByTestId('open-amount-approval');
     expect(
       await within(step).findByText(
-        /Approving needs the permission finance.approve_open_amount_line/,
+        /Approving needs permission to approve an open amount, which your role does not/,
       ),
     ).toBeInTheDocument();
     expect(within(step).queryByRole('button', { name: /^Approve/ })).toBeNull();
@@ -362,7 +365,7 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     await user.click(within(form).getByRole('button', { name: 'Approve the line' }));
     const refusal = await within(again).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('Another person approves this line');
-    expect(refusal).toHaveTextContent('Error code: ACCESS_DENIED (SECOND_PERSON_REQUIRED)');
+    expect(getErrorCode(refusal, 'ACCESS_DENIED (SECOND_PERSON_REQUIRED)')).toBeInTheDocument();
     // The form keeps the reason.
     expect(within(form).getByLabelText(/^Reason for approving/)).toHaveValue('Seen');
   });

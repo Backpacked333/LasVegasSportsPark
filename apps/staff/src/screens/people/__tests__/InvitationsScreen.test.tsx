@@ -52,7 +52,7 @@ describe('SCR-S-21 InvitationsScreen', () => {
     );
     await user.click(within(record).getByRole('button', { name: 'Revoke invitation' }));
     // Announced above the list: the re-read pending list may no longer hold the card.
-    expect(await screen.findByText('Invitation revoked. State: revoked.')).toBeInTheDocument();
+    expect(await screen.findByText('Invitation revoked.')).toBeInTheDocument();
     expect(within(record).queryByRole('button', { name: 'Revoke invitation' })).toBeNull();
     const post = app.fake.requests.find((r) => r.route === '/invitations/{id}/revoke');
     expect(post?.params).toEqual({ id: INVITATION_ID });

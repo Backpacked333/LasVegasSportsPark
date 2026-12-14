@@ -7,6 +7,18 @@ import { defineEvent, ObservedStateSchema, VisitorCategorySchema, z } from '@spo
 const ActivityType = z.enum(['session', 'event']);
 
 export const EntryEvents = {
+  /** PA-19 (SPK-ENTRY-009): the desk noted a participant not coming, or took the note back. */
+  expectedAbsenceChanged: defineEvent(
+    'entry.expected_absence_changed',
+    z.object({
+      expectedAbsenceId: z.uuid(),
+      facilityId: z.uuid(),
+      personId: z.uuid(),
+      activityType: z.enum(['session', 'event']),
+      activityId: z.uuid(),
+      state: z.enum(['not_coming', 'withdrawn']),
+    }),
+  ),
   passIssued: defineEvent(
     'entry.pass_issued',
     z.object({ passId: z.uuid(), holderKind: z.enum(['person', 'household']) }),

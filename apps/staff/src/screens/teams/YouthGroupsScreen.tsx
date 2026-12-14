@@ -43,7 +43,7 @@ import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { ProgressionRecommendations } from './ProgressionRecommendations';
 
 type Pool = Schema<'CapacityPool'>;
@@ -321,7 +321,7 @@ function OfferingGroups({ offeringId }: { offeringId: string }) {
         <StateView
           variant="unavailable"
           title="Assigning a child to a group: not available"
-          description="Group places are capacity, not a membership record, so children are not placed in a named group from here. Whether they should be is pending DEC-003 (Program manager)."
+          description="Group places are capacity, not a membership record, so children are not placed in a named group from here. Whether they should be waits on a decision by the program manager."
         />
         <QueryBoundary
           query={enrollments}
@@ -342,7 +342,7 @@ function OfferingGroups({ offeringId }: { offeringId: string }) {
                         <PersonName personId={enrollment.participantPersonId} names={names} />
                       </span>
                       <span className="caption">
-                        Enrollment {enrollment.status} · Group: not recorded
+                        Enrollment {plainWords(enrollment.status)} · Group: not recorded
                       </span>
                     </div>
                   </li>

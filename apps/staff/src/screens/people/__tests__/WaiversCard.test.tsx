@@ -142,7 +142,7 @@ describe('SCR-S-20 waivers card', () => {
     expect(
       within(overrides).getByText('Override: Renewal form is in the post'),
     ).toBeInTheDocument();
-    expect(within(card).getByText('Proposed rule, DEC-095 pending')).toBeInTheDocument();
+    expect(within(card).getByText('Proposed rule, decision pending')).toBeInTheDocument();
   });
 
   it('SPK-REG-009: a paper acceptance reads as recorded from paper by staff with the paper date, never as a digital signature', async () => {
@@ -166,7 +166,8 @@ describe('SCR-S-20 waivers card', () => {
       ),
     ).toBeInTheDocument();
     expect(within(list).getByText(/staff entry by/)).toBeInTheDocument();
-    expect(within(list).getByText(STAFF)).toBeInTheDocument();
+    // Who entered it, never their person id (tour issue 2-6).
+    expect(within(list).queryByText(STAFF)).toBeNull();
     expect(within(list).queryByText(/Accepted digitally/)).toBeNull();
     // the time shown is when staff entered it, labelled as such
     expect(within(list).getByText(/^Entered /)).toBeInTheDocument();

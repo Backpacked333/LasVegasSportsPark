@@ -169,6 +169,8 @@ describe('SPK-SCHED-010 public views (customer app)', () => {
       (r) => r.route === '/public/{organization}/seasons/{code}',
     );
     expect(season?.params).toEqual({ organization: ORG, code: SEASON });
+    // Family walkthrough issue 11: the page says how fresh it is once, not once per nested read.
+    expect(screen.queryAllByText(/^Updated /).length).toBeLessThanOrEqual(1);
     await settle(app);
   });
 
@@ -249,6 +251,8 @@ describe('SPK-SCHED-010 public views (customer app)', () => {
     expect(standingsRowText(row(1, 'Comets', 3))).toBe(
       'Played 1, won 1, drawn 0, lost 0, goals 5 to 3, 3 points',
     );
+    // Family walkthrough issue 11 (SPK-UX-010): one point.
+    expect(standingsRowText(row(2, 'Rockets', 1))).toMatch(/, 1 point$/);
   });
 
   it('SPK-SCHED-010: with two public facilities, a chip chooses whose schedule is read, and pulling refreshes it', async () => {

@@ -44,6 +44,8 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
 
   beforeAll(async () => {
     t = await competitionTestApp();
+    // PA-14 (DEC-064): the tentative answer is a per-organization switch; these tests use it.
+    await t.enableCapability('tentative_rsvp');
     leagueManager = await staffMember(t, ['league_manager']);
     frontDesk = await staffMember(t, ['front_desk']);
     pitch = await seedPitchWithHalves(t.db, {
@@ -591,6 +593,47 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
     });
     const summary = await dispatcher.runOnce(200);
     expect(summary.dead).toBe(0);
+  });
+
+  it("SPK-COMMS-005 (family walkthrough issues 37 and 40): a game called off that was still to come keeps its time and stays, as canceled, in the team's upcoming games and the family's games", async () => {
+    const created = await post('/fixtures', leagueManager, {
+      seasonId: season.seasonId,
+      homeEntryId: lions.teamEntryId,
+      awayEntryId: tigers.teamEntryId,
+      round: 9,
+      schedule: slot('2027-02-20', '18:00', '19:00'),
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = created.body.fixture.id as string;
+    const canceled = await patch(`/fixtures/${id}`, leagueManager, {
+      action: 'cancel',
+      expectedRevision: created.body.fixture.revision,
+      reason: 'lightning',
+    });
+    expect(canceled.status, JSON.stringify(canceled.body)).toBe(200);
+    expect(canceled.body.fixture).toMatchObject({
+      status: 'canceled',
+      schedulingEventId: null,
+      // the time it would have been played stays on the record
+      scheduledStart: at('2027-02-20', '18:00'),
+    });
+    const workspace = await t.http
+      .get(`/v1/team-entries/${lions.teamEntryId}`)
+      .set(lions.captain.header);
+    const listed = (
+      workspace.body.upcomingFixtures as Array<{ fixture: { id: string; status: string } }>
+    ).find((u) => u.fixture.id === id);
+    expect(listed?.fixture.status).toBe('canceled');
+    // family walkthrough issue 37: the family's games of that day list it as canceled, so the
+    // app can show the called-off game itself (handoff 3g), not only a one-line notice
+    const mine = await t.http
+      .get('/v1/me/fixtures')
+      .query({ from: at('2027-02-20', '00:00'), to: at('2027-02-21', '00:00') })
+      .set(lions.captain.header);
+    expect(mine.status).toBe(200);
+    expect(
+      (mine.body as Array<{ id: string; status: string }>).find((f) => f.id === id)?.status,
+    ).toBe('canceled');
   });
 
   it('R2-TENANCY-INPUT-02: two 200-character team names give a fixture event title within the scheduling title limit (the notice titles communications builds from it are not covered here)', async () => {

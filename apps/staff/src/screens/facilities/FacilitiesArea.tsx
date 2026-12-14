@@ -1,6 +1,7 @@
 /**
  * Facilities and maintenance area (SPK-UX-005): SCR-S-41 assets and maintenance tasks, SCR-S-42
- * operating restrictions and release to service.
+ * operating restrictions and release to service, and the gates and walk times the parent app
+ * shows (SPK-UX-004).
  */
 import { Link, Navigate, Route, Routes } from 'react-router';
 import { Icon } from '../../ui/Icon';
@@ -13,10 +14,15 @@ import { MaintenanceScreen } from './MaintenanceScreen';
 import { MaintenanceTaskScreen } from './MaintenanceTaskScreen';
 import { RestrictionDetailScreen } from './RestrictionDetailScreen';
 import { RestrictionsScreen } from './RestrictionsScreen';
+import { WayfindingScreen } from './WayfindingScreen';
 
+// Absolute paths, as the schedule area's: a relative link resolves against the current page
+// (from /facilities/restrictions, "maintenance" opened /facilities/restrictions/maintenance,
+// which the restriction route read as an id: "Request validation failed"; walkthrough issue 2).
 const SECTIONS = [
-  { to: 'maintenance', label: 'Assets and maintenance tasks' },
-  { to: 'restrictions', label: 'Operating restrictions' },
+  { to: '/facilities/maintenance', label: 'Assets and maintenance tasks' },
+  { to: '/facilities/restrictions', label: 'Operating restrictions' },
+  { to: '/facilities/wayfinding', label: 'Gates and walk times' },
 ] as const;
 
 export function FacilitiesArea() {
@@ -45,6 +51,7 @@ export function FacilitiesArea() {
         <Route path="maintenance/tasks/:taskId" element={<MaintenanceTaskScreen />} />
         <Route path="restrictions" element={<RestrictionsScreen />} />
         <Route path="restrictions/:restrictionId" element={<RestrictionDetailScreen />} />
+        <Route path="wayfinding" element={<WayfindingScreen />} />
         <Route path="*" element={<NotFoundScreen />} />
       </Routes>
     </section>

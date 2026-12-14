@@ -10,9 +10,10 @@ import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatMoney, shortRef } from './format';
+import { formatMoney } from './format';
 import { CONSEQUENCE_KIND } from './labels';
 import { PENDING } from './pending';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export type Consequence = NonNullable<Schema<'FinancialConsequence'>>;
 export type AcceptedConsequence = Schema<'AcceptedConsequence'>;
@@ -115,9 +116,9 @@ export function ConsequenceView({ consequence }: { consequence: Consequence | nu
           : null}
       </span>
       <span>{consequence.explanation}</span>
-      <span className="caption">
-        Policy {consequence.policyVersionId ? shortRef(consequence.policyVersionId) : 'none'}. Rules
-        pending {PENDING.refundsCreditsCash.ids[0]} (owner: {PENDING.refundsCreditsCash.owner}).
+      <span className="caption" data-policy-version-id={consequence.policyVersionId ?? undefined}>
+        {consequence.policyVersionId ? 'Under the approved policy.' : 'No policy recorded.'} Rules
+        pending a decision (owner: {PENDING.refundsCreditsCash.owner}).
       </span>
     </div>
   );
@@ -152,10 +153,7 @@ export function ConsequenceConflict({
           : 'Nothing was committed: review the consequence with the customer and accept it first.'}
       </p>
       {conflict.current ? <ConsequenceView consequence={conflict.current} /> : null}
-      <p className="caption">
-        Error code: {error.code} ({conflict.code})
-        {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-      </p>
+      <ErrorReference error={error} detail={conflict.code} />
       <Button onClick={onPreviewAgain}>Preview again</Button>
     </section>
   );

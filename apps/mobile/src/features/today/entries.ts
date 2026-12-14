@@ -113,6 +113,38 @@ export function groupEntriesByDay(entries: readonly TodayEntry[]): EntryDay[] {
   return [...days.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
+/**
+ * What makes two entries one happening: the same session (two children in Little Kickers get one
+ * calendar item each), or the same game. Pure.
+ */
+export function occurrenceKey(entry: TodayEntry): string {
+  if (entry.type === 'fixture') return entry.id;
+  const item = entry.item;
+  return item.sessionId
+    ? `session:${item.sessionId}`
+    : `offering:${item.offeringId}:${instant(item.start)}:${item.kind}`;
+}
+
+/**
+ * Entries of the same happening as one, in order, each with everyone it is for (family
+ * walkthrough issue 1: a class both children attend is one row naming both, never one row per
+ * child or one child only). The first entry of a happening stands for it.
+ */
+export function groupOccurrences(
+  entries: readonly TodayEntry[],
+  teams: readonly MyTeamEntry[] | undefined,
+): { entry: TodayEntry; personIds: string[] }[] {
+  const out = new Map<string, { entry: TodayEntry; personIds: string[] }>();
+  for (const entry of entries) {
+    const key = occurrenceKey(entry);
+    const ids = entryPersonIds(entry, teams);
+    const known = out.get(key);
+    if (known) known.personIds = [...new Set([...known.personIds, ...ids])];
+    else out.set(key, { entry, personIds: ids });
+  }
+  return [...out.values()];
+}
+
 /** The people an entry is for: the calendar's participant, or the viewer's members of the team. */
 export function entryPersonIds(
   entry: TodayEntry,

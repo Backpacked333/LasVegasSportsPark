@@ -9,17 +9,19 @@
  * earlier refunds (SCR-S-37). Provider events are listed by provider in the events view (K-08);
  * the API does not tie an event to one attempt. The provider itself is pending DEC-019.
  */
+import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { formatAge } from '@sportspark/api-client';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
 import { Facts } from '../../features/registration-finance/fields';
-import { formatInstant, formatMoney, humanize } from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import {
   PAYMENT_STATUS,
   paymentUnresolved,
   refundBadge,
+  purposeLabel,
 } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
@@ -32,9 +34,12 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
+import { providerLabel } from '../../ui/codes';
 const PAYMENT_KEY = ['api', '/payments/{id}'] as const;
 
 export function PaymentAttemptScreen() {
+  const instant = useInstant();
   const { paymentId = '' } = useParams();
   const online = useOnline();
   const now = useNow();
@@ -65,10 +70,13 @@ export function PaymentAttemptScreen() {
                 label="Payment attempt"
                 items={[
                   ['Amount', formatMoney(data.amountMinor, data.currency)],
-                  ['Purpose', humanize(data.purpose)],
+                  ['Purpose', purposeLabel(data.purpose)],
                   ['Payer', <PersonName key="payer" id={data.payerPersonId} fallback="Payer" />],
-                  ['Provider', data.provider],
-                  ['Provider reference', data.providerReference ?? 'None recorded'],
+                  ['Provider', providerLabel(data.provider)],
+                  [
+                    'Provider reference',
+                    <ProviderReference key="ref" reference={data.providerReference} />,
+                  ],
                   [
                     'Evidence',
                     data.evidenceSource
@@ -78,10 +86,10 @@ export function PaymentAttemptScreen() {
                   [
                     'Unknown since',
                     data.unknownSince
-                      ? `${formatInstant(data.unknownSince)} (${formatAge(new Date(data.unknownSince), now)})`
+                      ? `${instant(data.unknownSince)} (${formatAge(new Date(data.unknownSince), now)})`
                       : 'Not unknown',
                   ],
-                  ['Resolved', formatInstant(data.resolvedAt)],
+                  ['Resolved', instant(data.resolvedAt)],
                   ['Failure reason', data.failureReason ?? 'None'],
                 ]}
               />
@@ -93,9 +101,7 @@ export function PaymentAttemptScreen() {
                   <Link to={`/finance/obligations/${data.obligationId}`}>Obligation</Link>
                 ) : null}
                 {data.status === 'succeeded' ? (
-                  <Link to={`/finance/payments/${data.id}/refunds`}>
-                    Refund this payment (SCR-S-37)
-                  </Link>
+                  <Link to={`/finance/payments/${data.id}/refunds`}>Refund this payment</Link>
                 ) : null}
               </nav>
               {unresolved ? (
@@ -152,7 +158,7 @@ export function PaymentAttemptScreen() {
                       <li key={r.id}>
                         <Link to={`/finance/refunds/${r.id}`}>
                           {formatMoney(r.amountMinor, r.currency)} requested{' '}
-                          {formatInstant(r.requestedAt, 'UTC')}
+                          {instant(r.requestedAt)}
                         </Link>
                         <StatusBadge {...refundBadge(r.status, r.reversedAt)} />
                       </li>
@@ -163,13 +169,13 @@ export function PaymentAttemptScreen() {
               <section className="rf-panel" aria-labelledby="payment-events-title">
                 <h3 id="payment-events-title">Provider events</h3>
                 <p className="caption">
-                  The API does not tie a provider event to one attempt; the events of this provider
-                  show their signature verification and processing state.
+                  The system does not tie a provider event to one attempt; the events of this
+                  provider show their signature verification and processing state.
                 </p>
                 <Link
                   to={`/finance/payments?view=events&provider=${encodeURIComponent(data.provider)}`}
                 >
-                  Provider events from {data.provider}
+                  Events from the {providerLabel(data.provider).toLowerCase()}
                 </Link>
               </section>
               <StateView

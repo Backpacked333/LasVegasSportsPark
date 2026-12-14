@@ -81,6 +81,16 @@ const ContactPointInput = z.object({
 // ---------------------------------------------------------------------------------------------
 // Persons and contact points
 // ---------------------------------------------------------------------------------------------
+/**
+ * SPK-IAM-008 (proposed amendment PA-21; capability `person_colours`, DEC-125): the handoff's five
+ * person colours, by name. A person keeps one colour everywhere they are shown; the family may
+ * choose it. The value is a name, never a colour: each app's theme maps it in both themes, and the
+ * person's name is always beside it.
+ */
+export const PERSON_COLOURS = ['pink', 'blue', 'orange', 'teal', 'purple'] as const;
+export const PersonColourSchema = z.enum(PERSON_COLOURS).openapi('PersonColour');
+export type PersonColour = z.infer<typeof PersonColourSchema>;
+
 export const PersonSchema = z
   .object({
     id: z.uuid(),
@@ -88,6 +98,8 @@ export const PersonSchema = z
     givenName: z.string(),
     familyName: z.string(),
     dateOfBirth: DateOnly.nullable(),
+    /** The colour the family chose (SPK-IAM-008, Proposed); null when none was chosen. */
+    colour: PersonColourSchema.nullable(),
     status: PersonStatusSchema,
     mergedIntoPersonId: z.uuid().nullable(),
     revision: Revision,
@@ -117,6 +129,8 @@ export const CreatePersonBody = z
     familyName: PersonName,
     dateOfBirth: DateOnly.optional(),
     contactPoints: z.array(ContactPointInput).max(10).default([]),
+    /** SPK-IAM-008 (Proposed): refused while the organization has not turned person colours on. */
+    colour: PersonColourSchema.optional(),
   })
   .openapi('CreatePersonRequest');
 export type CreatePersonInput = z.infer<typeof CreatePersonBody>;
@@ -126,6 +140,11 @@ export const UpdatePersonBody = withCommandMeta({
   familyName: PersonName.optional(),
   dateOfBirth: DateOnly.nullable().optional(),
   status: z.enum(['active', 'inactive']).optional(),
+  /**
+   * SPK-IAM-008 (Proposed): choose a colour, or null to go back to the derived one. A change is
+   * refused while the organization has not turned person colours on.
+   */
+  colour: PersonColourSchema.nullable().optional(),
 })
   .extend({ expectedRevision: Revision })
   .openapi('UpdatePersonRequest');
@@ -671,6 +690,8 @@ export const PersonNameSchema = z
     familyName: z.string(),
     displayName: z.string(),
     kind: PersonKindSchema,
+    /** The colour the family chose (SPK-IAM-008, Proposed); null when none was chosen. */
+    colour: PersonColourSchema.nullable(),
   })
   .openapi('PersonName');
 export type PersonName = z.infer<typeof PersonNameSchema>;
@@ -1168,6 +1189,15 @@ register({
   body: CreateHouseholdBody,
   response: HouseholdSchema,
   idempotent: true,
+});
+register({
+  method: 'get',
+  path: '/households/{id}',
+  summary:
+    "Read a household and its members (staff who read people's authority; S 4c household record)",
+  requirements: 'SPK-IAM-001, SPK-IAM-003, §4.5, §4.10',
+  params: IdParams,
+  response: HouseholdSchema,
 });
 register({
   method: 'post',

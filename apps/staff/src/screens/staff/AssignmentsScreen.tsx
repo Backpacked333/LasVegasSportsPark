@@ -28,6 +28,7 @@
 import { formatMinorUnits, presentationForError, type Schema } from '@sportspark/api-client';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { AreaTabs, STAFF_TABS } from '../../features/operations/AreaTabs';
@@ -80,19 +81,19 @@ const STATUSES: readonly AssignmentStatus[] = [
 /** Assignment states whose slot can be offered to someone else (as on the assignment page). */
 const REPLACEABLE: ReadonlySet<AssignmentStatus> = new Set(['offered', 'accepted', 'declined']);
 
-/** "18:00" and "Sat 24 Oct" in the facility zone, for the condensed time column. */
+/** "6:00 PM" and "Sat, Oct 24" in the facility zone, for the condensed time column (tour issue 2-7). */
 function clockParts(iso: string, timeZone: string | null): { time: string; day: string } {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return { time: iso, day: '' };
   const zone = timeZone ? { timeZone } : {};
   try {
     return {
-      time: new Intl.DateTimeFormat('en-GB', {
-        hour: '2-digit',
+      time: new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
         minute: '2-digit',
         ...zone,
       }).format(date),
-      day: new Intl.DateTimeFormat('en-GB', {
+      day: new Intl.DateTimeFormat('en-US', {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -731,12 +732,23 @@ function ReplacementCandidatesCard({
   );
 }
 
-/** Fee claims waiting for approval (`GET /v1/fee-submissions?status=submitted`), per currency. */
+/**
+ * Fee claims waiting for approval (`GET /v1/fee-submissions?status=submitted`), per currency.
+ * Read only by a role holding `workforce.read_fees` (finance, the general manager); for anyone
+ * else (the league manager) the card is not shown and the read is never made, so the page causes
+ * no refusal (walkthrough issue 8).
+ */
+const READ_FEES = 'workforce.read_fees';
+
 function FeeSummary() {
+  const permissions = usePermissions();
+  const allowed = permissions.isPermitted(READ_FEES);
   const fees = useApiQuery({
     path: '/fee-submissions',
     request: { query: { status: 'submitted', limit: 50 } },
+    enabled: allowed === true,
   });
+  if (allowed !== true) return null;
   const items = fees.data?.items ?? [];
   const totals = new Map<string, number>();
   for (const f of items)
@@ -942,7 +954,7 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
           value={engagement}
           onChange={setEngagement}
           options={ENGAGEMENT_OPTIONS}
-          hint="Temporary and substitute work receives time-bounded access (SPK-STAFF-004)."
+          hint="Temporary and substitute work receives time-bounded access."
         />
         <TextField
           label="Turnaround minutes (optional)"

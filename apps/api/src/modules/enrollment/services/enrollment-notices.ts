@@ -102,6 +102,43 @@ export class EnrollmentNotices {
     );
   }
 
+  /**
+   * PA-19 (SPK-REG-013) enrollment.waitlist_offer_extended → `waitlist_offer` "More time to
+   * decide": the offering and the new expiry, local time. One notice per extension (the source
+   * event), so a replay composes nothing new.
+   */
+  async waitlistOfferExtended(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof EnrollmentEvents.waitlistOfferExtended>>,
+  ): Promise<void> {
+    const organizationId = event.organizationId;
+    const entry = await trx
+      .selectFrom('waitlist_entries')
+      .select(['offering_id'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', event.payload.waitlistEntryId)
+      .executeTakeFirst();
+    const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
+    const expiresAt = new Date(event.payload.expiresAt);
+    const until = offering?.timezone
+      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      : expiresAt.toISOString();
+    await this.compose(
+      trx,
+      enrollmentSystem(organizationId, 'enrollment.notify_waitlist_offer_extended'),
+      event,
+      {
+        kind: 'waitlist_offer',
+        facilityId: offering?.facilityId,
+        subject: { type: 'waitlist_offer', id: event.payload.offerId },
+        audience: { subjectPersonIds: [event.payload.participantPersonId] },
+        protected: true,
+        title: 'More time to decide',
+        body: `The place in ${offering?.name ?? 'the activity you are waiting for'} is now held until ${until}, ${event.payload.hours} hours longer than before. Accept the offer before then; afterwards the place is offered to the next person waiting.`,
+      },
+    );
+  }
+
   /** enrollment.placement_assigned → `placement`: the team's name. */
   async placementAssigned(
     trx: Trx,

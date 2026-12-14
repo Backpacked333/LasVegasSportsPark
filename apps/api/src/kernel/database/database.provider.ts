@@ -7,8 +7,10 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { createPgDatabase, createPgliteDatabase, migrateToLatest, type Db } from '@sportspark/db';
+import type { Clock } from '../clock';
 import type { AppConfig } from '../config';
-import { APP_CONFIG, DATABASE } from '../tokens';
+import { APP_CONFIG, CLOCK, DATABASE } from '../tokens';
+import { ClockStampPlugin, clockStampedTables } from './clock-stamp.plugin';
 
 export interface DatabaseHandle {
   db: Db;
@@ -63,10 +65,25 @@ export async function closeDatabase(db: Db): Promise<void> {
   }
 }
 
+/**
+ * Under the demo clock (`SPORTSPARK_DEMO_TIME_SHIFT_MS`, development only) the database's creation
+ * stamps follow the injected clock, as every other instant does (`ClockStampPlugin`, management
+ * walkthrough issue 5). Without a shift the database is returned as it is.
+ */
+export async function withDemoClock(db: Db, config: AppConfig, clock: Clock): Promise<Db> {
+  const shift = config.SPORTSPARK_DEMO_TIME_SHIFT_MS;
+  if (shift === undefined || shift === 0) return db;
+  const stamped = db.withPlugin(new ClockStampPlugin(await clockStampedTables(db), clock));
+  const close = handles.get(db);
+  if (close) handles.set(stamped, close);
+  return stamped;
+}
+
 export const databaseProvider: FactoryProvider<Db> = {
   provide: DATABASE,
-  inject: [APP_CONFIG],
-  useFactory: async (config: AppConfig) => (await openDatabase(config)).db,
+  inject: [APP_CONFIG, CLOCK],
+  useFactory: async (config: AppConfig, clock: Clock) =>
+    withDemoClock((await openDatabase(config)).db, config, clock),
 };
 
 /**

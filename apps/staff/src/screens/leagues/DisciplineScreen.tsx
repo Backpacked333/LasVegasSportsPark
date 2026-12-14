@@ -41,9 +41,10 @@ import { PersonSearchField } from '../../features/competition/PersonSearchField'
 import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 import { Appeals, Decisions } from './DisciplineRecords';
+import { actorWords } from '../../ui/codes';
 
 type Suspension = Schema<'Suspension'>;
 type IncidentStatus = Schema<'IncidentStatus'>;
@@ -93,7 +94,7 @@ function Incidents() {
                     </Link>
                     <span className="caption">
                       Severity {incident.severity} · {formatInstant(incident.occurredAt)} · reported
-                      by {incident.reportedBy.actorLabel}
+                      by {actorWords(incident.reportedBy.actorLabel)}
                     </span>
                   </div>
                   <StatusBadge tone={badge.tone} label={`Incident ${badge.label}`} />
@@ -191,7 +192,7 @@ function SuspensionActions({ suspension }: { suspension: Suspension }) {
         </form>
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Suspension ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Suspension ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}
@@ -362,7 +363,7 @@ function ProposeSuspensionForm() {
         Propose the suspension
       </CommandButton>
       {create.status === 'success' && create.data ? (
-        <SuccessNote>{`Suspension ${create.data.status}: awaiting approval`}</SuccessNote>
+        <SuccessNote>{`Suspension ${plainWords(create.data.status)}: awaiting approval`}</SuccessNote>
       ) : null}
       <CommandError error={create.error} onRetry={submit} />
     </form>
@@ -449,7 +450,7 @@ function Suspensions() {
                         <dt>Approval</dt>
                         <dd>
                           {s.approvedBy
-                            ? `${s.approvedBy.actorLabel} ${formatInstant(s.approvedAt)}`
+                            ? `${actorWords(s.approvedBy.actorLabel)} ${formatInstant(s.approvedAt)}`
                             : 'Not approved'}
                         </dd>
                       </div>

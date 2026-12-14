@@ -152,7 +152,8 @@ export type InstallmentPlanHoldReason = 'registrations_canceled';
 export interface InstallmentPlansTable {
   id: string;
   organization_id: string;
-  order_id: string;
+  /** Null for a plan chosen at pay time (0698, SPK-PAY-018): it names `source_obligation_id`. */
+  order_id: string | null;
   payer_person_id: string;
   currency: string;
   total_minor: MinorUnits;
@@ -169,6 +170,10 @@ export interface InstallmentPlansTable {
   /** 0613 (MONEY-04): recorded once, with its reason; a held plan is never collected or noticed. */
   held_at: Generated<Date | null>;
   hold_reason: Generated<InstallmentPlanHoldReason | null>;
+  /** 0698 (SPK-PAY-017): the payer's saved method the plan is authorized to charge. */
+  payment_method_id: Generated<string | null>;
+  /** 0698 (SPK-PAY-018): the fee a plan chosen at pay time replaced. */
+  source_obligation_id: Generated<string | null>;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -313,6 +318,8 @@ export interface PaymentAttemptsTable {
   currency: string;
   provider: string;
   payment_method_ref: string;
+  /** 0698 (SPK-PAY-017): the payer's saved method this attempt charges; null for a one-time token. */
+  payment_method_id: Generated<string | null>;
   provider_reference: string | null;
   status: Generated<PaymentAttemptStatusValue>;
   action_required_payload: Json<Record<string, unknown>> | null;

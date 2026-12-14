@@ -87,3 +87,44 @@ export function formatDay(iso: string, zone?: string): string {
 export function hasPassed(iso: string, now: Date): boolean {
   return new Date(iso).getTime() <= now.getTime();
 }
+
+/**
+ * The words of a credits tile (tour issue 4-2; SPK-PAY-009, §4.15): the amount the money summary
+ * reads (`creditsAvailable`), "$0" only when it answered with none, and never a zero while the
+ * read has not answered: "…" while it loads and "Not available" when it failed. A tile that said
+ * "$0" before the read answered disagreed with every other screen showing the family's credit.
+ */
+export function creditsTileWords(
+  summary: {
+    data?: { creditsAvailable: ReadonlyArray<{ amountMinor: number; currency: string }> };
+    error?: unknown;
+  },
+  format: (amountMinor: number, currency: string) => string,
+  none: string,
+): { value: string; spoken: string } {
+  if (summary.data) {
+    const credits = summary.data.creditsAvailable[0];
+    return credits
+      ? {
+          value: format(credits.amountMinor, credits.currency),
+          spoken: format(credits.amountMinor, credits.currency),
+        }
+      : { value: none, spoken: 'none' };
+  }
+  if (summary.error) return { value: 'Not available', spoken: 'not available right now' };
+  return { value: '…', spoken: 'loading' };
+}
+
+/**
+ * The API's own name for a checkout's balance ("Registration order", finance checkout and pay-time
+ * plans) when nothing more specific is known.
+ */
+export const GENERIC_ORDER_DESCRIPTION = 'Registration order';
+
+/**
+ * What an amount due is called on every screen (family walkthrough: one plain name). A checkout's
+ * balance is an "Order", as its own page is titled; any other description is the API's words.
+ */
+export function feeName(description: string): string {
+  return description.trim() === GENERIC_ORDER_DESCRIPTION ? 'Order' : description;
+}

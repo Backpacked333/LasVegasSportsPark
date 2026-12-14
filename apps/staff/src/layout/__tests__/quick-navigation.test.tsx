@@ -72,6 +72,29 @@ describe('quick navigation (SPK-UX-005, SPK-UX-009)', () => {
     expect(within(dialog).getByRole('status')).toHaveTextContent('Nothing matches “closures”');
   });
 
+  it('SPK-UX-005 (walkthrough issue 8): a screen of an open area that needs a read the viewer lacks is not offered (the administrator: support cases, access hardware)', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['system_administrator'],
+          areas: ['today', 'admin'],
+        }),
+      },
+    });
+    render(app.at('/today'));
+    const dialog = await openFromHeader(user);
+    // The area itself is offered (its description names both); the screens are not.
+    await user.keyboard('support cases');
+    expect(optionNames(dialog)).not.toContain('Support cases');
+    await user.clear(within(dialog).getByRole('combobox'));
+    await user.keyboard('access hardware');
+    expect(optionNames(dialog)).not.toContain('Access hardware');
+    await user.clear(within(dialog).getByRole('combobox'));
+    await user.keyboard('audit records');
+    expect(optionNames(dialog)).toContain('Audit records');
+  });
+
   it('typing narrows the list and Enter opens the first match', async () => {
     const user = userEvent.setup();
     render(createTestApp().at('/today'));

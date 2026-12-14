@@ -22,7 +22,7 @@ export const PREVIEW_ACTION = 'communications.preview_scheduled_message';
 export const CONFIRM_ACTION = 'communications.confirm_scheduled_message';
 export const SKIP_ACTION = 'communications.skip_scheduled_message';
 
-export const PROPOSED_NOTE = 'Proposed, DEC-099 pending';
+export const PROPOSED_NOTE = 'Proposed, waiting on a decision';
 
 export const TEMPLATES_KEY = ['api', '/message-templates'] as const;
 export const SEQUENCES_KEY = ['api', '/message-sequences'] as const;

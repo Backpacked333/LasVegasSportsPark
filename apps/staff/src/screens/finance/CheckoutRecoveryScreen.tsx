@@ -15,12 +15,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
 import { Facts, SelectField, TextArea } from '../../features/registration-finance/fields';
-import {
-  formatInstant,
-  formatMoney,
-  humanize,
-  shortRef,
-} from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import { CHECKOUT_STATUS, PAYMENT_STATUS } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
@@ -31,6 +26,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
 type Checkout = Schema<'Checkout'>;
 const CHECKOUT_KEY = ['api', '/registration-checkouts/{id}'] as const;
 
@@ -115,8 +111,8 @@ function RecoveryActions({ checkout }: { checkout: Checkout }) {
             ]}
           />
           <p className="caption">
-            Compensation rules are pending {PENDING.refundsCreditsCash.ids[0]} (owner:{' '}
-            {PENDING.refundsCreditsCash.owner}). A refund reserves the amount before it runs.
+            Compensation rules are pending a decision (owner: {PENDING.refundsCreditsCash.owner}). A
+            refund reserves the amount before it runs.
           </p>
           <div className="rf-actions">
             <Button
@@ -169,6 +165,7 @@ function RecoveryActions({ checkout }: { checkout: Checkout }) {
 }
 
 export function CheckoutRecoveryScreen() {
+  const instant = useInstant();
   const { checkoutId = '' } = useParams();
   const checkout = useApiQuery({
     path: '/registration-checkouts/{id}',
@@ -176,11 +173,7 @@ export function CheckoutRecoveryScreen() {
   });
   return (
     <section aria-labelledby="checkout-title">
-      <PageHeader
-        eyebrow="Business · Finance"
-        title={`Checkout ${shortRef(checkoutId)}`}
-        titleId="checkout-title"
-      />
+      <PageHeader eyebrow="Business · Finance" title="Checkout" titleId="checkout-title" />
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <QueryBoundary
         query={checkout}
@@ -212,7 +205,7 @@ export function CheckoutRecoveryScreen() {
                 [
                   'Receipt',
                   data.receipt
-                    ? `${formatMoney(data.receipt.amountMinor, data.receipt.currency)} received ${formatInstant(data.receipt.receivedAt)}`
+                    ? `${formatMoney(data.receipt.amountMinor, data.receipt.currency)} received ${instant(data.receipt.receivedAt)}`
                     : 'No money received',
                 ],
                 [

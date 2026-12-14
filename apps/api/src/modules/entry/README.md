@@ -47,6 +47,7 @@ merged; with it, the whole entry suite (17 files, 139 tests with the stage-8 add
 | SPK-ENTRY-001 separate records                      | `visits`, `session_checkins`, `attendance_observations`, `departures`, `release_records` are separate tables; no command writes another's record implicitly                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `arrival.spec.ts` (SPK-AT-015 counts each table), `occupancy-hardware.spec.ts`                                                                                                                                                                      |
 | SPK-ENTRY-002 opaque pass                           | 256-bit random reference (`spp_…`), stored only as SHA-256; issue returns it once; no id, name or household in it, nor in audit or events; `POST /passes` withholds it from the idempotency store (§4.14: a same-key replay answers `IDEMPOTENCY_SECRET_WITHHELD` with `resourceId` = the pass `id`), and the access-control webhook records only its hash (`data.passReferenceHash`) in the inbox (R2-TENANCY-INPUT-01); core migration 0012 strips the reference from pass-issue answers stored before the change (R2-CLIENTS-2-02, `kernel/__tests__/idempotency-pass-purge.spec.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `arrival.spec.ts` ("a pass is an opaque random reference …"), `entry-schema.spec.ts`, `holder-reads.spec.ts` ("§4.14: the pass reference is never returned after issue"), `occupancy-hardware.spec.ts` ("§4.14 / SPK-ENTRY-002: the inbox keeps …") |
 | SPK-ENTRY-003 / SPK-AT-015 selection, nobody marked | `POST /passes/scan` returns the people and today's sessions (`recorded: "nothing"`); arrivals and check-ins are separate commands for the selected people and sessions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `arrival.spec.ts` ("SPK-AT-015 / SPK-ENTRY-003 …")                                                                                                                                                                                                  |
+| S 2a arrival desk verdict (SPK-ENTRY-004)           | `POST /passes/scan` and `POST /arrival-lookups` give each listed activity its arrival `issues`, judged as a check-in would judge them and recorded nowhere; the desk reads a `blocking` issue as "not cleared". `POST /arrival-lookups` opens the same selection for a household or person found by name (authorized as `entry.scan_pass`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `arrival-waivers.spec.ts` ("S 2a SPK-ENTRY-004 / SPK-ENTRY-003 …")                                                                                                                                                                                  |
 | SPK-ENTRY-004 actionable issues                     | a check-in (or re-check) before the activity's facility-local day is refused, RESOURCE_CONFLICT `activity_not_today` with the activity date, and writes nothing (R4-OPS-MODULES-06); every check is an issue with severity and next action; blocking issues hold the check-in (database refuses admission); unrelated balance informational unless the facility policy blocks (DEC-056); balance issues and their obligation reach staff only: the assigned coach or official and a customer get no balance issue, and `desk_review_required` (no reference) for a blocking one (AUTHZ-PRIVACY-01, SPK-UX-007, §4.14)                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `arrival.spec.ts`, `balance-policy.spec.ts`, `entry-schema.spec.ts`                                                                                                                                                                                 |
 | SPK-ENTRY-005 corrections keep actor, time, reason  | an observation is judged against its activity at the observed time (R4-OPS-MODULES-06): none for an activity the owning module had already canceled at that time (`activity_canceled`, with `canceledAt`) or observed before the activity's facility-local day (`activity_not_today`); one observed before a later cancellation is recorded (offline item flag `canceled_after_observation`, audit `activityCanceledAt`); an offline item still refused is kept for review (`entry.offline_attendance_unrecorded`: person, observed state and time, device, client observation id, batch, snapshot), never dropped; corrections are new rows (`corrects_observation_id`, `correction_reason`, own `recorded_by` and `received_at`); originals are append-only; one correction per observation (chains)                                                                                                                                                                                                                                                                          | `attendance.spec.ts`, `entry-schema.spec.ts`                                                                                                                                                                                                        |
 | SPK-ENTRY-006 visitor categories                    | participant, guardian, spectator, staff, contractor (and `unclassified` for hardware); unregistered visitors are described with a party size; a participant is always a person; check-in never creates an enrollment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `arrival.spec.ts`, `entry-schema.spec.ts`                                                                                                                                                                                                           |
@@ -137,6 +138,7 @@ are deferrable so a batch row is written once, after its items.
 | -------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | POST     | `/passes`, `/passes/{id}/revoke`                                                                                  | desk staff; a customer for their own person pass (`entry.issue_pass`, `entry.revoke_pass`); others NOT_FOUND                                                                                                                                                                                                                                                                                                                                                 |
 | POST     | `/passes/scan`                                                                                                    | desk roles in facility scope (`entry.scan_pass`); not idempotent (writes only an audit record)                                                                                                                                                                                                                                                                                                                                                               |
+| POST     | `/arrival-lookups`                                                                                                | desk roles in facility scope (`entry.scan_pass`); not idempotent (writes only an audit record naming the household or person)                                                                                                                                                                                                                                                                                                                                |
 | POST/GET | `/visits`, `/visits/{id}/void`                                                                                    | desk roles (`entry.record_arrival`, `entry.void_visit`); a void is refused (`live_checkins`) while a live check-in names the visit, and a supervised child's visit is voided only with `entry.record_release` as well; listing also support and facilities (`entry.read_visits`)                                                                                                                                                                             |
 | POST     | `/departures`                                                                                                     | desk roles (`entry.record_departure`); a child on a participant visit or with a live check-in gets `release_required`                                                                                                                                                                                                                                                                                                                                        |
 | POST/GET | `/session-checkins`, `/{id}/recheck`, `/{id}/withdraw`, `GET /{id}`                                               | desk roles, or coach/official with an accepted assignment (reads too: `entry.read_assigned_checkin`); on the activity's facility-local day only (`activity_not_today`); customers with `view` read without staff identifiers; only desk and support staff see balance issues and obligation ids                                                                                                                                                              |
@@ -321,6 +323,16 @@ scanning staff role may read them at the facility (identity's `identity.read_car
 `null` otherwise; identity audits every shown note in the scan's transaction
 (`__tests__/scan-care-notes.spec.ts`). The scan still records nobody.
 
+With identity's capability `care_note_flags` on (**Proposed**, PA-21, SPK-IAM-009, DEC-126), the
+scan carries only the notes flagged for check-in, and `GET /v1/attendance/care-flags` only their
+kinds; `GET /v1/attendance/care-notes` (audited) still returns every active note, each with
+`flagAtCheckIn` (`__tests__/scan-care-notes.spec.ts`, `__tests__/participant-care.spec.ts`).
+`GET /v1/attendance` names carry the family's `colour` (PA-21, SPK-IAM-008) when one is stored.
+
+The pass symbol (**Proposed**, PA-22, SPK-ENTRY-010, capability `pass_symbol`, DEC-127) is drawn by
+the parent app from the reference it holds; this module has no route, table or command for it, and
+`POST /v1/passes/scan` receives the same reference whether it was typed or read from the symbol.
+
 ## Known gaps
 
 - Waiver actions on a held check-in (`missing_acknowledgment`): forms and acknowledgments belong to
@@ -425,3 +437,70 @@ facility's zone, with the next action `register_or_book`; the check-in is held l
 blocked arrival. No override exists and none was added: a place for the day is registered or
 booked first. A pass scan offers each family member only the sessions their enrollment attends
 that day. An enrollment without a day selection behaves exactly as before.
+
+## Coach attendance tiles and release at pickup (staff S 2d, S 3g) — verified 2026-11-21
+
+- `GET /v1/releases/authorized-collectors` (`ReleasesService.authorizedCollectors`): the adults
+  who hold `collect` over one participant of the activity now (identity `actorsWithPermission`),
+  names only, for the assigned coach (accepted assignment, `StaffScope`) or the pickup desk. A
+  participant outside the activity reads as not found (§4.10); nothing is recorded; the release
+  re-checks authority when it is recorded. `__tests__/authorized-collectors.spec.ts`.
+- `GET /v1/attendance/care-flags` and `GET /v1/attendance/care-notes`
+  (`ParticipantCareService`): which participants of the activity have care notes, by kind only
+  (identity `CareNotesService.kindsIn`, no text, nothing audited), and one participant's notes
+  (identity `readForArrivalIn`, one audit record per read). The assigned coach or official, or
+  desk staff whose role may read care notes there. **Proposed policy:** assigned coaches reading
+  their own session's care notes (identity's care-note readers stay the desk and managers).
+  `__tests__/participant-care.spec.ts`.
+
+## "Not coming" recorded by the desk (SPK-ENTRY-009, proposed amendment PA-19): proposed, behind `expected_absence`
+
+**Proposed.** Not part of the master specification until accepted
+(`docs/package-a/proposed-specification-amendments.md` PA-19 part 3, DEC-123). Built ahead of the
+decision and off until a system administrator turns the capability `expected_absence` on; reads
+and taking a note back stay open with it off (the capability catalogue's rule: a correction is
+never gated). What the code does is **Verified** by `__tests__/expected-absences.spec.ts` (PGlite
+and `TEST_DATABASE_URL`, including eight concurrent notes of one participant).
+`services/expected-absences.service.ts`, `controllers/expected-absences.controller.ts`; table
+`expected_absences` (migration `0881_entry_expected_absences.sql`); contract
+`packages/contracts/src/api/entry-expected-absences.ts`.
+
+- **What it is.** A family tells the desk a participant will not come to a session or event;
+  staff note it with a coarse reason code (`illness`, `family`, `travel`, `transport`, `other`),
+  who told them (`guardian`, `participant`, `coach`, `other`, and that person when on record), who
+  noted it and when. **It is an expectation, never an attendance observation**: nothing is written
+  to `attendance_observations`, "Absent" stays what someone saw at the activity, and a participant
+  who turns up is recorded present as usual. There is no free text about the participant; the
+  command's optional `reason` is not accepted (§4.14).
+- **Endpoints.** `POST /v1/expected-absences` (201; a participant already noted gets the standing
+  note back), `POST /v1/expected-absences/{id}/withdraw` (the participant is coming after all;
+  reason required), `GET /v1/expected-absences?activityType=&activityId=&offeringId=` (the notes
+  that stand, with the reason and who told staff).
+- **Who.** `entry.record_expected_absence` and `entry.read_expected_absences`: front desk and
+  program, league and general managers at the activity's facility. Coaches and families do not
+  record or read notes. `GET /v1/attendance` carries `notComing` (person, name, note id, time; no
+  reason, not who told staff) for a staff read and for the assigned coach's read; it is null for
+  a customer's read of one person.
+- **Only for someone the activity expects.** The person must take part in the activity:
+  a confirmed registration that attends the session or a confirmed booking of it, or, for an
+  event, a commitment on it or a place on a roster playing in it
+  (`ArrivalChecks.participationBasis`: enrollment's, scheduling's and competition's ports, the
+  facts "Still expected" and the attendance read's `expected` are made of). Anyone else is
+  refused RESOURCE_CONFLICT `not_expected`, the same answer as for a person who does not exist,
+  so the note never puts the name of someone outside the activity on the coach's tiles.
+- **Refusals of a new note.** Switch off (ACCESS_DENIED `CAPABILITY_DISABLED`); activity canceled
+  or over (RESOURCE_CONFLICT `activity_canceled`, `activity_over`); not expected (`not_expected`);
+  the participant is already recorded present, late or left early (RESOURCE_CONFLICT
+  `already_here`). Taking a note back is refused by none of these.
+- **Corrections.** Append-only (`forbid_mutation`). A `withdrawn` row follows the note it takes
+  back, and a later note follows that withdrawal (`corrects_id` is "the row this one follows").
+  One row per person and activity has no `corrects_id` and each row is followed at most once
+  (two partial unique indexes), so a person has one line of rows per activity and its last row is
+  the current answer: two standing notes for one participant cannot exist. A following row is
+  about the same person and activity (composite foreign key). Notes and arrivals about one person
+  serialize on the attendance advisory lock.
+- **Event.** `entry.expected_absence_changed` (ids and state only); no handler subscribes yet.
+- **Not built.** A note for several sessions at once (a week away); the family's own "not coming"
+  from the parent app; telling the coach by notice (the tiles read it). **Pending decision**
+  (DEC-123): whether the desk records it, the reason codes, who reads the reason, and whether an
+  expected absence should excuse a no-show under an attendance policy.

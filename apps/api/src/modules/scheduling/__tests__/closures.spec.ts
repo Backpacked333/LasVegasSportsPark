@@ -653,6 +653,25 @@ describe('closures: impact preview, apply, lift (SPK-SCHED-009, SPK-FAC-003/004,
       closures.createClosure(facilitiesOperator, { ...body, facilityId: newId() }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
+
+  it('SPK-SCHED-008 / SPK-SCHED-009: a pending closure is dated by the injected clock, so "impact as previewed" matches the screen\'s clock', async () => {
+    t.clock.advance(7 * 60_000);
+    const previewedAt = t.clock.now().toISOString();
+    const created = await t.http
+      .post('/v1/closures')
+      .set(auth)
+      .set('Idempotency-Key', key())
+      .send({
+        facilityId: facility,
+        resourceId: pitch.northHalfId,
+        interval: { start: at('2026-11-21', '08:00'), end: at('2026-11-21', '09:00') },
+        reason: 'Goal repair',
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe('pending');
+    expect(created.body.createdAt).toBe(previewedAt);
+    expect(created.body.updatedAt).toBe(previewedAt);
+  });
 });
 
 /**
@@ -820,13 +839,13 @@ describe('closure lift after left-for-resolution events started (SPK-AT-021, SPK
       details: { eventIds: displaced, supersedes: [exceptionId] },
     });
     expect(narrowed!.title).toBe(
-      '2 event(s) blocked by a closure before it was lifted need resolution',
+      '2 events blocked by a closure before it was lifted need resolution',
     );
     expect(await resolvedAudits(exceptionId)).toEqual([
       {
         actor: expect.objectContaining({ kind: 'system', actorLabel: 'scheduling.closure_lifted' }),
         reason:
-          'Closure lifted: 2 event(s) it left for resolution held the closed area before the lift and still need resolution on a narrower exception.',
+          'Closure lifted: 2 events it left for resolution held the closed area before the lift and still need resolution on a narrower exception.',
       },
     ]);
     expect((await liftAudit(closureId)).details).toEqual({

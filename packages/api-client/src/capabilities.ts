@@ -137,6 +137,87 @@ export const CAPABILITY_PRESENTATION: Readonly<Record<CapabilityId, CapabilityPr
     decisions: ['DEC-016', 'DEC-104'],
     owner: PRODUCT_OWNER,
   },
+  coach_messaging: {
+    label: 'Messages with coaches',
+    customerLabel: 'Messages with the coach',
+    decisions: ['DEC-016', 'DEC-108'],
+    owner: PRODUCT_OWNER,
+  },
+  tentative_rsvp: {
+    label: 'Tentative game answers',
+    customerLabel: '"Maybe" as a game answer',
+    decisions: ['DEC-016', 'DEC-064'],
+    owner: PRODUCT_OWNER,
+  },
+  enough_to_play: {
+    label: 'Players needed against answers',
+    customerLabel: '"Enough to play"',
+    decisions: ['DEC-016', 'DEC-112'],
+    owner: PRODUCT_OWNER,
+  },
+  saved_payment_methods: {
+    label: 'Saved payment methods',
+    customerLabel: 'Saved cards',
+    decisions: ['DEC-016', 'DEC-116'],
+    owner: PRODUCT_OWNER,
+  },
+  pay_time_installments: {
+    label: 'Installment plan chosen when paying',
+    customerLabel: 'Paying in instalments',
+    decisions: ['DEC-016', 'DEC-117'],
+    owner: PRODUCT_OWNER,
+  },
+  money_documents: {
+    label: 'Receipt and yearly summary documents',
+    customerLabel: 'Receipts to download',
+    decisions: ['DEC-016', 'DEC-118'],
+    owner: PRODUCT_OWNER,
+  },
+  slot_holds: {
+    label: 'Slot holds',
+    decisions: ['DEC-016', 'DEC-120'],
+    owner: PRODUCT_OWNER,
+  },
+  waitlist_offer_rules: {
+    label: 'Waitlist offer extension and automatic offers',
+    customerLabel: 'More time on a waitlist offer',
+    decisions: ['DEC-016', 'DEC-121'],
+    owner: PRODUCT_OWNER,
+  },
+  contact_log: {
+    label: 'Contact log',
+    decisions: ['DEC-016', 'DEC-122'],
+    owner: PRODUCT_OWNER,
+  },
+  expected_absence: {
+    label: '"Not coming" recorded by the desk',
+    decisions: ['DEC-016', 'DEC-123'],
+    owner: PRODUCT_OWNER,
+  },
+  notification_topics: {
+    label: 'Notice topics, muted participants and quiet hours',
+    customerLabel: 'Notification choices and quiet hours',
+    decisions: ['DEC-016', 'DEC-124'],
+    owner: PRODUCT_OWNER,
+  },
+  person_colours: {
+    label: 'Person colours chosen by the family',
+    customerLabel: 'Choosing a colour',
+    decisions: ['DEC-016', 'DEC-125'],
+    owner: PRODUCT_OWNER,
+  },
+  care_note_flags: {
+    label: 'Care notes flagged for check-in',
+    customerLabel: 'Choosing what shows at check-in',
+    decisions: ['DEC-016', 'DEC-126'],
+    owner: PRODUCT_OWNER,
+  },
+  pass_symbol: {
+    label: 'Scannable symbol on the facility pass',
+    customerLabel: 'A code to scan on your pass',
+    decisions: ['DEC-016', 'DEC-127'],
+    owner: PRODUCT_OWNER,
+  },
 };
 
 export const CAPABILITY_IDS = Object.keys(CAPABILITY_PRESENTATION) as readonly CapabilityId[];

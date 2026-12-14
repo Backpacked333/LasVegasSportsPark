@@ -637,6 +637,21 @@ export type CompleteBasketInput = z.infer<typeof CompleteBasketBody>;
 // Enrollments (§4.4 Enrollment, SPK-REG-003/010)
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * What a cancellation's share was taken of (SPK-PAY-014, SPK-REG-010, SPK-REG-012): the place as
+ * charged and the add-ons bought with it (the policy share applies to both together); the uniform
+ * is named apart, never part of the share. Minor units in the consequence's currency. Lets staff
+ * and the family see the add-ons in what is given back and what is kept (tour issue 2-11).
+ */
+export const ConsequenceBasisSchema = z
+  .object({
+    placeMinor: z.number().int(),
+    addonsMinor: z.number().int(),
+    uniformMinor: z.number().int(),
+  })
+  .openapi('ConsequenceBasis');
+export type ConsequenceBasis = z.infer<typeof ConsequenceBasisSchema>;
+
 export const FinancialConsequenceSchema = z
   .object({
     kind: z.enum(['none', 'refund', 'credit', 'charge', 'review_required']),
@@ -644,6 +659,11 @@ export const FinancialConsequenceSchema = z
     currency: CurrencyCode.nullable(),
     explanation: z.string(),
     policyVersionId: z.uuid().nullable(),
+    /**
+     * A cancellation's basis, when finance worked one out from the lines charged; absent for a
+     * transfer, for a consequence recorded before it was stated, and when nothing was charged.
+     */
+    basis: ConsequenceBasisSchema.optional(),
   })
   .openapi('FinancialConsequence');
 export type FinancialConsequence = z.infer<typeof FinancialConsequenceSchema>;
@@ -905,6 +925,9 @@ export const WaitlistOfferSchema = z
     acceptedSessionBookingId: z.uuid().nullable(),
     declinedAt: Instant.nullable(),
     expiredAt: Instant.nullable(),
+    /** PA-19 (SPK-REG-013): times staff gave the offer more time, and the minutes added in all. */
+    extensionCount: z.number().int(),
+    extendedMinutes: z.number().int(),
     revision: Revision,
   })
   .openapi('WaitlistOffer');
@@ -995,6 +1018,46 @@ export const OfferWaitlistEntryBody = withCommandMeta({})
   .extend({ reason: Reason })
   .openapi('OfferWaitlistEntryRequest');
 export type OfferWaitlistEntryInput = z.infer<typeof OfferWaitlistEntryBody>;
+
+/**
+ * PA-19 (SPK-REG-013, DEC-121): staff give an offer in flight more time. `hours` must be one of the
+ * steps the policy allows (`GET /v1/waitlist-settings`), within its total and count limits.
+ */
+export const ExtendWaitlistOfferBody = withCommandMeta({ hours: z.number().int().min(1).max(168) })
+  .extend({ reason: Reason.optional() })
+  .openapi('ExtendWaitlistOfferRequest');
+export type ExtendWaitlistOfferInput = z.infer<typeof ExtendWaitlistOfferBody>;
+
+/**
+ * PA-19 (SPK-REG-013, DEC-121): how the organization's waitlist offers behave. `autoOfferNext`
+ * is what applies now: true unless the rule is switched on and the named role turned it off.
+ */
+export const WaitlistSettingsSchema = z
+  .object({
+    autoOfferNext: z.boolean(),
+    /** The stored choice (true when none was ever made). It applies only while `rulesEnabled`. */
+    storedAutoOfferNext: z.boolean(),
+    /** Whether the `waitlist_offer_rules` capability is on for the organization. */
+    rulesEnabled: z.boolean(),
+    /** Whether the caller may change the setting (general manager, system administrator). */
+    canChange: z.boolean(),
+    /** How long a new offer lasts (policy, DEC-006). */
+    offerHours: z.number().int(),
+    extension: z.object({
+      stepsHours: z.array(z.number().int()),
+      maxExtensions: z.number().int(),
+      maxTotalHours: z.number().int(),
+    }),
+    changedAt: Instant.nullable(),
+    revision: z.number().int(),
+  })
+  .openapi('WaitlistSettings');
+export type WaitlistSettings = z.infer<typeof WaitlistSettingsSchema>;
+
+export const UpdateWaitlistSettingsBody = withCommandMeta({ autoOfferNext: z.boolean() })
+  .extend({ reason: Reason })
+  .openapi('UpdateWaitlistSettingsRequest');
+export type UpdateWaitlistSettingsInput = z.infer<typeof UpdateWaitlistSettingsBody>;
 
 export const ListWaitlistQuery = z.object({
   offeringId: z.uuid(),
@@ -1523,6 +1586,18 @@ export const FamilyCalendarItemSchema = z
     offeringId: z.uuid(),
     sessionId: z.uuid().nullable(),
     title: z.string(),
+    /**
+     * Handoff M 1h (SPK-YOUTH-007): the space it happens in ("Field 2", "Indoor court 1"), the
+     * session's own place label else the offering's; null when neither names one.
+     */
+    place: z.string().nullable(),
+    /**
+     * The scheduling resource of that space, when the place names exactly one (the session's own
+     * place first, else the offering's), so a client can match the facility's wayfinding by id
+     * rather than by the label's wording. Null when no single space is named; absent from an
+     * older server. The label stays the fallback.
+     */
+    spaceResourceId: z.uuid().nullable().optional(),
     start: Instant,
     end: Instant,
     status: z.string(),
@@ -1840,6 +1915,28 @@ command(
   'Decline an offer and release its place',
   DeclineWaitlistOfferBody,
   WaitlistOfferSchema,
+  200,
+);
+command(
+  'post',
+  '/waitlist-offers/{id}/extend',
+  'Give a waitlist offer in flight more time; the family is told (PA-19, SPK-REG-013; behind the waitlist_offer_rules switch)',
+  ExtendWaitlistOfferBody,
+  WaitlistOfferSchema,
+  200,
+);
+query(
+  '/waitlist-settings',
+  'How waitlist offers behave for the organization: whether a freed place is offered to the next family by itself, the offer window and the extension limits (PA-19, SPK-REG-013)',
+  null,
+  WaitlistSettingsSchema,
+);
+command(
+  'post',
+  '/waitlist-settings',
+  'Turn offering the next family by itself on or off (general manager, system administrator; PA-19, SPK-REG-013; behind the waitlist_offer_rules switch)',
+  UpdateWaitlistSettingsBody,
+  WaitlistSettingsSchema,
   200,
 );
 

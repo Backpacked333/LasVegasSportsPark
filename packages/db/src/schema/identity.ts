@@ -23,10 +23,15 @@ export interface PersonsTable {
   source: PersonSource;
   created_by: Json<Record<string, unknown>>;
   created_by_person_id: string | null;
+  /** Migration 0182 (SPK-IAM-008, PA-21): the colour the family chose; null = not chosen. */
+  colour: Generated<PersonColour | null>;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
 }
+
+/** The handoff's five person colours, by name (each app's theme holds the values). */
+export type PersonColour = 'pink' | 'blue' | 'orange' | 'teal' | 'purple';
 
 export type ContactPointKind = 'email' | 'phone';
 export interface ContactPointsTable {
@@ -322,6 +327,8 @@ export interface PersonCareNotesTable {
   retired_at: NullableTimestamp;
   retired_by: Json<Record<string, unknown>> | null;
   retired_reason: string | null;
+  /** Migration 0182 (SPK-IAM-009, PA-21): shows on an arrival scan and as an attendance flag. */
+  flag_at_check_in: Generated<boolean>;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;

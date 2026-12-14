@@ -33,6 +33,7 @@ import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
   REFUND_STATUS,
+  purposeWords,
 } from '../../features/registration-finance/labels';
 import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
@@ -47,6 +48,7 @@ import { Debtor } from './ObligationsScreen';
 import { affectedLink, EXCEPTION_GROUPS } from './PaymentExceptionsScreen';
 import './finance.css';
 import { GlassCard } from '../../ui/glass/GlassCard';
+import { providerLabel } from '../../ui/codes';
 
 const CONDITIONAL = PACKAGE_G_LIST.filter((screen) => screen.area === 'finance');
 
@@ -230,7 +232,7 @@ function UnknownOutcomesCard({
     <section className="card card-flush fin-card" aria-labelledby="fin-unknown-title">
       <div className="card-head">
         <h3 id="fin-unknown-title">Unknown provider outcomes</h3>
-        <span className="caption">A timeout is not proof of failure (SPK-PAY-007)</span>
+        <span className="caption">A timeout is not proof of failure</span>
       </div>
       <div className="fin-body">
         <QueryBoundary
@@ -249,8 +251,8 @@ function UnknownOutcomesCard({
                 <li key={a.id} className="fin-row" data-edge="warning">
                   <div className="fin-row-main">
                     <span className="row-title">
-                      Payment · {humanize(a.purpose)}
-                      {a.provider ? ` · ${a.provider}` : ''}
+                      Payment · {purposeWords(a.purpose)}
+                      {a.provider ? ` · ${providerLabel(a.provider)}` : ''}
                     </span>
                     <span className="caption">
                       Unknown {a.unknownSince ? formatAge(new Date(a.unknownSince), now) : ''} · do
@@ -270,7 +272,7 @@ function UnknownOutcomesCard({
               {(refunds.data ?? []).slice(0, 6).map((r) => (
                 <li key={r.id} className="fin-row" data-edge="warning">
                   <div className="fin-row-main">
-                    <span className="row-title">Refund · {humanize(r.purpose)}</span>
+                    <span className="row-title">Refund · {purposeWords(r.purpose)}</span>
                     <span className="caption">
                       <StatusBadge {...REFUND_STATUS.unknown} />
                     </span>
@@ -438,7 +440,7 @@ function PastDueCard({
         </QueryBoundary>
         <p className="caption fin-remind-note">
           A reminder is an essential payment notice; which channels carry it is pending the
-          operator&apos;s channel approval (DEC-062).
+          operator&apos;s channel approval.
         </p>
       </div>
     </section>
@@ -480,7 +482,7 @@ function RefundsCard({ refunds }: { refunds: ApiPagesResult<Schema<'Refund'>> })
                 <li key={r.id} className="fin-row">
                   <div className="fin-row-main">
                     <span className="row-title">
-                      {formatMoney(r.amountMinor, r.currency)} · {humanize(r.purpose)}
+                      {formatMoney(r.amountMinor, r.currency)} · {purposeWords(r.purpose)}
                     </span>
                     <span className="caption">{r.reason}</span>
                   </div>
@@ -700,7 +702,6 @@ export function FinanceScreen() {
                   {screen.title}
                 </Link>
                 <span className="caption">{screen.purpose}</span>
-                <span className="label-caps screen-id">{screen.id}</span>
               </div>
             </li>
           ))}
@@ -719,9 +720,7 @@ export function FinanceScreen() {
                   {screen.title}
                 </Link>
                 <span className="caption">{screen.purpose}</span>
-                <span className="label-caps">
-                  <span className="screen-id">{screen.id}, </span>Used only when turned on (DEC-016)
-                </span>
+                <span className="label-caps">Used only when turned on</span>
               </div>
             </li>
           ))}

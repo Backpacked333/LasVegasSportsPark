@@ -36,8 +36,8 @@ export function BookingOfferings({ kind, meta }: { kind: BookingKind; meta: Pack
     <section aria-labelledby={`${kind}-offerings-title`}>
       <h4 id={`${kind}-offerings-title`}>{words.title} offerings and terms</h4>
       <p className="caption">
-        Read-only: terms and definitions are set up with the offering in Programs and camps
-        (SCR-S-14), and booking terms are approved by the finance operator.
+        Read-only: terms and definitions are set up with the offering in Programs and camps, and
+        booking terms are approved by the finance operator.
       </p>
       {meta.pending ? (
         <StateView

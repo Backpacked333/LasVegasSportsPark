@@ -64,6 +64,7 @@ export class PeopleController {
               givenName: p.givenName,
               familyName: p.familyName,
               dateOfBirth: p.dateOfBirth,
+              colour: p.colour,
               status: p.status,
               mergedIntoPersonId: p.mergedIntoPersonId,
               revision: p.revision,

@@ -1,14 +1,16 @@
 /**
- * A reference to a record owned by any module (`{ type, id }`), shown with the machine type name
- * (journeys.md section 3 rule 4) and the opaque id so staff can quote it. Never decorates the id
- * with personal data.
+ * A reference to a record owned by any module (`{ type, id }`), shown as its kind in words
+ * ("Enrollment", "Payment attempt"), never the id itself (tour issue 2-6, SPK-UX-010): the id stays
+ * on the element (`title`, `data-record-id`) for support to quote, and the screen beside it reads
+ * the record's own state. Never decorates the id with personal data.
  */
+import { codeLabel } from './codes';
 import './form-fields.css';
 
 export function RecordRef({ type, id }: { type: string; id: string }) {
   return (
-    <span className="record-ref">
-      {type} <code>{id}</code>
+    <span className="record-ref" title={`Reference ${id}`} data-record-id={id}>
+      {codeLabel(type)}
     </span>
   );
 }

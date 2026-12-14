@@ -27,7 +27,9 @@ describe('money in minor units (SPK-PAY-001)', () => {
   it('formats signed minor units with their currency, and says so when the currency is missing', () => {
     expect(formatMinor(-100, 'USD')).toBe('-$1.00');
     expect(formatMinor(2500, 'EUR')).toBe('€25.00');
-    expect(formatMinor(2500, null)).toBe('2,500 (minor units, currency not stated)');
+    // Walkthrough issue 7 (adapted): no "minor units" on screen; a zero without a currency is none.
+    expect(formatMinor(2500, null)).toBe('An amount without its currency (not shown)');
+    expect(formatMinor(0, null)).toBe('None');
   });
 });
 

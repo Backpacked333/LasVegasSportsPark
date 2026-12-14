@@ -756,6 +756,8 @@ export function toWaitlistOffer(row: Selectable<WaitlistOffersTable>): WaitlistO
     acceptedSessionBookingId: row.accepted_session_booking_id,
     declinedAt: isoOrNull(row.declined_at),
     expiredAt: isoOrNull(row.expired_at),
+    extensionCount: row.extension_count,
+    extendedMinutes: row.extended_minutes,
     revision: row.revision,
   };
 }

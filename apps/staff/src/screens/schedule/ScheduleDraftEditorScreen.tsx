@@ -24,6 +24,7 @@
  *   available, naming the permission). "Review and publish" needs scheduling.publish_schedule.
  */
 import type { ApiError, ApiResponse, Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { apiQueryKey } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,7 +44,7 @@ import {
 import { resourceNames } from '../../features/schedule-facilities/inventory';
 import { NotAvailableToYou, useActionAllowed } from '../../features/schedule-facilities/permission';
 import { draftBadge } from '../../features/schedule-facilities/labels';
-import { formatInstant, localTimeOf } from '../../features/schedule-facilities/time';
+import { clockOf, formatInstant } from '../../features/schedule-facilities/time';
 import { ExistingEventForm, NewEventForm } from './DraftChangeForms';
 import {
   CHANGE_KIND_LABEL,
@@ -457,7 +458,7 @@ function DraftEditor({
   const general = (validation?.issues ?? []).filter((i) => i.changeSequence === undefined);
   const errors = (validation?.issues ?? []).filter((i) => i.severity === 'error').length;
   const warnings = (validation?.issues ?? []).length - errors;
-  const badge = draftBadge(draft.status, localTimeOf(draft.lastSavedAt, tz));
+  const badge = draftBadge(draft.status, clockOf(draft.lastSavedAt, tz));
 
   return (
     <div className="draft-editor">
@@ -478,7 +479,9 @@ function DraftEditor({
           <dt>Facility</dt>
           <dd>{facility.name}</dd>
           <dt>Author</dt>
-          <dd>{draft.author.actorLabel || 'not recorded'}</dd>
+          <dd>
+            <ActorName actor={draft.author} />
+          </dd>
           <dt>Base captured</dt>
           <dd>{formatInstant(draft.baseRevision.capturedAt, tz)}</dd>
           <dt>Last saved</dt>
@@ -611,7 +614,7 @@ function DraftEditor({
         </p>
         <StateView
           variant="pending-decision"
-          subject="Checking participant conflicts (SPK-SCHED-004)"
+          subject="Checking participant conflicts"
           decisions={['DEC-050']}
           owner="Operations (scheduling acceptance); Program manager"
         />

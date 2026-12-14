@@ -286,7 +286,7 @@ export function OfferingPublicationScreen() {
             <>
               <OfferingHeader offering={data} />
               <p>
-                <Link to={`/programs/offerings/${data.id}`}>Offering setup (SCR-S-14)</Link>
+                <Link to={`/programs/offerings/${data.id}`}>Offering setup</Link>
               </p>
               <section className="rf-panel" aria-labelledby="states-title">
                 <h3 id="states-title">Current state</h3>
@@ -305,7 +305,7 @@ export function OfferingPublicationScreen() {
                   <li>
                     <span>Schedule</span>
                     <span>
-                      Published separately in <Link to="/schedule">Schedule</Link> (SCR-S-05)
+                      Published separately in <Link to="/schedule">Schedule</Link>
                     </span>
                   </li>
                 </ul>

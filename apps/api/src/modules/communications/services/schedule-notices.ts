@@ -131,7 +131,7 @@ export class ScheduleNotices {
         facilityId: payload.facilityId,
         subject: { type: 'publication', id: payload.publicationId },
         audience: { staffRoles: ['scheduler', 'league_manager'], facilityId: payload.facilityId },
-        title: `Schedule published: ${payload.eventIds.length} event(s)`,
+        title: `Schedule published: ${payload.eventIds.length} ${payload.eventIds.length === 1 ? 'event' : 'events'}`,
         body: `${payload.changes.length} change(s) were published from draft ${payload.draftId}. ${obligations}`,
         protected: false,
         sourceEventId: event.id,

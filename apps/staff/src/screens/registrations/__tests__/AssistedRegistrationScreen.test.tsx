@@ -35,6 +35,7 @@ import {
   program,
   quote,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const HELD = basket({ status: 'held', holds: [hold()], holdExpiresAt: '2026-10-24T12:10:00.000Z' });
 
@@ -55,7 +56,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     render(app.at('/registrations/assisted'));
     await user.type(await screen.findByLabelText(/^Household adult/), ADULT_ID);
     expect(await screen.findByText('Sam Rivera')).toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-026/)).toBeInTheDocument();
+    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start basket' }));
     expect(await screen.findByRole('list', { name: 'Basket lines' })).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.method === 'POST' && r.route === '/baskets');
@@ -79,7 +80,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       within(line).getByText(/Staff never sign a guardian acknowledgment/),
     ).toBeInTheDocument();
     const facts = screen.getByLabelText('Basket');
-    expect(within(facts).getByText('Front desk 1 (staff)')).toBeInTheDocument();
+    expect(await within(facts).findByText('Front desk 1')).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): words, no code, id or raw state.
     // Household adult and payer (the adult, as no other payer is named).
     expect(await within(facts).findAllByText('Sam Rivera')).toHaveLength(2);
   });
@@ -132,14 +133,16 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     expect(await screen.findByRole('list', { name: 'Capacity holds' })).toBeInTheDocument();
-    expect(screen.getByText(/server-owned; any countdown is informational/)).toBeInTheDocument();
+    expect(screen.getByText(/the places are released then/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Price the basket' }));
     const quoteGroup = await screen.findByRole('group', { name: 'Quote' });
-    expect(within(quoteGroup).getByText(/valid until/)).toBeInTheDocument();
+    expect(within(quoteGroup).getByText(/Prices held until/)).toBeInTheDocument();
     const totals = within(quoteGroup).getByLabelText('Quote totals');
     const dueNow = within(totals).getByText('Due now').closest('div') as HTMLElement;
     expect(within(dueNow).getByText('$125.00')).toBeInTheDocument();
-    expect(within(quoteGroup).getByText(/Engineering defaults applied/)).toBeInTheDocument();
+    expect(
+      within(quoteGroup).getByText(/Standard settings apply where no policy is approved yet/),
+    ).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/registration-quotes')?.body).toEqual({
       basketId: BASKET_ID,
       discountCodes: [],
@@ -149,16 +152,16 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
 
     const pay = screen.getByRole('form', { name: 'Take payment' });
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'provider');
-    expect(within(pay).getByText(/depends on DEC-019/)).toBeInTheDocument();
+    expectDecisions(pay, 'DEC-019');
     expect(
       within(pay).getByRole('button', { name: 'Record payment and check out' }),
     ).toBeDisabled();
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
-    expect(within(pay).getByText(/depends on DEC-009/)).toBeInTheDocument();
+    expectDecisions(pay, 'DEC-009');
     await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
     await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
-    expect(await screen.findByRole('link', { name: /Enrollment 0192f1a0/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
       `/registrations/enrollments/${ENROLLMENT_ID}`,
     );
@@ -333,7 +336,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     const state = await screen.findByTestId('checkout-in-progress');
     expect(state).toHaveTextContent('Checkout in progress: do not take payment again');
     const refs = await screen.findByLabelText('Checkout references');
-    expect(within(refs).getByRole('link', { name: 'Order 0192f1a0' })).toHaveAttribute(
+    expect(within(refs).getByRole('link', { name: 'Open the order' })).toHaveAttribute(
       'href',
       `/finance/orders/${ORDER_ID}`,
     );
@@ -381,7 +384,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     expect(await screen.findByText('Operation succeeded')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: /Enrollment 0192f1a0/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
       `/registrations/enrollments/${ENROLLMENT_ID}`,
     );
@@ -527,7 +530,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the household adult' }),
     );
-    expect(screen.getByLabelText(/^Household adult/)).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText(/^Household adult/)).toHaveAttribute('data-person-id', ADULT_ID);
     expect(app.fake.requests.find((r) => r.route === '/people')?.query).toEqual({
       query: 'Riv',
       limit: '10',

@@ -40,6 +40,12 @@ export const CareNoteSchema = z
     kind: CareNoteKindSchema,
     body: z.string(),
     status: CareNoteStatusSchema,
+    /**
+     * SPK-IAM-009 (proposed amendment PA-21): whether the note shows on an arrival scan and as a
+     * flag on attendance. Always true unless the family said otherwise; delivery to those screens
+     * follows it only while the organization's `care_note_flags` capability is on.
+     */
+    flagAtCheckIn: z.boolean(),
     recordedAt: Instant,
     retiredAt: Instant.nullable(),
     revision: Revision,
@@ -63,8 +69,16 @@ export type PersonCareNotes = z.infer<typeof PersonCareNotesSchema>;
 export const RecordCareNoteBody = withCommandMeta({
   kind: CareNoteKindSchema,
   body: z.string().trim().min(1).max(500),
+  /** SPK-IAM-009 (Proposed): false is refused while `care_note_flags` is off. Default true. */
+  flagAtCheckIn: z.boolean().optional(),
 }).openapi('RecordCareNoteRequest');
 export type RecordCareNoteInput = z.infer<typeof RecordCareNoteBody>;
+
+/** SPK-IAM-009 (Proposed): say whether an active note shows as a flag at check-in. */
+export const SetCareNoteCheckInFlagBody = withCommandMeta({ flagAtCheckIn: z.boolean() })
+  .extend({ expectedRevision: Revision })
+  .openapi('SetCareNoteCheckInFlagRequest');
+export type SetCareNoteCheckInFlagInput = z.infer<typeof SetCareNoteCheckInFlagBody>;
 
 export const RetireCareNoteBody = withCommandMeta({})
   .extend({ reason: Reason, expectedRevision: Revision })
@@ -73,7 +87,13 @@ export type RetireCareNoteInput = z.infer<typeof RetireCareNoteBody>;
 
 /** The care notes shown with an arrival scan (null when the caller may not read them). */
 export const ScanCareNoteSchema = z
-  .object({ id: z.uuid(), kind: CareNoteKindSchema, body: z.string() })
+  .object({
+    id: z.uuid(),
+    kind: CareNoteKindSchema,
+    body: z.string(),
+    /** SPK-IAM-009 (Proposed): false for a note the family left off the check-in flags. */
+    flagAtCheckIn: z.boolean(),
+  })
   .openapi('ScanCareNote');
 export type ScanCareNote = z.infer<typeof ScanCareNoteSchema>;
 
@@ -273,6 +293,18 @@ register({
   requirements: '§4.7, §4.9, §4.14',
   params: IdParams,
   body: RetireCareNoteBody,
+  response: CareNoteSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'post',
+  path: '/care-notes/{id}/check-in-flag',
+  summary:
+    'Say whether an active care note shows as a flag at check-in (Proposed; capability care_note_flags)',
+  requirements: 'SPK-IAM-009, §4.9, §4.14',
+  params: IdParams,
+  body: SetCareNoteCheckInFlagBody,
   response: CareNoteSchema,
   status: 200,
   idempotent: true,

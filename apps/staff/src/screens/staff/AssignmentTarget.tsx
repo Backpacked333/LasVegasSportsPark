@@ -22,6 +22,7 @@ import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { StateView } from '../../ui/StateView';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export type TargetType = 'fixture' | 'event' | 'session';
 
@@ -172,7 +173,7 @@ function ChoiceList({
           title={`The list of ${noun} is not available`}
           description={`Listing ${noun} is not available to you here. Enter the record id instead, or ask a scheduler.`}
         />
-        <p className="caption">Error code: {pages.error.code}</p>
+        <ErrorReference error={pages.error} />
       </div>
     );
   }

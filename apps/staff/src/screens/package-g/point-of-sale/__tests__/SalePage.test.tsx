@@ -32,6 +32,7 @@ import {
   tender,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { getErrorCode } from '../../../../testing/error-code';
 
 const SALE_PATH = `/finance/point-of-sale/sales/${SALE_ID}`;
 const SELLER = ['finance.operate_register', 'finance.approve_pos_return'];
@@ -178,7 +179,7 @@ describe('SCR-S-55 SalePage', () => {
     await user.click(within(form).getByRole('button', { name: 'Add to the sale' }));
     const refusal = await within(form).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('A tax or fee of this product is not approved');
-    expect(refusal).toHaveTextContent('sales-tax has no approved version in effect (DEC-057)');
+    expect(refusal).toHaveTextContent('The sales tax policy has no approved version in effect.');
   });
 
   it('SPK-PAY-012: a cash tender that covers the total pays the sale and offers the receipt', async () => {
@@ -267,7 +268,7 @@ describe('SCR-S-55 SalePage', () => {
     render(app.at(SALE_PATH));
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
-    const method = await within(form).findByLabelText(/^Development card method/);
+    const method = await within(form).findByLabelText(/^Test card outcome/);
     await user.selectOptions(method, 'pm_fake_timeout');
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
     await user.click(within(form).getByRole('button', { name: 'Record the tender' }));
@@ -436,7 +437,7 @@ describe('SCR-S-55 SalePage', () => {
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
     await user.selectOptions(
-      await within(form).findByLabelText(/^Development card method/),
+      await within(form).findByLabelText(/^Test card outcome/),
       'pm_fake_processing',
     );
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
@@ -480,7 +481,7 @@ describe('SCR-S-55 SalePage', () => {
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
     await user.selectOptions(
-      await within(form).findByLabelText(/^Development card method/),
+      await within(form).findByLabelText(/^Test card outcome/),
       'pm_fake_decline',
     );
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
@@ -542,14 +543,14 @@ describe('SCR-S-55 SalePage', () => {
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
     await user.selectOptions(
-      await within(form).findByLabelText(/^Development card method/),
+      await within(form).findByLabelText(/^Test card outcome/),
       'pm_fake_visa',
     );
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
     await user.click(within(form).getByRole('button', { name: 'Record the tender' }));
     const recovery = await within(form).findByTestId('state-recovery');
     expect(recovery).toHaveTextContent('Recovery required: payment outcome unknown');
-    expect(recovery).toHaveTextContent('Error code: PAYMENT_OUTCOME_UNKNOWN. Reference: c-unk');
+    expect(getErrorCode(recovery, 'PAYMENT_OUTCOME_UNKNOWN')).toBeInTheDocument();
     // The card intent stays locked: nothing can be changed and resent under another key.
     expect(within(form).getByLabelText(/^Amount \(USD\)/)).toBeDisabled();
     await user.click(within(form).getByRole('button', { name: 'Reload the sale' }));
@@ -596,7 +597,7 @@ describe('SCR-S-55 SalePage', () => {
     await user.selectOptions(within(form).getByLabelText(/^Product/), PRODUCT_ID);
     await user.click(within(form).getByRole('button', { name: 'Add to the sale' }));
     const stale = await within(form).findByTestId('state-stale');
-    expect(stale).toHaveTextContent('Error code: INVALID_TRANSITION. Reference: c-line');
+    expect(getErrorCode(stale, 'INVALID_TRANSITION')).toBeInTheDocument();
     await user.click(within(stale).getByRole('button', { name: 'Reload' }));
     expect(await screen.findByText('paid')).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Add a line' })).toBeNull();
@@ -747,7 +748,9 @@ describe('SCR-S-55 SalePage', () => {
     );
     expect(refusal).toHaveTextContent('return fewer units in this return');
     expect(refusal).not.toHaveTextContent('No card payment of this sale can be refunded');
-    expect(refusal).toHaveTextContent('Error code: RESOURCE_CONFLICT (REFUND_EXCEEDS_REFUNDABLE)');
+    expect(
+      getErrorCode(refusal, 'RESOURCE_CONFLICT (REFUND_EXCEEDS_REFUNDABLE)'),
+    ).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Approve and record the return' }));
     await waitFor(() =>
       expect(within(form).getByTestId('state-validation')).toHaveTextContent(
@@ -799,10 +802,43 @@ describe('SCR-S-55 SalePage', () => {
     expect(within(article).getByText(/PDT/)).toBeInTheDocument();
   });
 
+  it('SPK-PAY-007 (walkthrough issue 1): the receipt of a sale whose card waits for the processor reads "No receipt yet" without asking for it', async () => {
+    const app = createTestApp({
+      routes: saleRoutes(() =>
+        saleWithLine({
+          customerPersonId: CUSTOMER_ID,
+          pendingMinor: 542,
+          remainingMinor: 0,
+          tenders: [
+            tender({
+              kind: 'card',
+              status: 'pending',
+              paymentAttemptId: ATTEMPT_ID,
+              paymentStatus: 'unknown',
+              settledAt: null,
+            }),
+          ],
+        }),
+      ),
+    });
+    render(app.at(`${SALE_PATH}/receipt`));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'No receipt yet: the card processor has not answered, so the sale is not paid.',
+    );
+    expect(screen.getByRole('link', { name: 'Back to the sale' })).toHaveAttribute(
+      'href',
+      SALE_PATH,
+    );
+    expect(app.fake.requests.some((r) => r.route === '/pos-sales/{id}/receipt')).toBe(false);
+  });
+
   it('an unpaid sale has no receipt: RECEIPT_NOT_AVAILABLE says so and links back', async () => {
+    // Walkthrough issue 1: the page reads the sale first and asks for no receipt of an unpaid
+    // one; a refusal still reads well when the receipt is asked anyway (here the sale read fails).
     const app = createTestApp({
       routes: {
         ...saleRoutes(() => saleWithLine()),
+        'GET /pos-sales/{id}': apiError(404, 'NOT_FOUND', { nextAction: 'verify_reference' }),
         'GET /pos-sales/{id}/receipt': apiError(409, 'RESOURCE_CONFLICT', {
           message: 'The sale is not paid; it has no receipt.',
           nextAction: 'resolve_conflict',

@@ -59,9 +59,7 @@ export function BookingsArea({ kind, meta }: { kind: BookingKind; meta: PackageG
   return (
     <section aria-labelledby={headingId} data-testid={`package-g-${meta.slug}`} className="grow">
       <h3 id={headingId}>{meta.title}</h3>
-      <p className="caption">
-        {meta.id}: {meta.purpose}
-      </p>
+      <p className="caption">{meta.purpose}</p>
       <CapabilityGate
         capability={KIND_CAPABILITY[kind]}
         subject={meta.title}

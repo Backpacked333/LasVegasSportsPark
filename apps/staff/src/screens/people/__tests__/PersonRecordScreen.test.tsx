@@ -22,6 +22,7 @@ import {
   searchPage,
   timeline,
 } from './fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const LOOKUP = mePermissions({ actions: ['identity.lookup_person'] });
 
@@ -158,9 +159,7 @@ describe('SCR-S-20 PeopleScreen', () => {
     const form = await screen.findByRole('search', { name: 'Search people' });
     await user.type(within(form).getByLabelText(/Name, email address or phone number/), 'Alex');
     await user.click(within(form).getByRole('button', { name: 'Search' }));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-s'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });
@@ -192,6 +191,37 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     expect(within(row!).getByText('guardian · pickup, pay')).toBeInTheDocument();
     expect(within(row!).getByText('Can pick up')).toBeInTheDocument();
     expect(screen.getByText(/Rivera household \(3 members\)/)).toBeInTheDocument();
+  });
+
+  it('tour issue 9 (SPK-IAM-003): on a guardian\'s own record the child they act for reads "this person is their guardian", never the other way round', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': {
+          status: 200,
+          body: authority({
+            // The record is the guardian's (PERSON_ID is the actor); Leo is the child.
+            grants: [
+              grantView('collect', GRANT_ID, {
+                actorPersonId: PERSON_ID,
+                actorDisplayName: 'Dana Ortiz',
+                subjectPersonId: OTHER_ID,
+                subjectDisplayName: 'Leo Ortiz',
+              }),
+            ],
+          }),
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const household = await screen.findByRole('list', { name: 'Household and pickup authority' });
+    const [row] = within(household).getAllByRole('listitem');
+    expect(within(row!).getByRole('link', { name: 'Leo Ortiz' })).toBeInTheDocument();
+    expect(within(row!).getByText('this person is their guardian · pickup')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('guardian of this person');
+    expect(within(row!).getByText('Picks up')).toBeInTheDocument();
   });
 
   it('SPK-SUPPORT-001: lists the person’s activities from their enrollments, and says when they are not available', async () => {
@@ -494,9 +524,7 @@ describe('SCR-S-20 PersonRecordScreen', () => {
       },
     });
     render(app.at(`/people/${PERSON_ID}`));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-tl'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -609,7 +637,7 @@ describe('SCR-S-20 contact points', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Make primary: email second@example.test' }),
     );
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/people/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>

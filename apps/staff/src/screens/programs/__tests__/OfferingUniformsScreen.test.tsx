@@ -23,6 +23,8 @@ import {
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { OfferingUniformsScreen } from '../OfferingUniformsScreen';
+import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const TEAM_ENTRY_ID = '0192f1a0-0000-7000-8000-000000004501';
 const SECOND_ID = '0192f1a0-0000-7000-8000-000000004302';
@@ -93,7 +95,7 @@ describe('Uniforms of a class or team (SPK-REG-012)', () => {
   it('SPK-REG-012: lists each uniform with its size, paid state and hand-over, and names the pending decision', async () => {
     const app = setup();
     expect(await screen.findByRole('heading', { name: 'Uniforms' })).toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-101/)).toBeInTheDocument();
+    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     const alex = await rowOf('Alex Rivera');
     expect(within(alex).getByText('Club kit, size YM')).toBeInTheDocument();
     expect(within(alex).getByText('paid')).toBeInTheDocument();
@@ -202,13 +204,13 @@ describe('Uniforms of a class or team (SPK-REG-012)', () => {
     });
     const alex = await rowOf('Alex Rivera');
     await user.click(within(alex).getByRole('button', { name: 'Hand over to Alex Rivera' }));
-    expect(await within(alex).findByText(/STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(alex, 'STALE_REVISION')).toBeInTheDocument();
     expect(within(alex).getByText('Not handed over')).toBeInTheDocument();
   });
 
   it('SPK-REG-012: with uniforms turned off the orders stay listed under the turned-off notice and hand-over is not offered', async () => {
     setup({}, { enabled: false });
-    expect(await screen.findByTestId('state-turned-off')).toHaveTextContent(/DEC-101/);
+    expectDecisions(await screen.findByTestId('state-turned-off'), 'DEC-101');
     expect(
       screen.getByText(/Uniforms already ordered stay listed; hand-over is not offered\./),
     ).toBeInTheDocument();

@@ -74,7 +74,7 @@ function Outcome({ batch }: { batch: Batch }) {
         <section className="state" aria-live="polite" data-testid="state-recovery">
           <StatusBadge tone="warning" label="Recovery required: submission outcome unknown" />
           <p>
-            The accounting connection gave no answer. The API&apos;s reconciliation asks it again
+            The accounting connection gave no answer. The system&apos;s reconciliation asks it again
             and never sends a second batch; nothing is resent from here. Owner: the finance operator
             queue.
           </p>
@@ -102,7 +102,9 @@ function Outcome({ batch }: { batch: Batch }) {
       return (
         <p role="status">
           <StatusBadge tone="success" label="Accepted by the accounting connection" />{' '}
-          {batch.providerReference ? `Reference: ${batch.providerReference}` : null}
+          {batch.providerReference
+            ? `Reference in the accounting system: ${batch.providerReference}`
+            : null}
         </p>
       );
     default:
@@ -126,7 +128,12 @@ function BatchBody({ batch }: { batch: Batch }) {
           ['Period (UTC)', periodText(batch)],
           ['Lines', String(batch.lineCount)],
           ['Totals', totalsText(batch)],
-          ['Checksum', <code key="c">{batch.checksum}</code>],
+          [
+            'Contents fingerprint',
+            <span key="c" data-checksum={batch.checksum}>
+              Recorded: the exported file is checked against it
+            </span>,
+          ],
           [
             'Prepared',
             <span key="p">

@@ -15,6 +15,7 @@
  * - A review opens by its reference too (for example from a case), and anyone who may open a review
  *   can start one. A shared household, address or surname is never evidence of authority.
  */
+import { codeLabel, queueLabel } from '../../ui/codes';
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -81,7 +82,7 @@ function ReviewRows({ items }: { items: readonly ReviewSummary[] }) {
             <SubjectLink review={r} names={names} />
             <span>{r.reason}</span>
             <span className="caption">
-              owner {r.ownerRole}
+              owner {queueLabel(r.ownerRole)}
               {r.ownerPersonId ? ' (assigned)' : ' (unassigned)'} · opened{' '}
               {formatDateTime(r.createdAt)} · in effect{' '}
               {r.effectiveTo ? `until ${formatDateTime(r.effectiveTo)}` : 'until closed'}
@@ -154,7 +155,7 @@ function OpenReviews() {
         <SelectField
           label="Review status"
           placeholder="Open, escalated and decided"
-          options={REVIEW_STATUSES.map((s) => ({ value: s, label: s }))}
+          options={REVIEW_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
           value={status}
           onChange={setStatus}
         />
@@ -198,7 +199,8 @@ function EscalatedReviews() {
                     <span>{c.title}</span>
                   )}
                   <span className="caption">
-                    owner {c.owner.queue ?? 'unassigned'} · opened {formatDateTime(c.createdAt)} ·{' '}
+                    owner {c.owner.queue ? queueLabel(c.owner.queue) : 'unassigned'} · opened{' '}
+                    {formatDateTime(c.createdAt)} ·{' '}
                     <Link to={`/admin/cases/${c.id}`}>Open the support case</Link>
                   </span>
                 </div>

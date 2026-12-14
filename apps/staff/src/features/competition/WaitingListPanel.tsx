@@ -249,7 +249,7 @@ export function WaitingListPanel({
             <p className="caption">
               Teams wait in the order shown, hold no place and owe nothing. You choose which waiting
               team is offered a free place; an offer stands for {data.offerHours} hours. Proposed
-              rule, pending decision DEC-104.
+              rule, waiting on a decision about waiting lists.
             </p>
             {data.lists
               .filter((list) => list.entries.length > 0)

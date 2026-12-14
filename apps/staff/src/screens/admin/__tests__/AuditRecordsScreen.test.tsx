@@ -22,6 +22,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const ACTOR = uuid(902);
 
@@ -107,14 +108,19 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     const test = app({ 'GET /people': page([personSearchResult()]) });
     render(test.at('/admin/audit'));
     const form = await screen.findByRole('form', { name: 'Filter audit records' });
-    const search = within(form).getByRole('group', { name: 'Find the actor' });
-    await user.type(within(search).getByLabelText('Find the actor by name'), 'Al{Enter}');
+    const search = within(form).getByRole('group', { name: 'Find the person who acted' });
+    await user.type(
+      within(search).getByLabelText('Find the person who acted by name'),
+      'Al{Enter}',
+    );
     // Enter searched; it did not apply the filters.
     expect(auditReads(test)).toBe(0);
     await user.click(
-      await within(search).findByRole('button', { name: 'Use Alex Rivera as the actor' }),
+      await within(search).findByRole('button', {
+        name: 'Use Alex Rivera as the person who acted',
+      }),
     );
-    expect(within(form).getByLabelText('Actor person id')).toHaveValue(PERSON_1);
+    expect(within(form).getByLabelText('Person who acted')).toHaveValue(PERSON_1);
     expect(within(form).getByText('Chosen: Alex Rivera')).toBeInTheDocument();
     expect(test.fake.requests.find((r) => r.route === '/people')?.query).toMatchObject({
       query: 'Al',
@@ -142,12 +148,14 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
       }).at('/admin/audit'),
     );
     const form = await screen.findByRole('form', { name: 'Filter audit records' });
-    const search = within(form).getByRole('group', { name: 'Find the actor' });
-    await user.type(within(search).getByLabelText('Find the actor by name'), 'Al');
-    await user.click(within(search).getByRole('button', { name: 'Search for the actor' }));
+    const search = within(form).getByRole('group', { name: 'Find the person who acted' });
+    await user.type(within(search).getByLabelText('Find the person who acted by name'), 'Al');
+    await user.click(
+      within(search).getByRole('button', { name: 'Search for the person who acted' }),
+    );
     expect(await within(search).findByText('Not available to you')).toBeInTheDocument();
     expect(within(search).getByText('You can still enter the person id.')).toBeInTheDocument();
-    expect(within(form).getByLabelText('Actor person id')).toBeEnabled();
+    expect(within(form).getByLabelText('Person who acted')).toBeEnabled();
   });
 
   it('§4.14: lists audited actions newest first with actor, target, revisions and reason', async () => {
@@ -157,22 +165,53 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     await showRecords(user);
     const list = await screen.findByRole('list', { name: 'Audit records' });
     const item = within(list).getByRole('listitem', {
-      name: `identity.manage_staff_membership · staff_membership ${MEMBERSHIP_1.slice(0, 8)}`,
+      name: 'Manage staff membership · Staff membership',
     });
+    // The action and the record stay on the elements for support, never in the words.
+    expect(item.querySelector('[data-action="identity.manage_staff_membership"]')).not.toBeNull();
+    expect(item.querySelector(`[data-record-id="${MEMBERSHIP_1}"]`)).not.toBeNull();
     expect(
       await within(item).findByText(
         `${formatInstant('2026-10-24T12:00:00.000Z')} · by Sam Admin (System administrator) · revision 1 → 2`,
       ),
     ).toBeInTheDocument();
     expect(within(item).getByText('Reason: Role change approved')).toBeInTheDocument();
-    expect(within(item).getByText('Correlation corr-1')).toBeInTheDocument();
+    expect(within(item).getByText('Reference for support: CORR1')).toBeInTheDocument();
     await user.click(within(item).getByText('Recorded details'));
-    expect(within(item).getByText('operation')).toBeInTheDocument();
+    expect(within(item).getByText('Operation')).toBeInTheDocument();
     expect(within(item).getByText('update')).toBeInTheDocument();
     expect(screen.getByText(/Reading the audit is itself an audited action/)).toBeInTheDocument();
     expect(test.fake.requests.find((r) => r.route === '/audit-records')?.query).toEqual({
       limit: '25',
     });
+  });
+
+  it('SPK-STAFF-004 (walkthrough wording): an entry says which record it is about where the client can name it', async () => {
+    const user = userEvent.setup();
+    const test = app({
+      'GET /audit-records': page([
+        auditRecord(1, { details: { operation: 'update', personId: ACTOR } }),
+        auditRecord(2, {
+          action: 'core.manage_capabilities.enable',
+          targetType: 'capability',
+          targetId: 'rentals',
+          details: {},
+        }),
+      ]),
+    });
+    render(test.at('/admin/audit'));
+    await showRecords(user);
+    const list = await screen.findByRole('list', { name: 'Audit records' });
+    expect(
+      await within(list).findByRole('listitem', {
+        name: 'Manage staff membership · Staff membership: Sam Admin',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByRole('listitem', { name: 'Turn a capability on · Capability: Rentals' }),
+    ).toBeInTheDocument();
+    // The person's reference stays in the audit; the details say it was recorded.
+    expect(within(list).queryByText(ACTOR)).toBeNull();
   });
 
   it('applies filters only on request and pages with the cursor', async () => {
@@ -190,15 +229,15 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     await waitFor(() =>
       expect(
         within(screen.getByRole('list', { name: 'Audit records' })).getAllByRole('listitem', {
-          name: /identity/,
+          name: /Manage staff membership/,
         }),
       ).toHaveLength(2),
     );
     expect(test.fake.requests.some((r) => r.query.cursor === 'cursor-2')).toBe(true);
     const form = screen.getByRole('form', { name: 'Filter audit records' });
-    await user.type(within(form).getByLabelText('Target type'), 'capability');
-    await user.type(within(form).getByLabelText('Target id'), 'rentals');
-    await user.type(within(form).getByLabelText('Actor person id'), PERSON_1);
+    await user.type(within(form).getByLabelText('Kind of record'), 'Capability');
+    await user.type(within(form).getByLabelText('Record reference'), 'rentals');
+    await user.type(within(form).getByLabelText('Person who acted'), PERSON_1);
     expect(test.fake.requests.some((r) => r.route === '/audit-records' && r.query.targetType)).toBe(
       false,
     );
@@ -221,7 +260,7 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     const test = app();
     render(test.at('/admin/audit'));
     const form = await screen.findByRole('form', { name: 'Filter audit records' });
-    await user.type(within(form).getByLabelText('Operation id'), 'abc');
+    await user.type(within(form).getByLabelText('Operation reference'), 'abc');
     await user.type(within(form).getByLabelText('Occurred from'), '2026-10-24T10:00');
     await user.type(within(form).getByLabelText('Occurred before'), '2026-10-24T09:00');
     // SPK-SCHED-008: both ends of the period name the device zone they are read in.
@@ -231,7 +270,7 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
       );
     }
     await user.click(within(form).getByRole('button', { name: 'Show records' }));
-    expect(within(form).getByText('Enter a full id.')).toBeInTheDocument();
+    expect(within(form).getByText('Enter the full reference.')).toBeInTheDocument();
     expect(within(form).getByText('The end must be after the start.')).toBeInTheDocument();
     expect(
       test.fake.requests.some((r) => r.route === '/audit-records' && r.query.operationId),
@@ -250,9 +289,7 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
       }).at('/admin/audit'),
     );
     await showRecords(user);
-    expect(
-      await screen.findByText('Error code: VALIDATION_FAILED. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('shows the audit the API refuses as not available to the viewer, with its message', async () => {
@@ -298,7 +335,9 @@ describe('SCR-S-46 AuditRecordsScreen', () => {
     });
     render(test.at('/admin/audit'));
     await showRecords(user);
-    expect(await screen.findByText(/by system:jobs \(system\)/)).toBeInTheDocument();
+    // The label is a reference, not words (tour issue 2-6): a system actor reads as the system.
+    expect(await screen.findByText(/by The system/)).toBeInTheDocument();
+    expect(screen.queryByText(/\(system\)/)).toBeNull();
     expect(test.fake.requests.some((r) => r.route === '/person-names')).toBe(false);
   });
 

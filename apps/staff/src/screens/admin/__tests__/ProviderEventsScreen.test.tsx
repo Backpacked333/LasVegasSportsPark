@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { page, providerEvent } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 function app(routes: Record<string, FakeHandler> = {}, online = true) {
   return createTestApp({
@@ -36,7 +37,7 @@ describe('SCR-S-47 ProviderEventsScreen', () => {
     render(app().at('/admin/provider-events'));
     const list = await screen.findByRole('list', { name: 'Provider events' });
     const processed = within(list).getByRole('listitem', {
-      name: 'fake-payments · payment.succeeded',
+      name: 'Payment provider (test) · Payment succeeded',
     });
     expect(within(processed).getByText('processed')).toBeInTheDocument();
     expect(within(processed).getByText('signature verified')).toBeInTheDocument();
@@ -45,7 +46,9 @@ describe('SCR-S-47 ProviderEventsScreen', () => {
         `Provider event evt_1 · received ${formatInstant('2026-10-24T12:00:00.000Z')} · processed ${formatInstant('2026-10-24T12:00:00.000Z')} · 1 attempt`,
       ),
     ).toBeInTheDocument();
-    const dead = within(list).getByRole('listitem', { name: 'fake-payments · payment.refunded' });
+    const dead = within(list).getByRole('listitem', {
+      name: 'Payment provider (test) · Payment refunded',
+    });
     expect(within(dead).getByText('dead')).toBeInTheDocument();
     expect(within(dead).getByText('signature not verified')).toBeInTheDocument();
     expect(within(dead).getByText('Last error: Handler timed out')).toBeInTheDocument();
@@ -132,7 +135,7 @@ describe('SCR-S-47 ProviderEventsScreen', () => {
         'GET /provider-events': () => fakeResponse(500, apiErrorBody('INTERNAL_ERROR')),
       }).at('/admin/provider-events'),
     );
-    expect(await screen.findByText(/Error code: INTERNAL_ERROR/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

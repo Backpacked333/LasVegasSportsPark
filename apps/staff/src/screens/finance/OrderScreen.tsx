@@ -7,7 +7,6 @@
  */
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
-import { shortRef } from '../../features/registration-finance/format';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -19,9 +18,11 @@ function OrderObligations({ obligationIds }: { obligationIds: readonly string[] 
     <p>No obligation was created for this order.</p>
   ) : (
     <ul className="list" aria-label="Obligations of the order">
-      {obligationIds.map((id) => (
+      {obligationIds.map((id, index) => (
         <li key={id}>
-          <Link to={`/finance/obligations/${id}`}>Obligation {shortRef(id)}</Link>
+          <Link to={`/finance/obligations/${id}`}>
+            {obligationIds.length === 1 ? 'Open the obligation' : `Obligation ${index + 1}`}
+          </Link>
         </li>
       ))}
     </ul>

@@ -12,6 +12,7 @@ import { createTestApp } from '../../testing/test-app';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { useApiPages } from '../useApiPages';
+import { findErrorCode } from '../../testing/error-code';
 
 const FACILITY = '0192f1a0-0000-7000-8000-00000000fa01';
 
@@ -90,9 +91,7 @@ describe('useApiPages and LoadMore (§4.5, SPK-UX-008)', () => {
     render(<BookingList />, { wrapper: app.wrapper });
     await screen.findByRole('list', { name: 'Bookings' });
     await userEvent.click(screen.getByRole('button', { name: 'Load more bookings' }));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-page'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     // The list itself did not fail: its two items stay and no list-level error replaces them.
     expect(
       within(screen.getByRole('list', { name: 'Bookings' })).getAllByRole('listitem'),

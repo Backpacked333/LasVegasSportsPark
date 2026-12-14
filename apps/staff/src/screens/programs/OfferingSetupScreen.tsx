@@ -55,7 +55,7 @@ import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { MessageScheduleLink } from '../communications/sequences/MessageScheduleLink';
 import {
   EMPTY_TIER,
@@ -92,8 +92,9 @@ function EditOffering({ offering }: { offering: Offering }) {
       <h3 id="offering-config-title">Configuration</h3>
       {offering.publicationState !== 'draft' && editable ? (
         <p className="caption">
-          This offering is {PUBLICATION_STATE[offering.publicationState].label}: changes must keep
-          its required configuration, and the API refuses a change that would remove it.
+          This offering is {plainWords(PUBLICATION_STATE[offering.publicationState].label)}: changes
+          must keep its required configuration, and the system refuses a change that would remove
+          it.
         </p>
       ) : null}
       {editable && !ready ? <StateView variant="loading" label="the facility time zone" /> : null}
@@ -426,9 +427,8 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
       <h3 id="price-rules-title">Price and obligations</h3>
       <p className="caption">
         Prices are versioned: an effective rule is never edited, a change is a new version, and
-        historical purchases keep their price basis (SPK-PAY-001, SPK-PAY-002). Approved taxes, fees
-        and rounding are pending {PENDING.pricesAndTaxes.ids.join(', ')} (owner:{' '}
-        {PENDING.pricesAndTaxes.owner}); only what finance enters here is applied.
+        historical purchases keep their price basis. Approved taxes, fees and rounding are pending a
+        decision (owner: {PENDING.pricesAndTaxes.owner}); only what finance enters here is applied.
       </p>
       <QueryBoundary
         query={rules}
@@ -556,7 +556,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
           {perSessionOn ? (
             <SelectField
               label="The base price is for"
-              hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending ${PENDING.perSessionPricing.ids.join(', ')}: a session counts until it starts, with no minimum charge.`}
+              hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending a decision: a session counts until it starts, with no minimum charge.`}
               value={basis}
               onChange={(v) => setBasis(v as PricingBasis)}
               options={[
@@ -571,7 +571,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
               <TextField
                 label="Member price"
                 inputMode="decimal"
-                hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending ${PENDING.memberPricing.ids.join(', ')}.`}
+                hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending a decision.`}
                 value={memberPrice}
                 onChange={setMemberPrice}
                 error={local.memberPriceMinor ?? server.memberPriceMinor}
@@ -704,7 +704,7 @@ function CopyOffering({ offering }: { offering: Offering }) {
       <summary>Copy as a new draft</summary>
       <p className="caption">
         The copy is a draft. Payments, attendance, enrollments, results and permissions are never
-        copied (SPK-CAT-003).
+        copied.
       </p>
       <form
         noValidate
@@ -820,13 +820,11 @@ export function OfferingSetupScreen() {
               <OfferingHeader offering={data} />
               <nav aria-label="Offering pages" className="rf-actions">
                 <Link to={`/programs/offerings/${data.id}/publication`}>
-                  Publication and registration (SCR-S-15)
+                  Publication and registration
                 </Link>
-                <Link to={`/registrations/waitlists/${data.id}`}>Waitlist (SCR-S-26)</Link>
+                <Link to={`/registrations/waitlists/${data.id}`}>Waitlist</Link>
                 <MessageScheduleLink subject="offering" id={data.id} />
-                <Link to={`/registrations/enrollments?offering=${data.id}`}>
-                  Enrollments (SCR-S-27)
-                </Link>
+                <Link to={`/registrations/enrollments?offering=${data.id}`}>Enrollments</Link>
               </nav>
               <Facts
                 label="Offering summary"

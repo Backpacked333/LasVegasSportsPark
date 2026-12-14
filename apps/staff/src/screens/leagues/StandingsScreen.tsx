@@ -103,14 +103,22 @@ export function StandingsTable({
   const columns = 10 + (compact ? 0 : 2) + (showForm ? 1 : 0);
   return (
     <>
-      <p className="caption" data-testid="standings-provenance">
-        Rule set version {standings.ruleSetVersion} ({shortRef(standings.ruleSetId)}) · computed{' '}
-        {formatInstant(standings.computedAt)} · from {standings.sourceResultIds.length} official{' '}
+      {/* Tour issue 3-4 (SPK-UX-010): the rule set and the stored standings are named in words;
+          their ids stay on the element for support to quote, never in the text. */}
+      <p
+        className="caption"
+        data-testid="standings-provenance"
+        data-rule-set-id={standings.ruleSetId}
+        data-standings-id={standings.id ?? undefined}
+        title={`Rule set ${standings.ruleSetId}${standings.id ? `; standings ${standings.id}` : ''}`}
+      >
+        Rule set version {standings.ruleSetVersion} · computed {formatInstant(standings.computedAt)}{' '}
+        · from {standings.sourceResultIds.length} official{' '}
         {standings.sourceResultIds.length === 1 ? 'result' : 'results'}
         {standings.id === undefined
           ? ''
           : standings.id
-            ? ` · standings revision ${shortRef(standings.id)}`
+            ? ' · stored standings'
             : ' · live computation (no stored revision yet)'}
       </p>
       <div className="scoreboard-wrap">

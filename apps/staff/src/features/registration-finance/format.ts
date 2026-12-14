@@ -28,7 +28,8 @@ export function formatMoney(
   currency: string | null | undefined,
 ): string {
   if (minor === null || minor === undefined) return 'Not stated';
-  if (!currency) return `${minor} minor units (currency not stated)`;
+  // Walkthrough issue 7: never "0 minor units (currency not stated)".
+  if (!currency) return minor === 0 ? 'None' : 'An amount without its currency (not shown)';
   const digits = minorDigits(currency);
   const negative = minor < 0;
   const abs = Math.abs(minor);
@@ -70,12 +71,13 @@ const INSTANT_PARTS: Intl.DateTimeFormatOptions = {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
-  hour: '2-digit',
+  // Tour issue 3-5: "5:00 AM", never "05:00 AM" (SPK-UX-010).
+  hour: 'numeric',
   minute: '2-digit',
   timeZoneName: 'short',
 };
 
-/** "Sat, Oct 24, 2026, 05:00 AM PDT" in the named zone (or the device zone, also named). */
+/** "Sat, Oct 24, 2026, 5:00 AM PDT" in the named zone (or the device zone, also named). */
 export function formatInstant(iso: string | null | undefined, timeZone?: string | null): string {
   if (!iso) return 'Not set';
   const date = new Date(iso);

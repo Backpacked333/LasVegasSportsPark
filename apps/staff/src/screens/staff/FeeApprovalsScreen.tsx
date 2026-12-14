@@ -12,6 +12,8 @@
  *   DEC-052 / DEC-022 (pending). Rates are DEC-011 (pending): nothing here invents a rate.
  */
 import type { Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -77,7 +79,7 @@ export function FeeHistory({ fee }: { fee: FeeSubmission }) {
       </li>
       {fee.adjustments.map((a) => (
         <li key={a.id}>
-          Adjusted {formatInstant(a.adjustedAt)} by {a.adjustedBy.actorLabel}:{' '}
+          Adjusted {formatInstant(a.adjustedAt)} by <ActorName actor={a.adjustedBy} />:{' '}
           {formatMoney(a.previousAmountMinor, a.currency)} to{' '}
           {formatMoney(a.adjustedAmountMinor, a.currency)}. Reason: {a.reason}
         </li>
@@ -85,7 +87,7 @@ export function FeeHistory({ fee }: { fee: FeeSubmission }) {
       {fee.approvedAt ? (
         <li>
           Approved {formatInstant(fee.approvedAt)}
-          {fee.approver ? ` by ${fee.approver.actorLabel}` : ''}
+          {fee.approver ? ` by ${actorPhrase(fee.approver.actorLabel)}` : ''}
           {fee.approvedAmountMinor !== null
             ? `: ${formatMoney(fee.approvedAmountMinor, fee.currency)}`
             : ''}
@@ -354,7 +356,7 @@ function ExportBatch({ currencies }: { currencies: string[] }) {
       <h3 id="export-title">Export approved fees</h3>
       <p className="caption">
         Every approved or adjusted submission in the currency not yet exported. The export target is
-        pending (DEC-022).
+        pending.
       </p>
       <form
         className="ops-form"
@@ -383,8 +385,8 @@ function ExportBatch({ currencies }: { currencies: string[] }) {
         >
           <span>
             Total {formatMoney(batch.totalMinor, batch.currency)}, created{' '}
-            {formatInstant(batch.createdAt)} by {batch.createdBy.actorLabel}. Not paid by this
-            system.
+            {formatInstant(batch.createdAt)} by <ActorName actor={batch.createdBy} />. Not paid by
+            this system.
           </span>
         </CommandSuccess>
       ) : null}

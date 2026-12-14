@@ -23,6 +23,7 @@ import {
   program,
   waitlistEntry,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { getErrorCode } from '../../../testing/error-code';
 
 const OFFERED = waitlistEntry({
   id: `${ENTRY_ID.slice(0, -1)}3`,
@@ -50,6 +51,8 @@ const OFFERED = waitlistEntry({
       acceptedSessionBookingId: null,
       declinedAt: null,
       expiredAt: null,
+      extensionCount: 0,
+      extendedMinutes: 0,
       revision: 1,
     },
   ],
@@ -89,7 +92,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     // Only a waiting entry can be offered the place; the offered one cannot be offered again.
     expect(within(second!).getByRole('button', { name: 'Offer the place…' })).toBeInTheDocument();
     expect(within(first!).queryByRole('button', { name: 'Offer the place…' })).toBeNull();
-    expect(screen.getByText(/pending DEC-006/)).toBeInTheDocument();
+    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/waitlist-entries')?.query).toEqual({
       offeringId: OFFERING_ID,
     });
@@ -168,7 +171,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     render(app.at(`/registrations/waitlists/${OFFERING_ID}`));
     await user.click(await screen.findByRole('button', { name: 'Offer the place…' }));
     const form = screen.getByRole('form', { name: 'Offer the place' });
-    expect(within(form).getByText(/pending DEC-006/)).toBeInTheDocument();
+    expect(within(form).getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Offer the place' }));
     expect(within(form).getByText(/A reason is required/)).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/waitlist-entries/{id}/offer')).toBe(false);
@@ -176,7 +179,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     await user.click(within(form).getByRole('button', { name: 'Offer the place' }));
     // SPK-SCHED-008: 01:00 UTC on 27 October is 18:00 PDT on 26 October.
     expect(
-      await within(form).findByText(/held until Mon, Oct 26, 2026, 06:00 PM PDT/),
+      await within(form).findByText(/held until Mon, Oct 26, 2026, 6:00 PM PDT/),
     ).toBeInTheDocument();
     const sent = app.fake.requests.find((r) => r.route === '/waitlist-entries/{id}/offer');
     expect(sent?.params).toEqual({ id: ENTRY_ID });
@@ -216,7 +219,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     const state = await within(rows[1]!).findByTestId('state-validation');
     expect(within(state).getByText('Not next in the queue')).toBeInTheDocument();
     expect(await within(state).findByText('Alex Rivera')).toBeInTheDocument();
-    expect(within(state).getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(getErrorCode(state, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('an offer without a free place answers CAPACITY_UNAVAILABLE and offers Reload', async () => {
@@ -260,6 +263,6 @@ describe('SCR-S-26 WaitlistScreen', () => {
     await user.type(screen.getByLabelText(/^Reason for offering/), 'Seat freed');
     await user.click(screen.getByRole('button', { name: 'Offer the place' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/enrollment\.manage_waitlist/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to manage waitlist/)).toBeInTheDocument();
   });
 });

@@ -421,6 +421,19 @@ describe('SCR-S-10 FixtureScreen (SPK-READY-003, SPK-CAP-003)', () => {
     expect(screen.getAllByText(/RSVP: 6 available/)).toHaveLength(2);
   });
 
+  it('SPK-UX-010 (tour issue 4-4): a readiness check is named in words, never by its machine code', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /fixtures/{id}': ok(fixtureDetail()),
+        'GET /fixtures/{id}/readiness': ok(readiness()),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(await screen.findByText(/^Required officials:/)).toBeInTheDocument();
+    expect(screen.getByText(/^Published:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Workforce required officials/)).toBeNull();
+  });
+
   it('re-evaluates on request and shows ready as unknown once offline', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

@@ -36,6 +36,7 @@
  *   add-on and the uniform is its own quote line, shown with the basis the quote stored, and the
  *   basket line shows the estimate the API worked out, never the price of one session.
  */
+import { ActorName } from '../../features/operations/ActorName';
 import {
   CAPABILITY_PRESENTATION,
   turnedOffLabel,
@@ -51,19 +52,14 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { EligibilityView } from '../../features/registration-finance/Eligibility';
-import { useFacilities } from '../../features/registration-finance/facilities';
+import { useFacilities, useInstant } from '../../features/registration-finance/facilities';
 import {
   Facts,
   SelectField,
   TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
-import {
-  formatInstant,
-  formatMoney,
-  humanize,
-  shortRef,
-} from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import {
   BASKET_STATUS,
   CHECKOUT_STATUS,
@@ -155,8 +151,8 @@ function StartBasket() {
       <h3 id="start-basket-title">Start a household basket</h3>
       <p className="caption">
         Name the household adult the registration belongs to. The participant, payer and any form
-        signer stay distinct from you, the staff actor, who is recorded separately (SPK-REG-009).
-        Search by name or contact, or find people in <Link to="/people">People and families</Link>.
+        signer stay distinct from you, the staff actor, who is recorded separately. Search by name
+        or contact, or find people in <Link to="/people">People and families</Link>.
       </p>
       <form
         noValidate
@@ -201,8 +197,7 @@ function StartBasket() {
         </div>
         <p className="caption">
           Fulfillment: all or nothing. Partial fulfillment needs the customer&apos;s own acceptance
-          and is pending {PENDING.basketFulfillment.ids.join(', ')} (owner:{' '}
-          {PENDING.basketFulfillment.owner}).
+          and is pending a decision (owner: {PENDING.basketFulfillment.owner}).
         </p>
         <div className="rf-actions">
           <Button type="submit" busy={create.isProcessing} disabled={!online}>
@@ -269,7 +264,7 @@ function LineItem({ basket, line }: { basket: Basket; line: Basket['lines'][numb
         {forms > 0 ? (
           <span className="caption">
             {forms} required form(s): signed by the participant or a guardian in the customer app.
-            Staff never sign a guardian acknowledgment (SPK-REG-009).
+            Staff never sign a guardian acknowledgment.
           </span>
         ) : null}
         {line.enrollmentId ? (
@@ -446,8 +441,8 @@ function AddLine({ basket }: { basket: Basket }) {
       />
       {offeringId && options.error ? (
         <p className="caption">
-          The intents this offering accepts could not be read ({options.error.code}); the API checks
-          the intent when the line is added.
+          The intents this offering accepts could not be read ({options.error.code}); the system
+          checks the intent when the line is added.
         </p>
       ) : null}
       {available ? (
@@ -478,14 +473,15 @@ function AddLine({ basket }: { basket: Basket }) {
 }
 
 function QuoteView({ quote }: { quote: Quote }) {
+  const instant = useInstant();
   const now = useNow();
   const expired = quote.status === 'expired' || new Date(quote.expiresAt) <= now;
   return (
     <div role="group" aria-label="Quote">
       <p>
         <StatusBadge {...QUOTE_STATUS[expired ? 'expired' : quote.status]} />{' '}
-        <span className="caption">
-          Quote {shortRef(quote.id)} valid until {formatInstant(quote.expiresAt)} (server-owned)
+        <span className="caption" data-quote-id={quote.id}>
+          Prices held until {instant(quote.expiresAt)}
         </span>
       </p>
       <div className="rf-table-wrap">
@@ -556,25 +552,22 @@ function QuoteView({ quote }: { quote: Quote }) {
               ? 'None'
               : quote.futureObligations
                   .map(
-                    (o) =>
-                      `${formatMoney(o.amountMinor, quote.currency)} due ${formatInstant(o.dueAt)}`,
+                    (o) => `${formatMoney(o.amountMinor, quote.currency)} due ${instant(o.dueAt)}`,
                   )
                   .join('; '),
           ],
         ]}
       />
-      <p className="caption">
-        Policies: refund{' '}
-        {quote.policies.refundPolicyVersionId
-          ? shortRef(quote.policies.refundPolicyVersionId)
-          : 'none'}
-        , overpayment{' '}
-        {quote.policies.overpaymentPolicyVersionId
-          ? shortRef(quote.policies.overpaymentPolicyVersionId)
-          : 'none'}
-        .
+      <p
+        className="caption"
+        data-refund-policy-version-id={quote.policies.refundPolicyVersionId ?? undefined}
+        data-overpayment-policy-version-id={quote.policies.overpaymentPolicyVersionId ?? undefined}
+      >
+        Refunds: {quote.policies.refundPolicyVersionId ? 'the approved policy' : 'no policy yet'};
+        overpayments:{' '}
+        {quote.policies.overpaymentPolicyVersionId ? 'the approved policy' : 'no policy yet'}.
         {quote.policies.defaults.length > 0
-          ? ` Engineering defaults applied where no approved policy exists: ${quote.policies.defaults.map(humanize).join(', ')}.`
+          ? ` Standard settings apply where no policy is approved yet: ${quote.policies.defaults.map(humanize).join(', ')}.`
           : ''}
       </p>
     </div>
@@ -604,7 +597,11 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
           <ul aria-label="Enrollments created">
             {checkout.enrollmentIds.map((id) => (
               <li key={id}>
-                <Link to={`/registrations/enrollments/${id}`}>Enrollment {shortRef(id)}</Link>
+                <Link to={`/registrations/enrollments/${id}`} data-enrollment-id={id}>
+                  {checkout.enrollmentIds.length === 1
+                    ? 'Open the enrollment'
+                    : `Open enrollment ${checkout.enrollmentIds.indexOf(id) + 1}`}
+                </Link>
               </li>
             ))}
           </ul>
@@ -614,12 +611,9 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
         <div data-testid="state-recovery">
           <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" />
           <p>
-            Do not take payment again. The attempt must be reconciled from provider evidence first
-            (SPK-PAY-007).
+            Do not take payment again. The attempt must be reconciled from provider evidence first.
           </p>
-          <Link to={`/finance/payments/${checkout.payment.id}`}>
-            Reconcile the payment attempt (SCR-S-36)
-          </Link>
+          <Link to={`/finance/payments/${checkout.payment.id}`}>Reconcile the payment attempt</Link>
         </div>
       ) : null}
       {checkout.status === 'recovery_required' ? (
@@ -675,8 +669,8 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           [
             'Order',
             orderId ? (
-              <Link key="order" to={`/finance/orders/${orderId}`}>
-                Order {shortRef(orderId)}
+              <Link key="order" to={`/finance/orders/${orderId}`} data-order-id={orderId}>
+                Open the order
               </Link>
             ) : (
               'No order yet'
@@ -804,7 +798,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       <h3 id="price-pay-title">Price and payment</h3>
       {basket.approvalPending ? (
         <p>
-          A line needs approval before payment is captured (SPK-REG-007). It is in the{' '}
+          A line needs approval before payment is captured. It is in the{' '}
           <Link to="/registrations/queue">approval queue</Link>.
         </p>
       ) : null}
@@ -817,9 +811,8 @@ function PriceAndPay({ basket }: { basket: Basket }) {
             </Button>
           </div>
           <p className="caption">
-            Prices come from the server&apos;s price rules, never from this screen (SPK-PAY-001).
-            Installment plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
-            {PENDING.installments.owner}).
+            Prices come from the server&apos;s price rules, never from this screen. Installment
+            plans are pending a decision (owner: {PENDING.installments.owner}).
           </p>
         </>
       ) : null}
@@ -925,8 +918,8 @@ function PriceAndPay({ basket }: { basket: Basket }) {
                     owner={PENDING.refundsCreditsCash.owner}
                   />
                   <p className="caption">
-                    Recording a tender never bypasses eligibility, approval or capacity checks
-                    (SPK-PAY-012); the API checks your tender permissions.
+                    Recording a tender never bypasses eligibility, approval or capacity checks ; the
+                    API checks your tender permissions.
                   </p>
                 </>
               ) : null}
@@ -959,6 +952,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
 }
 
 function BasketView({ basket }: { basket: Basket }) {
+  const instant = useInstant();
   const online = useOnline();
   const now = useNow();
   const queryClient = useQueryClient();
@@ -981,7 +975,7 @@ function BasketView({ basket }: { basket: Basket }) {
         items={[
           ['Household adult', <PersonName key="owner" id={basket.ownerPersonId} />],
           ['Payer', <PersonName key="payer" id={basket.payerPersonId ?? basket.ownerPersonId} />],
-          ['Recorded by', `${basket.createdBy.actorLabel} (${basket.createdBy.kind})`],
+          ['Recorded by', <ActorName key="by" actor={basket.createdBy} />],
           [
             'Fulfillment',
             basket.fulfillmentMode === 'all_or_nothing'
@@ -992,7 +986,7 @@ function BasketView({ basket }: { basket: Basket }) {
           [
             'Hold expires',
             basket.holdExpiresAt
-              ? `${formatInstant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
+              ? `${instant(basket.holdExpiresAt)} (the places are released then)`
               : 'No hold',
           ],
         ]}
@@ -1018,9 +1012,9 @@ function BasketView({ basket }: { basket: Basket }) {
               <li key={h.id}>
                 <div className="row-text">
                   <StatusBadge {...HOLD_STATUS[h.status]} />
-                  <span className="caption">
-                    Pool {shortRef(h.poolId)} · quantity {h.quantity} · expires{' '}
-                    {formatInstant(h.expiresAt)}
+                  <span className="caption" data-pool-id={h.poolId}>
+                    {h.quantity === 1 ? '1 place' : `${h.quantity} places`} held · expires{' '}
+                    {instant(h.expiresAt)}
                     {h.status === 'active' && new Date(h.expiresAt) <= now
                       ? ' (expiry reached; the server decides)'
                       : ''}

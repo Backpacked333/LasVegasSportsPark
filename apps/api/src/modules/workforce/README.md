@@ -509,3 +509,25 @@ Verified in `__tests__/open-slot-candidates.spec.ts`:
 - `GET /v1/assigned-staff?targetType=&targetIds=` (`workforce.view_assignments`) and the exported
   `AssignedStaffService.assignedTo`: accepted or completed assignments per activity with display
   names (the arrival screen's session coach); facilities the viewer may not see are left out.
+
+## The coaches of a published activity, for a customer (parent app M 3d) — verified 2026-12-12
+
+`GET /v1/offerings/{id}/coaches` (`OfferingCoachesService`, contract
+`packages/contracts/src/api/workforce-offering-coaches.ts`): who coaches a published activity,
+for the activity page's "Coach Ana Ruiz · Coaches Maya's team". A recorded fact, so no capability
+switch; no table changed.
+
+- **What is read:** the assignments of kind coach in `accepted` or `completed` on the offering's
+  scheduled sessions (`AssignedStaffService`), per person: the display name and how many of those
+  sessions they take. Proposed and offered assignments never count. Nothing else about the coach
+  leaves: no person id, no contact detail, no grade, no pay (§4.14).
+- **Who may read:** any signed-in person of the organization, for an offering the catalog shows
+  them (`OfferingsService.get`, so an unpublished offering is NOT_FOUND for a customer exactly as
+  on the activity page); signed out is refused. Staff reading a draft get an empty list: only
+  published activities name coaches.
+- **"Coaches <child>'s team":** `coachesTeamsOf` lists a team only when the coach is its captain or
+  co-captain _and_ a person the reader holds authority over (or the reader) is on it, read through
+  competition's `MyCompetitionService` and `TeamAuthority`. A team of somebody else's child is never
+  listed.
+
+**Verified:** `__tests__/offering-coaches.spec.ts` (4 tests).

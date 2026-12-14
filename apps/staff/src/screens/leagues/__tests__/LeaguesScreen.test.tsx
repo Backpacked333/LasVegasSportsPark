@@ -13,9 +13,12 @@ import {
   created,
   fail,
   ok,
+  page,
+  resultRevision,
   ruleSet,
   season,
 } from '../../../features/competition/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
   it('lists competitions with kind, format and status in words', async () => {
@@ -33,6 +36,24 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
     ).toBeInTheDocument();
   });
 
+  it('SPK-RESULT-001 (walkthrough issue 3): the league home lists the results submitted in the seasons in play, never "Nothing waiting" beside them', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /competitions': ok([competition({ status: 'active' })]),
+        'GET /seasons': ok([season({ status: 'active' })]),
+        'GET /exceptions': ok(page([])),
+        'GET /seasons/{id}/result-revisions': ok(page([resultRevision()])),
+      },
+    });
+    render(app.at('/leagues'));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    expect(await within(calls).findByText('Result submitted')).toBeInTheDocument();
+    expect(within(calls).queryByText('Nothing waiting')).toBeNull();
+    const read = app.fake.requests.find((r) => r.route === '/seasons/{id}/result-revisions');
+    expect(read?.params['id']).toBe(ID.season);
+    expect(read?.query).toMatchObject({ status: 'submitted' });
+  });
+
   it('shows the empty state with the way to create one', async () => {
     const app = createTestApp({ routes: { 'GET /competitions': ok([]) } });
     render(app.at('/leagues'));
@@ -44,9 +65,7 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
       routes: { 'GET /competitions': fail(500, 'INTERNAL_ERROR', 'retry_or_contact_support') },
     });
     render(app.at('/leagues'));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -138,7 +157,7 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     expect(within(seasons).getByRole('link', { name: 'Autumn 2026' })).toBeInTheDocument();
     expect(within(seasons).getByText('Season draft')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy a season as a draft' })).toBeDisabled();
-    expect(screen.getByText(/the API has no copy command/)).toBeInTheDocument();
+    expect(screen.getByText(/the system has no copy command/)).toBeInTheDocument();
   });
 
   it('creates a season against the latest rule-set version of the competition’s format; its registration window names the time zone (SPK-SCHED-008)', async () => {

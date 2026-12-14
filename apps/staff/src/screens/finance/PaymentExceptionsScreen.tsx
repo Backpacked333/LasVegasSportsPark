@@ -23,12 +23,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
 import { SelectField, TextField } from '../../features/registration-finance/fields';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
-import { formatInstant, humanize, shortRef } from '../../features/registration-finance/format';
+import { humanize } from '../../features/registration-finance/format';
 import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
   PAYMENT_STATUS,
   PROVIDER_EVENT_STATUS,
+  purposeLabel,
 } from '../../features/registration-finance/labels';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
 import { PENDING } from '../../features/registration-finance/pending';
@@ -41,6 +42,8 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
+import { codeLabel, providerLabel } from '../../ui/codes';
 type OperationalException = Schema<'OperationalException'>;
 type ExceptionStatus = Schema<'ExceptionStatus'>;
 
@@ -109,6 +112,7 @@ export function affectedLink(
 }
 
 function ExceptionRow({ exception }: { exception: OperationalException }) {
+  const instant = useInstant();
   const now = useNow();
   const link = affectedLink(exception);
   return (
@@ -129,14 +133,14 @@ function ExceptionRow({ exception }: { exception: OperationalException }) {
         </span>
         <span className="caption">
           Opened {formatAge(new Date(exception.openedAt), now)} · owner queue{' '}
-          {humanize(exception.ownerQueue)} · deadline {formatInstant(exception.deadlineAt)}
+          {humanize(exception.ownerQueue)} · deadline {instant(exception.deadlineAt)}
         </span>
         {link ? (
           <Link to={link.to}>{link.label}</Link>
         ) : (
           <span className="caption">
             The affected {exception.affected ? humanize(exception.affected.type) : 'record'} has no
-            read in the API.
+            read in the system.
           </span>
         )}
       </div>
@@ -301,7 +305,7 @@ function AttemptsView() {
           value={purpose}
           placeholder="Every purpose"
           onChange={(v) => setPurpose(v as Purpose | '')}
-          options={PURPOSES.map((p) => ({ value: p, label: humanize(p) }))}
+          options={PURPOSES.map((p) => ({ value: p, label: purposeLabel(p) }))}
         />
         <PersonReferenceField
           label="Payer reference"
@@ -325,6 +329,7 @@ function AttemptsView() {
 type EventStatus = Schema<'ProviderEventStatus'>;
 
 function EventsView({ initialProvider }: { initialProvider: string }) {
+  const instant = useInstant();
   const [status, setStatus] = useState<EventStatus | ''>('');
   const [provider, setProvider] = useState(initialProvider);
   const [eventType, setEventType] = useState('');
@@ -342,8 +347,8 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
   return (
     <>
       <p className="caption">
-        What the inbox received from providers, newest first. Payloads are never shown (§4.14). A
-        duplicate or reordered delivery of the same provider event is processed once.
+        What the inbox received from providers, newest first. Payloads are never shown. A duplicate
+        or reordered delivery of the same provider event is processed once.
       </p>
       <div className="rf-grid">
         <SelectField
@@ -371,17 +376,16 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
               <li key={event.id} aria-labelledby={`event-${event.id}`}>
                 <div className="row-text">
                   <span className="row-title" id={`event-${event.id}`}>
-                    {event.provider} · {event.eventType}
+                    {providerLabel(event.provider)} ·{' '}
+                    {codeLabel(event.eventType.replace(/\./gu, ' '))}
                   </span>
                   <span className="caption">
-                    Provider event {event.providerEventId} · received{' '}
-                    {formatInstant(event.receivedAt, 'UTC')} · processed{' '}
-                    {formatInstant(event.processedAt, 'UTC')} · {event.attempts} attempt(s)
+                    Provider event {event.providerEventId} · received {instant(event.receivedAt)} ·
+                    processed {instant(event.processedAt)} · {event.attempts} attempt(s)
                   </span>
                   {event.lastError ? (
                     <span className="caption">Last error: {event.lastError}</span>
                   ) : null}
-                  <span className="caption">Inbox record {shortRef(event.id)}</span>
                 </div>
                 <span>
                   <StatusBadge
@@ -423,7 +427,7 @@ export function PaymentExceptionsScreen() {
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <p>
         A timeout is not proof of failure. Reconcile an unknown outcome from the provider&apos;s
-        evidence before anything else risks charging the customer again (SPK-PAY-007).
+        evidence before anything else risks charging the customer again.
       </p>
       <div className="rf-actions" role="group" aria-label="Show">
         {VIEWS.map((v) => (

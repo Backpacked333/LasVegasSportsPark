@@ -21,6 +21,7 @@ import {
   standings,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const base = {
   ...TEAM_ROUTES,
@@ -45,7 +46,13 @@ describe('SCR-S-13 StandingsScreen (SPK-RESULT-003)', () => {
     ).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Points' })).toBeInTheDocument();
     expect(screen.getByTestId('standings-provenance')).toHaveTextContent(
-      /Rule set version 3 .* from 2 official results · standings revision/,
+      /Rule set version 3 .* from 2 official results · stored standings/,
+    );
+    // Tour issue 3-4 (SPK-UX-010): no id in the text; it stays on the element.
+    expect(screen.getByTestId('standings-provenance')).not.toHaveTextContent(/\(?[0-9a-f]{8}\)?/);
+    expect(screen.getByTestId('standings-provenance')).toHaveAttribute(
+      'data-rule-set-id',
+      ID.ruleSet,
     );
   });
 
@@ -159,7 +166,7 @@ describe('SCR-S-13 StandingsScreen (SPK-RESULT-003)', () => {
       },
     });
     render(app.at(`/leagues/seasons/${ID.season}/standings`));
-    expect(await screen.findByText(/Error code: INTERNAL_ERROR/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
   });
 });
 

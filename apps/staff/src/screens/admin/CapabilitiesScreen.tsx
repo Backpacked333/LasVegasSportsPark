@@ -50,6 +50,7 @@ import { personText, useDisplayNames, type DisplayNames } from '../../features/i
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { areasWords, decisionWords, withoutCodes } from '../../ui/codes';
 
 import { PageHeader } from '../../ui/Page';
 type Capability = Schema<'Capability'>;
@@ -61,10 +62,23 @@ export function capabilityLabel(capability: string): string {
   return isCapabilityId(capability) ? CAPABILITY_PRESENTATION[capability].label : capability;
 }
 
+/**
+ * A decision that may turn a switch on, in words (walkthrough wording): "the decision on which
+ * optional capabilities the complex uses", or "the decision on memberships" for the capability's
+ * own record. The code stays on the element (`data-decisions`).
+ */
+function decisionOf(ref: string, label: string): string {
+  return decisionWords(ref, label.toLowerCase());
+}
+
 function ownerOf(capability: string): string {
   return isCapabilityId(capability)
     ? CAPABILITY_PRESENTATION[capability].owner
     : DECISIONS.capabilities.owner;
+}
+
+function sentence(text: string): string {
+  return `${text[0]!.toUpperCase()}${text.slice(1)}`;
 }
 
 interface Draft {
@@ -132,7 +146,7 @@ function ChangeCapability({
       .submit({ path: { capability: capability.capability }, body })
       .then((changed) =>
         onDone(
-          `${label} turned ${changed.enabled ? 'on' : 'off'} (${changed.decisionReference ?? draft.decision})`,
+          `${label} turned ${changed.enabled ? 'on' : 'off'}, following ${decisionOf(changed.decisionReference ?? draft.decision, label)}`,
         ),
       )
       .catch(() => undefined);
@@ -159,7 +173,7 @@ function ChangeCapability({
             ? `Changed since you opened this form: ${label} is now turned ${capability.enabled ? 'on' : 'off'}`
             : `Reloaded: ${label} is still turned ${capability.enabled ? 'on' : 'off'}`}
           {capability.changedAt
-            ? ` (last change ${formatInstant(capability.changedAt)} naming ${capability.decisionReference ?? 'no decision'} by ${personText(names, capability.changedByPersonId)}, revision ${capability.revision})`
+            ? ` (last change ${formatInstant(capability.changedAt)} following ${capability.decisionReference ? decisionOf(capability.decisionReference, label) : 'no decision'} by ${personText(names, capability.changedByPersonId)})`
             : ''}
           .{' '}
           {flipped
@@ -175,11 +189,11 @@ function ChangeCapability({
         onChange={(decision) => onDraft({ ...draft, decision })}
         options={capability.applicabilityReferences.map((ref) => ({
           value: ref,
-          label: ref,
+          label: sentence(decisionOf(ref, label)),
           description:
             ref === 'DEC-016'
-              ? 'Conditional capability applicability (all capabilities)'
-              : `The decision record of ${label.toLowerCase()}`,
+              ? 'Covers every optional capability'
+              : `Covers ${label.toLowerCase()} only`,
         }))}
         hint={`Only these decisions can turn ${label.toLowerCase()} on or off. Name the one whose recorded answer this change follows.`}
         error={errors.decision}
@@ -202,9 +216,10 @@ function ChangeCapability({
       </div>
       {!online ? <p className="caption">Changing a switch needs a connection.</p> : null}
       {notApplicable ? (
-        <p className="caption">
-          Only {capability.applicabilityReferences.join(' or ')} can turn {label.toLowerCase()} on
-          or off.
+        <p className="caption" data-decisions={capability.applicabilityReferences.join(' ')}>
+          Only{' '}
+          {capability.applicabilityReferences.map((ref) => decisionOf(ref, label)).join(' or ')} can
+          turn {label.toLowerCase()} on or off.
         </p>
       ) : null}
       <CommandError
@@ -266,25 +281,33 @@ function CapabilityRow({ capability, names }: { capability: Capability; names: D
           tone={capability.enabled ? 'success' : 'neutral'}
           label={capability.enabled ? `${label} turned on` : turnedOffLabel(label)}
         />
-        <span>{capability.description}</span>
+        <span>{withoutCodes(capability.description)}</span>
         <span className="caption">{ENFORCEMENT_LABELS[capability.enforcement]}</span>
-        <span className="caption">
-          Decided by DEC-016
-          {own.length > 0
-            ? ` and its own decision ${own.join(', ')}`
-            : ' (it has no own record)'}{' '}
-          (owner: {ownerOf(capability.capability)}).
+        <span
+          className="caption"
+          data-decisions={[
+            ...capability.applicabilityReferences,
+            ...capability.relatedDecisions,
+          ].join(' ')}
+        >
+          Turned on or off by {decisionOf('DEC-016', label)}
+          {own.length > 0 ? ` or ${decisionOf(own[0]!, label)}` : ''} (owner:{' '}
+          {ownerOf(capability.capability)}).
           {capability.relatedDecisions.length > 0
-            ? ` Shaped by ${capability.relatedDecisions.join(', ')}, which never turn it on.`
+            ? ` Shaped by ${capability.relatedDecisions.length === 1 ? 'one other decision' : `${capability.relatedDecisions.length} other decisions`}, which never turn it on.`
             : ''}
         </span>
-        <span className="caption">Checked by: {capability.owningModules.join(', ')}</span>
+        <span className="caption" data-modules={capability.owningModules.join(' ')}>
+          Applies to {areasWords(capability.owningModules)}
+        </span>
         {capability.changedAt ? (
           <span className="caption">
-            Last change {formatInstant(capability.changedAt)} naming{' '}
-            {capability.decisionReference ?? 'no decision'} by{' '}
-            {personText(names, capability.changedByPersonId)}
-            {capability.reason ? `: ${capability.reason}` : ''} · revision {capability.revision}
+            Last change {formatInstant(capability.changedAt)} following{' '}
+            {capability.decisionReference
+              ? decisionOf(capability.decisionReference, label)
+              : 'no decision'}{' '}
+            by {personText(names, capability.changedByPersonId)}
+            {capability.reason ? `: ${capability.reason}` : ''}
           </span>
         ) : (
           <span className="caption">Never changed: off since the start, as every switch is.</span>
@@ -366,7 +389,7 @@ export function CapabilitiesScreen() {
         isEmpty={(data) => data.items.length === 0}
         empty={{
           title: 'No capability switches',
-          description: 'The API listed no conditional capability for this organization.',
+          description: 'The system listed no conditional capability for this organization.',
         }}
         unavailableOffline={['turning a capability on or off']}
         deniedDescription="Reading the capability switches is for the general manager and system administration."

@@ -36,7 +36,7 @@ import { RuleSetLabel } from '../../features/competition/names';
 import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Icon } from '../../ui/Icon';
 import { CardHead } from '../../ui/Page';
 import { useNow } from '../../providers/AppProviders';
@@ -94,7 +94,7 @@ function SeasonLifecycle({ season }: { season: Season }) {
         />
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Season ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Season ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}
@@ -193,7 +193,7 @@ function CreateDivisionForm({ season }: { season: Season }) {
         error={errors.name ?? apiErrors.name}
       />
       <fieldset>
-        <legend>Documented criteria (SPK-COMP-003)</legend>
+        <legend>Documented criteria</legend>
         <div className="field-grid">
           <NumberField
             label="Minimum age"

@@ -140,10 +140,19 @@ function RuleSetSummary({ ruleSet }: { ruleSet: RuleSet }) {
       </div>
       <div>
         <dt>Publish results</dt>
-        <dd>League manager and {c.resultApproval.approveRoles.map(humanizeCode).join(', ')}</dd>
+        {/* Walkthrough issue 7: the league manager is named once, with the other roles. */}
+        <dd>{publishRoles(c.resultApproval.approveRoles)}</dd>
       </div>
     </dl>
   );
+}
+
+/** Who publishes results: the league manager always, and the roles the rule set adds, once each. */
+export function publishRoles(roles: readonly string[]): string {
+  const names = [...new Set(['league_manager', ...roles])].map(humanizeCode);
+  return names.length <= 1
+    ? (names[0] ?? 'League manager')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 export function RuleSetsScreen() {

@@ -19,6 +19,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 function app(routes: Record<string, FakeHandler> = {}) {
   return createTestApp({
@@ -45,18 +46,20 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     for (const [index, decision] of decisions.entries()) {
       const item = items[index] as HTMLElement;
       expect(within(item).getByText('Waiting on a decision')).toBeInTheDocument();
-      expect(
-        within(item).getByText(
-          `Provider not selected: ${decision} (owner: Technical lead/account owners).`,
-        ),
-      ).toBeInTheDocument();
+      const caption = within(item).getByText(
+        /^Provider not chosen yet: waiting on the decision on /,
+      );
+      // The decision stays on the element for whoever settles it, never in the words.
+      expect(caption).toHaveAttribute('data-decisions', decision);
+      expect(caption).toHaveTextContent('(owner: Technical lead/account owners).');
+      expect(item).not.toHaveTextContent(/DEC-/);
       expect(
         within(item).getByText(/Evidence \(documented → tested → accepted → live\): not recorded/),
       ).toBeInTheDocument();
     }
     expect(within(items[6] as HTMLElement).getByText('Operational assistant')).toBeInTheDocument();
     expect(
-      screen.getByText(/No provider is selected: the API runs against its test adapters only/),
+      screen.getByText(/No provider is selected: the system runs against its test adapters only/),
     ).toBeInTheDocument();
   });
 
@@ -66,19 +69,22 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     const payments = await screen.findByRole('listitem', {
       name: 'Payment processor and merchant arrangement',
     });
-    await user.click(within(payments).getByText('Register fields (§5.1): 0 of 12 recorded'));
+    await user.click(within(payments).getByText('Register fields: 0 of 12 recorded'));
     expect(within(payments).getByText('Product and vendor')).toBeInTheDocument();
     expect(within(payments).getByText('Exit procedure')).toBeInTheDocument();
-    expect(within(payments).getAllByText('Not recorded (pending DEC-019)')).toHaveLength(12);
+    expect(within(payments).getAllByText('Not recorded until a provider is chosen')).toHaveLength(
+      12,
+    );
     const adapters = within(payments).getByRole('list', {
       name: 'Adapters behind Payment processor and merchant arrangement',
     });
-    expect(within(adapters).getByText(/FakePaymentProvider/)).toBeInTheDocument();
+    expect(within(adapters).getByText('Payment provider (test)')).toBeInTheDocument();
+    expect(adapters).not.toHaveTextContent(/FakePaymentProvider|fake-payments/);
     expect(within(adapters).getByText('Test adapter (deterministic fake)')).toBeInTheDocument();
     expect(within(adapters).getByText('never serves production')).toBeInTheDocument();
     expect(
       within(adapters).getByText(
-        /reproduces success, failure, timeout or unknown outcome, duplicate webhook · outcomes reconciled by Finance operator/,
+        /Reproduces success, failure, timeout or unknown outcome, duplicate webhook\. Outcomes reconciled by Finance operator\./,
       ),
     ).toBeInTheDocument();
     const identity = screen.getByRole('listitem', { name: 'Identity provider' });
@@ -106,7 +112,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     render(app().at('/admin/integrations'));
     expect(
       await screen.findByRole('link', {
-        name: 'Capability switches (conditional capabilities, DEC-016)',
+        name: 'Capability switches (conditional capabilities)',
       }),
     ).toHaveAttribute('href', '/admin/capabilities');
     expect(
@@ -187,7 +193,9 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(first!).getByText('valid IANA time zone')).toBeInTheDocument();
     expect(within(first!).getByText(/Local date 2026-10-24/)).toBeInTheDocument();
     expect(within(first!).getByText('checkInOpensMinutesBefore')).toBeInTheDocument();
-    expect(within(first!).getByText(/address not set \(DEC-001\)/)).toBeInTheDocument();
+    expect(
+      within(first!).getByText(/address not set \(waiting on a decision\)/),
+    ).toBeInTheDocument();
     expect(within(second!).getByText('not a recognised IANA time zone')).toBeInTheDocument();
     expect(within(second!).getByText(/revision 4/)).toBeInTheDocument();
     expect(
@@ -197,7 +205,8 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
       screen.getByRole('region', {
         name: 'Editing organization and facility settings: not available yet',
       }),
-    ).toHaveTextContent('DEC-013');
+    ).toHaveTextContent('waiting on the provider decision');
+    // Walkthrough issue 7 (adapted): the decision in words; no code in the text.
   });
 
   it('shows settings the API refuses as not available to the viewer', async () => {
@@ -232,13 +241,19 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     const list = await screen.findByRole('list', { name: 'Policy versions' });
     expect(within(list).getByText('approved')).toBeInTheDocument();
     expect(within(list).getByText('draft')).toBeInTheDocument();
+    // Policy keys and kinds read as words; the key stays on the element (walkthrough wording).
+    expect(within(list).queryByText(/refund-terms-1/)).toBeNull();
+    expect(within(list).getAllByText('Refunds')[0]).toHaveAttribute('data-policy-kind', 'refund');
+    expect(
+      within(screen.getByLabelText('Kind')).getByRole('option', { name: 'Booking terms' }),
+    ).toHaveValue('booking_terms');
     expect(
       within(list).getAllByText((text) =>
         text.includes(`effective ${formatInstant('2026-09-01T07:00:00.000Z')}`),
       ).length,
     ).toBe(2);
     await user.click(screen.getByRole('button', { name: 'Approvals of Refund terms 1 version 1' }));
-    expect(await screen.findByText(/approved .*: Finance sign-off/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approved .*: Finance sign-off/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Approval status'), 'draft');
     await waitFor(() =>
       expect(
@@ -262,14 +277,8 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
           ),
       }).at('/admin/integrations'),
     );
-    expect(
-      await screen.findByText(
-        'Error code: INTEGRATION_UNAVAILABLE. Reference: test-correlation-id',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Owner: Technical lead\/account owners \(DEC-013\)/),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
+    expect(screen.getByText(/Owner: Technical lead\/account owners\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

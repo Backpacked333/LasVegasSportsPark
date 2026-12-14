@@ -68,8 +68,12 @@ state and never invents the value. jsdom tests are not staff acceptance on real 
 - Card payment at the desk (DEC-019), installment plans (DEC-073), partial basket fulfillment
   (DEC-026), cash procedures (DEC-009), refund and credit rules (DEC-009, DEC-058), team liability
   (DEC-008), accounting export (DEC-022): **Pending decision**, shown as such.
-- Money records carry no facility, so order periods and attempt times are shown in UTC and labelled
-  (stage 3: "facility zone on money records" not built).
+- Money records carry no facility (stage 3: "facility zone on money records" not built), so their
+  instants (attempt and refund times, due dates, creation times) are shown in the zone of the
+  facility the viewer works in, or the one zone the viewer's facilities share, with the zone named
+  (`useInstant` in `facilities.ts`); only with facilities in different zones and none chosen do
+  they fall back to the device's zone, named. A due day then reads as the family's app reads it.
+  Report periods typed as dates stay UTC days and say so. **Verified** (`ObligationsScreen.test.tsx`).
 
 ## Proposed handling
 

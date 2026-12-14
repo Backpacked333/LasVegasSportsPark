@@ -23,18 +23,19 @@ export function formatInstant(iso: string | null | undefined, timeZone?: string 
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-    hour: '2-digit',
+    // Tour issue 3-5: "3:32 AM PST", month first, never "03:32" (SPK-UX-010).
+    hour: 'numeric',
     minute: '2-digit',
     timeZoneName: 'short',
   };
   if (timeZone) {
     try {
-      return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(date);
+      return new Intl.DateTimeFormat('en-US', { ...options, timeZone }).format(date);
     } catch {
       // An unknown zone name falls back to the device zone, still named.
     }
   }
-  return new Intl.DateTimeFormat(undefined, options).format(date);
+  return new Intl.DateTimeFormat('en-US', options).format(date);
 }
 
 export function formatDateOnly(value: string | null | undefined): string {

@@ -7,16 +7,47 @@
  * Exports of the run are made on the exports page, which holds the one-time download token.
  */
 import { Link, useParams } from 'react-router';
+import { ActorName } from '../../features/operations/ActorName';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useFacilityChoices } from '../../features/insight-admin/facilities';
 import { InsightQueryBoundary } from '../../features/insight-admin/feedback';
-import { formatInstant, formatScalar, shortId } from '../../features/insight-admin/format';
+import { formatInstant, formatScalar } from '../../features/insight-admin/format';
 import { POINT_IN_TIME_LABELS, reportTitle } from '../../features/insight-admin/labels';
 import { ReportsNav } from '../../features/insight-admin/nav';
 import { ReportView } from '../../features/insight-admin/ReportView';
 
 import { PageHeader } from '../../ui/Page';
+/** Parameter names in words (walkthrough wording: never `facilityId: <uuid>`). */
+const PARAMETER_LABELS: Readonly<Record<string, string>> = {
+  facilityId: 'Facility',
+  from: 'From',
+  to: 'To',
+  date: 'Date',
+  asOf: 'As of',
+};
+
+function parameterText(
+  key: string,
+  value: unknown,
+  facilityName: (id: string) => string,
+  timeZone: string | null,
+): string {
+  const label =
+    PARAMETER_LABELS[key] ?? sentence(key.replace(/([a-z])([A-Z])/gu, '$1 $2').toLowerCase());
+  if (key === 'facilityId' && typeof value === 'string') return `${label}: ${facilityName(value)}`;
+  if (key === 'asOf' && typeof value === 'string')
+    return `${label}: ${formatInstant(value, timeZone)}`;
+  return `${label}: ${formatScalar(value, timeZone)}`;
+}
+
+function sentence(text: string): string {
+  return text ? `${text[0]!.toUpperCase()}${text.slice(1)}` : text;
+}
+
 export function ReportRunScreen() {
   const { runId = '' } = useParams();
+  const { choices } = useFacilityChoices();
+  const facilityName = (id: string) => choices.find((c) => c.id === id)?.label ?? 'A facility';
   const run = useApiQuery({
     path: '/reports/runs/{id}',
     request: { path: { id: runId } },
@@ -36,24 +67,30 @@ export function ReportRunScreen() {
             <dl className="ia-dl">
               <dt>Report</dt>
               <dd>{reportTitle(data.reportKey)}</dd>
-              <dt>Run</dt>
-              <dd title={data.id}>{shortId(data.id)}</dd>
               <dt>As of</dt>
               <dd>{formatInstant(data.asOf, data.result.scope.timezone)}</dd>
               <dt>Produced</dt>
               <dd>{formatInstant(data.producedAt, data.result.scope.timezone)}</dd>
               <dt>Requested by</dt>
-              <dd>{data.requestedBy.actorLabel}</dd>
+              <dd>
+                <ActorName actor={data.requestedBy} />
+              </dd>
               <dt>Reproducibility</dt>
               <dd>{POINT_IN_TIME_LABELS[data.pointInTime]}</dd>
-              <dt>Result digest</dt>
-              <dd className="ia-mono">{data.resultDigest}</dd>
-              <dt>Metric definition versions</dt>
+              {/* The digest is how a rerun is compared, not words (walkthrough wording): it stays on
+                  the element for support. */}
+              <dt>Integrity check</dt>
+              <dd data-testid="run-digest" data-digest={data.resultDigest}>
+                Recorded: a rerun of this report is compared against these figures
+              </dd>
+              <dt>Metric definitions cited</dt>
               <dd>{data.metricDefinitionIds.length}</dd>
               <dt>Parameters</dt>
               <dd>
                 {Object.entries(data.parameters)
-                  .map(([key, value]) => `${key}: ${formatScalar(value)}`)
+                  .map(([key, value]) =>
+                    parameterText(key, value, facilityName, data.result.scope.timezone),
+                  )
                   .join(' · ')}
               </dd>
               {data.reproducesRunId ? (
@@ -61,7 +98,7 @@ export function ReportRunScreen() {
                   <dt>Reproduces</dt>
                   <dd>
                     <Link to={`/reports/runs/${data.reproducesRunId}`}>
-                      Run {shortId(data.reproducesRunId)}
+                      An earlier run of this report
                     </Link>
                     {data.reproductionMatched === null
                       ? ''

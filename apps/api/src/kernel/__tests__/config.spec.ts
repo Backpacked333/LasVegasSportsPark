@@ -16,6 +16,17 @@ describe('configuration security boundaries', () => {
     ).toThrow(/cannot run in production/);
   });
 
+  it('§5.2: production refuses to boot with a demo time shift (SPORTSPARK_DEMO_TIME_SHIFT_MS), like a fake provider', () => {
+    // The production-shaped configuration boots without it...
+    expect(() => loadConfig(PRODUCTION_CONFIG_ENV)).not.toThrow();
+    // ...and refuses it with any value, zero included.
+    for (const shift of ['3600000', '-3600000', '0']) {
+      expect(() =>
+        loadConfig({ ...PRODUCTION_CONFIG_ENV, SPORTSPARK_DEMO_TIME_SHIFT_MS: shift }),
+      ).toThrow(/SPORTSPARK_DEMO_TIME_SHIFT_MS .*cannot run in production/);
+    }
+  });
+
   it('requires a long local secret', () => {
     expect(() =>
       loadConfig({ NODE_ENV: 'test', AUTH_MODE: 'local', AUTH_LOCAL_SECRET: 'short' }),

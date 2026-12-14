@@ -7,6 +7,7 @@ import {
   RecordCareNoteBody,
   RecordStaffAccessReviewBody,
   RetireCareNoteBody,
+  SetCareNoteCheckInFlagBody,
   RevokeStaffInvitationBody,
   z,
   type CareNote,
@@ -72,6 +73,20 @@ export class CareNotesController {
     @CorrelationId() correlationId: string | null,
   ): Promise<CareNote> {
     return this.notes.retire(principal, params.id, body, correlationId);
+  }
+
+  /** SPK-IAM-009 (proposed amendment PA-21): whether the note flags at check-in. */
+  @Post('care-notes/:id/check-in-flag')
+  @NoRecordAuthority('Operational care note, not a §5.3 record category')
+  @HttpCode(200)
+  @Idempotent()
+  setCheckInFlag(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(SetCareNoteCheckInFlagBody) body: z.infer<typeof SetCareNoteCheckInFlagBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CareNote> {
+    return this.notes.setCheckInFlag(principal, params.id, body, correlationId);
   }
 }
 

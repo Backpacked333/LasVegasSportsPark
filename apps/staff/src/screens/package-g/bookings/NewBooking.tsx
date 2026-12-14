@@ -277,7 +277,7 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
         isEmpty={() => bookable.length === 0}
         empty={{
           title: `No bookable ${words.one} offering`,
-          description: `An offering can be booked once it is published with approved booking terms (POL-040).`,
+          description: `An offering can be booked once it is published with approved booking terms.`,
         }}
         unavailableOffline={['booking']}
       >
@@ -471,7 +471,7 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
                                 required
                                 value={count}
                                 onChange={setCount}
-                                hint="2 to 52, including the first; the API checks every one."
+                                hint="2 to 52, including the first; the system checks every one."
                                 error={fieldError('recurrence.count')}
                               />
                             </>

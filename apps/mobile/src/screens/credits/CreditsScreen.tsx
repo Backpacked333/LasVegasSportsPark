@@ -77,7 +77,7 @@ import { SessionPackagesSection } from '../session-packages/MySessionPackagesScr
 
 const REFERENCE_LABELS: Record<string, string> = {
   obligation: 'an amount due',
-  order: 'a registration order',
+  order: 'an order',
   quote: 'a registration',
   checkout: 'a registration',
 };

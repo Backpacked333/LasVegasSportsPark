@@ -24,6 +24,7 @@ import {
   visit,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
 
@@ -74,7 +75,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const people = await scan(user);
 
     // SPK-ENTRY-003: the scan records nobody and nothing is preselected.
@@ -119,7 +120,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
   it('asks for a visitor category for an adult without a session before recording the arrival', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes: routes() });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await scan(user);
     await user.click(
       screen.getByRole('checkbox', { name: 'Record arrival at the facility for Sam Rivera' }),
@@ -143,13 +144,13 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await user.type(await screen.findByLabelText('Pass reference'), REFERENCE);
     await user.click(screen.getByRole('button', { name: 'Open selection' }));
     expect(
       await screen.findByText('Pass not recognised. Check the reference or scan it again.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Error code: NOT_FOUND')).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'NOT_FOUND')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'People on this pass' })).toBeNull();
   });
 
@@ -166,7 +167,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await user.type(await screen.findByLabelText('Pass reference'), REFERENCE);
     await user.click(screen.getByRole('button', { name: 'Open selection' }));
     const unavailable = await screen.findByTestId('command-unavailable');
@@ -208,7 +209,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await scan(user);
     await user.click(
       screen.getByRole('checkbox', { name: 'Check Alex Rivera in to Junior skills' }),
@@ -265,7 +266,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await scan(user);
     expect(await screen.findByText(/participation waiver/)).toBeInTheDocument();
     expect(screen.getByText('Blocking')).toBeInTheDocument();
@@ -288,7 +289,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const people = await scan(user);
     await user.click(
       screen.getByRole('checkbox', { name: 'Record arrival at the facility for Alex Rivera' }),
@@ -325,7 +326,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await scan(user);
     act(() => app.connectivity.set(false));
 
@@ -396,7 +397,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     await scan(user);
     act(() => app.connectivity.set(false));
     device = new Date('2026-10-24T11:53:00.000Z');
@@ -435,7 +436,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     };
     // Queue offline, move to Today, reconnect there.
     const app = createTestApp({ routes: routes({ 'POST /offline-sync': syncRoute }) });
-    const view = render(app.at('/arrival'));
+    const view = render(app.at('/arrival/select'));
     await scan(user);
     act(() => app.connectivity.set(false));
     await user.click(
@@ -453,7 +454,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     // Items still queued on this device when the dashboard closed are sent once on reopening.
     window.localStorage.clear();
     const offline = createTestApp({ routes: routes({ 'POST /offline-sync': syncRoute }) });
-    const first = render(offline.at('/arrival'));
+    const first = render(offline.at('/arrival/select'));
     await scan(user);
     act(() => offline.connectivity.set(false));
     await user.click(
@@ -539,7 +540,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         },
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const search = await screen.findByRole('search', { name: 'Find a person' });
     // The API's minimum is two characters: nothing is sent before.
     await user.type(within(search).getByLabelText('Find a person'), 'A');
@@ -655,7 +656,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
           fakeResponse(409, apiErrorBody('STALE_REVISION', { nextAction: 'reload_and_retry' })),
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const search = await screen.findByRole('search', { name: 'Find a person' });
     await user.type(within(search).getByLabelText('Find a person'), 'Alex');
     await user.click(within(search).getByRole('button', { name: 'Search' }));
@@ -672,7 +673,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     );
     await user.click(within(panel).getByRole('button', { name: 'Check in' }));
     await user.click(await within(panel).findByRole('button', { name: 'Check again' }));
-    expect(await within(panel).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'STALE_REVISION')).toBeInTheDocument();
     // The held evaluation stays on screen; nothing is shown as checked in.
     expect(within(panel).getByText('Check-in held: Junior skills, session 2')).toBeInTheDocument();
   });
@@ -688,13 +689,13 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
           ),
       }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const search = await screen.findByRole('search', { name: 'Find a person' });
     await user.type(within(search).getByLabelText('Find a person'), 'Alex');
     await user.click(within(search).getByRole('button', { name: 'Search' }));
     const unavailable = await screen.findByTestId('person-search-unavailable');
     expect(unavailable).toHaveTextContent('Person search not available');
-    expect(unavailable).toHaveTextContent('Error code: ACCESS_DENIED');
+    expect(getErrorCode(unavailable, 'ACCESS_DENIED')).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Arrival and attendance screens' }),
     ).toBeInTheDocument();
@@ -706,7 +707,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     const app = createTestApp({
       routes: routes({ 'GET /people': { status: 200, body: { items: [], nextCursor: null } } }),
     });
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     const search = await screen.findByRole('search', { name: 'Find a person' });
     await user.type(within(search).getByLabelText('Find a person'), 'Zed');
     await user.click(within(search).getByRole('button', { name: 'Search' }));
@@ -771,8 +772,9 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
         'GET /session-bookings': { status: 200, body: [] },
       }),
     });
-    render(app.at('/arrival'));
-    const rail = await screen.findByRole('list', { name: 'Sessions now and next' });
+    render(app.at('/arrival/select'));
+    // 9:00 AM at 5:00 AM (the test clock): listed under "Later today" (tour issue 2-4).
+    const rail = await screen.findByRole('list', { name: 'Later today' });
     // One recorded late of two expected; counts are observed attendance, not occupancy.
     await waitFor(() => expect(rail).toHaveTextContent('1 / 2 present of expected'));
     expect(within(rail).getByRole('link', { name: /Junior skills, session 2/ })).toHaveAttribute(
@@ -789,7 +791,7 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
 
   it('asks for a facility when the viewer works across several', async () => {
     const app = createTestApp();
-    render(app.at('/arrival'));
+    render(app.at('/arrival/select'));
     expect(await screen.findByText('Choose a facility')).toBeInTheDocument();
   });
 });

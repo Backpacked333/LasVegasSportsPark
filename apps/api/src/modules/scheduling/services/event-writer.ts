@@ -3,6 +3,7 @@ import {
   errors,
   newId,
   PartyCommitmentSchema,
+  systemPrincipal,
   type DomainEvent,
   type Event,
   type EventDetails,
@@ -20,6 +21,7 @@ import {
 } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
+  AuditWriter,
   Outbox,
   RECORD_AUTHORITY_PORT,
   type Clock,
@@ -34,8 +36,9 @@ import {
   type ProposedEvent,
 } from '../conflicts/conflict-detector';
 import { PartyCommitmentSources, partyLockKey } from '../conflicts/party-commitment-sources';
-import { EventChanged, type EventChangeKind } from '../scheduling.events';
+import { EventChanged, SlotHoldEnded, type EventChangeKind } from '../scheduling.events';
 import { policyForFacility, SCHEDULING_POLICY, type SchedulingPolicy } from '../scheduling.policy';
+import { SlotHoldMachine } from '../scheduling.state-machines';
 
 export type EventRow = Selectable<EventsTable>;
 export type ResourceRow = Selectable<ResourcesTable>;
@@ -142,6 +145,7 @@ export class EventWriter {
     private readonly outbox: Outbox,
     private readonly detector: ConflictDetector,
     @Inject(RECORD_AUTHORITY_PORT) private readonly recordAuthority: RecordAuthorityPort,
+    private readonly audit: AuditWriter,
     @Optional() private readonly sources?: PartyCommitmentSources,
   ) {}
 
@@ -191,6 +195,11 @@ export class EventWriter {
         sourceType,
       });
     }
+  }
+
+  /** The injected Clock's now, for the module's services that hold no clock of their own. */
+  now(): Date {
+    return this.clock.now();
   }
 
   async loadFacility(db: Db, organizationId: string, facilityId: string): Promise<FacilityRow> {
@@ -410,6 +419,10 @@ export class EventWriter {
     // the re-check is a new statement and therefore sees a closure that committed meanwhile.
     const unitIds = [...new Set(units.map((u) => u.conflict_unit_id))].sort();
     await this.lockUnits(trx, event.organization_id, unitIds);
+    // SPK-SCHED-011 (PA-18): a slot hold whose time has passed frees its range at once. Its rows
+    // are still `active` until somebody records the expiry, and the exclusion constraint cannot
+    // see the clock, so they are released here, before this event's rows are inserted.
+    await this.expireSlotHoldsOn(trx, event.organization_id, unitIds);
     const closures = await this.detector.activeClosures(
       trx,
       event.organization_id,
@@ -683,6 +696,201 @@ export class EventWriter {
       .where('event_id', '=', eventId)
       .where('status', '=', 'active')
       .execute();
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Slot holds (SPK-SCHED-011, proposed amendment PA-18; migration 0310)
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * Takes the conflict units of a slot hold: the same rows, locks and exclusion constraint as an
+   * event's reservation (`reserve`), so a hold is refused when it overlaps a booking, an event or
+   * another live hold, whichever of two concurrent commands commits second. Closures hold no rows
+   * and are re-checked after the unit locks, as for an event. The slot_holds row must exist.
+   */
+  async reserveForSlotHold(
+    trx: Trx,
+    facility: FacilityRow,
+    hold: {
+      id: string;
+      organizationId: string;
+      resourceId: string;
+      start: Date;
+      end: Date;
+      expiresAt: Date;
+    },
+  ): Promise<void> {
+    const proposal: ProposedEvent = {
+      key: hold.id,
+      eventId: null,
+      kind: 'block',
+      format: null,
+      scheduledStart: hold.start,
+      scheduledEnd: hold.end,
+      setupMinutes: 0,
+      cleanupMinutes: 0,
+      resourceIds: [hold.resourceId],
+      commitments: [],
+    };
+    await this.detectOrThrow(trx, hold.organizationId, facility, [proposal]);
+    await this.lockResources(trx, hold.organizationId, [hold.resourceId]);
+    const units = await trx
+      .selectFrom('resource_conflict_units')
+      .select('conflict_unit_id')
+      .where('organization_id', '=', hold.organizationId)
+      .where('resource_id', '=', hold.resourceId)
+      .execute();
+    const unitIds = [...new Set(units.map((u) => u.conflict_unit_id))].sort();
+    if (unitIds.length === 0) {
+      throw errors.validation('The resource has no conflict units and cannot be held.', {
+        resourceId: hold.resourceId,
+      });
+    }
+    await this.lockUnits(trx, hold.organizationId, unitIds);
+    await this.expireSlotHoldsOn(trx, hold.organizationId, unitIds);
+    const closures = await this.detector.activeClosures(
+      trx,
+      hold.organizationId,
+      facility.id,
+      unitIds,
+      { start: hold.start, end: hold.end },
+    );
+    if (closures.length > 0) {
+      throw this.conflictError(
+        closures.map((detail) => ({ key: hold.id, severity: 'error' as const, detail })),
+      );
+    }
+    const now = this.clock.now();
+    const occupied = tstzrange(hold.start, hold.end);
+    savepointCounter += 1;
+    const savepoint = sql.id(`hold_${savepointCounter}`);
+    await sql`savepoint ${savepoint}`.execute(trx);
+    try {
+      for (const unitId of unitIds) {
+        await trx
+          .insertInto('reservation_units')
+          .values({
+            id: newId(),
+            organization_id: hold.organizationId,
+            reservation_id: null,
+            event_id: null,
+            slot_hold_id: hold.id,
+            hold_expires_at: hold.expiresAt,
+            conflict_unit_id: unitId,
+            occupied,
+            created_at: now,
+            updated_at: now,
+          })
+          .execute();
+      }
+      await sql`release savepoint ${savepoint}`.execute(trx);
+    } catch (error) {
+      if (!isExclusionViolation(error)) throw error;
+      await sql`rollback to savepoint ${savepoint}`.execute(trx);
+      const blocking = (
+        await this.detectConflicts(trx, hold.organizationId, facility, [proposal])
+      ).filter((c) => c.severity === 'error');
+      throw blocking.length > 0
+        ? this.conflictError(blocking)
+        : errors.resourceConflict('A concurrent reservation or hold took the space.', {
+            conflicts: [],
+            conflictingEventIds: [],
+          });
+    }
+  }
+
+  /** Frees the units a slot hold occupies (release, expiry, consumption). */
+  async releaseSlotHoldUnits(trx: Trx, organizationId: string, slotHoldId: string): Promise<void> {
+    await trx
+      .updateTable('reservation_units')
+      .set({ status: 'released' })
+      .where('organization_id', '=', organizationId)
+      .where('slot_hold_id', '=', slotHoldId)
+      .where('status', '=', 'active')
+      .execute();
+  }
+
+  /**
+   * Records the expiry of one slot hold whose time has passed and frees its units. Idempotent:
+   * a hold that is no longer active, or was kept meanwhile, is left as it is. The slot_holds row
+   * is locked first, the order every slot-hold command takes, so an extension and an expiry of
+   * the same hold are serialized.
+   */
+  async expireSlotHoldIfDue(
+    trx: Trx,
+    organizationId: string,
+    slotHoldId: string,
+    correlationId: string | null = null,
+  ): Promise<boolean> {
+    const now = this.clock.now();
+    const hold = await trx
+      .selectFrom('slot_holds')
+      .select(['id', 'facility_id', 'resource_id', 'status', 'expires_at', 'revision'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', slotHoldId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!hold || hold.status !== 'active') return false;
+    if (new Date(hold.expires_at).getTime() > now.getTime()) return false;
+    await trx
+      .updateTable('slot_holds')
+      .set({
+        status: SlotHoldMachine.next(hold.status, 'expire'),
+        ended_at: now,
+        end_reason: 'expired',
+        revision: hold.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', hold.id)
+      .execute();
+    await this.releaseSlotHoldUnits(trx, organizationId, hold.id);
+    await this.audit.record(trx, {
+      organizationId,
+      actor: systemPrincipal(organizationId, 'scheduling.expire_slot_holds'),
+      action: 'scheduling.slot_hold_expired',
+      targetType: 'slot_hold',
+      targetId: hold.id,
+      beforeRevision: hold.revision,
+      afterRevision: hold.revision + 1,
+      reason: 'expired',
+      correlationId,
+    });
+    await this.outbox.enqueue(trx, SlotHoldEnded, {
+      organizationId,
+      aggregateType: 'slot_hold',
+      aggregateId: hold.id,
+      correlationId,
+      payload: {
+        slotHoldId: hold.id,
+        facilityId: hold.facility_id,
+        resourceId: hold.resource_id,
+        outcome: 'expired',
+        consumedBy: null,
+      },
+    });
+    return true;
+  }
+
+  /** Expires every slot hold on the given units whose time has passed (`expireSlotHoldIfDue`). */
+  private async expireSlotHoldsOn(
+    trx: Trx,
+    organizationId: string,
+    unitIds: string[],
+  ): Promise<void> {
+    if (unitIds.length === 0) return;
+    const due = await trx
+      .selectFrom('reservation_units')
+      .select('slot_hold_id')
+      .distinct()
+      .where('organization_id', '=', organizationId)
+      .where('status', '=', 'active')
+      .where('slot_hold_id', 'is not', null)
+      .where('conflict_unit_id', 'in', unitIds)
+      .where('hold_expires_at', '<=', this.clock.now())
+      .execute();
+    for (const id of due.map((d) => d.slot_hold_id as string).sort()) {
+      await this.expireSlotHoldIfDue(trx, organizationId, id);
+    }
   }
 
   commitmentsOf(event: EventRow): PartyCommitment[] {

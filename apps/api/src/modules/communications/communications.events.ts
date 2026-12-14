@@ -1,5 +1,7 @@
 import {
   defineEvent,
+  MessageThreadKindSchema,
+  ThreadSideSchema,
   DeliveryChannelSchema,
   DeliveryFailureCodeSchema,
   MessageSubjectTypeSchema,
@@ -220,3 +222,41 @@ export const CommunicationsEvents = {
   ScheduledMessageChanged,
   ScheduledMessageSent,
 } as const;
+
+/**
+ * SPK-COMMS-010 (proposed amendment PA-12): a message was written in a thread between a family
+ * and a coach, or to a team. Identifiers only: never the text or a name (§4.14). This module's own
+ * handler composes the in-app notice for the other side from it.
+ */
+export const ThreadMessagePosted = defineEvent(
+  'communications.thread_message_posted',
+  z.object({
+    threadId: z.uuid(),
+    messageId: z.uuid(),
+    kind: MessageThreadKindSchema,
+    authorSide: ThreadSideSchema,
+    authorPersonId: z.uuid(),
+    seq: z.number().int().min(1),
+    teamEntryId: z.uuid(),
+  }),
+);
+
+/** SPK-COMMS-010: its author withdrew a message; participants no longer see its text. */
+export const ThreadMessageWithdrawn = defineEvent(
+  'communications.thread_message_withdrawn',
+  z.object({ threadId: z.uuid(), messageId: z.uuid(), withdrawnByPersonId: z.uuid() }),
+);
+
+/**
+ * SPK-COMMS-011 (proposed amendment PA-20): a person changed their notice topics, muted
+ * participants or quiet hours. Which participant, and the hours themselves, stay out of the event.
+ */
+export const NotificationSettingsChanged = defineEvent(
+  'communications.notification_settings_changed',
+  z.object({
+    personId: z.uuid(),
+    topics: z.array(z.string()),
+    participants: z.number().int().min(0),
+    quietHours: z.boolean(),
+  }),
+);

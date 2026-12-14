@@ -28,6 +28,7 @@
  *   still the system of record for this record category; no permission would allow the write
  *   here, so it is never shown as "not available to you".
  */
+import { withoutCodes } from './codes';
 import {
   RESPONSE_UNREADABLE_CODE,
   mayHaveTakenEffect,
@@ -41,14 +42,10 @@ import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { CommandButton } from './CommandButton';
 import { StatusBadge } from './StatusBadge';
+import { ErrorReference } from './ErrorReference';
 
 function Reference({ error }: { error: ApiError }) {
-  return (
-    <p className="caption">
-      Error code: {error.code}
-      {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-    </p>
-  );
+  return <ErrorReference error={error} />;
 }
 
 /** Why no definite answer arrived, in words (the effect may or may not have been applied). */
@@ -76,7 +73,9 @@ export function OutcomeUnknown({ error, onRetry }: { error: ApiError; onRetry?: 
           : recovery.label}
       </p>
       {/* The API's safe message, when it sent one (§4.10). */}
-      {error.kind === 'api' ? <p className="caption">The service said: {error.message}</p> : null}
+      {error.kind === 'api' ? (
+        <p className="caption">The service said: {withoutCodes(error.message)}</p>
+      ) : null}
       <Reference error={error} />
       {recovery.retry && onRetry ? (
         <CommandButton onClick={onRetry}>Try again</CommandButton>
@@ -98,7 +97,8 @@ export function RefusedBeforeRunningNotice({
     <section className="state" aria-live="polite" data-testid="state-refused-before-running">
       <StatusBadge tone="warning" label="Not done: the service is not accepting this now" />
       <p>
-        {error.message} Nothing was changed: the service refused this request before running it.
+        {withoutCodes(error.message)} Nothing was changed: the service refused this request before
+        running it.
       </p>
       <Reference error={error} />
       {recovery.retry && onRetry ? (
@@ -150,9 +150,9 @@ export function SecretWithheldNotice({
     <section className="state" aria-live="polite" data-testid="state-secret-withheld">
       <StatusBadge tone="warning" label={`Created, but the ${secret} cannot be shown again`} />
       <p>
-        The first attempt succeeded, and its {secret} was only in the answer that never arrived
-        (§4.14). It is listed {where}. Revoke it, then create a new one; creating again before that
-        leaves the first one active.
+        The first attempt succeeded, and its {secret} was only in the answer that never arrived . It
+        is listed {where}. Revoke it, then create a new one; creating again before that leaves the
+        first one active.
       </p>
       <Reference error={error} />
       {children}
@@ -170,9 +170,9 @@ export function LegacyAuthorityNotice({ error }: { error: ApiError }) {
     <section className="state" aria-live="polite" data-testid="state-legacy-authority">
       <StatusBadge tone="neutral" label="Make this change in the system of record" />
       <p>
-        {error.message} During the migration the legacy system is still the system of record for{' '}
-        {category ? `${category} records` : 'these records'}, so nothing was changed here. Make the
-        change in the legacy system; no permission or role would allow it here.
+        {withoutCodes(error.message)} During the migration the legacy system is still the system of
+        record for {category ? `${category} records` : 'these records'}, so nothing was changed
+        here. Make the change in the legacy system; no permission or role would allow it here.
       </p>
       <Reference error={error} />
     </section>

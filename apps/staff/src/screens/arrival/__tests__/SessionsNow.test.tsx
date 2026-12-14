@@ -49,8 +49,8 @@ describe('SessionsNow', () => {
         },
       },
     });
-    render(app.at('/arrival'));
-    const list = await screen.findByRole('list', { name: 'Sessions now and next' });
+    render(app.at('/arrival/select'));
+    const list = await screen.findByRole('list', { name: 'Later today' });
     expect(within(list).getByText('Pitch 3 · 12 places')).toBeInTheDocument();
   });
 
@@ -114,8 +114,8 @@ describe('SessionsNow', () => {
         },
       },
     });
-    render(app.at('/arrival'));
-    const list = await screen.findByRole('list', { name: 'Sessions now and next' });
+    render(app.at('/arrival/select'));
+    const list = await screen.findByRole('list', { name: 'Later today' });
     expect(await within(list).findByText('With Coach Ramirez')).toBeInTheDocument();
     const request = app.fake.requests.find((r) => r.route === '/assigned-staff');
     expect(request?.query).toMatchObject({ targetType: 'session' });

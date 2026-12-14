@@ -5,6 +5,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  clockOf,
+  clockRange,
   addDaysToLocalDate,
   formatRange,
   localDateOf,
@@ -62,9 +64,21 @@ describe('SPK-SCHED-008 facility-local time', () => {
     expect(weekdayOfLocalDate('2026-10-24')).toBe(6);
   });
 
+  it('tour issue 2-7 (SPK-UX-010): a block reads "2:00–3:30 PM" on a 12-hour clock, as the timeline beside it does, never "14:00–15:30"', () => {
+    expect(clockRange('2026-10-24T21:00:00.000Z', '2026-10-24T22:30:00.000Z', LA)).toBe(
+      '2:00–3:30 PM',
+    );
+    expect(clockRange('2026-10-24T18:30:00.000Z', '2026-10-24T19:30:00.000Z', LA)).toBe(
+      '11:30 AM–12:30 PM',
+    );
+    expect(clockOf('2026-10-24T07:05:00.000Z', LA)).toBe('12:05 AM');
+    // Time inputs keep the 24-hour value they need.
+    expect(localTimeOf('2026-10-24T21:00:00.000Z', LA)).toBe('14:00');
+  });
+
   it('names the zone on both ends when daylight saving changes inside a range', () => {
     const text = formatRange('2026-11-01T08:00:00.000Z', '2026-11-01T10:00:00.000Z', LA);
-    expect(text).toMatch(/01:00 PDT to 02:00 PST$/);
+    expect(text).toMatch(/1:00 AM PDT to 2:00 AM PST$/);
   });
 
   it('SPK-SCHED-003: the occupied interval includes setup and cleanup buffers', () => {

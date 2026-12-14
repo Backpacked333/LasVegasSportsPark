@@ -20,7 +20,8 @@
  *   the waiver's own approved version says whether a missing one warns or blocks.
  */
 import type { Schema } from '@sportspark/api-client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useOperatingFacility } from '../../features/operations/context';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -138,9 +139,9 @@ export function RequiredWaivers({
     <section className="rf-panel" aria-labelledby="required-waivers-title">
       <h4 id="required-waivers-title">Requires waiver</h4>
       <p className="caption">
-        Proposed (DEC-095 pending). A participant&apos;s waiver is judged current, lapsed or missing
-        at registration, on rosters and at check-in. Whether a missing waiver warns or blocks, and
-        how often it is renewed, is what the approved waiver says.
+        Proposed, waiting on a decision. A participant&apos;s waiver is judged current, lapsed or
+        missing at registration, on rosters and at check-in. Whether a missing waiver warns or
+        blocks, and how often it is renewed, is what the approved waiver says.
       </p>
       {required.error && required.data === undefined ? (
         <CommandError error={required.error} onRetry={() => void required.refetch()} />
@@ -210,6 +211,15 @@ export function OfferingForm({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [kind, setKind] = useState<OfferingKind | ''>(initial?.kind ?? '');
   const [facilityId, setFacilityId] = useState(initial?.facilityId ?? '');
+  // A new offering starts at the facility the viewer works at (the one chosen in the header, else
+  // the only one in scope), so its times read in that facility's zone from the first field, never
+  // "UTC" (walkthrough issue 13). The person can still choose another.
+  const operating = useOperatingFacility().facilityId;
+  const onlyFacility = facilities.length === 1 ? (facilities[0]?.id ?? null) : null;
+  const preset = mode === 'create' ? (operating ?? onlyFacility) : null;
+  useEffect(() => {
+    if (preset) setFacilityId((current) => current || preset);
+  }, [preset]);
   const [activityType, setActivityType] = useState(initial?.activityType ?? '');
   const [format, setFormat] = useState(initial?.format ?? '');
   const [locationLabel, setLocationLabel] = useState(initial?.locationLabel ?? '');
@@ -251,9 +261,7 @@ export function OfferingForm({
   const listed = staffOptions.some((o) => o.value === manager.trim());
 
   const err = (key: string) => local[key] ?? serverErrors[key] ?? null;
-  const zoneLabel = zone
-    ? `facility time, ${zone}`
-    : 'UTC: the facility time zone is not available';
+  const zoneLabel = zone ? `facility time, ${zone}` : "the facility's time, once it is chosen";
 
   const updateUnit = (index: number, patch: Partial<UnitRow>) =>
     setUnits((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -395,11 +403,20 @@ export function OfferingForm({
               options={facilities.map((f) => ({ value: f.id, label: f.name }))}
               error={err('facilityId')}
             />
+          ) : mode === 'edit' ? (
+            // The facility of a saved offering is fixed: its name, never its reference.
+            <TextField
+              label="Facility"
+              disabled
+              value={
+                facilities.find((f) => f.id === facilityId)?.name ?? 'This offering’s facility'
+              }
+              onChange={() => undefined}
+            />
           ) : (
             <TextField
               label="Facility reference"
-              required={mode === 'create'}
-              disabled={mode === 'edit'}
+              required
               hint={
                 mode === 'create'
                   ? 'No facility list is available to you; enter its reference.'
@@ -518,17 +535,25 @@ export function OfferingForm({
               }
             />
           ) : null}
-          <TextField
-            label="Responsible manager (person reference)"
-            hint={
-              directory.error
-                ? `The staff directory is not available (${directory.error.code}); enter the person reference.`
-                : 'Filled in when a staff member is chosen; or enter a person reference.'
-            }
-            value={manager}
-            onChange={setManager}
-            error={err('responsibleManagerPersonId')}
-          />
+          {/* The chosen staff member reads by name above; the reference field is only for someone
+              the directory does not list (walkthrough wording: no reference shown for a choice). */}
+          {listed && manager.trim() ? (
+            err('responsibleManagerPersonId') ? (
+              <p className="rf-error">{err('responsibleManagerPersonId')}</p>
+            ) : null
+          ) : (
+            <TextField
+              label="Responsible manager (person reference)"
+              hint={
+                directory.error
+                  ? 'The staff directory is not available to you; enter the person reference.'
+                  : 'For someone the staff directory does not list: paste their person reference.'
+              }
+              value={manager}
+              onChange={setManager}
+              error={err('responsibleManagerPersonId')}
+            />
+          )}
         </div>
         <CheckboxGroup
           legend="Required forms (approved versions)"
@@ -542,10 +567,9 @@ export function OfferingForm({
       <fieldset className="rf-fieldset">
         <legend>Capacity units</legend>
         <p className="caption">
-          Capacity counts active holds and accepted commitments (SPK-REG-005). Group size and the
-          staffing ratio limit what commercial capacity can sell (SPK-YOUTH-002). Approved youth
-          values are pending {PENDING.youthStaffing.ids.join(', ')} (owner:{' '}
-          {PENDING.youthStaffing.owner}); nothing is preset.
+          Capacity counts active holds and accepted commitments. Group size and the staffing ratio
+          limit what commercial capacity can sell. Approved youth values are pending a decision
+          (owner: {PENDING.youthStaffing.owner}); nothing is preset.
         </p>
         {err('capacityUnits') ? <p className="rf-error">{err('capacityUnits')}</p> : null}
         <ul className="list" aria-label="Capacity units">

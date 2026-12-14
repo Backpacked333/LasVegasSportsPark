@@ -22,7 +22,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
 import { Facts, TextField } from '../../ui/FormFields';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 import { PERSON_NAMES_MAX, PersonName, usePeopleNames, type PeopleNames } from './names';
 import { INVITATION_STATUS_TONE } from './people';
@@ -38,7 +38,7 @@ export const INVITATION_LIST_KEYS = [
 
 /** The outcome of a revoke, in the machine's words (journeys.md section 3 rule 4). */
 export function revokedMessage(invitation: Invitation): string {
-  return `Invitation revoked. State: ${invitation.status}.`;
+  return `Invitation ${plainWords(invitation.status)}.`;
 }
 
 function isView(invitation: Invitation | InvitationView): invitation is InvitationView {
@@ -125,7 +125,7 @@ export function InvitationCard({
       <span className="actions-row">
         <StatusBadge tone={INVITATION_STATUS_TONE[status]} label={`Status: ${status}`} />
         {status !== invitation.status ? (
-          <span className="caption">(recorded as {invitation.status})</span>
+          <span className="caption">(recorded as {plainWords(invitation.status)})</span>
         ) : null}
       </span>
       <Facts
@@ -177,15 +177,17 @@ export function InvitationCard({
                 self={self}
               />
             ) : (
-              `household ${invitation.scope.householdId}`
+              <span key="scope" data-household-id={invitation.scope.householdId}>
+                Their household
+              </span>
             ),
           ],
-          ['Relationship', invitation.relationshipKind],
-          ['Requested permissions', invitation.requestedPermissions.join(', ')],
+          ['Relationship', plainWords(invitation.relationshipKind)],
+          ['Requested permissions', invitation.requestedPermissions.map(plainWords).join(', ')],
           [
             'Granted permissions',
             invitation.grantedPermissions.length > 0
-              ? invitation.grantedPermissions.join(', ')
+              ? invitation.grantedPermissions.map(plainWords).join(', ')
               : 'None until accepted',
           ],
           ['Open until', formatDateTime(invitation.expiresAt)],
@@ -196,7 +198,6 @@ export function InvitationCard({
           ['Declined', invitation.declinedAt ? formatDateTime(invitation.declinedAt) : 'No'],
           ['Revoked', invitation.revokedAt ? formatDateTime(invitation.revokedAt) : 'No'],
           ['Issued', formatDateTime(invitation.createdAt)],
-          ['Reference', <code key="id">{invitation.id}</code>],
         ]}
       />
       {token ? (

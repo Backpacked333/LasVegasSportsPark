@@ -29,7 +29,7 @@ export const PENDING = {
   teamLiability: {
     ids: ['DEC-008', 'DEC-073'],
     subject: 'Team liability, installment plan shapes and balance consequences',
-    owner: 'Finance and league manager (DEC-008); Product owner (DEC-073)',
+    owner: 'Finance and league manager; Product owner',
   },
   installments: {
     ids: ['DEC-073'],

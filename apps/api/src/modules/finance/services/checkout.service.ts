@@ -67,12 +67,21 @@ import {
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
+import { PaymentMethodsService } from './payment-methods.service';
 import { PaymentsService } from './payments.service';
 import { QuotesService } from './quotes.service';
 
 type CashPayment = Extract<NonNullable<CreateCheckoutInput['payment']>, { method: 'cash' }>;
 type CheckoutPaymentChoice =
-  { kind: 'provider'; token: string } | { kind: 'cash'; payment: CashPayment } | { kind: 'none' };
+  | {
+      kind: 'provider';
+      /** A one-time hosted-fields token, or the reference of the saved method once resolved. */
+      token: string;
+      /** SPK-PAY-017: the payer's saved method to resolve inside the checkout's transaction. */
+      paymentMethodId: string | null;
+    }
+  | { kind: 'cash'; payment: CashPayment }
+  | { kind: 'none' };
 
 /**
  * The checkout coordinator (§4.11, §4.8 `POST /v1/registration-checkouts`, SPK-PAY-007/012,
@@ -109,6 +118,7 @@ export class CheckoutService {
     private readonly finalizer: CheckoutFinalizer,
     private readonly policy: FinancePolicyResolver,
     private readonly scope: FinanceCustomerScope,
+    private readonly methods: PaymentMethodsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -378,7 +388,7 @@ export class CheckoutService {
     }
     if (!input.payment) throw errors.validation('A payment is required for this checkout.');
     if (quote.payment_plan === 'installments') {
-      if (input.payment.method !== 'provider') {
+      if (input.payment.method === 'cash') {
         throw errors.validation(
           'An installment plan needs a provider payment method for future charges.',
         );
@@ -400,7 +410,11 @@ export class CheckoutService {
       }
       return { kind: 'cash', payment: input.payment };
     }
-    return { kind: 'provider', token: input.payment.paymentMethodToken };
+    if (input.payment.method === 'saved') {
+      // SPK-PAY-017: resolved (capability, owner, active) inside the transaction, in `prepare`.
+      return { kind: 'provider', token: '', paymentMethodId: input.payment.paymentMethodId };
+    }
+    return { kind: 'provider', token: input.payment.paymentMethodToken, paymentMethodId: null };
   }
 
   private async assertPoliciesStillApproved(
@@ -547,6 +561,17 @@ export class CheckoutService {
     const quote = await this.quotes.load(trx, organizationId, quoteSnapshot.id, true);
     if (!quote) throw errors.protectedNotFound('quote');
     if (quote.status !== 'active' || new Date(quote.expires_at) <= now) throw errors.quoteExpired();
+    // SPK-PAY-017 (PA-16): a saved method is the payer's own, named by the payer, and active.
+    if (payment.kind === 'provider' && payment.paymentMethodId) {
+      const method = await this.methods.requireOwnForPayment(
+        trx,
+        principal,
+        organizationId,
+        payment.paymentMethodId,
+        quote.payer_person_id,
+      );
+      payment = { ...payment, token: method.provider_method_ref as string };
+    }
     const actor = principal;
     const orderId = newId();
     const checkoutId = newId();
@@ -684,6 +709,8 @@ export class CheckoutService {
             authorizedAt: now.toISOString(),
             authorizedByPersonId: principal.personId,
           }),
+          payment_method_id: payment.kind === 'provider' ? payment.paymentMethodId : null,
+          source_obligation_id: null,
           retry_policy: json(resolved.config.installments.retry),
           notice_policy: json({ daysBefore: resolved.config.installments.noticeDaysBefore }),
           policy_version_id: resolved.references.installmentPolicyVersionId,
@@ -891,6 +918,7 @@ export class CheckoutService {
         amountMinor: quote.due_now_minor,
         currency: quote.currency,
         paymentMethodRef: payment.token,
+        paymentMethodId: payment.paymentMethodId,
         actor,
       });
       attemptId = attempt.id;
@@ -1160,6 +1188,14 @@ export class CheckoutService {
         .orderBy('due_at')
         .orderBy('created_at')
         .executeTakeFirst();
+      // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
+      const method = await this.methods.resolveForPayment(
+        trx,
+        principal,
+        organizationId,
+        checkout.payer_person_id,
+        input,
+      );
       const attempt = await this.payments.createAttemptInTrx(trx, {
         organizationId,
         purpose: 'checkout',
@@ -1169,7 +1205,8 @@ export class CheckoutService {
         payerPersonId: checkout.payer_person_id,
         amountMinor: order.due_now_minor,
         currency: order.currency,
-        paymentMethodRef: input.paymentMethodToken,
+        paymentMethodRef: method.paymentMethodRef,
+        paymentMethodId: method.paymentMethodId,
         actor: principal,
       });
       await trx
@@ -1189,10 +1226,11 @@ export class CheckoutService {
           .updateTable('installment_plans')
           .set((eb) => ({
             payment_authorization: json({
-              paymentMethodRef: input.paymentMethodToken,
+              paymentMethodRef: method.paymentMethodRef,
               authorizedAt: this.clock.now().toISOString(),
               authorizedByPersonId: principal.personId,
             }),
+            payment_method_id: method.paymentMethodId,
             revision: eb('revision', '+', 1),
           }))
           .where('organization_id', '=', organizationId)

@@ -15,7 +15,8 @@ export const UNSELECTED_PROVIDER = 'none';
  * money moves. A payment attempt is answered `failed` with a reason staff and customers can read,
  * so the attempt is recorded and nothing waits on an outcome that cannot come; lookups find no
  * record and webhooks never authenticate. Refunds cannot arise (no payment ever succeeds), and one
- * asked for anyway fails the same way.
+ * asked for anyway fails the same way. A payment method set-up is refused the same way and the vault
+ * is empty (SPK-PAY-017).
  */
 export const unselectedPaymentProvider: PaymentProviderPort = {
   name: UNSELECTED_PROVIDER,
@@ -39,6 +40,11 @@ export const unselectedPaymentProvider: PaymentProviderPort = {
   }),
   retrieveRefund: async () => null,
   verifyWebhook: () => false,
+  // SPK-PAY-017: nothing can be vaulted while no processor is selected.
+  saveMethod: async () => ({ status: 'failed', failureReason: 'no_payment_provider_selected' }),
+  retrieveSavedMethod: async () => null,
+  listSavedMethods: async () => [],
+  removeSavedMethod: async () => undefined,
 };
 
 /**

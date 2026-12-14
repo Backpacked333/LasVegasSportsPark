@@ -46,7 +46,7 @@ const MEMBER_STATUS: Record<Member['status'], { tone: StatusTone; label: string 
 
 const WAIVER_NOTE: Record<Roster['waiver']['state'], string> = {
   evaluated:
-    'Each waiver is judged against the waiver this rental requires. A missing waiver is shown here and does not block the booking (proposed, DEC-103 pending).',
+    'Each waiver is judged against the waiver this rental requires. A missing waiver is shown here and does not block the booking (proposed, waiting on a decision).',
   not_required: 'This rental requires no waiver, so none is evaluated.',
   capability_off: 'Liability waivers are turned off for this organization, so none is evaluated.',
 };
@@ -199,8 +199,8 @@ function InviteContact({ bookingId }: { bookingId: string }) {
             customer app under Roster invitations. It expires{' '}
             {formatInstant(issued.expiresAt, null)}.
           </p>
-          <p className="caption">
-            Nothing is sent for you: no messaging channel is approved (DEC-012, DEC-062).
+          <p className="caption" data-decisions="DEC-012 DEC-062">
+            Nothing is sent for you: no messaging channel is approved.
           </p>
         </div>
       ) : null}
@@ -316,7 +316,7 @@ export function BookingRoster({ booking }: { booking: Booking }) {
     <section className="pg-panel" aria-labelledby="booking-roster">
       <h5 id="booking-roster">Group roster</h5>
       <p className="pg-badges">
-        <StatusBadge tone="info" label="Proposed, DEC-103 pending" />
+        <StatusBadge tone="info" label="Proposed, decision pending" />
       </p>
       <QueryBoundary
         query={roster}

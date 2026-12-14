@@ -21,6 +21,8 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const ADMIN = mePermissions({
   staffRoles: ['system_administrator'],
@@ -63,10 +65,16 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     expect(within(rentals).getByText('Rentals turned off')).toBeInTheDocument();
     expect(
       within(rentals).getByText(
-        /Decided by DEC-016 and its own decision DEC-076 \(owner: Product owner\)/,
+        /Turned on or off by the decision on the optional features the park offers or the decision on rentals \(owner: Product owner\)/,
       ),
     ).toBeInTheDocument();
     expect(within(rentals).getByText(/New commitments check this switch/)).toBeInTheDocument();
+    // Module names read as the areas they are (walkthrough wording).
+    expect(within(rentals).getByText('Applies to registrations')).toHaveAttribute(
+      'data-modules',
+      'enrollment',
+    );
+    expect(within(rentals).queryByText(/Checked by/)).toBeNull();
     expect(
       within(rentals).getByText('Never changed: off since the start, as every switch is.'),
     ).toBeInTheDocument();
@@ -75,11 +83,11 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
       within(installments).getByText(/Recorded only: nothing checks this switch/),
     ).toBeInTheDocument();
     expect(
-      within(installments).getByText(/Shaped by DEC-008, which never turn it on/),
+      within(installments).getByText(/Shaped by one other decision, which never turn it on/),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('0 of 2 switches turned on.');
     const note = screen.getByTestId('pending-note');
-    expect(note).toHaveTextContent('DEC-016');
+    expectDecisions(note, 'DEC-016');
     expect(note).toHaveTextContent('Product owner');
     const nav = screen.getByRole('navigation', { name: 'Administration pages' });
     expect(within(nav).getByRole('link', { name: 'Capability switches' })).toHaveAttribute(
@@ -137,16 +145,20 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     await user.click(within(rentals).getByRole('button', { name: 'Turn on Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn on Rentals' });
     // No decision is preselected.
-    expect(within(form).getByRole('radio', { name: /DEC-016/ })).not.toBeChecked();
-    expect(within(form).getByRole('radio', { name: /DEC-076/ })).not.toBeChecked();
-    await user.click(within(form).getByRole('radio', { name: /DEC-076/ }));
+    expect(
+      within(form).getByRole('radio', { name: /decision on the optional features/ }),
+    ).not.toBeChecked();
+    expect(within(form).getByRole('radio', { name: /decision on rentals/ })).not.toBeChecked();
+    await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
     await user.type(
       within(form).getByLabelText('Reason (required)'),
       'Rentals approved for spring',
     );
     const permissionReads = test.fake.requests.filter((r) => r.route === '/me/permissions').length;
     await user.click(within(form).getByRole('button', { name: 'Turn on Rentals' }));
-    expect(await screen.findByText('Rentals turned on (DEC-076)')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Rentals turned on, following the decision on rentals'),
+    ).toBeInTheDocument();
     const post = test.fake.requests.find(
       (r) => r.route === '/admin/capabilities/{capability}/enable',
     );
@@ -165,7 +177,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     expect(await within(updated).findByText('Rentals turned on')).toBeInTheDocument();
     expect(
       await within(updated).findByText(
-        `Last change ${formatInstant(NOW_ISO)} naming DEC-076 by Sam Admin: Rentals approved for spring · revision 1`,
+        `Last change ${formatInstant(NOW_ISO)} following the decision on rentals by Sam Admin: Rentals approved for spring`,
       ),
     ).toBeInTheDocument();
   });
@@ -189,7 +201,9 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const rentals = await row('Rentals');
     await user.click(within(rentals).getByRole('button', { name: 'Turn off Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn off Rentals' });
-    await user.click(within(form).getByRole('radio', { name: /DEC-016/ }));
+    await user.click(
+      within(form).getByRole('radio', { name: /decision on the optional features/ }),
+    );
     await user.type(within(form).getByLabelText('Reason (required)'), 'Season ended');
     await user.click(within(form).getByRole('button', { name: 'Turn off Rentals' }));
     await waitFor(() =>
@@ -198,7 +212,11 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
           ?.body,
       ).toEqual({ decisionReference: 'DEC-016', reason: 'Season ended', expectedRevision: 3 }),
     );
-    expect(await screen.findByText('Rentals turned off (DEC-016)')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Rentals turned off, following the decision on the optional features the park offers',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('validates the decision and the reason before sending anything', async () => {
@@ -231,16 +249,14 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const rentals = await row('Rentals');
     await user.click(within(rentals).getByRole('button', { name: 'Turn on Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn on Rentals' });
-    await user.click(within(form).getByRole('radio', { name: /DEC-076/ }));
+    await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
     await user.type(within(form).getByLabelText('Reason (required)'), 'Approved');
     await user.click(within(form).getByRole('button', { name: 'Turn on Rentals' }));
+    expect(await findErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(
-      await within(form).findByText(
-        'Error code: VALIDATION_FAILED. Reference: test-correlation-id',
+      within(form).getByText(
+        'Only the decision on the optional features the park offers or the decision on rentals can turn rentals on or off.',
       ),
-    ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Only DEC-016 or DEC-076 can turn rentals on or off.'),
     ).toBeInTheDocument();
   });
 
@@ -284,18 +300,19 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const rentals = await row('Rentals');
     await user.click(within(rentals).getByRole('button', { name: 'Turn off Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn off Rentals' });
-    await user.click(within(form).getByRole('radio', { name: /DEC-076/ }));
+    await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
     await user.type(within(form).getByLabelText('Reason (required)'), 'Season ended');
     await user.click(within(form).getByRole('button', { name: 'Turn off Rentals' }));
-    expect(await within(form).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(form, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Reload' }));
     expect(
-      await within(rentals).findByText(/Reloaded: Rentals is still turned on .*revision 4\)/),
+      // "Reloaded" shows only when the re-read switch has a newer revision than the form opened on.
+      await within(rentals).findByText(/Reloaded: Rentals is still turned on \(last change .* by /),
     ).toBeInTheDocument();
     // The same form, with what was typed.
     const kept = within(rentals).getByRole('form', { name: 'Turn off Rentals' });
     expect(within(kept).getByLabelText('Reason (required)')).toHaveValue('Season ended');
-    expect(within(kept).getByRole('radio', { name: /DEC-076/ })).toBeChecked();
+    expect(within(kept).getByRole('radio', { name: /decision on rentals/ })).toBeChecked();
     await user.click(within(kept).getByRole('button', { name: 'Turn off Rentals' }));
     await waitFor(() => expect(posts).toBe(2));
     const sent = test.fake.requests.filter(
@@ -313,7 +330,9 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     });
     // A refused attempt ended its intent: the second one is a new intent with a new key.
     expect(sent[1]?.headers['idempotency-key']).not.toBe(sent[0]?.headers['idempotency-key']);
-    expect(await screen.findByText('Rentals turned off (DEC-076)')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Rentals turned off, following the decision on rentals'),
+    ).toBeInTheDocument();
   });
 
   it('INVALID_TRANSITION: after Reload the form says the switch was changed meanwhile and keeps the reason', async () => {
@@ -350,10 +369,10 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const rentals = await row('Rentals');
     await user.click(within(rentals).getByRole('button', { name: 'Turn on Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn on Rentals' });
-    await user.click(within(form).getByRole('radio', { name: /DEC-076/ }));
+    await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
     await user.type(within(form).getByLabelText('Reason (required)'), 'Approved for spring');
     await user.click(within(form).getByRole('button', { name: 'Turn on Rentals' }));
-    expect(await within(form).findByText(/Error code: INVALID_TRANSITION/)).toBeInTheDocument();
+    expect(await findErrorCode(form, 'INVALID_TRANSITION')).toBeInTheDocument();
     // Never changed: no revision was sent.
     expect(
       test.fake.requests.find((r) => r.route === '/admin/capabilities/{capability}/enable')?.body,
@@ -363,7 +382,8 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     expect(note).toHaveTextContent(
       'Changed since you opened this form: Rentals is now turned on (last change',
     );
-    expect(note).toHaveTextContent('revision 1');
+    expect(note).toHaveTextContent('following the decision on rentals');
+    expect(note).not.toHaveTextContent(/revision|DEC-/);
     expect(note).toHaveTextContent('sending this form now turns it off');
     const flipped = within(rentals).getByRole('form', { name: 'Turn off Rentals' });
     expect(within(flipped).getByLabelText('Reason (required)')).toHaveValue('Approved for spring');
@@ -386,7 +406,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const rentals = await row('Rentals');
     await user.click(within(rentals).getByRole('button', { name: 'Turn on Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn on Rentals' });
-    await user.click(within(form).getByRole('radio', { name: /DEC-076/ }));
+    await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
     await user.type(within(form).getByLabelText('Reason (required)'), 'Approved');
     await user.click(within(form).getByRole('button', { name: 'Turn on Rentals' }));
     await user.click(await within(form).findByRole('button', { name: 'Try again' }));
@@ -443,7 +463,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const rentals = await row('Rentals');
     await user.click(within(rentals).getByRole('button', { name: 'Turn on Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn on Rentals' });
-    await user.click(within(form).getByRole('radio', { name: /DEC-076/ }));
+    await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
     await user.type(within(form).getByLabelText('Reason (required)'), 'Approved');
     await user.click(within(form).getByRole('button', { name: 'Turn on Rentals' }));
     expect(await within(form).findByText('Not available to you')).toBeInTheDocument();
@@ -471,7 +491,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
       within(rentals).getByRole('button', { name: 'Show audit history of Rentals' }),
     );
     const history = await within(rentals).findByRole('list', { name: 'Audit history of Rentals' });
-    expect(within(history).getByText(/core\.manage_capabilities\.enable/)).toBeInTheDocument();
+    expect(within(history).getByText('Turn a capability on')).toBeInTheDocument();
     expect(within(history).getByText(/revision 1/)).toBeInTheDocument();
     expect(test.fake.requests.find((r) => r.route === '/audit-records')?.query).toMatchObject({
       targetType: 'capability',

@@ -7,7 +7,11 @@
  * suggestions: each is invited (`POST /v1/team-entries/{id}/invitations` with their person id) and
  * joins by accepting, so roster acceptance is re-evaluated too.
  *
- * Open seasons come from `GET /v1/seasons?status=open` with competition names from
+ * Open seasons come from `GET /v1/seasons?status=open` (a season in play; whether it takes new
+ * teams is its own entry window), so only those whose entries are open now on the injected clock
+ * are offered; one whose entries open later is listed, not choosable, with the day they open, and
+ * one whose entries closed is left out, as the API would refuse it (family walkthrough issue 20;
+ * `entriesOpen`). Competition names come from
  * `GET /v1/competitions`; divisions (`GET /v1/divisions`) are shown for information only, because
  * the API lets only staff place an entry in a division: a customer's preferred division waits on
  * DEC-002 and DEC-028 (the API does not take one). Renewal is offered only when the prior entry's
@@ -65,7 +69,7 @@ import { OfflineNotice } from '../../ui/OfflineNotice';
 import { Section } from '../../ui/Section';
 import { Text } from '../../ui/Text';
 import { useKeyedCommands } from '../../features/teams/useKeyedCommands';
-import { useConnectivity } from '../../providers/AppProviders';
+import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -107,6 +111,14 @@ export function divisionFullText(division: Division): string | null {
     division.entryCount >= division.capacityTeamEntries
     ? 'Full: the league may put a team that applies on its waiting list'
     : null;
+}
+
+/** Whether a season takes new teams at `now`: its entry window, as the API checks it. */
+export function entriesOpen(season: Season, now: Date): 'open' | 'later' | 'closed' {
+  const t = now.getTime();
+  if (season.registrationClosesAt && t >= Date.parse(season.registrationClosesAt)) return 'closed';
+  if (season.registrationOpensAt && t < Date.parse(season.registrationOpensAt)) return 'later';
+  return 'open';
 }
 
 function registrationWindow(season: Season): string {
@@ -263,6 +275,7 @@ function EntryForm({
 }) {
   const { reachable } = useConnectivity();
   const offline = reachable === false;
+  const now = useNow();
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const [teamName, setTeamName] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -270,7 +283,9 @@ function EntryForm({
   const create = useApiCommand('post', '/team-entries', {
     invalidate: [['api', '/divisions'], MY_TEAMS_KEY],
   });
-  const choices = seasons.filter((s) => s.id !== prior?.season.id);
+  const choices = seasons.filter(
+    (s) => s.id !== prior?.season.id && entriesOpen(s, now) !== 'closed',
+  );
   const nameError =
     !prior && attempted && teamName.trim().length === 0 ? 'Enter the team name.' : null;
   const seasonError = attempted && !seasonId ? 'Choose a season.' : null;
@@ -332,6 +347,7 @@ function EntryForm({
             value: season.id,
             label: `${competitions.get(season.competitionId) ?? 'League'}: ${season.name}`,
             description: registrationWindow(season),
+            disabled: entriesOpen(season, now) !== 'open',
           }))}
           value={seasonId}
           onChange={setSeasonId}

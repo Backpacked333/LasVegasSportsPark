@@ -20,6 +20,7 @@ import {
   operationalException,
   paymentAttempt,
 } from './fixtures';
+import { findErrorCode, queryErrorCode } from '../../../testing/error-code';
 
 const BOOKING_ID = '0192f1a0-0000-7000-8000-0000000000f1';
 const REFUND_ID = '0192f1a0-0000-7000-8000-0000000000f2';
@@ -34,7 +35,7 @@ function routes(overrides: Record<string, unknown> = {}) {
 }
 
 describe('SCR-S-02 ExceptionDetailScreen', () => {
-  it('SPK-UX-006: shows severity, owner, deadline, history and the affected record’s own state', async () => {
+  it('SPK-UX-006: shows severity, owner, deadline, history and the affected record’s own state, its kind said once (tour issue 3-6)', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at(PATH));
     expect(
@@ -43,16 +44,30 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(screen.getByText('Severity: critical')).toBeInTheDocument();
     expect(screen.getByText('Status: open')).toBeInTheDocument();
     const facts = screen.getByLabelText('Exception details');
-    expect(within(facts).getByText('finance')).toBeInTheDocument();
+    // Codes in words (tour issue 4): the queue id "finance" reads as "Finance".
+    expect(within(facts).getByText('Finance')).toBeInTheDocument();
+    expect(within(facts).getByText('Payment outcome unknown')).toBeInTheDocument();
     const affected = screen.getByRole('region', { name: 'Affected record' });
-    expect(within(affected).getByText(PAYMENT_ID)).toBeInTheDocument();
+    // The record's kind in words; its id is kept on the element for support, never shown
+    // (tour issue 2-6).
+    expect(within(affected).getByText('Payment attempt')).toHaveAttribute(
+      'data-record-id',
+      PAYMENT_ID,
+    );
+    expect(within(affected).queryByText(PAYMENT_ID)).toBeNull();
     // The payment attempt's state comes from finance, beside the exception.
-    expect(await within(affected).findByText('State: unknown')).toBeInTheDocument();
+    expect(await within(affected).findByText('Unknown')).toBeInTheDocument();
+    // Tour issue 3-6 (SPK-UX-010): the kind is said once, by the reference; the state line does
+    // not repeat it as a label with nothing after it ("Payment attempt: ").
+    expect(within(affected).getByTestId('affected-record-state')).not.toHaveTextContent(
+      'Payment attempt:',
+    );
+    expect(within(affected).getAllByText(/Payment attempt/)).toHaveLength(1);
     expect(
       within(affected).getByText(/closing or resolving here does not change that/),
     ).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Resolution history' });
-    expect(within(history).getByText(/exceptions.opened by system/)).toBeInTheDocument();
+    expect(within(history).getByText(/Opened by the system/)).toBeInTheDocument();
     expect(
       screen.getByText('Closing does not mark the affected payment, booking or delivery resolved.'),
     ).toBeInTheDocument();
@@ -71,9 +86,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
-    expect(
-      await screen.findByText('Exception acknowledged. State: acknowledged.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception acknowledged.')).toBeInTheDocument();
     const ack = app.fake.requests.find((r) => r.route === '/exceptions/{id}/acknowledge');
     expect(ack?.body).toEqual({ expectedRevision: 4 });
     expect(ack?.headers['idempotency-key']).toMatch(/^key-/);
@@ -99,14 +112,42 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/exceptions/{id}/resolve')).toBe(false);
     await user.type(screen.getByLabelText(/Resolution note/), 'Provider confirmed the payment');
     await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
-    expect(
-      await screen.findByText('Exception marked resolved. State: resolved.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception marked resolved.')).toBeInTheDocument();
     const resolve = app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve');
     expect(resolve?.body).toEqual({
       expectedRevision: 4,
       reason: 'Provider confirmed the payment',
     });
+  });
+
+  it('SPK-UX-006 (walkthrough issue 6): resolving reads the rail counts again, so back on Today the open-issues count is not the old one', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /me/attention': {
+          status: 200,
+          body: { computedAt: '2026-10-24T12:00:00.000Z', cap: 99, areas: [] },
+        },
+        'POST /exceptions/{id}/resolve': {
+          status: 200,
+          body: operationalException({ status: 'resolved', revision: 5 }),
+        },
+      },
+    });
+    render(app.at(PATH));
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/me/attention')).toBe(true),
+    );
+    const before = app.fake.requests.filter((r) => r.route === '/me/attention').length;
+    await user.type(await screen.findByLabelText(/Resolution note/), 'Refund settled by hand');
+    await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
+    await screen.findByText('Exception marked resolved.');
+    await waitFor(() =>
+      expect(app.fake.requests.filter((r) => r.route === '/me/attention').length).toBeGreaterThan(
+        before,
+      ),
+    );
   });
 
   it('reports STALE_REVISION on close with "Reload", which re-reads the exception and keeps the note', async () => {
@@ -121,7 +162,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     render(app.at(PATH));
     await user.type(await screen.findByLabelText(/Resolution note/), 'Duplicate of another');
     await user.click(screen.getByRole('button', { name: 'Close' }));
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/exceptions/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
@@ -151,11 +192,9 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
-    expect(await screen.findByText(/Error code: INTEGRATION_UNAVAILABLE/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(
-      await screen.findByText('Exception acknowledged. State: acknowledged.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception acknowledged.')).toBeInTheDocument();
     const keys = app.fake.requests
       .filter((r) => r.route === '/exceptions/{id}/acknowledge')
       .map((r) => r.headers['idempotency-key']);
@@ -218,11 +257,59 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(within(next).queryByText('exceptions.manage_own_queue')).toBeNull();
     await user.type(screen.getByLabelText(/Resolution note/), 'Provider confirmed the charge');
     await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
-    expect(
-      await screen.findByText('Exception marked resolved. State: resolved.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception marked resolved.')).toBeInTheDocument();
     const resolve = app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve');
     expect(resolve?.body).toEqual({ expectedRevision: 4, reason: 'Provider confirmed the charge' });
+  });
+
+  it('tour issue 4 (SPK-UX-010, SPK-SCHED-008): an organization-wide exception names its category, owner and steps in words, and its times are in the facility zone', async () => {
+    const app = createTestApp({
+      routes: routes({
+        facilityId: null,
+        category: 'enrollment.cancellation_consequence_pending',
+        title: 'Cancellation accepted with a refund of $80.00 to settle',
+        ownerQueue: 'finance_operator',
+        // 06:15 UTC is 23:15 the evening before in Los Angeles (PDT).
+        openedAt: '2026-10-24T06:15:00.000Z',
+        history: [
+          {
+            at: '2026-10-24T06:15:00.000Z',
+            action: 'exceptions.opened',
+            actorLabel: 'system',
+            reason: null,
+          },
+        ],
+        nextActions: [
+          {
+            action: 'finance.reconcile_payment',
+            verb: 'open',
+            label: 'Reconcile the payment with the provider',
+            method: 'POST',
+            href: `/v1/payments/${PAYMENT_ID}/reconcile`,
+          },
+        ],
+      }),
+    });
+    render(app.at(PATH));
+    const facts = await screen.findByLabelText('Exception details');
+    expect(within(facts).getByText('Cancellation money to settle')).toBeInTheDocument();
+    expect(within(facts).getByText('Finance operator')).toBeInTheDocument();
+    expect(within(facts).getByText('Whole organization')).toBeInTheDocument();
+    expect(within(facts).getByText(/Oct 23.*11:15.*PDT/)).toBeInTheDocument();
+    const history = screen.getByRole('list', { name: 'Resolution history' });
+    expect(history).toHaveTextContent(/Oct 23.*11:15.*PDT: Opened by the system/);
+    const page = screen
+      .getByRole('region', { name: 'Next permitted actions' })
+      .closest('.exception');
+    for (const code of [
+      'enrollment.cancellation_consequence_pending',
+      'finance_operator',
+      'finance.reconcile_payment',
+      'exceptions.opened',
+      'UTC',
+    ]) {
+      expect(page).not.toHaveTextContent(code);
+    }
   });
 
   it('offers no workflow buttons when the API lists none for the viewer', async () => {
@@ -275,8 +362,8 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     const affected = await screen.findByRole('region', { name: 'Affected record' });
-    expect(await within(affected).findByText('State: expired')).toBeInTheDocument();
-    expect(within(affected).getByText(/^Booking/)).toBeInTheDocument();
+    expect(await within(affected).findByText('Expired')).toBeInTheDocument();
+    expect(within(affected).getAllByText(/^Booking/).length).toBeGreaterThan(0);
     expect(app.fake.requests.find((r) => r.route === '/bookings/{id}')?.params).toEqual({
       id: BOOKING_ID,
     });
@@ -291,7 +378,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       },
     });
     render(refund.at(PATH));
-    expect((await screen.findAllByText('State: unknown')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Unknown')).length).toBeGreaterThan(0);
   });
 
   it('a failed read of the affected record shows its code and a retry; a denied one is not available', async () => {
@@ -311,9 +398,11 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     const affected = await screen.findByRole('region', { name: 'Affected record' });
-    expect(
-      await within(affected).findByText(/could not be read \(error code INTEGRATION_UNAVAILABLE\)/),
-    ).toBeInTheDocument();
+    // The code stays on the element for support; the words say what happened.
+    expect(await within(affected).findByText(/state could not be read\./)).toHaveAttribute(
+      'data-code',
+      'INTEGRATION_UNAVAILABLE',
+    );
     fail = false;
     await user.click(
       within(affected).getByRole('button', { name: 'Read the payment attempt again' }),
@@ -392,7 +481,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       await user.click(within(panel).getByRole('button', { name: 'Replay' }));
       expect(
         await within(panel).findByText(
-          'Event sent back to the worker (replay 1). State: pending. The exception is resolved when it settles.',
+          'Event sent back to the worker (replay 1). Now pending. The exception is resolved when it settles.',
         ),
       ).toBeInTheDocument();
       const replay = app.fake.requests.find((r) => r.route === '/outbox-events/{id}/replay');
@@ -481,7 +570,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
           /Replay the event once its cause is fixed .* or close the exception/,
         ),
       ).toBeInTheDocument();
-      expect(screen.queryByText(/Error code: INVALID_TRANSITION/)).toBeNull();
+      expect(queryErrorCode(document.body, 'INVALID_TRANSITION')).toBeNull();
     });
   });
 
@@ -522,7 +611,8 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/audit-records')).toBe(false);
     await user.click(within(audit).getByRole('button', { name: 'Show audit history' }));
     const list = await within(audit).findByRole('list', { name: 'Audit history' });
-    expect(within(list).getByText('exceptions.manage')).toBeInTheDocument();
+    // The action in words, not its id (tour issue 4).
+    expect(within(list).getByText('Manage exceptions')).toBeInTheDocument();
     expect(within(list).getByText(/Staff GM · revision 3 to 4/)).toBeInTheDocument();
     expect(within(list).getByText('Reason: Called the provider')).toBeInTheDocument();
     // Details (which can carry masked contacts) are not shown.

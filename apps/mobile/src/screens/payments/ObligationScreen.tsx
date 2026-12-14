@@ -65,7 +65,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../ui/CommandError';
 import { DevPaymentMethodPicker } from '../../features/money/dev';
-import { formatInstant, formatMoney } from '../../features/money/format';
+import { feeName, formatInstant, formatMoney } from '../../features/money/format';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import {
   liveAttemptStatus,
@@ -83,6 +83,7 @@ import {
   type PaymentAttempt,
   type PaymentOutcome,
   type Receipt,
+  failureWords,
 } from '../../features/money/status';
 import {
   Actions,
@@ -152,7 +153,7 @@ function Tiles({ obligation }: { obligation: Obligation }) {
 function Totals({ obligation }: { obligation: Obligation }) {
   const t = obligation.totals;
   return (
-    <Section title={obligation.description}>
+    <Section title={feeName(obligation.description)}>
       <Field label="Amount" value={formatMoney(t.amountMinor, t.currency)} />
       <Field label="Received" value={formatMoney(t.receivedMinor, t.currency)} />
       <Field label="Applied to this balance" value={formatMoney(t.allocatedMinor, t.currency)} />
@@ -209,7 +210,9 @@ function PaymentResult({
       : attempt.status === 'processing' || attempt.status === 'created'
         ? 'The provider is still working on this payment. Do not pay again.'
         : attempt.status === 'failed' && attempt.failureReason
-          ? `${attempt.failureReason}. Nothing was charged; you can try another payment.`
+          ? /^[a-z0-9_]+$/u.test(attempt.failureReason)
+            ? `${failureWords(attempt.failureReason)} You can try another payment.`
+            : `${attempt.failureReason}. Nothing was charged; you can try another payment.`
           : null;
   const overpaid = outcome.overpaymentCreditId
     ? 'The amount beyond the balance is held as a credit awaiting approval.'

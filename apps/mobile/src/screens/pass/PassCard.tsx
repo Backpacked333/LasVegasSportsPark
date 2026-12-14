@@ -5,8 +5,11 @@
  *
  * - The pitch lines are drawn with `react-native-svg` (no image file) and are decorative: hidden
  *   from VoiceOver and TalkBack. The words carry the meaning (SPK-UX-009).
- * - No name, family or child detail is printed on the card (SPK-ENTRY-002), and no scannable
- *   symbol is drawn until the desk scanners are decided (the "More" fold of the pass says so).
+ * - No name, family or child detail is printed on the card (SPK-ENTRY-002). The scannable symbol
+ *   is drawn only while the organization has the `pass_symbol` capability on (SPK-ENTRY-010
+ *   **Proposed**, amendment PA-22, DEC-127): a QR Code of the reference and nothing else, made on
+ *   the device (`qr-code.ts`, no network, no library). With it off the area says "Scannable code
+ *   proposed" and draws no pattern, as before. Which desk scanners are bought stays DEC-023.
  * - The reference is one element for screen readers, spelled out character by character so it is
  *   read as written, then "Show this at the front desk." (SPK-UX-009).
  * - On screen it is shown in groups of four (the stored value is unchanged) in a monospaced face
@@ -17,11 +20,12 @@
  * - Fills the height of the screen it sits on (most of the window), so the pass reads at a glance
  *   at a busy desk (SPK-UX-010); with large text it grows instead of clipping.
  */
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Platform, Text as RNText, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Icon } from '../../ui/Icon';
 import { Text } from '../../ui/Text';
+import { qrMatrix, qrPath, type QrMatrix } from './qr-code';
 import {
   continuousCorners,
   fonts,
@@ -116,7 +120,10 @@ export function NightCard({
   const { height } = useWindowDimensions();
   return (
     <View
-      style={[styles.card, fill ? { minHeight: Math.round(height * CARD_HEIGHT_SHARE) } : null]}
+      style={[
+        styles.nightCard,
+        fill ? { minHeight: Math.round(height * CARD_HEIGHT_SHARE) } : null,
+      ]}
       testID={testID}
     >
       <PitchLines color={colors.nightLine} />
@@ -125,65 +132,143 @@ export function NightCard({
   );
 }
 
-/** The pass itself: the reference, where to show it, and that it works offline. */
-export function PassCard({ reference, issued }: { reference: string; issued: string }) {
+/** The quiet zone around the symbol, in modules (the standard asks for four). */
+export const SYMBOL_QUIET_ZONE = 4;
+
+/** What a screen reader hears for the symbol: what it is, and that the reference is below it. */
+export const SYMBOL_LABEL =
+  'Scannable code of your pass reference. The front desk can scan it, or read the reference below.';
+
+/** The symbol of a reference; null when it cannot be drawn (the reference is then shown alone). */
+export function symbolOf(reference: string): QrMatrix | null {
+  try {
+    return qrMatrix(reference);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The reference as a QR Code: dark modules in the night colour on the card's light plate, with
+ * the quiet zone inside the plate. One image for screen readers; the reference text under it is
+ * the same value (SPK-UX-009, SPK-ENTRY-002: nothing but the reference is encoded).
+ */
+export function PassSymbol({ matrix }: { matrix: QrMatrix }) {
+  const { colors } = useTheme();
+  const side = matrix.length + 2 * SYMBOL_QUIET_ZONE;
+  const path = useMemo(() => qrPath(matrix, SYMBOL_QUIET_ZONE), [matrix]);
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={SYMBOL_LABEL}
+      testID="pass-symbol"
+    >
+      <Svg width="100%" height="100%" viewBox={`0 0 ${side} ${side}`}>
+        <Path d={path} fill={colors.night} />
+      </Svg>
+    </View>
+  );
+}
+
+/**
+ * The pass itself (handoff 1j): who it is shown for (`who`, from `PassPeople`), the code area and
+ * the reference in groups of four, monospace, digits in floodlight. With `symbol` (the
+ * organization's `pass_symbol` capability, SPK-ENTRY-010 **Proposed**) the area holds the QR Code
+ * of the reference; without it the area says "Scannable code proposed" and draws no pattern, so
+ * nothing that looks like a working code is shown. Under the card: "Works offline · show at the
+ * front desk" and when the pass was issued.
+ */
+export function PassCard({
+  reference,
+  issued,
+  who,
+  symbol = false,
+}: {
+  reference: string;
+  issued: string;
+  who?: ReactNode;
+  /** Draw the scannable symbol of the reference (capability `pass_symbol`). */
+  symbol?: boolean;
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const matrix = useMemo(() => (symbol ? symbolOf(reference) : null), [symbol, reference]);
   return (
-    <NightCard fill testID="pass-card">
-      <View style={[styles.top, styles.plate]}>
-        <Icon name="sports_soccer" size={22} color={colors.floodlight} />
-        <Text variant="label" tone="inverse">
-          Facility pass
-        </Text>
+    <View>
+      <View style={styles.card} testID="pass-card">
+        {who}
+        <View style={styles.codeArea} testID="pass-code-area">
+          {matrix ? (
+            <PassSymbol matrix={matrix} />
+          ) : (
+            <>
+              <Icon name="qr_code_2" size={96} color={colors.skeleton} />
+              <View style={styles.proposed}>
+                <Text style={styles.proposedText}>◷ Scannable code proposed</Text>
+              </View>
+            </>
+          )}
+        </View>
+        <View
+          style={styles.reference}
+          accessible
+          // Spelled out, so VoiceOver and TalkBack read the reference itself (SPK-UX-009).
+          accessibilityLabel={referenceLabel(reference)}
+          testID="pass-reference"
+        >
+          <Text tabular selectable style={styles.referenceText}>
+            {groupReference(reference)
+              .split(' ')
+              .map((group, g) => (
+                // Plain nested spans: they inherit the reference's face and colour.
+                <RNText key={`${group}-${g}`}>
+                  {g > 0 ? '  ' : ''}
+                  {referenceRuns(group).map(([run, digits], r) =>
+                    digits ? (
+                      <RNText key={r} style={styles.digits}>
+                        {run}
+                      </RNText>
+                    ) : (
+                      run
+                    ),
+                  )}
+                </RNText>
+              ))}
+          </Text>
+        </View>
       </View>
-      <View
-        style={[styles.reference, styles.plate]}
-        accessible
-        // Spelled out, so VoiceOver and TalkBack read the reference itself (SPK-UX-009).
-        accessibilityLabel={referenceLabel(reference)}
-        testID="pass-reference"
-      >
-        <Text tabular selectable style={styles.referenceText}>
-          {groupReference(reference)
-            .split(' ')
-            .map((group, g) => (
-              // Plain nested spans: they inherit the reference's face and colour.
-              <RNText key={`${group}-${g}`}>
-                {g > 0 ? ' ' : ''}
-                {referenceRuns(group).map(([run, digits], r) =>
-                  digits ? (
-                    <RNText key={r} style={styles.digits}>
-                      {run}
-                    </RNText>
-                  ) : (
-                    run
-                  ),
-                )}
-              </RNText>
-            ))}
-        </Text>
-      </View>
-      <View style={[styles.bottom, styles.plate]} testID="pass-words">
-        <Text variant="title3" tone="inverse">
-          Show this at the front desk
-        </Text>
+      <View style={styles.bottom} testID="pass-words">
         <View style={styles.chip}>
-          <Icon name="wifi_off" size={18} color={colors.floodlight} />
+          <Icon name="wifi_off" size={16} color={colors.floodlight} />
           <Text variant="footnote" tone="inverse" style={styles.chipText}>
-            Works offline
+            Works offline · show at the front desk
           </Text>
         </View>
         <Text variant="footnote" style={styles.issued} testID="pass-issued">
           {issued}
         </Text>
       </View>
-    </NightCard>
+    </View>
   );
 }
 
-const useStyles = makeStyles(({ colors, dark }) => ({
+const useStyles = makeStyles(({ colors, dark, toneBackgrounds }) => ({
   card: {
+    marginHorizontal: layout.gutter,
+    marginTop: spacing.lg,
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.lg,
+    borderRadius: radius.xl,
+    ...continuousCorners,
+    overflow: 'hidden',
+    backgroundColor: colors.nightRaised,
+    borderWidth: 1,
+    borderColor: dark ? colors.nightLine : colors.nightLine,
+  },
+  nightCard: {
     marginHorizontal: layout.gutter,
     marginTop: spacing.sm,
     padding: spacing.xl,
@@ -192,10 +277,8 @@ const useStyles = makeStyles(({ colors, dark }) => ({
     ...continuousCorners,
     overflow: 'hidden',
     backgroundColor: colors.night,
-    // A hairline keeps the pass's edge on a page that is itself dark (Legends mode).
     borderWidth: 1,
-    borderColor: dark ? colors.nightLine : colors.night,
-    justifyContent: 'space-between',
+    borderColor: colors.nightLine,
   },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   // A solid plate of the card's colour behind words, so no pitch line crosses them.
@@ -207,18 +290,37 @@ const useStyles = makeStyles(({ colors, dark }) => ({
     paddingVertical: spacing.xs,
     marginHorizontal: -spacing.sm,
   },
-  reference: { paddingVertical: spacing.md },
+  reference: { alignItems: 'center', paddingTop: spacing.xs },
   referenceText: {
     ...tabular(type.largeTitle),
     fontFamily: REFERENCE_FONT,
     fontWeight: '700',
-    fontSize: 40,
-    lineHeight: 50,
-    letterSpacing: 0.5,
+    fontSize: 26,
+    lineHeight: 34,
+    letterSpacing: 1,
     color: colors.onNight,
+    textAlign: 'center',
   },
+  codeArea: {
+    alignSelf: 'center',
+    width: '78%',
+    aspectRatio: 1,
+    maxWidth: 280,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.onNight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  proposed: {
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: toneBackgrounds.pending,
+  },
+  proposedText: { ...fonts.bold, fontSize: 11, lineHeight: 18, color: colors.pending },
   digits: { color: colors.floodlight },
-  bottom: { gap: spacing.md },
+  bottom: { gap: spacing.sm, alignItems: 'center', marginTop: spacing.lg },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -232,5 +334,5 @@ const useStyles = makeStyles(({ colors, dark }) => ({
     borderColor: colors.nightLine,
   },
   chipText: { ...fonts.semibold },
-  issued: { color: colors.onNightBody },
+  issued: { color: colors.nightText, textAlign: 'center' },
 }));

@@ -58,6 +58,7 @@ import {
   AVAILABILITY_PORT,
   EVENT_SCHEDULING_PORT,
   ResourcesService,
+  SlotHoldsService,
   localDateOf,
   localTimeOf,
   materializeOccurrences,
@@ -225,6 +226,7 @@ export class BookingsService implements BookingQueryPort {
     private readonly enrollments: EnrollmentsService,
     private readonly scope: EnrollmentFacilityScope,
     private readonly customers: CustomerScope,
+    private readonly slotHolds: SlotHoldsService,
   ) {}
 
   private system(organizationId: string): Principal {
@@ -774,6 +776,7 @@ export class BookingsService implements BookingQueryPort {
         organizationId,
         snapshot.offering.facilityId,
       );
+      const id = newId();
       const plan = await this.plan(trx, organizationId, snapshot, snapshot.bookingTerms, {
         start: new Date(input.start),
         end: input.end ? new Date(input.end) : null,
@@ -787,6 +790,38 @@ export class BookingsService implements BookingQueryPort {
         resourceIds: input.resourceIds,
         guestCount: input.guestCount ?? null,
       });
+      // SPK-SCHED-011 (proposed amendment PA-18): a booking made from the caller's slot hold takes
+      // the hold's range in this unit of work. Scheduling ends the hold and frees its units here,
+      // before the events below ask for them; if anything later refuses the booking, the unit
+      // rolls back and the hold stands. Without `slotHoldId` nothing changes.
+      if (input.slotHoldId) {
+        if (plan.content.confirmationMode === 'request') {
+          // DEC-029, POL-005: a request reserves nothing until a scheduler approves it, so it
+          // cannot take over a hold: the hold would end with the slot left open to anybody. The
+          // hold stands (it ends by release or by its own clock) and the request is refused.
+          throw errors.validation(
+            'Bookings of this offering are requests: nothing is reserved until one is approved, so a hold cannot be booked from. Release the hold, then send the request.',
+            { code: 'HOLD_NOT_FOR_REQUEST', path: 'slotHoldId' },
+          );
+        }
+        // The first occurrence is what the hold protects: it must lie on the held space and
+        // inside the held time (scheduling refuses otherwise and the hold stands). A weekly
+        // series takes its later occurrences like any booking without a hold.
+        const first = plan.occurrences[0]!;
+        await this.slotHolds.consume(
+          trx,
+          principal,
+          input.slotHoldId,
+          {
+            type: 'booking',
+            id,
+            resourceIds: plan.resourceIds,
+            start: first.start,
+            end: first.end,
+          },
+          correlationId,
+        );
+      }
       const evaluation = await this.evaluator.evaluate(trx, organizationId, {
         snapshot,
         person: booker,
@@ -809,7 +844,6 @@ export class BookingsService implements BookingQueryPort {
         }
         existingBasketId = basket.id;
       }
-      const id = newId();
       const base = {
         id,
         organization_id: organizationId,

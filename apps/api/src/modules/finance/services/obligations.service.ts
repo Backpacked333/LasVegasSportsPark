@@ -50,6 +50,7 @@ import {
 } from '../finance.shared';
 import { FinanceCustomerScope } from './customer-scope';
 import { MoneyFacts, type ObligationRow } from './money-facts.service';
+import { PaymentMethodsService } from './payment-methods.service';
 import { PaymentsService } from './payments.service';
 
 /**
@@ -75,6 +76,7 @@ export class ObligationsService {
     private readonly payments: PaymentsService,
     private readonly scope: FinanceCustomerScope,
     private readonly recovery: RecoveryMode,
+    private readonly methods: PaymentMethodsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -607,6 +609,14 @@ export class ObligationsService {
         );
       }
       if (!principal.personId) throw errors.accessDenied();
+      // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
+      const method = await this.methods.resolveForPayment(
+        trx,
+        principal,
+        organizationId,
+        principal.personId,
+        input,
+      );
       return this.payments.createAttemptInTrx(trx, {
         organizationId,
         purpose: 'contribution',
@@ -615,7 +625,8 @@ export class ObligationsService {
         payerPersonId: principal.personId,
         amountMinor: request.amount_minor,
         currency: request.currency,
-        paymentMethodRef: input.paymentMethodToken,
+        paymentMethodRef: method.paymentMethodRef,
+        paymentMethodId: method.paymentMethodId,
         actor: principal,
       });
     });
@@ -670,6 +681,14 @@ export class ObligationsService {
       // or unknown), and a checkout still awaiting payment is paid through its own retry.
       await this.facts.assertPayableOutsideCheckout(trx, obligation, principal);
       if (!principal.personId) throw errors.accessDenied();
+      // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
+      const method = await this.methods.resolveForPayment(
+        trx,
+        principal,
+        organizationId,
+        principal.personId,
+        input,
+      );
       return this.payments.createAttemptInTrx(trx, {
         organizationId,
         purpose: 'obligation',
@@ -678,7 +697,8 @@ export class ObligationsService {
         payerPersonId: principal.personId,
         amountMinor: amount,
         currency: obligation.currency,
-        paymentMethodRef: input.paymentMethodToken,
+        paymentMethodRef: method.paymentMethodRef,
+        paymentMethodId: method.paymentMethodId,
         actor: principal,
       });
     });

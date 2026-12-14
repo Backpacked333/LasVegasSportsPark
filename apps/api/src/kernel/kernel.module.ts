@@ -30,7 +30,7 @@ import {
   type RecordAuthorityPort,
 } from './authorization/record-authority.port';
 import { CapabilityService } from './capabilities/capability.service';
-import { SystemClock } from './clock';
+import { clockFor } from './clock';
 import { loadConfig, type AppConfig } from './config';
 import { DatabaseLifecycle, databaseProvider } from './database/database.provider';
 import { UnitOfWork } from './database/unit-of-work';
@@ -155,7 +155,8 @@ export class KernelModule implements OnModuleInit {
       DatabaseLifecycle,
       ReadinessState,
       MetricsSnapshotService,
-      { provide: CLOCK, useClass: SystemClock },
+      // Real time, or moved by SPORTSPARK_DEMO_TIME_SHIFT_MS for a demo (refused in production).
+      { provide: CLOCK, useValue: clockFor(config) },
       {
         provide: IDENTITY_PROVIDER,
         useFactory: (): IdentityProviderPort => {

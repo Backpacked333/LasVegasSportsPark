@@ -31,6 +31,7 @@
  * - Offline the case is read-only. A case the viewer may not see is shown as not available.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -46,7 +47,7 @@ import { Facts, RadioGroup, SelectField, TextAreaField, TextField } from '../../
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { RecordRef, isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { StatusBadge, type StatusTone, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 import {
   AffectedRecordState,
@@ -168,7 +169,7 @@ function CaseFacts({ item }: { item: CaseDetail }) {
             ),
           ],
           ['Due', item.dueAt ? formatDateTime(item.dueAt, zone) : 'No due time'],
-          ['Opened by', item.openedBy.actorLabel],
+          ['Opened by', <ActorName key="by" actor={item.openedBy} />],
           ['Opened via', OPENED_VIA_TEXT[item.openedVia]],
           ['Opened', formatDateTime(item.createdAt, zone)],
           ['Updated', formatDateTime(item.updatedAt, zone)],
@@ -226,7 +227,7 @@ function CaseHistory({ item }: { item: CaseDetail }) {
                   : ''}
               </span>
               <span className="caption">
-                {formatDateTime(e.occurredAt, zone)} · {e.actor.actorLabel}
+                {formatDateTime(e.occurredAt, zone)} · <ActorName actor={e.actor} />
                 {Array.isArray(e.details['acknowledgedOpenRecovery'])
                   ? ' · ended while related operations were still in recovery (acknowledged)'
                   : ''}
@@ -377,7 +378,7 @@ function CaseActions({ item }: { item: CaseDetail }) {
               <div className="row-text">
                 <span className="row-title">{a.actionId}</span>
                 <span className="caption">
-                  {a.via} · {a.actor.actorLabel} · {formatDateTime(a.requestedAt)}
+                  {a.via} · <ActorName actor={a.actor} /> · {formatDateTime(a.requestedAt)}
                   {a.commandOperationId ? ` · operation ${a.commandOperationId}` : ''}
                 </span>
                 {a.record ? <RecordRef type={a.record.type} id={a.record.id} /> : null}
@@ -515,7 +516,7 @@ function RecoveryNotice({
       <ul className="list" aria-label="Records still in recovery">
         {records.map((r) => (
           <li key={`${r.type}-${r.id}`}>
-            {r.label} <code>{r.id.slice(0, 8)}</code>: state {r.state}
+            {r.label} <code>{r.id.slice(0, 8)}</code>: state {plainWords(r.state)}
           </li>
         ))}
       </ul>
@@ -615,7 +616,7 @@ function TransitionPanel({ item }: { item: CaseDetail }) {
         },
       })
       .then((next) => {
-        setSuccess(`Case updated. State: ${next.status}.`);
+        setSuccess(`Case updated: ${plainWords(next.status)}.`);
         setRefused([]);
         setAckReason('');
         if (event === 'resolve') {
@@ -865,7 +866,7 @@ function LinkActionPanel({ item }: { item: CaseDetail }) {
           ...(note.trim() ? { note: note.trim() } : {}),
         },
       })
-      .then((outcome) => setSuccess(`Action linked. State: ${outcome.action.status}.`))
+      .then((outcome) => setSuccess(`Action linked: ${plainWords(outcome.action.status)}.`))
       .catch(() => undefined);
   };
   return (

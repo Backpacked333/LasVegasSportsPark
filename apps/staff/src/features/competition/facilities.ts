@@ -10,7 +10,6 @@ import { hasAnswered, useFacilitySummary } from '../../api/facility-directory';
 import { useApiQuery } from '../../api/useApiQuery';
 import { knownTimeZone } from '../../ui/time';
 import type { Option } from './fields';
-import { shortRef } from './format';
 
 const DIRECTORY_STALE_MS = 5 * 60_000;
 
@@ -28,7 +27,7 @@ export function useFacilityDirectory(): FacilityDirectory {
   return useMemo(() => {
     const byId = new Map((items ?? []).map((f) => [f.id, f]));
     return {
-      name: (id) => (id ? (byId.get(id)?.name ?? `Facility ${shortRef(id)}`) : null),
+      name: (id) => (id ? (byId.get(id)?.name ?? 'A facility') : null),
       timezone: (id) => (id ? (byId.get(id)?.timezone ?? null) : null),
       loaded: items !== undefined,
     };

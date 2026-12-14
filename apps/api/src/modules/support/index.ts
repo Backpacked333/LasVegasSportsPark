@@ -10,6 +10,7 @@ export { ExceptionQueuesService, type ResolvedQueue } from './services/exception
 export { ExceptionsService } from './services/exceptions.service';
 export { TodayService } from './services/today.service';
 export { TimelineService } from './services/timeline.service';
+export { ContactLogService } from './services/contact-log.service';
 export {
   TimelineBackfillService,
   BACKFILL_TIMELINE_JOB,

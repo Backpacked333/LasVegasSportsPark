@@ -23,6 +23,7 @@ import {
   offering,
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const SESSION_ID = '0192f1a0-0000-7000-8000-000000002001';
 const session = {
@@ -87,7 +88,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     );
     const sessions = await screen.findByRole('list', { name: 'Sessions' });
     // 01:00 UTC on 2 November is 17:00 Pacific on 1 November, with the zone named.
-    expect(within(sessions).getByText(/Nov 1, 2026, 05:00 PM PST/)).toBeInTheDocument();
+    expect(within(sessions).getByText(/Nov 1, 2026, 5:00 PM PST/)).toBeInTheDocument();
     expect(within(sessions).getByText('scheduled')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'No price rule' })).toBeInTheDocument();
   });
@@ -307,7 +308,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
       within(versions).queryByText(/^Per-session pricing is turned off/),
     ).not.toBeInTheDocument();
     // The proposed rule is named with its decision record, never invented.
-    expect(f.getByText(/pending DEC-096/)).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     // Member pricing is still off: its inputs are absent.
     expect(f.queryByLabelText(/^Member price/)).not.toBeInTheDocument();
     await user.type(f.getByLabelText(/^Base price/), '24.00');
@@ -362,7 +363,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = screen.getByRole('form', { name: 'New price rule version' });
     const f = within(form);
     const memberPrice = await f.findByLabelText(/^Member price/);
-    expect(f.getByText(/pending DEC-098/)).toBeInTheDocument();
+    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
     expect(f.queryByLabelText(/^The base price is for/)).not.toBeInTheDocument();
     // Only membership entitlements are offered.
     const select = f.getByLabelText(/^Membership for the member price/);
@@ -450,7 +451,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = await screen.findByRole('form', { name: 'Offering configuration' });
     await user.click(within(form).getByRole('button', { name: 'Remove capacity unit 1' }));
     await user.click(within(form).getByRole('button', { name: 'Save offering' }));
-    expect(await screen.findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getAllByText('At least one capacity unit is required.').length).toBeGreaterThan(
       0,
     );
@@ -504,9 +505,9 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const select = await within(form).findByLabelText('Responsible manager (staff directory)');
     expect(select).toHaveValue(MANAGER_ID);
     await user.selectOptions(select, OTHER);
-    expect(within(form).getByLabelText(/^Responsible manager \(person reference\)/)).toHaveValue(
-      OTHER,
-    );
+    // A listed staff member reads by name; no reference is shown (walkthrough wording).
+    expect(within(form).queryByLabelText(/^Responsible manager \(person reference\)/)).toBeNull();
+    expect(within(form).queryByDisplayValue(OTHER)).toBeNull();
     expect(
       within(form).getByRole('option', { name: 'Jo Park (league manager, front desk)' }),
     ).toBeVisible();
@@ -532,7 +533,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
     const form = await screen.findByRole('form', { name: 'Offering configuration' });
     expect(
-      await within(form).findByText(/The staff directory is not available \(ACCESS_DENIED\)/),
+      await within(form).findByText(/The staff directory is not available to you/),
     ).toBeInTheDocument();
     expect(within(form).queryByLabelText('Responsible manager (staff directory)')).toBeNull();
     expect(within(form).getByLabelText(/^Responsible manager \(person reference\)/)).toHaveValue(

@@ -52,6 +52,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { POS_PATHS, SALE_QUERY_PREFIX } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Sale = Schema<'PosSale'>;
 type Line = Schema<'PosSaleLine'>;
@@ -172,9 +173,9 @@ export function OtherAmountForm({ sale, onReload }: { sale: Sale; onReload: () =
       ) : (
         <>
           {data?.basis === 'proposed_default' ? (
-            <p className="caption" data-testid="open-amount-proposed">
+            <p className="caption" data-testid="open-amount-proposed" data-decisions={DECISION}>
               Proposed values: the categories and your ceiling below are defaults until the facility
-              approves its own ({DECISION}).
+              approves its own.
             </p>
           ) : null}
           <TextField
@@ -359,8 +360,8 @@ function ApproveLine({
         />
       ) : (
         <p className="caption">
-          Approving needs the permission {POS_ACTIONS.approveOpenAmount}, which your role does not
-          include.
+          Approving needs {permissionPhrase(POS_ACTIONS.approveOpenAmount)}, which your role does
+          not include.
         </p>
       )}
       <CommandError

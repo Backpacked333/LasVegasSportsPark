@@ -293,7 +293,7 @@ describe('message templates (SPK-COMMS-009)', () => {
     });
     render(app.at('/communications/templates'));
     expect(await screen.findByRole('heading', { name: 'Message templates' })).toBeInTheDocument();
-    expect(screen.getByText('Proposed, DEC-099 pending')).toBeInTheDocument();
+    expect(screen.getByText('Proposed, waiting on a decision')).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
     const list = await screen.findByRole('list', { name: 'Message templates' });
     expect(within(list).getByRole('link', { name: 'Season welcome' })).toHaveAttribute(
       'href',

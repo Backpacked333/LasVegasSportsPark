@@ -141,8 +141,7 @@ export function AddLineForm({ sale, onReload }: { sale: Sale; onReload: () => vo
         ) : null}
       </div>
       <p className="caption">
-        The product&apos;s price and its approved taxes and fees apply; no price is typed here
-        (SPK-PAY-001, DEC-057).
+        The product&apos;s price and its approved taxes and fees apply; no price is typed here.
       </p>
       {shown.length > 0 ? (
         <ul className="pos-tiles" aria-label="Tap to add one of a product">
@@ -424,7 +423,7 @@ export function TenderForm({ sale, onReload }: { sale: Sale; onReload: () => voi
           <TextField
             label="Evidence reference"
             required
-            hint="The terminal slip, cheque or transfer reference (SPK-PAY-012)."
+            hint="The terminal slip, cheque or transfer reference."
             value={evidence}
             onChange={setEvidence}
             error={touched && !evidence.trim() ? 'Enter the evidence reference.' : null}
@@ -464,7 +463,8 @@ export function TenderForm({ sale, onReload }: { sale: Sale; onReload: () => voi
           </Button>{' '}
           <span className="caption">
             Shows the card payment to reconcile; a cash or external tender for what remains can then
-            be taken. The API refuses another card payment while that one is in progress or unknown.
+            be taken. The system refuses another card payment while that one is in progress or
+            unknown.
           </span>
         </p>
       ) : null}
@@ -576,8 +576,8 @@ export function ReturnForm({ sale, onReload }: { sale: Sale; onReload: () => voi
     >
       <h4>Return lines</h4>
       <p className="caption">
-        The API computes the refund for the units returned, with their share of taxes and fees, and
-        refuses more than was paid by the chosen tender.
+        The system computes the refund for the units returned, with their share of taxes and fees,
+        and refuses more than was paid by the chosen tender.
       </p>
       {lines.map((l) => {
         const left = l.quantity - l.returnedQuantity;

@@ -38,37 +38,29 @@ import {
 } from '../../features/insight-admin/format';
 import {
   ADAPTER_KIND_LABELS,
+  badgeOptions,
+  decisionOwner,
   DECISIONS,
   EVIDENCE_LEVELS,
   FACILITY_STATUS_BADGES,
+  gateTitle,
   ORGANIZATION_STATUS_BADGES,
   POLICY_BADGES,
+  POLICY_KIND_LABELS,
   REGISTER_FIELD_LABELS,
-  SCENARIO_LABELS,
-  decisionOwner,
-  gateTitle,
   roleLabel,
+  SCENARIO_LABELS,
 } from '../../features/insight-admin/labels';
 import { AdminNav } from '../../features/insight-admin/nav';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
+import { codeLabel, decisionWords, providerLabel } from '../../ui/codes';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 type PolicyVersion = Schema<'PolicyVersion'>;
 
-const POLICY_KINDS: Schema<'PolicyKind'>[] = [
-  'eligibility',
-  'cancellation',
-  'refund',
-  'discount',
-  'waitlist',
-  'hold',
-  'approval',
-  'form',
-  'overpayment',
-  'installment',
-];
+const POLICY_KINDS = Object.keys(POLICY_KIND_LABELS) as Schema<'PolicyKind'>[];
 
 function ApiConnection() {
   const { services } = useApp();
@@ -78,7 +70,7 @@ function ApiConnection() {
       <h3 id="api-connection-title">API connection</h3>
       <InsightQueryBoundary
         query={health}
-        label="the API status"
+        label="the system status"
         empty={{ title: 'Not available', description: '' }}
       >
         {(data) => (
@@ -134,10 +126,8 @@ type IntegrationGate = Schema<'IntegrationGate'>;
 
 function AdapterRow({ adapter }: { adapter: Schema<'IntegrationAdapter'> }) {
   return (
-    <li>
-      <span className="row-title">
-        {adapter.adapter.name} · {adapter.port}
-      </span>{' '}
+    <li data-adapter={adapter.id} data-port={adapter.port}>
+      <span className="row-title">{providerLabel(adapter.adapter.name)}</span>{' '}
       <StatusBadge
         tone={adapter.adapter.kind === 'fake' ? 'info' : 'neutral'}
         label={ADAPTER_KIND_LABELS[adapter.adapter.kind]}
@@ -147,13 +137,11 @@ function AdapterRow({ adapter }: { adapter: Schema<'IntegrationAdapter'> }) {
         label={adapter.productionAllowed ? 'may serve production' : 'never serves production'}
       />
       <span className="caption">
-        {' '}
-        {adapter.id}
         {adapter.scenarios.length > 0
-          ? ` · reproduces ${adapter.scenarios.map((s) => SCENARIO_LABELS[s]).join(', ')}`
+          ? ` Reproduces ${adapter.scenarios.map((s) => SCENARIO_LABELS[s]).join(', ')}.`
           : ''}
         {adapter.reconciliationOwner
-          ? ` · outcomes reconciled by ${roleLabel(adapter.reconciliationOwner)}`
+          ? ` Outcomes reconciled by ${roleLabel(adapter.reconciliationOwner)}.`
           : ''}
       </span>
     </li>
@@ -178,9 +166,11 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
         ) : (
           <StatusBadge tone="info" label="Decision recorded" />
         )}
-        <span className="caption">
-          {gate.status === 'pending_decision' ? 'Provider not selected' : 'Provider decision'}:{' '}
-          {gate.decisionRef} (owner: {decisionOwner(gate.decisionRef)}).
+        <span className="caption" data-decisions={gate.decisionRef}>
+          {gate.status === 'pending_decision'
+            ? `Provider not chosen yet: waiting on ${decisionWords(gate.decisionRef)}`
+            : `Provider chosen by ${decisionWords(gate.decisionRef)}`}{' '}
+          (owner: {decisionOwner(gate.decisionRef)}).
         </span>
         <span className="caption">
           Evidence ({EVIDENCE_LEVELS.join(' → ')}):{' '}
@@ -188,13 +178,13 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
         </span>
         <details className="ia-definition">
           <summary>
-            Register fields (§5.1): {recorded} of {fields.length} recorded
+            Register fields: {recorded} of {fields.length} recorded
           </summary>
           <dl className="ia-dl">
             {fields.map(([key, label]) => (
               <div key={key}>
                 <dt>{label}</dt>
-                <dd>{gate.register[key] ?? `Not recorded (pending ${gate.decisionRef})`}</dd>
+                <dd>{gate.register[key] ?? 'Not recorded until a provider is chosen'}</dd>
               </div>
             ))}
           </dl>
@@ -224,7 +214,8 @@ function ProviderGates() {
         isEmpty={(data) => data.gates.length === 0}
         empty={{
           title: 'No providers configured',
-          description: 'The API listed no provider-selection gate: it runs on test adapters only.',
+          description:
+            'The system listed no provider-selection gate: it runs on test adapters only.',
         }}
         deniedDescription="Reading the integration register is for the general manager and system administration."
       >
@@ -234,7 +225,7 @@ function ProviderGates() {
             <>
               <p className="caption" role="status">
                 {live.length === 0
-                  ? 'No provider is selected: the API runs against its test adapters only, and no production account exists (§5.2).'
+                  ? 'No provider is selected: the system runs against its test adapters only, and no production account exists.'
                   : `${live.length} adapter${live.length === 1 ? '' : 's'} may serve production.`}
               </p>
               <ul className="list" aria-label="Provider-selection gates">
@@ -290,14 +281,12 @@ function FacilitySettingsRow({ facility }: { facility: Schema<'AdminFacilitySett
         </span>
         <span className="caption">
           {valid
-            ? `Local date ${localDateOf(now, facility.timezone)}; facility-local times on every screen use this zone (SPK-SCHED-008).`
-            : 'Facility-local times cannot be shown until the time zone is a valid IANA name (SPK-SCHED-008).'}
+            ? `Local date ${localDateOf(now, facility.timezone)}; facility-local times on every screen use this zone.`
+            : 'Facility-local times cannot be shown until the time zone is a valid IANA name.'}
         </span>
         <span className="caption">
           {facility.slug} · revision {facility.revision} · address{' '}
-          {facility.address
-            ? formatScalar(facility.address)
-            : `not set (${DECISIONS.facilityInventory.ids.join(', ')})`}
+          {facility.address ? formatScalar(facility.address) : 'not set (waiting on a decision)'}
         </span>
         <SettingsValues settings={facility.settings} label={`settings of ${facility.name}`} />
       </div>
@@ -347,13 +336,11 @@ function OrganizationSettings() {
       </InsightQueryBoundary>
       <ApiGap title="Editing organization and facility settings">
         Changing organization or facility settings, such as a facility time zone, is proposed and
-        has no API command yet ({DECISIONS.providers.ids.join(', ')}); addresses wait on{' '}
-        {DECISIONS.facilityInventory.ids.join(', ')}. They are read-only here.
+        cannot be changed here yet (waiting on the provider decision); addresses wait on the
+        facility inventory decision. They are read-only here.
       </ApiGap>
       <p className="caption">
-        <Link to="/admin/capabilities">
-          Capability switches (conditional capabilities, DEC-016)
-        </Link>
+        <Link to="/admin/capabilities">Capability switches (conditional capabilities)</Link>
       </p>
     </section>
   );
@@ -375,7 +362,7 @@ function PolicyApprovals({ policy }: { policy: PolicyVersion }) {
         <ul aria-label={`Approvals of ${policy.title}`}>
           {data.map((approval) => (
             <li key={approval.id}>
-              {approval.decision} {formatInstant(approval.occurredAt)}
+              {codeLabel(approval.decision)} {formatInstant(approval.occurredAt)}
               {approval.reason ? `: ${approval.reason}` : ''}
             </li>
           ))}
@@ -392,11 +379,12 @@ function PolicyRow({ policy }: { policy: PolicyVersion }) {
     <li aria-labelledby={`policy-${policy.id}`}>
       <div className="row-text">
         <span className="row-title" id={`policy-${policy.id}`}>
-          {policy.title} · {policy.key} version {policy.version}
+          <span data-policy-key={policy.key}>{policy.title}</span> · version {policy.version}
         </span>
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
-          {policy.kind} · effective {formatInstant(policy.effectiveFrom)}
+          <span data-policy-kind={policy.kind}>{POLICY_KIND_LABELS[policy.kind]}</span> · effective{' '}
+          {formatInstant(policy.effectiveFrom)}
           {policy.effectiveTo ? ` to ${formatInstant(policy.effectiveTo)}` : ', open-ended'}
           {policy.approvedAt ? ` · approved ${formatInstant(policy.approvedAt)}` : ''}
           {policy.retiredAt
@@ -433,7 +421,7 @@ function PolicyVersions() {
             setCursors([null]);
           }}
           placeholder="All kinds"
-          options={POLICY_KINDS.map((k) => ({ value: k, label: k }))}
+          options={POLICY_KINDS.map((k) => ({ value: k, label: POLICY_KIND_LABELS[k] }))}
         />
         <SelectField
           label="Approval status"
@@ -443,7 +431,7 @@ function PolicyVersions() {
             setCursors([null]);
           }}
           placeholder="All statuses"
-          options={['draft', 'approved', 'retired'].map((s) => ({ value: s, label: s }))}
+          options={badgeOptions(POLICY_BADGES)}
         />
       </div>
       {cursors.map((cursor, index) => (

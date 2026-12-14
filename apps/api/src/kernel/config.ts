@@ -323,8 +323,30 @@ export const ConfigSchema = z
      * server, so a load balancer notices and routes new requests elsewhere (technical value).
      */
     API_SHUTDOWN_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(0),
+    /**
+     * Development only (refused in production, like the fake providers): runs the injected clock
+     * (`CLOCK`) this many milliseconds ahead of real time (behind when negative), still moving,
+     * so a demo started at night can be seeded and walked through at a daytime facility hour.
+     * `pnpm demo --at HH:MM` computes it. Everything that reads the injected clock (the seed,
+     * the workers, every read and command) agrees; database defaults (`now()`) and the browsers'
+     * own clocks do not move. Unset: real time. At most one week either way.
+     */
+    SPORTSPARK_DEMO_TIME_SHIFT_MS: z.coerce
+      .number()
+      .int()
+      .min(-7 * 24 * 3_600_000)
+      .max(7 * 24 * 3_600_000)
+      .optional(),
   })
   .superRefine((cfg, ctx) => {
+    if (cfg.NODE_ENV === 'production' && cfg.SPORTSPARK_DEMO_TIME_SHIFT_MS !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SPORTSPARK_DEMO_TIME_SHIFT_MS'],
+        message:
+          'SPORTSPARK_DEMO_TIME_SHIFT_MS moves the clock for a demo (development only) and cannot run in production',
+      });
+    }
     if (cfg.AUTH_MODE === 'local') {
       if (cfg.NODE_ENV === 'production') {
         ctx.addIssue({

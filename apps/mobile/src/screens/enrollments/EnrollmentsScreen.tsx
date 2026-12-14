@@ -37,7 +37,7 @@
  */
 import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useApiPages, type ApiPagesResult } from '../../api/useApiPages';
@@ -482,7 +482,7 @@ function Participation({ person }: { person: AccountPerson }) {
   );
 }
 
-export function EnrollmentsScreen() {
+export function EnrollmentsScreen({ startWithEveryone = false }: { startWithEveryone?: boolean }) {
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   // Pull to refresh: every list on the screen again.
@@ -493,7 +493,11 @@ export function EnrollmentsScreen() {
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
       <RequireSession what="your registrations">
-        <PeopleGate pickerLabel="Show registrations for">
+        <PeopleGate
+          pickerLabel="Show registrations for"
+          everyone
+          startWithEveryone={startWithEveryone}
+        >
           {(person) => <Participation key={person.personId} person={person} />}
         </PeopleGate>
       </RequireSession>
@@ -503,10 +507,12 @@ export function EnrollmentsScreen() {
 
 /** Route component for app/enrollments/index.tsx. */
 export function EnrollmentsRoute() {
+  // `?show=everyone` (from You, whose count is everyone's): opens on "Everyone". No person id.
+  const { show } = useLocalSearchParams<{ show?: string }>();
   return (
     <>
       <Stack.Screen options={{ title: 'Registrations' }} />
-      <EnrollmentsScreen />
+      <EnrollmentsScreen startWithEveryone={show === 'everyone'} />
     </>
   );
 }

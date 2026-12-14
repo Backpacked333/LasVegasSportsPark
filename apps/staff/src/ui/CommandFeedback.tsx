@@ -14,6 +14,7 @@
  * - validation: the code, the API's message and each field message;
  * - success: the resulting state in the machine's words, announced politely.
  */
+import { withoutCodes } from './codes';
 import { presentationForError, type ApiError } from '@sportspark/api-client';
 import { sharedCommandOutcome } from './CommandOutcome';
 import { StateView } from './StateView';
@@ -56,7 +57,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
         <StateView
           variant="unavailable"
           title="Not available to you"
-          description={`You are not permitted to do this here. ${error.message}`}
+          description={`You are not permitted to do this here. ${withoutCodes(error.message)}`}
         />
       );
     }

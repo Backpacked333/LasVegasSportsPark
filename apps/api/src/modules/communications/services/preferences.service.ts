@@ -164,6 +164,49 @@ export class PreferencesService {
   }
 
   /**
+   * SPK-COMMS-011 (proposed amendment PA-20): "New programs" on the notification settings is the
+   * promotional category of SPK-COMMS-007, written here in the caller's transaction so there is
+   * one stored fact. Off switches every promotional channel off; on restores the organization's
+   * default channels for the category (so a channel the policy keeps off, such as push for
+   * marketing, is not switched on by it), and the in-app one at least. The caller authorizes and
+   * audits.
+   */
+  async setPromotionalIn(
+    trx: Trx,
+    principal: Principal,
+    organizationId: string,
+    personId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const defaults = this.policy.defaultChannels.promotional;
+    const anyDefault = ALL_CHANNELS.some((channel) => defaults[channel]);
+    for (const channel of ALL_CHANNELS) {
+      const value = enabled && (anyDefault ? defaults[channel] : channel === 'in_app');
+      await trx
+        .insertInto('communication_preferences')
+        .values({
+          id: newId(),
+          organization_id: organizationId,
+          person_id: personId,
+          channel,
+          category: 'promotional',
+          enabled: value,
+          updated_by: json(snapshotActor(principal)),
+          source: 'person',
+        })
+        .onConflict((oc) =>
+          oc.columns(['organization_id', 'person_id', 'channel', 'category']).doUpdateSet((eb) => ({
+            enabled: value,
+            updated_by: json(snapshotActor(principal)),
+            source: 'person',
+            revision: eb('communication_preferences.revision', '+', 1),
+          })),
+        )
+        .execute();
+    }
+  }
+
+  /**
    * COM-04, IF-40 (§5.3, §5.4, SPK-AT-024): imports a migrated person's preferences. Only the
    * migration import principal of the batch may call it; it joins the caller's unit of work. The
    * same record id with the same content returns the first outcome and writes nothing; different

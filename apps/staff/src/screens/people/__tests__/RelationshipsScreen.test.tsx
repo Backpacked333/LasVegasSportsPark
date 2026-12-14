@@ -26,6 +26,8 @@ import {
   relationshipCreated,
   searchPage,
 } from './fixtures';
+import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const PATH = `/people/${PERSON_ID}/relationships`;
 
@@ -62,20 +64,20 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     expect(within(card).getByText('this person')).toBeInTheDocument();
     const grants = within(card).getByRole('list', { name: 'Permissions granted' });
     const view = within(grants).getByRole('listitem', { name: 'Permission view' });
-    expect(within(view).getByText('State: effective')).toBeInTheDocument();
+    expect(within(view).getByText('effective')).toBeInTheDocument();
     const pay = within(grants).getByRole('listitem', { name: 'Permission pay' });
-    expect(within(pay).getByText('State: suspended')).toBeInTheDocument();
+    expect(within(pay).getByText('suspended')).toBeInTheDocument();
     expect(
       within(pay).getByText('Under review: restricted by an access review'),
     ).toBeInTheDocument();
     const households = screen.getByRole('list', { name: 'Households of this person' });
-    expect(within(households).getByText('Rivera household · 3 member(s)')).toBeInTheDocument();
+    expect(within(households).getByText('Rivera household · 3 members')).toBeInTheDocument();
     expect(screen.getAllByText(/never gives anyone authority/).length).toBeGreaterThan(0);
     const pending = screen.getByRole('list', { name: 'Pending invitations' });
     expect(within(pending).getByText('Status: pending')).toBeInTheDocument();
     expect(within(pending).getByText('email: grandma@example.test')).toBeInTheDocument();
     expect(within(pending).getByText('view, collect')).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-004/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-004');
   });
 
   it('says when the person has no relationships, households or pending invitations', async () => {
@@ -136,7 +138,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     await user.click(within(form).getByLabelText(/^collect:/));
     await user.click(within(form).getByRole('button', { name: 'Record relationship' }));
     expect(
-      await screen.findByText('Relationship recorded. State: active, 2 permission(s) granted.'),
+      await screen.findByText('Relationship recorded (active), 2 permissions granted.'),
     ).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/relationships');
     expect(post?.body).toEqual({
@@ -208,7 +210,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     });
     render(app.at(PATH));
     const grant = await screen.findByRole('listitem', { name: 'Permission view' });
-    expect(within(grant).getByText('State: revoked')).toBeInTheDocument();
+    expect(within(grant).getByText('revoked')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke permission view' })).toBeNull();
   });
 
@@ -414,7 +416,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     await user.type(await screen.findByLabelText('Reason to revoke view'), 'Requested');
     await user.click(screen.getByRole('button', { name: 'Revoke permission view' }));
     const grant = screen.getByRole('listitem', { name: 'Permission view' });
-    expect(await within(grant).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(grant, 'STALE_REVISION')).toBeInTheDocument();
     const before = authorityReads(app);
     await user.click(within(grant).getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(authorityReads(app)).toBe(before + 1));
@@ -440,7 +442,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
       'Sent to the wrong address',
     );
     await user.click(within(pending).getByRole('button', { name: 'Revoke invitation' }));
-    expect(await screen.findByText('Invitation revoked. State: revoked.')).toBeInTheDocument();
+    expect(await screen.findByText('Invitation revoked.')).toBeInTheDocument();
     const req = app.fake.requests.find((r) => r.route === '/invitations/{id}/revoke');
     expect(req?.params).toEqual({ id: INVITATION_ID });
     expect(req?.body).toEqual({ expectedRevision: 1, reason: 'Sent to the wrong address' });

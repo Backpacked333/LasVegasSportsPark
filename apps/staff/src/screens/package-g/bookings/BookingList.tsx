@@ -23,7 +23,7 @@ import { useApp } from '../../../providers/AppProviders';
 import { SelectField } from '../../../ui/FormFields';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
-import { StatusBadge } from '../../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../../ui/StatusBadge';
 import { formatInstant, formatRange, plural } from '../participation/format';
 import { personNameText, usePersonNames } from '../participation/names';
 import { Icon } from '../../../ui/Icon';
@@ -180,7 +180,7 @@ export function BookingList({ kind }: { kind: BookingKind }) {
         empty={{
           title: `No ${words.many}`,
           description: status
-            ? `No ${words.many} are ${BOOKING_STATUS[status].label} here.`
+            ? `No ${words.many} are ${plainWords(BOOKING_STATUS[status].label)} here.`
             : `No ${words.many} have been booked or requested here.`,
         }}
       >

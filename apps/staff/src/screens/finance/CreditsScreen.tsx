@@ -30,7 +30,6 @@ import {
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
 import {
   dateToInstant,
-  formatInstant,
   formatMoney,
   humanize,
   parseMoneyInput,
@@ -53,6 +52,8 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { withoutCodes } from '../../ui/codes';
+import { useInstant } from '../../features/registration-finance/facilities';
 type Credit = Schema<'Credit'>;
 type CreditUse = Schema<'CreditUse'>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,6 +74,20 @@ function CreditActions({ credit }: { credit: Credit }) {
   const [obligationId, setObligationId] = useState('');
   const [amount, setAmount] = useState('');
   const [local, setLocal] = useState<Record<string, string>>({});
+  // The obligation is chosen from the owner's open ones by what it is for, never typed as a
+  // reference (walkthrough wording); its id is what the command carries.
+  const redeemable = credit.status === 'active' && credit.permittedUses.includes('obligation');
+  const openObligations = useApiQuery({
+    path: '/obligations',
+    request: { query: { debtorPersonId: credit.ownerPersonId, status: 'open', limit: 50 } },
+    enabled: redeemable,
+  });
+  const obligationOptions = (openObligations.data?.items ?? [])
+    .filter((o) => o.totals.currency === credit.currency && o.totals.remainingMinor > 0)
+    .map((o) => ({
+      value: o.id,
+      label: `${o.description} · ${formatMoney(o.totals.remainingMinor, o.totals.currency)} left to pay`,
+    }));
   const sameApprove = useSameRequest(approve.submit);
   const sameRedeem = useSameRequest(redeem.submit);
   const failed = approve.error ? 'approve' : redeem.error ? 'redeem' : null;
@@ -103,7 +118,7 @@ function CreditActions({ credit }: { credit: Credit }) {
           </Button>
         </div>
       ) : null}
-      {credit.status === 'active' && credit.permittedUses.includes('obligation') ? (
+      {redeemable ? (
         <form
           noValidate
           aria-label="Redeem against an obligation"
@@ -111,7 +126,7 @@ function CreditActions({ credit }: { credit: Credit }) {
             event.preventDefault();
             const errors: Record<string, string> = {};
             if (!UUID.test(obligationId.trim()))
-              errors.obligationId = 'Enter the obligation reference.';
+              errors.obligationId = 'Choose what to pay with this credit.';
             const minor = parseMoneyInput(amount, credit.currency);
             if (minor === null)
               errors.amountMinor = `Enter a positive amount in ${credit.currency}.`;
@@ -131,10 +146,19 @@ function CreditActions({ credit }: { credit: Credit }) {
         >
           <fieldset className="rf-plain" disabled={redeemLocked}>
             <div className="rf-grid">
-              <TextField
-                label="Obligation reference"
+              <SelectField
+                label="Pay toward"
                 value={obligationId}
+                placeholder={
+                  openObligations.isLoading
+                    ? 'Loading what they owe…'
+                    : obligationOptions.length === 0
+                      ? 'Nothing open to pay in this currency'
+                      : 'Choose a balance'
+                }
                 onChange={setObligationId}
+                options={obligationOptions}
+                hint="The credit owner’s open balances in the credit’s currency."
                 error={local.obligationId}
               />
               <TextField
@@ -174,6 +198,7 @@ function CreditActions({ credit }: { credit: Credit }) {
 }
 
 function CreditCard({ credit }: { credit: Credit }) {
+  const instant = useInstant();
   return (
     <li aria-labelledby={`credit-${credit.id}`}>
       <div className="row-text">
@@ -193,16 +218,11 @@ function CreditCard({ credit }: { credit: Credit }) {
             // Credit expiry rules are pending (SPK-PAY-009): no expiry date makes no policy claim.
             [
               'Expiry',
-              credit.expiresAt
-                ? formatInstant(credit.expiresAt)
-                : 'No date set (expiry rules pending)',
+              credit.expiresAt ? instant(credit.expiresAt) : 'No date set (expiry rules pending)',
             ],
-            [
-              'Source',
-              `${humanize(credit.sourceKind)}${credit.sourceId ? ` (${credit.sourceId.slice(0, 8)})` : ''}`,
-            ],
-            ['Reason', credit.reason],
-            ['Approved', formatInstant(credit.approvedAt)],
+            ['Source', humanize(credit.sourceKind)],
+            ['Reason', withoutCodes(credit.reason)],
+            ['Approved', instant(credit.approvedAt)],
           ]}
         />
         {credit.redemptions.length > 0 ? (
@@ -210,7 +230,7 @@ function CreditCard({ credit }: { credit: Credit }) {
             {credit.redemptions.map((r) => (
               <li key={r.id}>
                 {r.kind === 'redeem' ? 'Redeemed' : 'Reversal'}{' '}
-                {formatMoney(r.amountMinor, credit.currency)} on {formatInstant(r.redeemedAt)} (
+                {formatMoney(r.amountMinor, credit.currency)} on {instant(r.redeemedAt)} (
                 {humanize(r.referenceType)})
               </li>
             ))}
@@ -242,8 +262,8 @@ function IssueCredit({ ownerId }: { ownerId: string }) {
     <details className="rf-panel">
       <summary>Issue a credit</summary>
       <p className="caption">
-        Credit expiry and permitted uses are pending {PENDING.refundsCreditsCash.ids.join(', ')}{' '}
-        (owner: {PENDING.refundsCreditsCash.owner}); enter what finance approved.
+        Credit expiry and permitted uses are pending a decision (owner:{' '}
+        {PENDING.refundsCreditsCash.owner}); enter what finance approved.
       </p>
       <form
         noValidate
@@ -252,8 +272,7 @@ function IssueCredit({ ownerId }: { ownerId: string }) {
           event.preventDefault();
           const errors: Record<string, string> = {};
           const code = currency.trim().toUpperCase();
-          if (!UUID.test(owner.trim()))
-            errors.ownerPersonId = 'Enter the owner’s person reference.';
+          if (!UUID.test(owner.trim())) errors.ownerPersonId = 'Choose who the credit is for.';
           if (!/^[A-Z]{3}$/.test(code)) errors.currency = 'Enter a three-letter currency code.';
           const minor = /^[A-Z]{3}$/.test(code) ? parseMoneyInput(amount, code) : null;
           if (minor === null) errors.amountMinor = 'Enter a positive amount.';
@@ -283,8 +302,9 @@ function IssueCredit({ ownerId }: { ownerId: string }) {
         <fieldset className="rf-plain" disabled={locked}>
           <div className="rf-grid">
             <PersonReferenceField
-              label="Owner reference"
-              person="Owner"
+              label="Credit for"
+              person="Credit holder"
+              hint="Find them by name below, or paste a reference copied from another screen."
               required
               value={owner}
               onChange={setOwner}
@@ -459,9 +479,9 @@ export function CreditsScreen() {
       ) : (
         <>
           <PersonReferenceField
-            label="Credit owner reference"
+            label="Whose credits"
             person="Credit owner"
-            hint="The person reference whose credits to show."
+            hint="Find them by name below, or paste a reference copied from another screen."
             value={owner}
             onChange={setOwner}
           />
@@ -471,7 +491,7 @@ export function CreditsScreen() {
             <StateView
               variant="empty"
               title="Choose a credit owner"
-              description="Find the person or enter their reference to list their credits with balances and history."
+              description="Find the person by name to list their credits with balances and history."
             />
           )}
           <IssueCredit ownerId={ownerId} />

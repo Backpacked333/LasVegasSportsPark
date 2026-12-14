@@ -579,8 +579,8 @@ export class TodayService {
         blocking.length > 0 ? 'competition.readiness_blocked' : 'competition.readiness_unconfirmed',
       title:
         blocking.length > 0
-          ? `${event.title}: ${blocking.length} blocking readiness issue(s)`
-          : `${event.title}: readiness not confirmed (${issues.length} open check(s))`,
+          ? `${event.title}: ${blocking.length} blocking readiness ${blocking.length === 1 ? 'issue' : 'issues'}`
+          : `${event.title}: readiness not confirmed (${issues.length} open ${issues.length === 1 ? 'check' : 'checks'})`,
       severity: blocking.length > 0 ? 'high' : 'info',
       facilityId: event.facilityId,
       affected: { type: 'fixture', id: readiness.fixtureId },

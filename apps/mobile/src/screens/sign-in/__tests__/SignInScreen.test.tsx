@@ -14,7 +14,7 @@ import { SIGN_IN_UNAVAILABLE, SignInScreen } from '../SignInScreen';
 
 // A release bundle: the development-only entry points are null (src/dev, src/demo).
 jest.mock('../../../dev', () => ({ DevSignIn: null }));
-jest.mock('../../../demo', () => ({ DemoSignIn: null, DemoOverlay: null }));
+jest.mock('../../../demo', () => ({ DemoSignIn: null, DemoWelcome: null, DemoOverlay: null }));
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
@@ -39,6 +39,9 @@ describe('SCR-C-01 sign-in in a release build (DEC-018 open)', () => {
     expect(screen.getByText('Decision: DEC-018')).toBeOnTheScreen();
     expect(screen.getByText('Owner: Technical lead/account owners')).toBeOnTheScreen();
     expect(screen.queryByText('Development sign-in')).toBeNull();
+    // The demo's code hint ("Demo mode: the code is …") lives only in the demo welcome, which a
+    // release bundle does not contain.
+    expect(screen.queryByText(/Demo mode/)).toBeNull();
     expect(app.fake.requests).toHaveLength(0);
   });
 

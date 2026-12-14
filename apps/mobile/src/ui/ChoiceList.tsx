@@ -38,6 +38,7 @@ import {
   type,
   useTheme,
 } from './theme';
+import { a11yState } from './a11y-state';
 
 /**
  * The selection haptic of the injected services (`useHaptics`, src/ui/PressableScale.tsx), for a
@@ -265,7 +266,7 @@ export function ChoiceCard({
         accessibilityRole={mode === 'single' ? 'radio' : 'checkbox'}
         accessibilityLabel={accessibilityLabel ?? choiceName(option)}
         accessibilityHint={accessibilityHint ?? (error ? `Error: ${error}` : undefined)}
-        accessibilityState={{ checked, disabled }}
+        {...a11yState({ checked, disabled })}
         disabled={disabled}
         onPress={onPress}
         testID={testID}
@@ -301,7 +302,7 @@ export function ChoiceCard({
       accessibilityRole={mode === 'single' ? 'radio' : 'checkbox'}
       accessibilityLabel={accessibilityLabel ?? choiceName(option)}
       accessibilityHint={accessibilityHint ?? (error ? `Error: ${error}` : undefined)}
-      accessibilityState={{ checked, disabled }}
+      {...a11yState({ checked, disabled })}
       disabled={disabled}
       onPress={onPress}
       testID={testID}

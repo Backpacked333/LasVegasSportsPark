@@ -3,8 +3,11 @@
  * SPK-AT-026). It is closed until the viewer opens it, so Today never waits on it, and every failure
  * stays inside the panel (SPK-AUTO-005: core operations usable without it).
  *
- * - Disabled: while the API answers INTEGRATION_UNAVAILABLE with `details.reason: 'disabled'` the
- *   panel says the assistant is turned off; whether it is used is DEC-016 (product owner).
+ * - Not set up: while the API answers INTEGRATION_UNAVAILABLE with `details.reason: 'disabled'`
+ *   the deployment's own flag (AUTOMATION_ENABLED) is off. That is not the organization's switch,
+ *   so the panel says the assistant is not set up on this installation, and says whether the
+ *   organization's switch is on (walkthrough issue 9: it read "turned off for this organization"
+ *   beside a switch that was on).
  * - Answers name every supporting record with its freshness as the API states it; missing evidence
  *   is listed as missing, never filled in (SPK-AUTO-002). A record the viewer may not see is the
  *   API's `not_available`, which never says whether it exists (SPK-AT-026).
@@ -27,6 +30,7 @@
  *   reported at panel level, because a settled recommendation leaves the lists it was shown in
  *   (an applied one is no longer awaiting review) and its form closes once the outcome is known.
  */
+import { ActorName } from '../../features/operations/ActorName';
 import {
   ApiError,
   CAPABILITY_PRESENTATION,
@@ -42,13 +46,14 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { useApp, useNow } from '../../providers/AppProviders';
+import { codeLabel, withoutCodes } from '../../ui/codes';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
 import { Facts, RadioGroup, TextAreaField } from '../../ui/FormFields';
 import { LastUpdated } from '../../ui/LastUpdated';
 import { RecordRef } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { StatusBadge, type StatusTone, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 
 type AssistantRequest = Schema<'AssistantRequest'>;
@@ -90,6 +95,33 @@ const RECOMMENDATION_TONE: Record<Recommendation['status'], StatusTone> = {
   applied: 'success',
   expired: 'neutral',
 };
+
+/** Recommendation, apply and answer states in words (walkthrough wording: never "Answer: answered"). */
+const RECOMMENDATION_WORDS: Record<Recommendation['status'], string> = {
+  proposed: 'Waiting for review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  applied: 'Applied',
+  expired: 'Expired',
+};
+
+const APPLY_WORDS: Record<Recommendation['apply']['state'], string> = {
+  not_applicable: 'Nothing to apply',
+  pending: 'Not applied yet',
+  running: 'Applying',
+  applied: 'Applied',
+  not_applied: 'Not applied',
+};
+
+const ANSWER_WORDS: Record<string, string> = {
+  processing: 'Waiting for the answer',
+  answered: 'Answered',
+  failed: 'No answer',
+};
+
+function lower(words: string): string {
+  return `${words[0]!.toLowerCase()}${words.slice(1)}`;
+}
 
 function EvidenceList({ evidence }: { evidence: readonly Evidence[] }) {
   if (evidence.length === 0) {
@@ -167,7 +199,7 @@ function SettlementList({ settlements }: { settlements: readonly Settlement[] })
             <div className="row-text">
               <span className="row-title">Outcome: {s.outcome}</span>
               <span className="caption">
-                {s.settledBy.actorLabel} at {formatDateTime(s.settledAt)} · operation{' '}
+                <ActorName actor={s.settledBy} /> at {formatDateTime(s.settledAt)} · operation{' '}
                 {s.applyOperationId}
               </span>
               <span>Evidence: {s.evidence}</span>
@@ -224,9 +256,7 @@ function SettleApplyForm({
         },
       })
       .then((r) =>
-        onSettled(
-          `Outcome recorded for “${r.title}”. Recommendation ${r.status}; apply ${r.apply.state}.`,
-        ),
+        onSettled(`Outcome recorded for “${r.title}”: ${lower(APPLY_WORDS[r.apply.state])}.`),
       )
       .catch(() => undefined);
   };
@@ -324,7 +354,7 @@ function RecommendationCard({
   const doApprove = () =>
     void approve
       .submit({ path: { id: rec.id }, body: { expectedRevision: shown.revision } })
-      .then((r) => setSuccess(`Recommendation ${r.status}.`))
+      .then((r) => setSuccess(`Recommendation ${lower(RECOMMENDATION_WORDS[r.status])}.`))
       .catch(() => undefined);
   const doReject = () => {
     if (!reason.trim()) {
@@ -337,13 +367,13 @@ function RecommendationCard({
         path: { id: rec.id },
         body: { expectedRevision: shown.revision, reason: reason.trim() },
       })
-      .then((r) => setSuccess(`Recommendation ${r.status}.`))
+      .then((r) => setSuccess(`Recommendation ${lower(RECOMMENDATION_WORDS[r.status])}.`))
       .catch(() => undefined);
   };
   const doApply = () =>
     void apply
       .submit({ path: { id: rec.id }, body: { expectedRevision: shown.revision } })
-      .then((r) => setSuccess(`Apply ${r.apply.state}.`))
+      .then((r) => setSuccess(`${APPLY_WORDS[r.apply.state]}.`))
       .catch(() => undefined);
   const canReview = shown.status === 'proposed';
   const canSettle =
@@ -364,7 +394,10 @@ function RecommendationCard({
     <li aria-labelledby={titleId} className="panel">
       <h4 id={titleId}>{shown.title}</h4>
       <span className="actions-row">
-        <StatusBadge tone={RECOMMENDATION_TONE[shown.status]} label={`Status: ${shown.status}`} />
+        <StatusBadge
+          tone={RECOMMENDATION_TONE[shown.status]}
+          label={RECOMMENDATION_WORDS[shown.status]}
+        />
         <StatusBadge
           tone={shown.consequential ? 'warning' : 'info'}
           label={shown.consequential ? 'Changes records when applied' : 'Information only'}
@@ -373,10 +406,10 @@ function RecommendationCard({
       <p>{shown.summary}</p>
       <Facts
         items={[
-          ['Kind', shown.kind],
+          ['Kind', codeLabel(shown.kind)],
           ['Proposed', formatDateTime(shown.proposedAt)],
           ['Reviewable until', formatDateTime(shown.expiresAt)],
-          ['Apply', shown.apply.state],
+          ['Applied', APPLY_WORDS[shown.apply.state]],
         ]}
       />
       {shown.command ? (
@@ -408,7 +441,7 @@ function RecommendationCard({
       <MissingEvidenceList missing={shown.missingEvidence} />
       {shown.review ? (
         <p className="caption">
-          {shown.review.decision} by {shown.review.reviewer.actorLabel} at{' '}
+          {shown.review.decision} by <ActorName actor={shown.review.reviewer} /> at{' '}
           {formatDateTime(shown.review.reviewedAt)}
           {shown.review.reason ? `: ${shown.review.reason}` : ''}
         </p>
@@ -432,7 +465,9 @@ function RecommendationCard({
           Applied to <RecordRef type={shown.apply.record.type} id={shown.apply.record.id} />
         </p>
       ) : null}
-      {operation.data ? <p className="caption">Operation status: {operation.data.status}</p> : null}
+      {operation.data ? (
+        <p className="caption">Operation status: {plainWords(operation.data.status)}</p>
+      ) : null}
       <SettlementList settlements={shown.apply.settlements} />
       {canReview ? (
         <>
@@ -525,7 +560,10 @@ function AssistantAnswer({
   return (
     <section aria-label="Assistant answer" className="panel">
       <span className="actions-row">
-        <StatusBadge tone={statusTone} label={`Answer: ${answer.status}`} />
+        <StatusBadge
+          tone={statusTone}
+          label={ANSWER_WORDS[answer.status] ?? codeLabel(answer.status)}
+        />
       </span>
       <LastUpdated at={request.updatedAt} now={now} />
       {answer.status === 'processing' ? (
@@ -535,8 +573,8 @@ function AssistantAnswer({
       ) : null}
       {answer.response ? <p>{answer.response.text}</p> : null}
       {answer.error ? (
-        <p className="error-text">
-          {answer.error.code}. {answer.error.message}
+        <p className="error-text" data-code={answer.error.code}>
+          {withoutCodes(answer.error.message)}
         </p>
       ) : null}
       <h4>Supporting records</h4>
@@ -718,11 +756,17 @@ export function AssistantPanel({ facilityId }: { facilityId: string | null }) {
     );
   } else if (pending.error && isAssistantDisabled(pending.error)) {
     body = (
-      <section className="state" data-testid="assistant-disabled">
-        <StatusBadge tone="neutral" label="Assistant turned off" />
+      <section className="state" data-testid="assistant-disabled" data-decisions="DEC-016">
+        <StatusBadge tone="neutral" label="Assistant not set up" />
         <p>
-          The assistant is turned off for this organization. Whether it is used is decided by the
-          product owner (DEC-016). Everything on Today works without it.
+          The assistant is not set up on this installation: whoever runs the service turns it on in
+          the deployment&apos;s settings.{' '}
+          {assistantOn === true
+            ? "The organization's switch is on, so it answers once it is set up."
+            : assistantOn === false
+              ? "The organization's switch is off as well."
+              : ''}{' '}
+          Everything on Today works without it.
         </p>
       </section>
     );

@@ -34,6 +34,7 @@ import {
 } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
+  CapabilityService,
   AuditWriter,
   AuthorizationService,
   CLOCK,
@@ -60,6 +61,7 @@ import { CompetitionEvents } from '../competition.events';
 import {
   effectiveRoles,
   fixtureFacilityId,
+  loadRuleSetRow,
   loadSeasonRow,
   rosterRowsEffectiveAt,
   statusAt,
@@ -75,6 +77,7 @@ import {
   toAvailabilityResponse,
   toFixture,
   toFixtureSummary,
+  ruleSetContentOf,
 } from '../competition.shared';
 import { FixtureMachine, type FixtureEvent } from '../competition.state-machines';
 import type { FixtureOutcome, FixturePort, FixtureSummary } from '../ports';
@@ -120,6 +123,7 @@ export class FixturesService implements FixturePort {
     private readonly people: PeopleService,
     private readonly facilities: FacilityDirectory,
     private readonly obligations: FixtureObligationsService,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -536,16 +540,19 @@ export class FixturesService implements FixturePort {
             : plan.step === 'cancel_event'
               ? null
               : before.scheduling_event_id,
+          // A canceled game keeps the time it would have been played, so the family can still
+          // see which game was called off (family walkthrough issue 40); a postponed one has no
+          // time until it is scheduled again.
           scheduled_start:
             event && scheduledNow
               ? event.scheduledStart
-              : plan.step === 'cancel_event'
+              : plan.step === 'cancel_event' && nextStatus !== 'canceled'
                 ? null
                 : before.scheduled_start,
           scheduled_end:
             event && scheduledNow
               ? event.scheduledEnd
-              : plan.step === 'cancel_event'
+              : plan.step === 'cancel_event' && nextStatus !== 'canceled'
                 ? null
                 : before.scheduled_end,
           revision: before.revision + 1,
@@ -642,12 +649,17 @@ export class FixturesService implements FixturePort {
       // CMP-04 (§4.9): the answer is changed only from the revision the caller saw.
       const existing = await trx
         .selectFrom('availability_responses')
-        .select(['id', 'revision'])
+        .select(['id', 'revision', 'state'])
         .where('organization_id', '=', organizationId)
         .where('fixture_id', '=', fixtureId)
         .where('person_id', '=', personId)
         .forUpdate()
         .executeTakeFirst();
+      // PA-14 (SPK-CAP-003 "Tentative, if enabled", DEC-064): a new tentative answer needs the
+      // organization's switch; an answer that already reads tentative may be saved again.
+      if (input.state === 'tentative' && existing?.state !== 'tentative') {
+        await this.capabilities.require(organizationId, 'tentative_rsvp', trx);
+      }
       let row;
       if (existing) {
         assertExpectedRevision(input.expectedRevision, existing.revision);
@@ -1350,7 +1362,26 @@ export class FixturesService implements FixturePort {
       venue: await this.venueOf(db, fixture),
       rosterStatus: personId ? (rostered.get(personId) ?? null) : null,
       responses: await this.responsesFor(db, principal, fixture, rostered),
+      playersNeeded: await this.playersNeeded(db, fixture),
     };
+  }
+
+  /**
+   * SPK-CAP-006 (PA-15, Proposed): the players a side needs at kickoff for the game to start: the
+   * season's rule-set version says so (`forfeit.minimumPlayersToStart`, SPK-COMP-002; the league
+   * manager edits it as a new rule-set version). Null while `enough_to_play` is off, so every
+   * reader stays as before the amendment.
+   */
+  async playersNeeded(
+    db: Reader,
+    fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
+  ): Promise<number | null> {
+    const organizationId = fixture.organization_id;
+    if (!(await this.capabilities.isEnabled(organizationId, 'enough_to_play', db))) return null;
+    const season = await loadSeasonRow(db, organizationId, fixture.season_id);
+    if (!season) return null;
+    const ruleSet = await loadRuleSetRow(db, organizationId, season.rule_set_id);
+    return ruleSet ? ruleSetContentOf(ruleSet).forfeit.minimumPlayersToStart : null;
   }
 
   /** CMP-04: the copied venue with the facility's current name (FacilityDirectory, IF-03). */
