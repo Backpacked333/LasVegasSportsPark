@@ -150,6 +150,11 @@ describe('SCR-S-46 staff access', () => {
       'tok_0123456789abcdefghijklmnop',
     );
     expectDecisions(form, 'DEC-012', 'DEC-062');
+    // The invitation's reference stays on the element; only the code to hand over is shown.
+    expect(within(form).queryByText('Invitation reference')).toBeNull();
+    expect(
+      within(form).getByRole('button', { name: 'Copy the invitation for them' }),
+    ).toBeInTheDocument();
     const posted = a.fake.requests.find(
       (r) => r.route === '/staff-invitations' && r.method === 'POST',
     );

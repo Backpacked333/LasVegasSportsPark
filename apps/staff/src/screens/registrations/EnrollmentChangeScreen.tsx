@@ -189,7 +189,7 @@ function CancelSection({ enrollment }: { enrollment: Enrollment }) {
                   ) : null}
                   {consequence && mustAccept && acceptance.outdated ? <AcceptanceOutdated /> : null}
                   {!consequence ? (
-                    <p>The API did not state the financial consequence: preview again first.</p>
+                    <p>The system did not state the financial consequence: preview again first.</p>
                   ) : null}
                   <div className="rf-actions">
                     <Button

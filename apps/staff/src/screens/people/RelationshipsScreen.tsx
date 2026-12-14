@@ -19,6 +19,7 @@
  * - Guardian verification is DEC-004 (pending): the screen says so and records relationships with
  *   the staff source the API assigns. Offline, every change is unavailable (§4.15).
  */
+import { codeLabel } from '../../ui/codes';
 import { secretWithheldOf, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -64,7 +65,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime, inputZoneHint, localInputToIso } from '../../ui/time';
 import { AUTHORITY_KEY } from './PersonRecordScreen';
 import '../../features/grow/grow.css';
@@ -126,7 +127,7 @@ function GrantRow({ grant }: { grant: GrantView }) {
           {grant.revokedAt ? ` · revoked ${formatDateTime(grant.revokedAt)}` : ''}
         </span>
         <span className="actions-row">
-          <StatusBadge tone={GRANT_STATUS_TONE[grant.status]} label={`State: ${grant.status}`} />
+          <StatusBadge tone={GRANT_STATUS_TONE[grant.status]} label={grant.status} />
           {grant.underReview ? (
             <StatusBadge tone="warning" label="Under review: restricted by an access review" />
           ) : null}
@@ -296,11 +297,10 @@ function AuthorityView({ personId, authority }: { personId: string; authority: P
         ) : (
           <ul className="list" aria-label="Households of this person">
             {authority.households.map((h) => (
-              <li key={h.id}>
+              <li key={h.id} data-household-id={h.id}>
                 <span>
-                  {h.name} · {h.memberCount} member(s)
+                  {h.name} · {h.memberCount} {h.memberCount === 1 ? 'member' : 'members'}
                 </span>
-                <code>{h.id}</code>
               </li>
             ))}
           </ul>
@@ -388,7 +388,7 @@ function RelationshipForm({ personId }: { personId: string }) {
         const relationship = result.relationship;
         if (!relationship) return;
         setSuccess(
-          `Relationship recorded. State: ${relationship.status}, ${result.grants.length} permission(s) granted.`,
+          `Relationship recorded (${plainWords(relationship.status)}), ${result.grants.length} ${result.grants.length === 1 ? 'permission' : 'permissions'} granted.`,
         );
         setOther('');
         setKind('');
@@ -591,7 +591,8 @@ function HouseholdSection({ personId }: { personId: string }) {
       {household ? (
         <div aria-label="Household record">
           <p>
-            {household.name} · <code>{household.id}</code> · {household.members.length} member(s)
+            <span data-household-id={household.id}>{household.name}</span> ·{' '}
+            {household.members.length} {household.members.length === 1 ? 'member' : 'members'}
           </p>
           {member ? <CommandSuccess message="This person is a member of the household." /> : null}
           <ul className="list" aria-label="Household members">
@@ -822,7 +823,7 @@ function InvitationHistory({ personId }: { personId: string }) {
           <SelectField
             label="Invitation status"
             placeholder="Any status"
-            options={INVITATION_STATUSES.map((s) => ({ value: s, label: s }))}
+            options={INVITATION_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
             value={status}
             onChange={setStatus}
           />

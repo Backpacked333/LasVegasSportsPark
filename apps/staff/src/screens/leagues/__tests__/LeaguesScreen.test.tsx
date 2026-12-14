@@ -157,7 +157,7 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     expect(within(seasons).getByRole('link', { name: 'Autumn 2026' })).toBeInTheDocument();
     expect(within(seasons).getByText('Season draft')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy a season as a draft' })).toBeDisabled();
-    expect(screen.getByText(/the API has no copy command/)).toBeInTheDocument();
+    expect(screen.getByText(/the system has no copy command/)).toBeInTheDocument();
   });
 
   it('creates a season against the latest rule-set version of the competition’s format; its registration window names the time zone (SPK-SCHED-008)', async () => {

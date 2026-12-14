@@ -179,7 +179,7 @@ describe('SCR-S-55 SalePage', () => {
     await user.click(within(form).getByRole('button', { name: 'Add to the sale' }));
     const refusal = await within(form).findByTestId('state-validation');
     expect(refusal).toHaveTextContent('A tax or fee of this product is not approved');
-    expect(refusal).toHaveTextContent('sales-tax has no approved version in effect.');
+    expect(refusal).toHaveTextContent('The sales tax policy has no approved version in effect.');
   });
 
   it('SPK-PAY-012: a cash tender that covers the total pays the sale and offers the receipt', async () => {
@@ -268,7 +268,7 @@ describe('SCR-S-55 SalePage', () => {
     render(app.at(SALE_PATH));
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
-    const method = await within(form).findByLabelText(/^Development card method/);
+    const method = await within(form).findByLabelText(/^Test card outcome/);
     await user.selectOptions(method, 'pm_fake_timeout');
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
     await user.click(within(form).getByRole('button', { name: 'Record the tender' }));
@@ -437,7 +437,7 @@ describe('SCR-S-55 SalePage', () => {
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
     await user.selectOptions(
-      await within(form).findByLabelText(/^Development card method/),
+      await within(form).findByLabelText(/^Test card outcome/),
       'pm_fake_processing',
     );
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
@@ -481,7 +481,7 @@ describe('SCR-S-55 SalePage', () => {
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
     await user.selectOptions(
-      await within(form).findByLabelText(/^Development card method/),
+      await within(form).findByLabelText(/^Test card outcome/),
       'pm_fake_decline',
     );
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');
@@ -543,7 +543,7 @@ describe('SCR-S-55 SalePage', () => {
     const form = await screen.findByRole('form', { name: 'Take a tender' });
     await user.click(within(form).getByLabelText('Card'));
     await user.selectOptions(
-      await within(form).findByLabelText(/^Development card method/),
+      await within(form).findByLabelText(/^Test card outcome/),
       'pm_fake_visa',
     );
     await user.type(within(form).getByLabelText(/^Amount \(USD\)/), '5.42');

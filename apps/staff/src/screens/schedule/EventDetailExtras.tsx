@@ -380,6 +380,11 @@ export function MessageAttendees({ event }: { event: Event }) {
           <Composer
             defaults={{
               teamEntryIds: audience.teamEntryIds,
+              teamNames: Object.fromEntries(
+                (detail.data?.teams ?? []).flatMap((t) =>
+                  t.teamName ? [[t.teamEntryId, t.teamName] as const] : [],
+                ),
+              ),
               subjectPersonIds: audience.subjectPersonIds,
               subject: { type: 'event', id: event.id },
             }}

@@ -141,7 +141,7 @@ export function ReportPanel({
         isEmpty={(data) => data.items.length === 0}
         empty={{
           title: 'No metric definitions',
-          description: 'The API listed no metric definitions for this report.',
+          description: 'The system listed no metric definitions for this report.',
         }}
       >
         {(data) => (

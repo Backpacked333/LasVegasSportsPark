@@ -37,12 +37,14 @@ import { SelectField, TextField } from '../../features/insight-admin/fields';
 import { formatInstant, formatMinor, formatScalar } from '../../features/insight-admin/format';
 import {
   APPROVAL_BADGES,
+  badgeOptions,
   BATCH_BADGES,
   ENTITY_TYPE_LABELS,
-  EXCEPTION_STATUS_BADGES,
   ENTITY_TYPES,
+  EXCEPTION_STATUS_BADGES,
   RECONCILIATION_BADGES,
   ROW_OUTCOME_BADGES,
+  sourceSystemLabel,
   type RowOutcome,
 } from '../../features/insight-admin/labels';
 import {
@@ -61,12 +63,11 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
-import { actorWords } from '../../ui/codes';
+import { actorWords, fieldLabel } from '../../ui/codes';
 type ImportBatch = Schema<'ImportBatch'>;
 type ApiErrorLike = { details?: unknown } | null;
 
 const ROWS_KEY = ['api', '/import-batches/{id}/rows'] as const;
-const OUTCOMES = Object.keys(ROW_OUTCOME_BADGES) as RowOutcome[];
 
 function useRefreshBatch() {
   const queryClient = useQueryClient();
@@ -82,7 +83,7 @@ function useRefreshBatch() {
 function mismatchText(error: ApiErrorLike, code: string | null): string | null {
   const details = (error?.details ?? {}) as Record<string, unknown>;
   if (code === 'CHECKSUM_MISMATCH') {
-    return `Checksum mismatch: the staged rows do not match the declared checksum (declared ${formatScalar(details.declared)}, computed ${formatScalar(details.computed)}). Stage the snapshot again from the extraction.`;
+    return 'Contents differ: the staged rows do not match the fingerprint the extraction gave. Stage the snapshot again from the extraction.';
   }
   if (code === 'ROW_COUNT_MISMATCH') {
     return `Row count mismatch: ${formatScalar(details.staged)} rows staged, ${formatScalar(details.declared)} declared. Append the missing chunks or stage again.`;
@@ -563,12 +564,12 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
   return (
     <section className="ia-section" aria-labelledby="batch-summary-title">
       <h3 id="batch-summary-title">
-        {batch.sourceSystem} snapshot {formatInstant(batch.snapshotTakenAt)}{' '}
+        {sourceSystemLabel(batch.sourceSystem)} snapshot {formatInstant(batch.snapshotTakenAt)}{' '}
         <StatusBadge tone={badge.tone} label={badge.label} />
       </h3>
       <dl className="ia-dl">
         <dt>Source system</dt>
-        <dd>{batch.sourceSystem}</dd>
+        <dd data-source-system={batch.sourceSystem}>{sourceSystemLabel(batch.sourceSystem)}</dd>
         <dt>Snapshot taken</dt>
         <dd>{formatInstant(batch.snapshotTakenAt)}</dd>
         <dt>Received</dt>
@@ -577,11 +578,15 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
         </dd>
         <dt>Transformation version</dt>
         <dd>{batch.transformationVersion}</dd>
-        <dt>Declared checksum</dt>
-        <dd className="ia-mono">{batch.declaredChecksum ?? 'none declared'}</dd>
-        <dt>Computed checksum</dt>
-        <dd className="ia-mono">
-          {sealed ? batch.checksum : 'computed when the batch is validated'}
+        {/* Fingerprints are how the contents are verified, not words: they stay on the element. */}
+        <dt>File fingerprint</dt>
+        <dd
+          data-testid="batch-fingerprint"
+          data-declared-checksum={batch.declaredChecksum ?? undefined}
+          data-checksum={batch.checksum ?? undefined}
+        >
+          {sealed ? 'Contents sealed' : 'Sealed when the batch is validated'}
+          {batch.declaredChecksum ? '' : '; the extraction gave no fingerprint to compare'}
           {sealed && batch.declaredChecksum ? (
             <>
               {' '}
@@ -589,8 +594,8 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
                 tone={batch.declaredChecksum === batch.checksum ? 'success' : 'danger'}
                 label={
                   batch.declaredChecksum === batch.checksum
-                    ? 'matches the declared checksum'
-                    : 'differs from the declared checksum'
+                    ? 'matches the extraction'
+                    : 'differs from the extraction'
                 }
               />
             </>
@@ -617,8 +622,10 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
         ) : null}
         {extraction.length > 0 ? (
           <>
-            <dt>Extraction provenance</dt>
-            <dd>{extraction.map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</dd>
+            <dt>How it was extracted</dt>
+            <dd>
+              {extraction.map(([k, v]) => `${fieldLabel(k)}: ${formatScalar(v)}`).join(' · ')}
+            </dd>
           </>
         ) : null}
         <dt>Timeline</dt>
@@ -771,7 +778,7 @@ function BatchRows({ batchId }: { batchId: string }) {
             setCursors([null]);
           }}
           placeholder="All outcomes"
-          options={OUTCOMES.map((o) => ({ value: o, label: o }))}
+          options={badgeOptions(ROW_OUTCOME_BADGES)}
         />
       </div>
       {cursors.map((cursor, index) => (
@@ -803,7 +810,7 @@ function BatchExceptions({ batchId }: { batchId: string }) {
           setCursors([null]);
         }}
         placeholder="All statuses"
-        options={Object.keys(EXCEPTION_STATUS_BADGES).map((s) => ({ value: s, label: s }))}
+        options={badgeOptions(EXCEPTION_STATUS_BADGES)}
       />
       {cursors.map((cursor, index) => (
         <ExceptionsPage
@@ -832,7 +839,11 @@ export function validationWords(summary: Record<string, unknown>): string {
   for (const [key, value] of Object.entries(summary)) {
     const v = obj(value);
     if (key === 'checksum') {
-      parts.push(v['matches'] === false ? 'Checksum does not match' : 'Checksum matches');
+      parts.push(
+        v['matches'] === false
+          ? 'Contents differ from the extraction'
+          : 'Contents match the extraction',
+      );
     } else if (key === 'rowCount') {
       parts.push(
         `${formatScalar(v['staged'])} rows staged of ${formatScalar(v['declared'])} declared`,

@@ -92,7 +92,7 @@ function ChargeChoice({
       return (
         <p className="caption">
           Approved taxes and fees could not be listed ({versions.error.code}). The product keeps the
-          charges it has; the API applies only approved versions at sale time.
+          charges it has; the system applies only approved versions at sale time.
         </p>
       );
     }

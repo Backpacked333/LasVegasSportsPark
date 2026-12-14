@@ -93,7 +93,8 @@ function EditOffering({ offering }: { offering: Offering }) {
       {offering.publicationState !== 'draft' && editable ? (
         <p className="caption">
           This offering is {plainWords(PUBLICATION_STATE[offering.publicationState].label)}: changes
-          must keep its required configuration, and the API refuses a change that would remove it.
+          must keep its required configuration, and the system refuses a change that would remove
+          it.
         </p>
       ) : null}
       {editable && !ready ? <StateView variant="loading" label="the facility time zone" /> : null}

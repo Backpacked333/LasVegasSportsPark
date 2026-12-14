@@ -57,7 +57,7 @@ async function chargeCard(scenario: string) {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('tab', { name: 'Snack bar' }));
   await user.click(await screen.findByRole('button', { name: /^Water bottle/ }));
-  await user.selectOptions(await screen.findByLabelText(/^Development card method/), scenario);
+  await user.selectOptions(await screen.findByLabelText(/^Test card outcome/), scenario);
   await user.click(screen.getByRole('button', { name: 'Charge card · $2.50' }));
 }
 

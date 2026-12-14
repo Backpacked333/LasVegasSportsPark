@@ -31,7 +31,7 @@ import {
   RECONCILIATION_LEVEL_LABELS,
   roleLabel,
 } from './labels';
-import { actorWords, codeLabel } from '../../ui/codes';
+import { actorWords, codeLabel, withoutCodes } from '../../ui/codes';
 
 type ImportException = Schema<'ImportException'>;
 type Report = Schema<'MigrationReconciliationReport'>;
@@ -45,8 +45,9 @@ export function ReasonList({ reasons }: { reasons: readonly Schema<'ImportReason
   return (
     <ul className="caption" aria-label="Reasons">
       {reasons.map((reason, index) => (
-        <li key={`${reason.code}-${index}`}>
-          {reason.code}: {reason.message}
+        // The reason code is for support, not words (walkthrough wording): it stays on the element.
+        <li key={`${reason.code}-${index}`} data-code={reason.code}>
+          {withoutCodes(reason.message)}
         </li>
       ))}
     </ul>
@@ -361,7 +362,7 @@ function ApproveArea({ report }: { report: Report }) {
 function discrepancyDifference(d: Schema<'MigrationDiscrepancy'>): string {
   if (d.differenceMinor !== null) return formatMinor(d.differenceMinor, d.currency);
   if (d.countDifference !== null) return formatScalar(d.countDifference);
-  return 'none';
+  return 'None';
 }
 
 export function ReconciliationReportView({ report }: { report: Report }) {
@@ -422,7 +423,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
                 <th scope="col">Area</th>
                 <th scope="col">Records</th>
                 <th scope="col">What differs</th>
-                <th scope="col">External id</th>
+                <th scope="col">Reference in the previous system</th>
                 <th scope="col">Expected</th>
                 <th scope="col">Actual</th>
                 <th scope="col">Difference</th>
@@ -435,7 +436,7 @@ export function ReconciliationReportView({ report }: { report: Report }) {
                   <td>{RECONCILIATION_AREA_LABELS[d.area]}</td>
                   <td>{ENTITY_TYPE_LABELS[d.entityType]}</td>
                   <td data-code={d.code}>{codeLabel(d.code.toLowerCase())}</td>
-                  <td>{d.externalId ?? 'none'}</td>
+                  <td>{d.externalId ?? 'Not recorded'}</td>
                   <td>{formatScalar(d.expected)}</td>
                   <td>{formatScalar(d.actual)}</td>
                   <td>{discrepancyDifference(d)}</td>
@@ -456,14 +457,14 @@ export function ReconciliationReportView({ report }: { report: Report }) {
         </PendingNote>
         <p className="caption">
           Required:{' '}
-          {report.requiredAreas.map((a) => RECONCILIATION_AREA_LABELS[a]).join(', ') || 'none'}
+          {report.requiredAreas.map((a) => RECONCILIATION_AREA_LABELS[a]).join(', ') || 'None'}
         </p>
         {report.approvals.length > 0 ? (
           <ul aria-label="Recorded sign-offs">
             {report.approvals.map((a) => (
               <li key={a.area}>
-                {RECONCILIATION_AREA_LABELS[a.area]}: {a.decision} by {roleLabel(a.approverRole)},{' '}
-                {formatInstant(a.decidedAt)}
+                {RECONCILIATION_AREA_LABELS[a.area]}: {codeLabel(a.decision).toLowerCase()} by{' '}
+                {roleLabel(a.approverRole)}, {formatInstant(a.decidedAt)}
                 {a.acknowledgedDiscrepancies > 0
                   ? ` (${a.acknowledgedDiscrepancies} discrepancies acknowledged)`
                   : ''}

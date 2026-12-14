@@ -161,7 +161,7 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Show report' }));
     expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Fields to correct' })).toHaveTextContent(
-      'date: Invalid date',
+      'Date: Invalid date',
     );
   });
 

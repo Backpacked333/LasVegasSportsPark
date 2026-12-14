@@ -115,8 +115,8 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
     }
     setNoteError(null);
     const path = { id: exception.id };
-    const done = (state: string) => {
-      setSuccess(`${SUCCESS_TEXT[verb]}. State: ${state}.`);
+    const done = () => {
+      setSuccess(`${SUCCESS_TEXT[verb]}.`);
       setNote('');
     };
     const promise =
@@ -132,7 +132,7 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
             path,
             body: { expectedRevision: exception.revision, reason: trimmed },
           });
-    void promise.then((r) => done(r.status)).catch(() => undefined);
+    void promise.then(() => done()).catch(() => undefined);
   };
 
   if (verbs.size === 0) {

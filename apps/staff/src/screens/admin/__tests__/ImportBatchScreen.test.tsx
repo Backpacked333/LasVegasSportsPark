@@ -53,9 +53,13 @@ const at = `/admin/migration/batches/${BATCH_1}`;
 describe('SCR-S-48 ImportBatchScreen', () => {
   it('shows what the batch retains and row outcomes without any staged payload', async () => {
     render(app(importBatch(BATCH_1, 'validated')).at(at));
-    const summary = await screen.findByRole('region', { name: /legacy-registration snapshot/ });
+    const summary = await screen.findByRole('region', { name: /Legacy registration snapshot/ });
     expect(within(summary).getByText('staging-v1.0')).toBeInTheDocument();
-    expect(within(summary).getByText('matches the declared checksum')).toBeInTheDocument();
+    expect(within(summary).getByText('matches the extraction')).toBeInTheDocument();
+    expect(
+      within(summary).getByText(/Tool: extract-script · Extracted by: migration operator/),
+    ).toBeInTheDocument();
+    expect(within(summary).queryByText(/extractedBy|[0-9a-f]{64}/)).toBeNull();
     expect(
       within(summary).getByText(/People: 2 · Open obligations: 1 · Open obligations \$25\.00/),
     ).toBeInTheDocument();
@@ -64,9 +68,9 @@ describe('SCR-S-48 ImportBatchScreen', () => {
     ).toBeInTheDocument();
     const rows = await screen.findByRole('region', { name: 'Staged rows' });
     expect(within(rows).getByText('P-2')).toBeInTheDocument();
-    expect(
-      within(rows).getByText('AMBIGUOUS_GUARDIAN: Guardianship is inferred, not documented.'),
-    ).toBeInTheDocument();
+    const reason = within(rows).getByText('Guardianship is inferred, not documented.');
+    expect(reason).toHaveAttribute('data-code', 'AMBIGUOUS_GUARDIAN');
+    expect(within(rows).queryByText(/AMBIGUOUS_GUARDIAN/)).toBeNull();
     expect(screen.queryByText(/Childname/)).toBeNull();
     expect(screen.queryByText(/2016-05-01/)).toBeNull();
   });
@@ -92,7 +96,7 @@ describe('SCR-S-48 ImportBatchScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Validate (seal and dry run)' }));
     expect(
       await screen.findByText(
-        /Checksum mismatch: the staged rows do not match the declared checksum/,
+        /Contents differ: the staged rows do not match the fingerprint the extraction gave/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('Validation failure')).toBeInTheDocument();

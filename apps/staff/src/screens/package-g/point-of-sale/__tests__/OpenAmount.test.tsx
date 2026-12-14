@@ -91,7 +91,9 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     render(app.at(SALE_PATH));
     const form = await screen.findByRole('form', { name: 'Other amount' });
     await within(form).findByRole('option', { name: 'Lost key' });
-    expect(within(form).getByTestId('open-amount-proposed')).toHaveTextContent('DEC-102');
+    const proposed = within(form).getByTestId('open-amount-proposed');
+    expect(proposed).toHaveAttribute('data-decisions', 'DEC-102');
+    expect(proposed).not.toHaveTextContent('DEC-102');
     // Nothing is sent before the three fields are filled.
     await user.click(within(form).getByRole('button', { name: 'Add the amount to the sale' }));
     expect(within(form).getByText('Describe what the amount is for.')).toBeInTheDocument();

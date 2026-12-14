@@ -59,7 +59,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     }
     expect(within(items[6] as HTMLElement).getByText('Operational assistant')).toBeInTheDocument();
     expect(
-      screen.getByText(/No provider is selected: the API runs against its test adapters only/),
+      screen.getByText(/No provider is selected: the system runs against its test adapters only/),
     ).toBeInTheDocument();
   });
 
@@ -241,13 +241,19 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     const list = await screen.findByRole('list', { name: 'Policy versions' });
     expect(within(list).getByText('approved')).toBeInTheDocument();
     expect(within(list).getByText('draft')).toBeInTheDocument();
+    // Policy keys and kinds read as words; the key stays on the element (walkthrough wording).
+    expect(within(list).queryByText(/refund-terms-1/)).toBeNull();
+    expect(within(list).getAllByText('Refunds')[0]).toHaveAttribute('data-policy-kind', 'refund');
+    expect(
+      within(screen.getByLabelText('Kind')).getByRole('option', { name: 'Booking terms' }),
+    ).toHaveValue('booking_terms');
     expect(
       within(list).getAllByText((text) =>
         text.includes(`effective ${formatInstant('2026-09-01T07:00:00.000Z')}`),
       ).length,
     ).toBe(2);
     await user.click(screen.getByRole('button', { name: 'Approvals of Refund terms 1 version 1' }));
-    expect(await screen.findByText(/approved .*: Finance sign-off/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approved .*: Finance sign-off/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Approval status'), 'draft');
     await waitFor(() =>
       expect(

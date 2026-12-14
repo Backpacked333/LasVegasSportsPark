@@ -255,7 +255,7 @@ function Seasons({ competition }: { competition: Competition }) {
         </Button>
       </div>
       <p className="caption" id="copy-season-unavailable">
-        Copying a season is not available yet: the API has no copy command. A copy will carry no
+        Copying a season is not available yet: the system has no copy command. A copy will carry no
         payments, attendance, enrollments, results or permissions.
       </p>
       {creating ? <CreateSeasonForm competition={competition} /> : null}

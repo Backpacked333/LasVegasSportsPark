@@ -392,3 +392,26 @@ export const OPERATION_STATUS: Labels<Schema<'Operation'>['status']> = {
   recovery_required: { tone: 'danger', label: 'Operation recovery_required' },
   compensated: { tone: 'neutral', label: 'Operation compensated' },
 };
+
+/**
+ * What a payment or refund was for, in words (walkthrough wording: never "pos sale"). Lower case,
+ * to sit inside a sentence ("front desk sale payment"); `purposeLabel` starts with a capital.
+ */
+const PURPOSE_WORDS: Readonly<Record<string, string>> = {
+  checkout: 'online checkout',
+  obligation: 'balance',
+  contribution: 'team contribution',
+  installment: 'installment',
+  pos_sale: 'front desk sale',
+  customer_refund: 'customer refund',
+  compensation: 'compensation',
+};
+
+export function purposeWords(purpose: string): string {
+  return PURPOSE_WORDS[purpose] ?? purpose.replace(/[._]+/gu, ' ');
+}
+
+export function purposeLabel(purpose: string): string {
+  const words = purposeWords(purpose);
+  return `${words[0]!.toUpperCase()}${words.slice(1)}`;
+}

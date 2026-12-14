@@ -65,8 +65,12 @@ describe('SCR-S-48 AuthorityMatrixScreen', () => {
     render(test.at('/admin/migration/authority'));
     const table = await screen.findByRole('region', { name: 'Authority matrix table' });
     const people = within(table).getByRole('row', { name: /People/ });
-    expect(within(people).getByText('legacy')).toBeInTheDocument();
-    expect(within(people).getByText('assignment')).toBeInTheDocument();
+    expect(within(people).getByText('Previous system')).toBeInTheDocument();
+    expect(within(people).getByText('assigned')).toBeInTheDocument();
+    const credits = within(table).getByRole('row', { name: /Credits/ });
+    expect(within(credits).getByText('Sportspark')).toBeInTheDocument();
+    expect(within(credits).getByText('no assignment')).toBeInTheDocument();
+    expect(within(table).queryByText(/^(sportspark|default|none)$/)).toBeNull();
     const schedules = within(table).getByRole('row', { name: /Future schedules/ });
     expect(within(schedules).getByText('two answers: writes refused')).toBeInTheDocument();
     expect(within(schedules).getByText('conflict')).toBeInTheDocument();

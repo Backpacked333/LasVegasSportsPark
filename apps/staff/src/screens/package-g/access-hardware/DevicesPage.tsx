@@ -251,9 +251,9 @@ function ingestionText(status: Schema<'ProviderEventStatus'>): string | null {
     case 'failed':
       return 'Not ingested yet: the inbox retries it.';
     case 'dead':
-      return 'Not ingested: retries are exhausted and the API opened an exception for its owner.';
+      return 'Not ingested: retries are exhausted and the system opened an exception for its owner.';
     case 'ignored':
-      return 'Not ingested: the API did not apply it.';
+      return 'Not ingested: the system did not apply it.';
     case 'received':
       return 'Not processed yet.';
     default:

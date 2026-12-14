@@ -56,7 +56,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     );
     expect(within(affected).queryByText(PAYMENT_ID)).toBeNull();
     // The payment attempt's state comes from finance, beside the exception.
-    expect(await within(affected).findByText('State: unknown')).toBeInTheDocument();
+    expect(await within(affected).findByText('Unknown')).toBeInTheDocument();
     // Tour issue 3-6 (SPK-UX-010): the kind is said once, by the reference; the state line does
     // not repeat it as a label with nothing after it ("Payment attempt: ").
     expect(within(affected).getByTestId('affected-record-state')).not.toHaveTextContent(
@@ -86,9 +86,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
-    expect(
-      await screen.findByText('Exception acknowledged. State: acknowledged.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception acknowledged.')).toBeInTheDocument();
     const ack = app.fake.requests.find((r) => r.route === '/exceptions/{id}/acknowledge');
     expect(ack?.body).toEqual({ expectedRevision: 4 });
     expect(ack?.headers['idempotency-key']).toMatch(/^key-/);
@@ -114,9 +112,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/exceptions/{id}/resolve')).toBe(false);
     await user.type(screen.getByLabelText(/Resolution note/), 'Provider confirmed the payment');
     await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
-    expect(
-      await screen.findByText('Exception marked resolved. State: resolved.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception marked resolved.')).toBeInTheDocument();
     const resolve = app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve');
     expect(resolve?.body).toEqual({
       expectedRevision: 4,
@@ -146,7 +142,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     const before = app.fake.requests.filter((r) => r.route === '/me/attention').length;
     await user.type(await screen.findByLabelText(/Resolution note/), 'Refund settled by hand');
     await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
-    await screen.findByText('Exception marked resolved. State: resolved.');
+    await screen.findByText('Exception marked resolved.');
     await waitFor(() =>
       expect(app.fake.requests.filter((r) => r.route === '/me/attention').length).toBeGreaterThan(
         before,
@@ -198,9 +194,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Acknowledge' }));
     expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(
-      await screen.findByText('Exception acknowledged. State: acknowledged.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception acknowledged.')).toBeInTheDocument();
     const keys = app.fake.requests
       .filter((r) => r.route === '/exceptions/{id}/acknowledge')
       .map((r) => r.headers['idempotency-key']);
@@ -263,9 +257,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(within(next).queryByText('exceptions.manage_own_queue')).toBeNull();
     await user.type(screen.getByLabelText(/Resolution note/), 'Provider confirmed the charge');
     await user.click(screen.getByRole('button', { name: 'Mark resolved' }));
-    expect(
-      await screen.findByText('Exception marked resolved. State: resolved.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Exception marked resolved.')).toBeInTheDocument();
     const resolve = app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve');
     expect(resolve?.body).toEqual({ expectedRevision: 4, reason: 'Provider confirmed the charge' });
   });
@@ -370,7 +362,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     const affected = await screen.findByRole('region', { name: 'Affected record' });
-    expect(await within(affected).findByText('State: expired')).toBeInTheDocument();
+    expect(await within(affected).findByText('Expired')).toBeInTheDocument();
     expect(within(affected).getAllByText(/^Booking/).length).toBeGreaterThan(0);
     expect(app.fake.requests.find((r) => r.route === '/bookings/{id}')?.params).toEqual({
       id: BOOKING_ID,
@@ -386,7 +378,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       },
     });
     render(refund.at(PATH));
-    expect((await screen.findAllByText('State: unknown')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Unknown')).length).toBeGreaterThan(0);
   });
 
   it('a failed read of the affected record shows its code and a retry; a denied one is not available', async () => {
@@ -406,9 +398,11 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     });
     render(app.at(PATH));
     const affected = await screen.findByRole('region', { name: 'Affected record' });
-    expect(
-      await within(affected).findByText(/could not be read \(error code INTEGRATION_UNAVAILABLE\)/),
-    ).toBeInTheDocument();
+    // The code stays on the element for support; the words say what happened.
+    expect(await within(affected).findByText(/state could not be read\./)).toHaveAttribute(
+      'data-code',
+      'INTEGRATION_UNAVAILABLE',
+    );
     fail = false;
     await user.click(
       within(affected).getByRole('button', { name: 'Read the payment attempt again' }),
@@ -487,7 +481,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       await user.click(within(panel).getByRole('button', { name: 'Replay' }));
       expect(
         await within(panel).findByText(
-          'Event sent back to the worker (replay 1). State: pending. The exception is resolved when it settles.',
+          'Event sent back to the worker (replay 1). Now pending. The exception is resolved when it settles.',
         ),
       ).toBeInTheDocument();
       const replay = app.fake.requests.find((r) => r.route === '/outbox-events/{id}/replay');

@@ -173,9 +173,9 @@ export function OtherAmountForm({ sale, onReload }: { sale: Sale; onReload: () =
       ) : (
         <>
           {data?.basis === 'proposed_default' ? (
-            <p className="caption" data-testid="open-amount-proposed">
+            <p className="caption" data-testid="open-amount-proposed" data-decisions={DECISION}>
               Proposed values: the categories and your ceiling below are defaults until the facility
-              approves its own ({DECISION}).
+              approves its own.
             </p>
           ) : null}
           <TextField

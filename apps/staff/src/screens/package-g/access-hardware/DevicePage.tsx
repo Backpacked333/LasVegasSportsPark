@@ -283,9 +283,9 @@ function Commands({ device, zone }: { device: Device; zone: string | null }) {
     <section aria-labelledby="access-commands-title">
       <h4 id="access-commands-title">Command queue</h4>
       <p className="caption">
-        The API delivers policy synchronizations and credential revocations outside any transaction.
-        Failed and unknown deliveries are retried by the API; an unknown one is asked again and
-        never sent twice from here.
+        The system delivers policy synchronizations and credential revocations outside any
+        transaction. Failed and unknown deliveries are retried by the system; an unknown one is
+        asked again and never sent twice from here.
       </p>
       <SelectField
         label="Show commands"

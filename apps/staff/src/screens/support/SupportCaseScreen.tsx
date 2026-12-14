@@ -616,7 +616,7 @@ function TransitionPanel({ item }: { item: CaseDetail }) {
         },
       })
       .then((next) => {
-        setSuccess(`Case updated. State: ${next.status}.`);
+        setSuccess(`Case updated: ${plainWords(next.status)}.`);
         setRefused([]);
         setAckReason('');
         if (event === 'resolve') {
@@ -866,7 +866,7 @@ function LinkActionPanel({ item }: { item: CaseDetail }) {
           ...(note.trim() ? { note: note.trim() } : {}),
         },
       })
-      .then((outcome) => setSuccess(`Action linked. State: ${outcome.action.status}.`))
+      .then((outcome) => setSuccess(`Action linked: ${plainWords(outcome.action.status)}.`))
       .catch(() => undefined);
   };
   return (

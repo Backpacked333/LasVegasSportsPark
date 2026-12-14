@@ -17,6 +17,7 @@
  * - API gaps: a part of a screen the API cannot serve yet is "Not available yet", named, and kept
  *   apart from permission restrictions and from empty states.
  */
+import { fieldLabel, withoutCodes } from '../../ui/codes';
 import { presentationForError, refusedBeforeRunning, type ApiError } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
 import { QueryBoundary, type QueryBoundaryProps } from '../../ui/QueryBoundary';
@@ -70,7 +71,7 @@ export function PermissionRestriction({
       <StateView
         variant="unavailable"
         title="Not available to you"
-        description={`${description ? `${description} ` : ''}${error.message}`}
+        description={`${description ? `${description} ` : ''}${withoutCodes(error.message)}`}
       />
     );
   }
@@ -133,7 +134,8 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
         <ul className="caption" aria-label="Fields to correct">
           {fields.map(([path, message]) => (
             <li key={path}>
-              {path || 'request'}: {message}
+              {path ? fieldLabel(path.split('.').pop() ?? path) : 'Request'}:{' '}
+              {withoutCodes(message)}
             </li>
           ))}
         </ul>

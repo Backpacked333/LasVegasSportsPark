@@ -14,7 +14,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { formatMoney, humanize } from './format';
-import { PAYMENT_STATUS } from './labels';
+import { PAYMENT_STATUS, purposeWords } from './labels';
 import { PersonName } from './names';
 import { useInstant } from './facilities';
 import { providerLabel } from '../../ui/codes';
@@ -36,8 +36,8 @@ function AttemptRow({ attempt, showPayer }: { attempt: Attempt; showPayer: boole
     <li>
       <div className="row-text">
         <Link className="row-title" to={`/finance/payments/${attempt.id}`}>
-          {formatMoney(attempt.amountMinor, attempt.currency)} · {humanize(attempt.purpose)} payment
-          attempt
+          {formatMoney(attempt.amountMinor, attempt.currency)} · {purposeWords(attempt.purpose)}{' '}
+          payment attempt
         </Link>
         <span className="caption">
           {showPayer ? (

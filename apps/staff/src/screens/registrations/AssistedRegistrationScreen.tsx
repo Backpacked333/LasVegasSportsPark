@@ -59,7 +59,7 @@ import {
   TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
-import { formatMoney, humanize, shortRef } from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import {
   BASKET_STATUS,
   CHECKOUT_STATUS,
@@ -441,8 +441,8 @@ function AddLine({ basket }: { basket: Basket }) {
       />
       {offeringId && options.error ? (
         <p className="caption">
-          The intents this offering accepts could not be read ({options.error.code}); the API checks
-          the intent when the line is added.
+          The intents this offering accepts could not be read ({options.error.code}); the system
+          checks the intent when the line is added.
         </p>
       ) : null}
       {available ? (
@@ -480,8 +480,8 @@ function QuoteView({ quote }: { quote: Quote }) {
     <div role="group" aria-label="Quote">
       <p>
         <StatusBadge {...QUOTE_STATUS[expired ? 'expired' : quote.status]} />{' '}
-        <span className="caption">
-          Quote {shortRef(quote.id)} valid until {instant(quote.expiresAt)} (server-owned)
+        <span className="caption" data-quote-id={quote.id}>
+          Prices held until {instant(quote.expiresAt)}
         </span>
       </p>
       <div className="rf-table-wrap">
@@ -558,18 +558,16 @@ function QuoteView({ quote }: { quote: Quote }) {
           ],
         ]}
       />
-      <p className="caption">
-        Policies: refund{' '}
-        {quote.policies.refundPolicyVersionId
-          ? shortRef(quote.policies.refundPolicyVersionId)
-          : 'none'}
-        , overpayment{' '}
-        {quote.policies.overpaymentPolicyVersionId
-          ? shortRef(quote.policies.overpaymentPolicyVersionId)
-          : 'none'}
-        .
+      <p
+        className="caption"
+        data-refund-policy-version-id={quote.policies.refundPolicyVersionId ?? undefined}
+        data-overpayment-policy-version-id={quote.policies.overpaymentPolicyVersionId ?? undefined}
+      >
+        Refunds: {quote.policies.refundPolicyVersionId ? 'the approved policy' : 'no policy yet'};
+        overpayments:{' '}
+        {quote.policies.overpaymentPolicyVersionId ? 'the approved policy' : 'no policy yet'}.
         {quote.policies.defaults.length > 0
-          ? ` Engineering defaults applied where no approved policy exists: ${quote.policies.defaults.map(humanize).join(', ')}.`
+          ? ` Standard settings apply where no policy is approved yet: ${quote.policies.defaults.map(humanize).join(', ')}.`
           : ''}
       </p>
     </div>
@@ -599,7 +597,11 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
           <ul aria-label="Enrollments created">
             {checkout.enrollmentIds.map((id) => (
               <li key={id}>
-                <Link to={`/registrations/enrollments/${id}`}>Enrollment {shortRef(id)}</Link>
+                <Link to={`/registrations/enrollments/${id}`} data-enrollment-id={id}>
+                  {checkout.enrollmentIds.length === 1
+                    ? 'Open the enrollment'
+                    : `Open enrollment ${checkout.enrollmentIds.indexOf(id) + 1}`}
+                </Link>
               </li>
             ))}
           </ul>
@@ -667,8 +669,8 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           [
             'Order',
             orderId ? (
-              <Link key="order" to={`/finance/orders/${orderId}`}>
-                Order {shortRef(orderId)}
+              <Link key="order" to={`/finance/orders/${orderId}`} data-order-id={orderId}>
+                Open the order
               </Link>
             ) : (
               'No order yet'
@@ -984,7 +986,7 @@ function BasketView({ basket }: { basket: Basket }) {
           [
             'Hold expires',
             basket.holdExpiresAt
-              ? `${instant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
+              ? `${instant(basket.holdExpiresAt)} (the places are released then)`
               : 'No hold',
           ],
         ]}
@@ -1010,8 +1012,8 @@ function BasketView({ basket }: { basket: Basket }) {
               <li key={h.id}>
                 <div className="row-text">
                   <StatusBadge {...HOLD_STATUS[h.status]} />
-                  <span className="caption">
-                    Pool {shortRef(h.poolId)} · quantity {h.quantity} · expires{' '}
+                  <span className="caption" data-pool-id={h.poolId}>
+                    {h.quantity === 1 ? '1 place' : `${h.quantity} places`} held · expires{' '}
                     {instant(h.expiresAt)}
                     {h.status === 'active' && new Date(h.expiresAt) <= now
                       ? ' (expiry reached; the server decides)'

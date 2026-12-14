@@ -4,7 +4,7 @@
  * division and add one team, or every approved team of the division at once (a division
  * audience: the API has no division of its own, so the division is its teams). The season's
  * entries come from `GET /v1/team-entries?seasonId=` (the competition read), names only; a viewer
- * who may not read them is told so, and record ids typed or carried by a link still work below.
+ * who may not read them is told so; teams carried by a link (an event's attendees) stay chosen.
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -19,7 +19,7 @@ export function TeamsPicker({
 }: {
   /** Team entry ids already in the audience. */
   chosen: readonly string[];
-  onAdd: (teamEntryIds: readonly string[]) => void;
+  onAdd: (teams: readonly { id: string; name: string }[]) => void;
 }) {
   const [seasonId, setSeasonId] = useState('');
   const [divisionId, setDivisionId] = useState('');
@@ -38,8 +38,8 @@ export function TeamsPicker({
     return (
       <p className="caption">
         {presentationForError(seasons.error) === 'unavailable'
-          ? 'Teams are not available to you; add a team by its record id below.'
-          : `Teams could not load (${seasons.error.code}); add a team by its record id below.`}
+          ? 'Teams are not available to you.'
+          : 'Teams could not load. Try again later.'}
       </p>
     );
   }
@@ -85,7 +85,7 @@ export function TeamsPicker({
         <p className="caption">
           {presentationForError(entries.error) === 'unavailable'
             ? 'The teams of this season are not available to you.'
-            : `The teams could not load (${entries.error.code}).`}
+            : 'The teams could not load. Try again later.'}
         </p>
       ) : null}
       {seasonId && entries.data ? (
@@ -97,7 +97,7 @@ export function TeamsPicker({
               variant="secondary"
               className="button-sm"
               disabled={fresh.length === 0}
-              onClick={() => onAdd(fresh.map((e) => e.id))}
+              onClick={() => onAdd(fresh.map((e) => ({ id: e.id, name: e.teamName })))}
             >
               {divisionName
                 ? `Add every team of ${divisionName} (${approved.length})`
@@ -114,7 +114,7 @@ export function TeamsPicker({
                       variant="secondary"
                       className="button-sm"
                       aria-label={`Add ${e.teamName}`}
-                      onClick={() => onAdd([e.id])}
+                      onClick={() => onAdd([{ id: e.id, name: e.teamName }])}
                     >
                       Add
                     </Button>

@@ -403,11 +403,20 @@ export function OfferingForm({
               options={facilities.map((f) => ({ value: f.id, label: f.name }))}
               error={err('facilityId')}
             />
+          ) : mode === 'edit' ? (
+            // The facility of a saved offering is fixed: its name, never its reference.
+            <TextField
+              label="Facility"
+              disabled
+              value={
+                facilities.find((f) => f.id === facilityId)?.name ?? 'This offering’s facility'
+              }
+              onChange={() => undefined}
+            />
           ) : (
             <TextField
               label="Facility reference"
-              required={mode === 'create'}
-              disabled={mode === 'edit'}
+              required
               hint={
                 mode === 'create'
                   ? 'No facility list is available to you; enter its reference.'
@@ -526,17 +535,25 @@ export function OfferingForm({
               }
             />
           ) : null}
-          <TextField
-            label="Responsible manager (person reference)"
-            hint={
-              directory.error
-                ? `The staff directory is not available (${directory.error.code}); enter the person reference.`
-                : 'Filled in when a staff member is chosen; or enter a person reference.'
-            }
-            value={manager}
-            onChange={setManager}
-            error={err('responsibleManagerPersonId')}
-          />
+          {/* The chosen staff member reads by name above; the reference field is only for someone
+              the directory does not list (walkthrough wording: no reference shown for a choice). */}
+          {listed && manager.trim() ? (
+            err('responsibleManagerPersonId') ? (
+              <p className="rf-error">{err('responsibleManagerPersonId')}</p>
+            ) : null
+          ) : (
+            <TextField
+              label="Responsible manager (person reference)"
+              hint={
+                directory.error
+                  ? 'The staff directory is not available to you; enter the person reference.'
+                  : 'For someone the staff directory does not list: paste their person reference.'
+              }
+              value={manager}
+              onChange={setManager}
+              error={err('responsibleManagerPersonId')}
+            />
+          )}
         </div>
         <CheckboxGroup
           legend="Required forms (approved versions)"

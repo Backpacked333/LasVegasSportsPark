@@ -15,7 +15,7 @@
  * - A review opens by its reference too (for example from a case), and anyone who may open a review
  *   can start one. A shared household, address or surname is never evidence of authority.
  */
-import { queueLabel } from '../../ui/codes';
+import { codeLabel, queueLabel } from '../../ui/codes';
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -155,7 +155,7 @@ function OpenReviews() {
         <SelectField
           label="Review status"
           placeholder="Open, escalated and decided"
-          options={REVIEW_STATUSES.map((s) => ({ value: s, label: s }))}
+          options={REVIEW_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
           value={status}
           onChange={setStatus}
         />

@@ -65,10 +65,16 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     expect(within(rentals).getByText('Rentals turned off')).toBeInTheDocument();
     expect(
       within(rentals).getByText(
-        /Turned on or off by the decision on which optional capabilities the complex uses or the decision on rentals \(owner: Product owner\)/,
+        /Turned on or off by the decision on the optional features the park offers or the decision on rentals \(owner: Product owner\)/,
       ),
     ).toBeInTheDocument();
     expect(within(rentals).getByText(/New commitments check this switch/)).toBeInTheDocument();
+    // Module names read as the areas they are (walkthrough wording).
+    expect(within(rentals).getByText('Applies to registrations')).toHaveAttribute(
+      'data-modules',
+      'enrollment',
+    );
+    expect(within(rentals).queryByText(/Checked by/)).toBeNull();
     expect(
       within(rentals).getByText('Never changed: off since the start, as every switch is.'),
     ).toBeInTheDocument();
@@ -140,7 +146,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     const form = within(rentals).getByRole('form', { name: 'Turn on Rentals' });
     // No decision is preselected.
     expect(
-      within(form).getByRole('radio', { name: /decision on which optional capabilities/ }),
+      within(form).getByRole('radio', { name: /decision on the optional features/ }),
     ).not.toBeChecked();
     expect(within(form).getByRole('radio', { name: /decision on rentals/ })).not.toBeChecked();
     await user.click(within(form).getByRole('radio', { name: /decision on rentals/ }));
@@ -196,7 +202,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     await user.click(within(rentals).getByRole('button', { name: 'Turn off Rentals' }));
     const form = within(rentals).getByRole('form', { name: 'Turn off Rentals' });
     await user.click(
-      within(form).getByRole('radio', { name: /decision on which optional capabilities/ }),
+      within(form).getByRole('radio', { name: /decision on the optional features/ }),
     );
     await user.type(within(form).getByLabelText('Reason (required)'), 'Season ended');
     await user.click(within(form).getByRole('button', { name: 'Turn off Rentals' }));
@@ -208,7 +214,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     );
     expect(
       await screen.findByText(
-        'Rentals turned off, following the decision on which optional capabilities the complex uses',
+        'Rentals turned off, following the decision on the optional features the park offers',
       ),
     ).toBeInTheDocument();
   });
@@ -249,7 +255,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     expect(await findErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(
       within(form).getByText(
-        'Only the decision on which optional capabilities the complex uses or the decision on rentals can turn rentals on or off.',
+        'Only the decision on the optional features the park offers or the decision on rentals can turn rentals on or off.',
       ),
     ).toBeInTheDocument();
   });

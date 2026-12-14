@@ -133,14 +133,16 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     expect(await screen.findByRole('list', { name: 'Capacity holds' })).toBeInTheDocument();
-    expect(screen.getByText(/server-owned; any countdown is informational/)).toBeInTheDocument();
+    expect(screen.getByText(/the places are released then/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Price the basket' }));
     const quoteGroup = await screen.findByRole('group', { name: 'Quote' });
-    expect(within(quoteGroup).getByText(/valid until/)).toBeInTheDocument();
+    expect(within(quoteGroup).getByText(/Prices held until/)).toBeInTheDocument();
     const totals = within(quoteGroup).getByLabelText('Quote totals');
     const dueNow = within(totals).getByText('Due now').closest('div') as HTMLElement;
     expect(within(dueNow).getByText('$125.00')).toBeInTheDocument();
-    expect(within(quoteGroup).getByText(/Engineering defaults applied/)).toBeInTheDocument();
+    expect(
+      within(quoteGroup).getByText(/Standard settings apply where no policy is approved yet/),
+    ).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/registration-quotes')?.body).toEqual({
       basketId: BASKET_ID,
       discountCodes: [],
@@ -159,7 +161,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
     await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
-    expect(await screen.findByRole('link', { name: /Enrollment 0192f1a0/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
       `/registrations/enrollments/${ENROLLMENT_ID}`,
     );
@@ -334,7 +336,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     const state = await screen.findByTestId('checkout-in-progress');
     expect(state).toHaveTextContent('Checkout in progress: do not take payment again');
     const refs = await screen.findByLabelText('Checkout references');
-    expect(within(refs).getByRole('link', { name: 'Order 0192f1a0' })).toHaveAttribute(
+    expect(within(refs).getByRole('link', { name: 'Open the order' })).toHaveAttribute(
       'href',
       `/finance/orders/${ORDER_ID}`,
     );
@@ -382,7 +384,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     expect(await screen.findByText('Operation succeeded')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: /Enrollment 0192f1a0/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
       `/registrations/enrollments/${ENROLLMENT_ID}`,
     );

@@ -5,6 +5,7 @@
  * The command carries an idempotency key per unchanged input; the form keeps its input on
  * failure and opens the new case on success.
  */
+import { codeLabel } from '../../ui/codes';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -95,15 +96,15 @@ export function OpenCaseScreen() {
           label="Category"
           required
           placeholder="Choose a category"
-          options={CASE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+          options={CASE_CATEGORIES.map((c) => ({ value: c, label: codeLabel(c) }))}
           value={category}
           onChange={setCategory}
           error={errors['category'] ?? apiErrors['category']}
         />
         <SelectField
           label="Priority"
-          hint="The API records normal unless you choose otherwise."
-          options={CASE_PRIORITIES.map((p) => ({ value: p, label: p }))}
+          hint="The system records normal unless you choose otherwise."
+          options={CASE_PRIORITIES.map((p) => ({ value: p, label: codeLabel(p) }))}
           value={priority}
           onChange={setPriority}
         />

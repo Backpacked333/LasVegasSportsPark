@@ -13,7 +13,7 @@ import { useApiPages } from '../../api/useApiPages';
 import { InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
 import { formatInstant, localDateTimeToInstant } from '../../features/insight-admin/format';
-import { PROVIDER_EVENT_BADGES } from '../../features/insight-admin/labels';
+import { badgeOptions, PROVIDER_EVENT_BADGES } from '../../features/insight-admin/labels';
 import { AdminNav } from '../../features/insight-admin/nav';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
@@ -143,7 +143,7 @@ export function ProviderEventsScreen() {
             value={status}
             onChange={setStatus}
             placeholder="All statuses"
-            options={Object.keys(PROVIDER_EVENT_BADGES).map((s) => ({ value: s, label: s }))}
+            options={badgeOptions(PROVIDER_EVENT_BADGES)}
           />
           <TextField label="Event type" value={eventType} onChange={setEventType} />
           <TextField

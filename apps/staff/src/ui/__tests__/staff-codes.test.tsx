@@ -38,8 +38,16 @@ function snippet(text: string): string {
   return text.replace(/\s+/gu, ' ').trim().slice(0, 100);
 }
 
-/** The visible text of one source file that holds a code, one entry per text. */
-export function scanStaffSource(source: string, fileName: string): string[] {
+/**
+ * The visible text of one source file that matches `pattern` (a code by default), one entry per
+ * text. A constant holding such a text and written in JSX (`({DECISION})` with
+ * `const DECISION = 'DEC-102'`) is text too (walkthrough wording: the register screen showed it).
+ */
+export function scanStaffSource(
+  source: string,
+  fileName: string,
+  pattern: RegExp = STAFF_CODE,
+): string[] {
   const file = ts.createSourceFile(
     fileName,
     source,
@@ -48,6 +56,19 @@ export function scanStaffSource(source: string, fileName: string): string[] {
     ts.ScriptKind.TSX,
   );
   const found: string[] = [];
+  const constants = new Map<string, string>();
+  const collect = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      (ts.isStringLiteral(node.initializer) || ts.isNoSubstitutionTemplateLiteral(node.initializer))
+    ) {
+      constants.set(node.name.text, node.initializer.text);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(file);
   const literal = (node: ts.Node): string | null => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
     if (ts.isTemplateExpression(node)) {
@@ -58,7 +79,12 @@ export function scanStaffSource(source: string, fileName: string): string[] {
   const inJsxExpression = (node: ts.Node, visit: (n: ts.Node) => void) => {
     const text = literal(node);
     if (text !== null) {
-      if (STAFF_CODE.test(text)) found.push(snippet(text));
+      if (pattern.test(text)) found.push(snippet(text));
+      return;
+    }
+    if (ts.isIdentifier(node)) {
+      const held = constants.get(node.text);
+      if (held !== undefined && pattern.test(held)) found.push(snippet(held));
       return;
     }
     // Calls and property reads inside JSX are code; only their literal arguments of display
@@ -72,7 +98,7 @@ export function scanStaffSource(source: string, fileName: string): string[] {
   };
   const visit = (node: ts.Node): void => {
     if (ts.isJsxText(node)) {
-      if (STAFF_CODE.test(node.text)) found.push(snippet(node.text));
+      if (pattern.test(node.text)) found.push(snippet(node.text));
       return;
     }
     if (ts.isJsxAttribute(node)) {
@@ -80,7 +106,7 @@ export function scanStaffSource(source: string, fileName: string): string[] {
       const init = node.initializer;
       if (!init) return;
       if (ts.isStringLiteral(init)) {
-        if (STAFF_CODE.test(init.text)) found.push(snippet(init.text));
+        if (pattern.test(init.text)) found.push(snippet(init.text));
         return;
       }
       if (ts.isJsxExpression(init) && init.expression) inJsxExpression(init.expression, visit);
@@ -239,6 +265,31 @@ function findingsOf(files: string[], scan: (source: string, file: string) => str
     .sort();
 }
 
+/**
+ * Walkthrough wording (final pass): developer words are not staff words. "The API …" sentences,
+ * the fake provider's scenarios and a raw ISO instant written in JSX ("2026-10-24T10:00") read as
+ * the system's internals; screens say "the system", "test card outcomes" and a formatted time.
+ */
+export const DEVELOPER_WORDING =
+  /\b[Tt]he API\b|\bAPI(?:'|&apos;)s\b|\bfake provider|\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u;
+
+/**
+ * Walkthrough wording (final pass): a choice list whose label is its value
+ * (`map((s) => ({ value: s, label: s }))`, `<option value={s}>{s}</option>`) shows the raw state
+ * ("open", "awaiting_review"); a label map or `codeLabel` gives the words.
+ */
+export function scanEchoedOptions(source: string): string[] {
+  const found: string[] = [];
+  const echoed = /\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*\(\{\s*value:\s*\1\s*,\s*label:\s*\1\s*\}\)\s*\)/gu;
+  for (const match of source.matchAll(echoed)) found.push(snippet(match[0]));
+  const option = /<option\s+key=\{(\w+)\}\s+value=\{\1\}>\s*\{\1\}\s*<\/option>/gu;
+  for (const match of source.matchAll(option)) found.push(snippet(match[0]));
+  return found;
+}
+
+/** Files whose echoed choices are the product's own words (uniform sizes such as "Youth M"). */
+const ECHOED_OPTIONS_ALLOWED = new Set(['features/registration-finance/PurchaseChoices.tsx']);
+
 function currentFindings(): string[] {
   return staffFiles(SRC)
     .flatMap((file) => {
@@ -355,6 +406,56 @@ describe('staff copy guard (tour issue 4-4, PA-11 applied to staff screens)', ()
     const baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as string[];
     expect(
       findingsOf(allSourceFiles(SRC), scanCodeSentences).filter((f) => !baseline.includes(f)),
+    ).toEqual([]);
+  });
+
+  it('walkthrough wording: a code held in a constant and written in JSX is caught', () => {
+    const source = `const DECISION = 'DEC-102';
+      const A = () => <p>Defaults until the facility approves its own ({DECISION}).</p>;
+      const B = () => <p data-decisions={DECISION}>Defaults until the facility approves its own.</p>;`;
+    expect(scanStaffSource(source, 'A.tsx')).toEqual(['DEC-102']);
+  });
+
+  it('walkthrough wording: catches developer words and a raw instant in JSX, not in comments', () => {
+    const source = `// The API refuses it (the fake provider's scenarios).
+      const A = () => (
+        <>
+          <p>The API listed no definitions.</p>
+          <Field hint="Development build: the fake provider's scenarios." />
+          <span>{'Snapshot 2026-10-24T10:00:00Z'}</span>
+          <p>No definitions were listed.</p>
+        </>
+      );`;
+    expect(scanStaffSource(source, 'A.tsx', DEVELOPER_WORDING)).toEqual([
+      'The API listed no definitions.',
+      "Development build: the fake provider's scenarios.",
+      'Snapshot 2026-10-24T10:00:00Z',
+    ]);
+  });
+
+  it('walkthrough wording: no screen shows developer words or a raw instant', () => {
+    expect(
+      findingsOf(staffFiles(SRC), (source, file) =>
+        scanStaffSource(source, file, DEVELOPER_WORDING),
+      ),
+    ).toEqual([]);
+  });
+
+  it('walkthrough wording: catches a choice list that shows its raw values', () => {
+    const source = `const a = STATUSES.map((s) => ({ value: s, label: s }));
+      const b = STATUSES.map((s) => ({ value: s, label: codeLabel(s) }));
+      const c = <select>{KINDS.map((k) => (<option key={k} value={k}>{k}</option>))}</select>;`;
+    expect(scanEchoedOptions(source)).toEqual([
+      '((s) => ({ value: s, label: s }))',
+      '<option key={k} value={k}>{k}</option>',
+    ]);
+  });
+
+  it('walkthrough wording: no filter or choice list shows a raw state as its label', () => {
+    expect(
+      findingsOf(staffFiles(SRC), (source) => scanEchoedOptions(source)).filter(
+        (f) => !ECHOED_OPTIONS_ALLOWED.has(f.split(' :: ')[0]!),
+      ),
     ).toEqual([]);
   });
 

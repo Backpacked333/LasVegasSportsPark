@@ -16,6 +16,7 @@
  * 4-4): a pending decision is named in words, never by its code. The decision and requirement
  * codes stay on the element (`data-decisions`) for support and tests, and in the documentation.
  */
+import { withoutCodes } from './codes';
 import {
   formatAge,
   recoveryActionFor,
@@ -145,7 +146,7 @@ function body(props: StateViewProps): ReactNode {
       return (
         <>
           <StatusBadge tone="danger" label="Something went wrong" />
-          <p>{props.error.message}</p>
+          <p>{withoutCodes(props.error.message)}</p>
           <ErrorReference error={props.error} />
           {onClick ? (
             <RecoveryButton onClick={onClick}>{recovery.label}</RecoveryButton>

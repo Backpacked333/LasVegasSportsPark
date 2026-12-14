@@ -214,9 +214,16 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     await user.click(
       await within(teams).findByRole('button', { name: 'Add every team of Recreational (2)' }),
     );
-    expect(screen.getByLabelText(/^Team entries/)).toHaveValue(
-      '0192f1a0-0000-7000-8000-0000000005a1\n0192f1a0-0000-7000-8000-0000000005a2',
-    );
+    const chosen = screen.getByRole('list', { name: 'Teams chosen' });
+    expect(within(chosen).getByText('Cactus Kickers')).toBeInTheDocument();
+    expect(within(chosen).getByText('Sandstorm SC')).toBeInTheDocument();
+    expect(
+      within(chosen)
+        .getAllByRole('listitem')
+        .map((li) => li.getAttribute('data-team-entry-id')),
+    ).toEqual(['0192f1a0-0000-7000-8000-0000000005a1', '0192f1a0-0000-7000-8000-0000000005a2']);
+    expect(screen.queryByText(/0192f1a0-0000-7000-8000-0000000005a1/)).toBeNull();
+    expect(screen.queryByLabelText(/record ids/)).toBeNull();
     expect(within(teams).getAllByText('In the audience')).toHaveLength(2);
     expect(within(teams).queryByText('Waiting FC')).toBeNull();
   });
@@ -415,6 +422,22 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
+        'GET /people': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: ADULT,
+                givenName: 'Sam',
+                familyName: 'Rivera',
+                kind: 'adult',
+                status: 'active',
+                matchedOn: 'name',
+              },
+            ],
+            nextCursor: null,
+          },
+        },
         'POST /notifications': {
           status: 403,
           body: apiErrorBody('ACCESS_DENIED', {
@@ -427,7 +450,16 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     render(app.at('/communications/compose'));
     const form = await screen.findByRole('form', { name: 'Compose a message' });
     await user.click(within(form).getByRole('radio', { name: 'Promotional message' }));
-    await user.type(within(form).getByLabelText('Named people (record ids, one per line)'), ADULT);
+    await user.click(within(form).getByRole('radio', { name: 'A named recipient' }));
+    const search = within(form).getByRole('search', { name: 'Find a person to add' });
+    await user.type(within(search).getByLabelText('Find a person to add'), 'Sam');
+    await user.click(within(search).getByRole('button', { name: 'Search' }));
+    await user.click(await within(form).findByRole('button', { name: 'Add Sam Rivera' }));
+    expect(
+      await within(within(form).getByRole('list', { name: 'Named people chosen' })).findByText(
+        'Sam Rivera',
+      ),
+    ).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Title'), 'Autumn camp');
     await user.type(within(form).getByLabelText('Message'), 'Places are open.');
     await user.click(within(form).getByRole('button', { name: 'Preview recipients' }));
@@ -794,10 +826,9 @@ describe('SCR-S-39 audience by name (ID-02)', () => {
     await user.type(within(search).getByLabelText('Find a person to add'), 'Alex');
     await user.click(within(search).getByRole('button', { name: 'Search' }));
     await user.click(await within(form).findByRole('button', { name: 'Add Alex Rivera' }));
-    expect(within(form).getByLabelText('Participants (record ids, one per line)')).toHaveValue(
-      CHILD_2,
-    );
-    expect(await within(form).findByText('Participants: Alex Rivera')).toBeInTheDocument();
+    const participants = within(form).getByRole('list', { name: 'Participants chosen' });
+    expect(await within(participants).findByText('Alex Rivera')).toBeInTheDocument();
+    expect(within(participants).getByRole('listitem')).toHaveAttribute('data-person-id', CHILD_2);
     // The search did not submit the composer.
     expect(app.fake.requests.some((r) => r.route === '/notifications')).toBe(false);
   });

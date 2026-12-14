@@ -129,7 +129,7 @@ const DECISION_TOPICS: Readonly<Record<string, string>> = {
   'DEC-013': 'providers and production accounts',
   'DEC-014': 'the migration scope',
   'DEC-015': 'support and service targets',
-  'DEC-016': 'which optional capabilities the complex uses',
+  'DEC-016': 'the optional features the park offers',
   'DEC-018': 'the identity provider',
   'DEC-019': 'the payment processor',
   'DEC-020': 'the messaging providers',
@@ -209,6 +209,39 @@ export function providerLabel(name: string | null | undefined): string {
     return `${sentence(words)} provider (test)`;
   }
   return text;
+}
+
+/**
+ * The part of the system a module is, in words (walkthrough wording: "Checked by: catalog,
+ * enrollment" named modules). A module without an entry is written out from its name.
+ */
+const AREA_LABELS: Readonly<Record<string, string>> = {
+  core: 'platform settings',
+  identity: 'people and access',
+  catalog: 'programs and prices',
+  scheduling: 'the schedule',
+  competition: 'leagues',
+  enrollment: 'registrations',
+  finance: 'payments',
+  workforce: 'staff scheduling',
+  entry: 'check-in',
+  facilities: 'facilities',
+  communications: 'messages',
+  support: 'support',
+  migration: 'data import',
+  reporting: 'reports',
+  automation: 'automation',
+};
+
+export function areaLabel(module: string): string {
+  return AREA_LABELS[module] ?? codeLabel(module).toLowerCase();
+}
+
+/** Several areas in words: "programs and prices and registrations" -> "programs and prices, registrations". */
+export function areasWords(modules: readonly string[]): string {
+  const words = [...new Set(modules.map(areaLabel))];
+  if (words.length <= 1) return words[0] ?? 'none';
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }
 
 /** A recorded field name in words: "decisionReference" or "decision_reference" -> "Decision reference". */

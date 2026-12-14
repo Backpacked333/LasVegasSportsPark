@@ -46,6 +46,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { useApp, useNow } from '../../providers/AppProviders';
+import { codeLabel, withoutCodes } from '../../ui/codes';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
 import { Facts, RadioGroup, TextAreaField } from '../../ui/FormFields';
@@ -94,6 +95,33 @@ const RECOMMENDATION_TONE: Record<Recommendation['status'], StatusTone> = {
   applied: 'success',
   expired: 'neutral',
 };
+
+/** Recommendation, apply and answer states in words (walkthrough wording: never "Answer: answered"). */
+const RECOMMENDATION_WORDS: Record<Recommendation['status'], string> = {
+  proposed: 'Waiting for review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  applied: 'Applied',
+  expired: 'Expired',
+};
+
+const APPLY_WORDS: Record<Recommendation['apply']['state'], string> = {
+  not_applicable: 'Nothing to apply',
+  pending: 'Not applied yet',
+  running: 'Applying',
+  applied: 'Applied',
+  not_applied: 'Not applied',
+};
+
+const ANSWER_WORDS: Record<string, string> = {
+  processing: 'Waiting for the answer',
+  answered: 'Answered',
+  failed: 'No answer',
+};
+
+function lower(words: string): string {
+  return `${words[0]!.toLowerCase()}${words.slice(1)}`;
+}
 
 function EvidenceList({ evidence }: { evidence: readonly Evidence[] }) {
   if (evidence.length === 0) {
@@ -228,9 +256,7 @@ function SettleApplyForm({
         },
       })
       .then((r) =>
-        onSettled(
-          `Outcome recorded for “${r.title}”. Recommendation ${r.status}; apply ${r.apply.state}.`,
-        ),
+        onSettled(`Outcome recorded for “${r.title}”: ${lower(APPLY_WORDS[r.apply.state])}.`),
       )
       .catch(() => undefined);
   };
@@ -328,7 +354,7 @@ function RecommendationCard({
   const doApprove = () =>
     void approve
       .submit({ path: { id: rec.id }, body: { expectedRevision: shown.revision } })
-      .then((r) => setSuccess(`Recommendation ${r.status}.`))
+      .then((r) => setSuccess(`Recommendation ${lower(RECOMMENDATION_WORDS[r.status])}.`))
       .catch(() => undefined);
   const doReject = () => {
     if (!reason.trim()) {
@@ -341,13 +367,13 @@ function RecommendationCard({
         path: { id: rec.id },
         body: { expectedRevision: shown.revision, reason: reason.trim() },
       })
-      .then((r) => setSuccess(`Recommendation ${r.status}.`))
+      .then((r) => setSuccess(`Recommendation ${lower(RECOMMENDATION_WORDS[r.status])}.`))
       .catch(() => undefined);
   };
   const doApply = () =>
     void apply
       .submit({ path: { id: rec.id }, body: { expectedRevision: shown.revision } })
-      .then((r) => setSuccess(`Apply ${r.apply.state}.`))
+      .then((r) => setSuccess(`${APPLY_WORDS[r.apply.state]}.`))
       .catch(() => undefined);
   const canReview = shown.status === 'proposed';
   const canSettle =
@@ -368,7 +394,10 @@ function RecommendationCard({
     <li aria-labelledby={titleId} className="panel">
       <h4 id={titleId}>{shown.title}</h4>
       <span className="actions-row">
-        <StatusBadge tone={RECOMMENDATION_TONE[shown.status]} label={`Status: ${shown.status}`} />
+        <StatusBadge
+          tone={RECOMMENDATION_TONE[shown.status]}
+          label={RECOMMENDATION_WORDS[shown.status]}
+        />
         <StatusBadge
           tone={shown.consequential ? 'warning' : 'info'}
           label={shown.consequential ? 'Changes records when applied' : 'Information only'}
@@ -377,10 +406,10 @@ function RecommendationCard({
       <p>{shown.summary}</p>
       <Facts
         items={[
-          ['Kind', shown.kind],
+          ['Kind', codeLabel(shown.kind)],
           ['Proposed', formatDateTime(shown.proposedAt)],
           ['Reviewable until', formatDateTime(shown.expiresAt)],
-          ['Apply', shown.apply.state],
+          ['Applied', APPLY_WORDS[shown.apply.state]],
         ]}
       />
       {shown.command ? (
@@ -531,7 +560,10 @@ function AssistantAnswer({
   return (
     <section aria-label="Assistant answer" className="panel">
       <span className="actions-row">
-        <StatusBadge tone={statusTone} label={`Answer: ${answer.status}`} />
+        <StatusBadge
+          tone={statusTone}
+          label={ANSWER_WORDS[answer.status] ?? codeLabel(answer.status)}
+        />
       </span>
       <LastUpdated at={request.updatedAt} now={now} />
       {answer.status === 'processing' ? (
@@ -541,8 +573,8 @@ function AssistantAnswer({
       ) : null}
       {answer.response ? <p>{answer.response.text}</p> : null}
       {answer.error ? (
-        <p className="error-text">
-          {answer.error.code}. {answer.error.message}
+        <p className="error-text" data-code={answer.error.code}>
+          {withoutCodes(answer.error.message)}
         </p>
       ) : null}
       <h4>Supporting records</h4>

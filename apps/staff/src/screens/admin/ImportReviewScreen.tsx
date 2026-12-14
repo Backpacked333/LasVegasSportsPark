@@ -13,10 +13,11 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField } from '../../features/insight-admin/fields';
 import {
+  badgeOptions,
   EXCEPTION_KIND_LABELS,
   EXCEPTION_STATUS_BADGES,
-  STAFF_ROLES,
   roleLabel,
+  STAFF_ROLES,
 } from '../../features/insight-admin/labels';
 import { ExceptionCard } from '../../features/insight-admin/migration';
 import { MigrationNav } from '../../features/insight-admin/nav';
@@ -111,7 +112,7 @@ export function ImportReviewScreen() {
             reset();
           }}
           placeholder="All statuses"
-          options={Object.keys(EXCEPTION_STATUS_BADGES).map((s) => ({ value: s, label: s }))}
+          options={badgeOptions(EXCEPTION_STATUS_BADGES)}
         />
         <SelectField
           label="Kind"

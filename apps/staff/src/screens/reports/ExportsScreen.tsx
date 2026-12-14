@@ -44,9 +44,10 @@ import {
   detailCodeOf,
 } from '../../features/insight-admin/feedback';
 import { RadioGroup, SelectField, TextField } from '../../features/insight-admin/fields';
-import { formatInstant, shortId } from '../../features/insight-admin/format';
+import { formatInstant, localDateOf } from '../../features/insight-admin/format';
 import {
   ALL_REPORTS,
+  badgeOptions,
   DECISIONS,
   EXPORT_BADGES,
   POINT_IN_TIME_LABELS,
@@ -58,7 +59,7 @@ import { Button } from '../../ui/Button';
 import { SecretWithheldNotice } from '../../ui/CommandOutcome';
 import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { actionLabel } from '../../ui/codes';
+import { actionLabel, withoutCodes } from '../../ui/codes';
 
 import { PageHeader } from '../../ui/Page';
 type ReportRunSummary = Schema<'ReportRunSummary'>;
@@ -245,14 +246,15 @@ function ReproduceRun({ run }: { run: ReportRunSummary }) {
       {outcome ? (
         outcome.matched ? (
           <p role="status">
-            <StatusBadge tone="success" label="Reproduced: figures match" /> {outcome.explanation}
+            <StatusBadge tone="success" label="Reproduced: figures match" />{' '}
+            {withoutCodes(outcome.explanation)}
           </p>
         ) : (
           <div role="status">
             <p>
               <StatusBadge tone="warning" label="Figures differ from the stored run" />{' '}
-              {outcome.explanation} Exports of the stored run still show the stored figures; export
-              the new run instead.
+              {withoutCodes(outcome.explanation)} Exports of the stored run still show the stored
+              figures; export the new run instead.
             </p>
             <p>
               <Link to={`/reports/exports?run=${outcome.reproducedRun.id}`}>
@@ -530,7 +532,8 @@ function SessionExport({
         },
         handle.id,
         handle.token,
-        `${handle.reportKey}-${shortId(handle.runId)}.${handle.format}`,
+        // Named by report and day, never by a record id (walkthrough wording, SPK-UX-010).
+        `${handle.reportKey}-${localDateOf(now)}.${handle.format}`,
       );
       saveFile(file);
       onTokenSpent(handle.id);
@@ -718,7 +721,7 @@ function YourExports({ heldIds }: { heldIds: ReadonlySet<string> }) {
           setRevoked(null);
         }}
         placeholder="All statuses"
-        options={Object.keys(EXPORT_BADGES).map((s) => ({ value: s, label: s }))}
+        options={badgeOptions(EXPORT_BADGES)}
       />
       <CommandSuccess message={revoked} />
       <InsightQueryBoundary
@@ -772,7 +775,7 @@ export function ExportsScreen() {
       <p className="caption">
         Exports contain the stored run’s aggregate figures only: reports carry no person-level rows
         and no child information. Each export is checked against its own permission, audited,
-        downloads once and expires at the time the API sets.
+        downloads once and expires at the time the system sets.
       </p>
 
       <section className="ia-section" aria-labelledby="session-exports-title">

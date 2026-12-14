@@ -241,8 +241,17 @@ describe('schedule timeline extras', () => {
     render(app.at('/schedule/calendar'));
     const { user, rail } = await selectHoops();
     await user.click(await within(rail).findByRole('button', { name: 'Message attendees' }));
-    await waitFor(() => expect(rail).toHaveTextContent(TEAM_A));
-    expect(rail).toHaveTextContent(PLAYER);
+    // The audience reads as names; the record ids stay on the elements (walkthrough wording).
+    const teams = await within(rail).findByRole('list', { name: 'Teams chosen' });
+    expect(within(teams).getByText('Dunk Tank').closest('li')).toHaveAttribute(
+      'data-team-entry-id',
+      TEAM_A,
+    );
+    expect(within(teams).getByText('Brick City')).toBeInTheDocument();
+    const participants = within(rail).getByRole('list', { name: 'Participants chosen' });
+    expect(within(participants).getByRole('listitem')).toHaveAttribute('data-person-id', PLAYER);
+    expect(rail).not.toHaveTextContent(TEAM_A);
+    expect(rail).not.toHaveTextContent(PLAYER);
   });
 
   it('S 1b: the page header counts the bookings of the facility-local day', async () => {

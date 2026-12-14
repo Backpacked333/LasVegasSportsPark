@@ -472,7 +472,7 @@ function Actions({
         </p>
         <ReleaseChecklist restriction={restriction} facility={facility} />
         <p className="caption">
-          The checklist is read from the task, its inspection and the closure; the API makes the
+          The checklist is read from the task, its inspection and the closure; the system makes the
           final check when you release.
         </p>
         <ChecklistItemsEditor restriction={restriction} facility={facility} />

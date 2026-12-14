@@ -189,7 +189,7 @@ function MappingRow({ mapping }: { mapping: Mapping }) {
                 })
               }
             >
-              Approve the mapping of {mapping.ledgerAccount}
+              Approve the mapping of {ledgerAccountLabel(mapping.ledgerAccount)}
             </Button>
             <CommandError
               error={approve.error}
@@ -207,8 +207,8 @@ function MappingRow({ mapping }: { mapping: Mapping }) {
           <ReasonAction
             label={
               mapping.status === 'proposed'
-                ? `Withdraw the proposal for ${mapping.ledgerAccount}`
-                : `Retire the mapping of ${mapping.ledgerAccount}`
+                ? `Withdraw the proposal for ${ledgerAccountLabel(mapping.ledgerAccount)}`
+                : `Retire the mapping of ${ledgerAccountLabel(mapping.ledgerAccount)}`
             }
             confirmLabel={mapping.status === 'proposed' ? 'Withdraw the proposal' : 'Retire it'}
             reasonLabel="Reason"
@@ -302,7 +302,8 @@ function ProposeMapping({ initialAccount }: { initialAccount: LedgerAccount | ''
       </Button>
       {command.data && !command.error ? (
         <p role="status">
-          Mapping of {command.data.ledgerAccount} proposed. Another person approves it.
+          Mapping of {ledgerAccountLabel(command.data.ledgerAccount)} proposed. Another person
+          approves it.
         </p>
       ) : null}
       <OfflineCaption action="proposing a mapping" />

@@ -798,8 +798,8 @@ function StaffMemberships({ canManage }: { canManage: boolean }) {
           onChange={setStatus}
           placeholder="Any status"
           options={[
-            { value: 'active', label: 'active' },
-            { value: 'ended', label: 'ended' },
+            { value: 'active', label: 'Active' },
+            { value: 'ended', label: 'Ended' },
           ]}
         />
         <Button type="submit" variant="secondary">
@@ -875,7 +875,7 @@ export function AccountsRolesScreen() {
       <section className="ia-section" aria-labelledby="audit-link-title">
         <h3 id="audit-link-title">Audited privileged actions</h3>
         <p className="caption">
-          Every role change and privileged action is audited by the API. Open a membership&apos;s
+          Every role change and privileged action is audited by the system. Open a membership&apos;s
           audit history above, or search all <Link to="/admin/audit">audit records</Link>.
         </p>
       </section>

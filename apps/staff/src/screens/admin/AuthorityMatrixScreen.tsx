@@ -15,33 +15,34 @@ import {
   PendingNote,
 } from '../../features/insight-admin/feedback';
 import { SelectField } from '../../features/insight-admin/fields';
-import { formatInstant, shortId } from '../../features/insight-admin/format';
+import { formatInstant } from '../../features/insight-admin/format';
 import {
   AUTHORITY_BASIS_BADGES,
   DECISIONS,
   ENTITY_TYPE_LABELS,
+  systemLabel,
 } from '../../features/insight-admin/labels';
 import { MigrationNav } from '../../features/insight-admin/nav';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
-import { actorWords } from '../../ui/codes';
+import { actorWords, codeLabel } from '../../ui/codes';
 function scopeLabel(
   scope: { kind: string; facilityId?: string; programId?: string; competitionId?: string } | null,
   facilityName: (id: string) => string,
 ): string {
-  if (!scope) return 'no assignment';
+  if (!scope) return 'No assignment';
   switch (scope.kind) {
     case 'organization':
-      return 'organization';
+      return 'Whole organization';
     case 'facility':
-      return `facility ${facilityName(scope.facilityId ?? '')}`;
+      return facilityName(scope.facilityId ?? '');
     case 'program':
-      return `program ${shortId(scope.programId ?? '')}`;
+      return 'One program';
     case 'competition':
-      return `competition ${shortId(scope.competitionId ?? '')}`;
+      return 'One competition';
     default:
-      return scope.kind;
+      return codeLabel(scope.kind);
   }
 }
 
@@ -72,10 +73,10 @@ function Assignments({ facilityName }: { facilityName: (id: string) => string })
                 <li key={a.id}>
                   <div className="row-text">
                     <span className="row-title">
-                      {ENTITY_TYPE_LABELS[a.recordCategory]}: {a.authoritativeSystem}
+                      {ENTITY_TYPE_LABELS[a.recordCategory]}: {systemLabel(a.authoritativeSystem)}
                     </span>
                     <span className="caption">
-                      Scope {scopeLabel(a.scope, facilityName)} · from{' '}
+                      Applies to {scopeLabel(a.scope, facilityName)} · from{' '}
                       {formatInstant(a.effectiveFrom)}
                       {a.effectiveTo ? ` to ${formatInstant(a.effectiveTo)}` : ', open-ended'} ·
                       approved by {actorWords(a.approvedBy.actorLabel)}
@@ -136,7 +137,7 @@ export function AuthorityMatrixScreen() {
         query={matrix}
         label="the authority matrix"
         isEmpty={(data) => data.entries.length === 0}
-        empty={{ title: 'No categories', description: 'The API returned no record categories.' }}
+        empty={{ title: 'No categories', description: 'No record categories were listed.' }}
       >
         {(data) => (
           <div
@@ -167,7 +168,7 @@ export function AuthorityMatrixScreen() {
                       <td>
                         {entry.basis === 'conflict'
                           ? 'two answers: writes refused'
-                          : entry.authoritativeSystem}
+                          : systemLabel(entry.authoritativeSystem)}
                       </td>
                       <td>
                         <StatusBadge tone={basis.tone} label={basis.label} />
@@ -176,7 +177,7 @@ export function AuthorityMatrixScreen() {
                       <td>
                         {entry.effectiveFrom
                           ? `${formatInstant(entry.effectiveFrom)}${entry.effectiveTo ? ` to ${formatInstant(entry.effectiveTo)}` : ''}`
-                          : 'none'}
+                          : 'Not set'}
                       </td>
                     </tr>
                   );

@@ -231,10 +231,9 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     const list = await screen.findByRole('list', { name: 'Payment attempts' });
     expect(within(list).getByText('Attempt unknown: reconcile before any retry')).toBeVisible();
     expect(within(list).getByText(/2 hours ago\): reconcile before anything else/)).toBeVisible();
-    expect(within(list).getByRole('link', { name: /^\$125\.00 · checkout/ })).toHaveAttribute(
-      'href',
-      `/finance/payments/${PAYMENT_ID}`,
-    );
+    expect(
+      within(list).getByRole('link', { name: /^\$125\.00 · online checkout/ }),
+    ).toHaveAttribute('href', `/finance/payments/${PAYMENT_ID}`);
     expect(await within(list).findByText('Sam Rivera')).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/payments')?.query).toMatchObject({
       status: 'unknown',

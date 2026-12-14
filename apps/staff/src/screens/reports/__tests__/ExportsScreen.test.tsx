@@ -541,7 +541,10 @@ describe('SCR-S-45 ExportsScreen', () => {
 describe('SCR-S-45 ReportRunScreen', () => {
   it('shows the stored run exactly as produced, with its digest and figures', async () => {
     render(app({ 'GET /reports/runs/{id}': ok(reportRun(RUN_1)) }).at(`/reports/runs/${RUN_1}`));
-    expect(await screen.findByText('a'.repeat(64))).toBeInTheDocument();
+    const digest = await screen.findByTestId('run-digest');
+    expect(digest).toHaveAttribute('data-digest', 'a'.repeat(64));
+    expect(digest).toHaveTextContent('Recorded');
+    expect(screen.queryByText('a'.repeat(64))).toBeNull();
     expect(screen.getByRole('article', { name: 'Daily schedule' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Export or reproduce this run' })).toHaveAttribute(
       'href',

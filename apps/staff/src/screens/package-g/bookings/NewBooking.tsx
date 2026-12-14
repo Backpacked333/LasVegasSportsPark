@@ -471,7 +471,7 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
                                 required
                                 value={count}
                                 onChange={setCount}
-                                hint="2 to 52, including the first; the API checks every one."
+                                hint="2 to 52, including the first; the system checks every one."
                                 error={fieldError('recurrence.count')}
                               />
                             </>

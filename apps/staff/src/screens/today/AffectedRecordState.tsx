@@ -23,6 +23,7 @@ import { Button } from '../../ui/Button';
 import { isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { codeLabel } from '../../ui/codes';
 
 const RECOVERY_STATES: ReadonlySet<string> = new Set(['recovery_required', 'unknown']);
 
@@ -111,7 +112,7 @@ function StateOfRecord({ state }: { state: string }) {
   const recovery = isRecoveryState(state);
   return (
     <p data-testid="affected-record-state">
-      <StatusBadge tone={recovery ? 'danger' : 'neutral'} label={`State: ${state}`} />
+      <StatusBadge tone={recovery ? 'danger' : 'neutral'} label={codeLabel(state)} />
       {recovery ? (
         <span className="caption">
           {' '}
@@ -135,8 +136,8 @@ function ReadFailed({
     return <p className="caption">Its current state is not available to you here.</p>;
   }
   return (
-    <p className="caption" data-testid="affected-record-error">
-      The {label.toLowerCase()}’s state could not be read (error code {error.code}).{' '}
+    <p className="caption" data-testid="affected-record-error" data-code={error.code}>
+      The {label.toLowerCase()}’s state could not be read.{' '}
       <Button
         variant="secondary"
         onClick={onRetry}

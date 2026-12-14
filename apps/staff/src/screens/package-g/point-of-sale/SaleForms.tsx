@@ -463,7 +463,8 @@ export function TenderForm({ sale, onReload }: { sale: Sale; onReload: () => voi
           </Button>{' '}
           <span className="caption">
             Shows the card payment to reconcile; a cash or external tender for what remains can then
-            be taken. The API refuses another card payment while that one is in progress or unknown.
+            be taken. The system refuses another card payment while that one is in progress or
+            unknown.
           </span>
         </p>
       ) : null}
@@ -575,8 +576,8 @@ export function ReturnForm({ sale, onReload }: { sale: Sale; onReload: () => voi
     >
       <h4>Return lines</h4>
       <p className="caption">
-        The API computes the refund for the units returned, with their share of taxes and fees, and
-        refuses more than was paid by the chosen tender.
+        The system computes the refund for the units returned, with their share of taxes and fees,
+        and refuses more than was paid by the chosen tender.
       </p>
       {lines.map((l) => {
         const left = l.quantity - l.returnedQuantity;

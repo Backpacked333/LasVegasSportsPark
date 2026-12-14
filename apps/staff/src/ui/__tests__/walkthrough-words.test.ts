@@ -17,7 +17,7 @@ describe('walkthrough words (issues 4 and 7)', () => {
       unexpectedNote: 'kept',
     });
     expect(text).toBe(
-      'Checksum matches · 12 rows staged of 12 declared · Control totals: 1 difference · Unexpected note: kept',
+      'Contents match the extraction · 12 rows staged of 12 declared · Control totals: 1 difference · Unexpected note: kept',
     );
     expect(text).not.toMatch(/[{}"]/u);
   });

@@ -18,7 +18,8 @@ import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { formatInstant } from '../registration-finance/format';
 import { CORE_ACTIONS, useOffer } from './permission';
-import { actionLabel, actorWords, fieldLabel } from '../../ui/codes';
+import { actionLabel, actorWords, codeLabel, fieldLabel } from '../../ui/codes';
+import { formatScalar, UUID_PATTERN } from '../insight-admin/format';
 import { supportReference } from '../../ui/ErrorReference';
 
 type AuditRecord = Schema<'AuditRecord'>;
@@ -35,12 +36,11 @@ function revisionText(record: AuditRecord): string | null {
   return `revision ${record.beforeRevision} to ${record.afterRevision ?? 'none'}`;
 }
 
-function detailText(value: unknown): string {
-  if (value === null || value === undefined) return 'none';
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-    return String(value);
-  }
-  return JSON.stringify(value);
+/** A recorded detail in words: a reference is "Recorded" (it stays in the audit), an instant local. */
+function detailText(value: unknown, zone: string | null): string {
+  if (typeof value === 'string' && UUID_PATTERN.test(value)) return 'Recorded';
+  if (typeof value === 'string' && /^[a-z]+(?:_[a-z]+)+$/u.test(value)) return codeLabel(value);
+  return formatScalar(value, zone);
 }
 
 function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }) {
@@ -69,7 +69,7 @@ function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }
               {details.map(([key, value]) => (
                 <div key={key}>
                   <dt>{fieldLabel(key)}</dt>
-                  <dd>{detailText(value)}</dd>
+                  <dd>{detailText(value, zone)}</dd>
                 </div>
               ))}
             </dl>

@@ -139,7 +139,7 @@ function CapabilitiesCard() {
           query={capabilities}
           label="capability switches"
           isEmpty={(data) => data.items.length === 0}
-          empty={{ title: 'No capabilities', description: 'The API reports no switches.' }}
+          empty={{ title: 'No capabilities', description: 'The system reports no switches.' }}
         >
           {(data) => (
             <ul className="adm-switches" aria-label="Capability switches">

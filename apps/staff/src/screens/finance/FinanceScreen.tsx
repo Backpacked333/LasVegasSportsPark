@@ -33,6 +33,7 @@ import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
   REFUND_STATUS,
+  purposeWords,
 } from '../../features/registration-finance/labels';
 import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
@@ -250,7 +251,7 @@ function UnknownOutcomesCard({
                 <li key={a.id} className="fin-row" data-edge="warning">
                   <div className="fin-row-main">
                     <span className="row-title">
-                      Payment · {humanize(a.purpose)}
+                      Payment · {purposeWords(a.purpose)}
                       {a.provider ? ` · ${providerLabel(a.provider)}` : ''}
                     </span>
                     <span className="caption">
@@ -271,7 +272,7 @@ function UnknownOutcomesCard({
               {(refunds.data ?? []).slice(0, 6).map((r) => (
                 <li key={r.id} className="fin-row" data-edge="warning">
                   <div className="fin-row-main">
-                    <span className="row-title">Refund · {humanize(r.purpose)}</span>
+                    <span className="row-title">Refund · {purposeWords(r.purpose)}</span>
                     <span className="caption">
                       <StatusBadge {...REFUND_STATUS.unknown} />
                     </span>
@@ -481,7 +482,7 @@ function RefundsCard({ refunds }: { refunds: ApiPagesResult<Schema<'Refund'>> })
                 <li key={r.id} className="fin-row">
                   <div className="fin-row-main">
                     <span className="row-title">
-                      {formatMoney(r.amountMinor, r.currency)} · {humanize(r.purpose)}
+                      {formatMoney(r.amountMinor, r.currency)} · {purposeWords(r.purpose)}
                     </span>
                     <span className="caption">{r.reason}</span>
                   </div>

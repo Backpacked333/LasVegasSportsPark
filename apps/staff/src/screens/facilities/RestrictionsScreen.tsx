@@ -14,6 +14,7 @@
  *   second approver is needed, is not decided (DEC-001); the API answers ACCESS_DENIED when the
  *   viewer may not.
  */
+import { codeLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -328,7 +329,7 @@ function RestrictionList({ facility }: { facility: FacilityContext }) {
           <option value="">All</option>
           {(Object.keys(RESTRICTION_BADGE) as RestrictionStatus[]).map((s) => (
             <option key={s} value={s}>
-              {s}
+              {codeLabel(s)}
             </option>
           ))}
         </select>

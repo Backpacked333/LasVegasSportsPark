@@ -505,9 +505,9 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const select = await within(form).findByLabelText('Responsible manager (staff directory)');
     expect(select).toHaveValue(MANAGER_ID);
     await user.selectOptions(select, OTHER);
-    expect(within(form).getByLabelText(/^Responsible manager \(person reference\)/)).toHaveValue(
-      OTHER,
-    );
+    // A listed staff member reads by name; no reference is shown (walkthrough wording).
+    expect(within(form).queryByLabelText(/^Responsible manager \(person reference\)/)).toBeNull();
+    expect(within(form).queryByDisplayValue(OTHER)).toBeNull();
     expect(
       within(form).getByRole('option', { name: 'Jo Park (league manager, front desk)' }),
     ).toBeVisible();
@@ -533,7 +533,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
     const form = await screen.findByRole('form', { name: 'Offering configuration' });
     expect(
-      await within(form).findByText(/The staff directory is not available \(ACCESS_DENIED\)/),
+      await within(form).findByText(/The staff directory is not available to you/),
     ).toBeInTheDocument();
     expect(within(form).queryByLabelText('Responsible manager (staff directory)')).toBeNull();
     expect(within(form).getByLabelText(/^Responsible manager \(person reference\)/)).toHaveValue(

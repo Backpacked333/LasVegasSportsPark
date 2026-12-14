@@ -519,7 +519,7 @@ function TeamColumns({
           <StatusBadge tone="neutral" label="No approved teams yet" />
           <p className="caption">
             Approved team entries of this season appear here as columns. Entrants can still be
-            selected to see the API&apos;s candidate teams.
+            selected to see the system&apos;s candidate teams.
           </p>
         </div>
       ) : (

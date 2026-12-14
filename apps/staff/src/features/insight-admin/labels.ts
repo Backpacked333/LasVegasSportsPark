@@ -159,6 +159,19 @@ export interface Badge {
 
 const badge = (tone: StatusTone, label: string): Badge => ({ tone, label });
 
+/**
+ * A status filter's options from a badge map: the value is the state the API filters by, the
+ * label is the badge's words in sentence case ("Ready"), never the raw state (walkthrough wording).
+ */
+export function badgeOptions(
+  badges: Readonly<Record<string, Badge>>,
+): { value: string; label: string }[] {
+  return Object.entries(badges).map(([value, { label }]) => ({
+    value,
+    label: `${label[0]!.toUpperCase()}${label.slice(1)}`,
+  }));
+}
+
 export const EXPORT_BADGES: Record<Schema<'ReportExportStatus'>, Badge> = {
   ready: badge('success', 'ready'),
   downloaded: badge('neutral', 'downloaded'),
@@ -250,9 +263,46 @@ export const ENTITY_TYPE_LABELS: Record<Schema<'ImportEntityType'>, string> = {
 export const ENTITY_TYPES = Object.keys(ENTITY_TYPE_LABELS) as Schema<'ImportEntityType'>[];
 
 export const AUTHORITY_BASIS_BADGES: Record<Schema<'AuthorityResolution'>['basis'], Badge> = {
-  assignment: badge('info', 'assignment'),
-  default: badge('neutral', 'default'),
+  assignment: badge('info', 'assigned'),
+  default: badge('neutral', 'no assignment'),
   conflict: badge('danger', 'conflict'),
+};
+
+/** The system that writes a record category during transition, in words (never `sportspark`). */
+const SYSTEM_LABELS: Readonly<Record<Schema<'AuthoritativeSystem'>, string>> = {
+  legacy: 'Previous system',
+  sportspark: 'Sportspark',
+};
+
+export function systemLabel(system: string): string {
+  return SYSTEM_LABELS[system as Schema<'AuthoritativeSystem'>] ?? sourceSystemLabel(system);
+}
+
+/**
+ * A migration source system in words: "legacy-registration" -> "Legacy registration", the
+ * platform's own identifier as its name (walkthrough wording). The identifier stays on the element.
+ */
+export function sourceSystemLabel(source: string): string {
+  if (source === 'sportspark') return 'Sportspark';
+  const words = source.replace(/[-_.]+/gu, ' ').trim();
+  return words ? `${words[0]!.toUpperCase()}${words.slice(1)}` : 'Not recorded';
+}
+
+/** Policy kinds in words (walkthrough wording: never `booking_terms` or `tax_fee`). */
+export const POLICY_KIND_LABELS: Record<Schema<'PolicyKind'>, string> = {
+  eligibility: 'Eligibility',
+  cancellation: 'Cancellation',
+  refund: 'Refunds',
+  discount: 'Discounts',
+  waitlist: 'Waitlist',
+  hold: 'Holds',
+  approval: 'Approvals',
+  form: 'Forms',
+  overpayment: 'Overpayments',
+  installment: 'Installments',
+  booking_terms: 'Booking terms',
+  tax_fee: 'Taxes and fees',
+  waiver: 'Waivers',
 };
 
 export const POLICY_BADGES: Record<Schema<'PolicyApprovalStatus'>, Badge> = {

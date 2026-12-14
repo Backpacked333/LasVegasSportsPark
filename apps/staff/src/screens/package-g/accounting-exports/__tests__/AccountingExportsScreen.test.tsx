@@ -126,7 +126,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
       name: 'Accounts without an approved mapping',
     });
     expect(
-      within(accounts).getByRole('link', { name: 'Propose a mapping for taxes_payable' }),
+      within(accounts).getByRole('link', { name: 'Propose a mapping for Taxes payable' }),
     ).toHaveAttribute('href', `${BASE}/mappings?propose=taxes_payable`);
     const call = app.fake.requests.find(
       (r) => r.method === 'POST' && r.route === '/accounting-export-batches',
@@ -202,11 +202,11 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(BATCH_PATH));
     const table = await screen.findByRole('table', { name: 'Batch lines' });
-    expect(within(table).getByText('Cash on hand (cash_on_hand) to 1000-CASH')).toBeInTheDocument();
+    expect(within(table).getByText('Cash on hand to 1000-CASH')).toBeInTheDocument();
     expect(within(table).getByText('in this export')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Submit the batch' }));
     expect(await screen.findByText('Accepted by the accounting connection')).toBeInTheDocument();
-    expect(screen.getByText(/Reference: ACC-REF-1/)).toBeInTheDocument();
+    expect(screen.getByText(/Reference in the accounting system: ACC-REF-1/)).toBeInTheDocument();
     const call = app.fake.requests.find(
       (r) => r.route === '/accounting-export-batches/{id}/submit',
     );
@@ -381,14 +381,14 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(`${BASE}/mappings?propose=taxes_payable`));
     const unmapped = await screen.findByRole('list', { name: 'Unmapped ledger accounts' });
-    expect(within(unmapped).getByText('Taxes payable (taxes_payable)')).toBeInTheDocument();
-    expect(within(unmapped).queryByText('Point-of-sale revenue (pos_revenue)')).toBeNull();
+    expect(within(unmapped).getByText('Taxes payable')).toBeInTheDocument();
+    expect(within(unmapped).queryByText('Point-of-sale revenue')).toBeNull();
     const form = screen.getByRole('form', { name: 'Propose a mapping' });
     expect(within(form).getByLabelText(/^Ledger account/)).toHaveValue('taxes_payable');
     await user.type(within(form).getByLabelText(/^External account/), '2200-TAX');
     await user.click(within(form).getByRole('button', { name: 'Propose the mapping' }));
     expect(await within(form).findByRole('status')).toHaveTextContent(
-      'Mapping of taxes_payable proposed. Another person approves it.',
+      'Mapping of Taxes payable proposed. Another person approves it.',
     );
     const call = app.fake.requests.find(
       (r) => r.method === 'POST' && r.route === '/accounting-mappings',
@@ -434,10 +434,10 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
       ).toBeInTheDocument(),
     );
     expect(
-      within(list).queryByRole('button', { name: 'Approve the mapping of fees_payable' }),
+      within(list).queryByRole('button', { name: 'Approve the mapping of Fees payable' }),
     ).toBeNull();
     await user.click(
-      within(list).getByRole('button', { name: 'Approve the mapping of taxes_payable' }),
+      within(list).getByRole('button', { name: 'Approve the mapping of Taxes payable' }),
     );
     expect(await within(list).findByTestId('state-validation')).toHaveTextContent(
       'Another person approves this',
@@ -456,9 +456,11 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     render(app.at(`${BASE}/mappings`));
     const list = await screen.findByRole('list', { name: 'Account mappings' });
     await user.click(
-      within(list).getByRole('button', { name: 'Retire the mapping of pos_revenue' }),
+      within(list).getByRole('button', { name: 'Retire the mapping of Point-of-sale revenue' }),
     );
-    const form = within(list).getByRole('form', { name: 'Retire the mapping of pos_revenue' });
+    const form = within(list).getByRole('form', {
+      name: 'Retire the mapping of Point-of-sale revenue',
+    });
     expect(form).toHaveTextContent('entries on this account are not exported');
     await user.type(within(form).getByLabelText(/^Reason/), 'Chart of accounts changed');
     await user.click(within(form).getByRole('button', { name: 'Retire it' }));

@@ -35,7 +35,6 @@ import {
 import {
   formatInstant,
   humanize,
-  idList,
   inputZoneHint,
   readZonedInput,
 } from '../../features/operations/format';
@@ -92,6 +91,8 @@ export interface ComposerDefaults {
   /** People whose receive-messages holders (and adult selves) are addressed. */
   subjectPersonIds?: string[];
   teamEntryIds?: string[];
+  /** Team names by team entry, when the caller has them (shown instead of a reference). */
+  teamNames?: Readonly<Record<string, string>>;
   subject?: { type: string; id: string };
 }
 
@@ -122,9 +123,14 @@ export function Composer({
   const [kind, setKind] = useState<Kind>('staff_broadcast');
   const [category, setCategory] = useState<Category | ''>('');
   const [roles, setRoles] = useState<StaffRole[]>([]);
-  const [teamEntries, setTeamEntries] = useState((defaults.teamEntryIds ?? []).join('\n'));
-  const [subjects, setSubjects] = useState((defaults.subjectPersonIds ?? []).join('\n'));
-  const [persons, setPersons] = useState('');
+  // The audience is chosen by name (teams picker, person search) and kept as record ids for the
+  // command (walkthrough wording: people never type or read record ids, SPK-COMMS-001).
+  const [teamEntries, setTeamEntries] = useState<string[]>(() => unique(defaults.teamEntryIds));
+  const [teamNames, setTeamNames] = useState<Record<string, string>>(() => ({
+    ...defaults.teamNames,
+  }));
+  const [subjects, setSubjects] = useState<string[]>(() => unique(defaults.subjectPersonIds));
+  const [persons, setPersons] = useState<string[]>([]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [before, setBefore] = useState('');
@@ -140,9 +146,9 @@ export function Composer({
   const submit = () => {
     const audience = {
       staffRoles: roles,
-      teamEntryIds: idList(teamEntries),
-      subjectPersonIds: idList(subjects),
-      personIds: idList(persons),
+      teamEntryIds: teamEntries,
+      subjectPersonIds: subjects,
+      personIds: persons,
       facilityId: facility.facilityId,
     };
     const next: Record<string, string> = {};
@@ -189,9 +195,9 @@ export function Composer({
   // SPK-COMMS-006: the live count needs the audience and the category the message is sent in.
   const liveAudience = {
     staffRoles: roles,
-    teamEntryIds: idList(teamEntries),
-    subjectPersonIds: idList(subjects),
-    personIds: idList(persons),
+    teamEntryIds: teamEntries,
+    subjectPersonIds: subjects,
+    personIds: persons,
     facilityId: facility.facilityId,
   };
   const named =
@@ -212,9 +218,9 @@ export function Composer({
 
   const audienceParts = audienceSummary({
     roles,
-    teamEntries: idList(teamEntries).length,
-    subjects: idList(subjects).length,
-    persons: idList(persons).length,
+    teamEntries: teamEntries.length,
+    subjects: subjects.length,
+    persons: persons.length,
   });
 
   return (
@@ -256,46 +262,40 @@ export function Composer({
             <AddPeople
               onAdd={(as, id) =>
                 as === 'participant'
-                  ? setSubjects((prev) => appendId(prev, id))
-                  : setPersons((prev) => appendId(prev, id))
+                  ? setSubjects((prev) => withId(prev, id))
+                  : setPersons((prev) => withId(prev, id))
               }
             />
             <TeamsPicker
-              chosen={idList(teamEntries)}
-              onAdd={(ids) =>
-                setTeamEntries((prev) => ids.reduce((list, id) => appendId(list, id), prev))
-              }
+              chosen={teamEntries}
+              onAdd={(teams) => {
+                setTeamEntries((prev) => teams.reduce((list, t) => withId(list, t.id), prev));
+                setTeamNames((prev) => ({
+                  ...prev,
+                  ...Object.fromEntries(teams.map((t) => [t.id, t.name])),
+                }));
+              }}
             />
             <div className="cm-ids">
-              <TextAreaField
-                label="Team entries (record ids, one per line)"
-                value={teamEntries}
-                onChange={setTeamEntries}
-                rows={2}
-                hint="Members of each team entry, and the guardians of child members."
+              <ChosenTeams
+                ids={teamEntries}
+                names={teamNames}
+                onRemove={(id) => setTeamEntries((prev) => prev.filter((x) => x !== id))}
                 error={apiErrors['audience.teamEntryIds']}
               />
-              <div>
-                <TextAreaField
-                  label="Participants (record ids, one per line)"
-                  value={subjects}
-                  onChange={setSubjects}
-                  rows={2}
-                  hint="Reaches the people who currently hold permission to receive messages about each participant."
-                  error={apiErrors['audience.subjectPersonIds']}
-                />
-                <ChosenNames ids={idList(subjects)} label="Participants" />
-              </div>
-              <div>
-                <TextAreaField
-                  label="Named people (record ids, one per line)"
-                  value={persons}
-                  onChange={setPersons}
-                  rows={2}
-                  error={apiErrors['audience.personIds']}
-                />
-                <ChosenNames ids={idList(persons)} label="Named people" />
-              </div>
+              <ChosenPeople
+                label="Participants"
+                hint="Reaches the people who currently hold permission to receive messages about each participant."
+                ids={subjects}
+                onRemove={(id) => setSubjects((prev) => prev.filter((x) => x !== id))}
+                error={apiErrors['audience.subjectPersonIds']}
+              />
+              <ChosenPeople
+                label="Named people"
+                ids={persons}
+                onRemove={(id) => setPersons((prev) => prev.filter((x) => x !== id))}
+                error={apiErrors['audience.personIds']}
+              />
             </div>
             {problems.audience || apiErrors.audience ? (
               <span className="error-text" role="alert">
@@ -546,9 +546,12 @@ function RecentSends() {
   );
 }
 
-function appendId(list: string, id: string): string {
-  const ids = idList(list);
-  return ids.includes(id) ? list : [...ids, id].join('\n');
+function unique(ids: readonly string[] | undefined): string[] {
+  return [...new Set(ids ?? [])];
+}
+
+function withId(list: readonly string[], id: string): string[] {
+  return list.includes(id) ? [...list] : [...list, id];
 }
 
 /** Find a person (names only) and add them as a participant or a named recipient. */
@@ -585,17 +588,91 @@ function AddPeople({ onAdd }: { onAdd: (as: 'participant' | 'person', id: string
   );
 }
 
-/** Names of the people already in a list (never contact details, SPK-COMMS-006). */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function ChosenNames({ ids: all, label }: { ids: string[]; label: string }) {
-  // Only well-formed ids are asked for; anything else is the API's validation answer at compose.
-  const ids = all.filter((id) => UUID.test(id));
-  const names = usePersonNames(ids);
-  if (ids.length === 0) return null;
+/** The teams in the audience, by name, each removable (never a record id, SPK-COMMS-006). */
+function ChosenTeams({
+  ids,
+  names,
+  onRemove,
+  error,
+}: {
+  ids: readonly string[];
+  names: Readonly<Record<string, string>>;
+  onRemove: (id: string) => void;
+  error?: string;
+}) {
   return (
-    <p className="caption" aria-label={`${label} chosen`}>
-      {label}: {ids.map((id) => nameOf(names, id)).join('; ')}
-    </p>
+    <div className="ops-field">
+      <span>Teams</span>
+      <span className="caption">Members of each team, and the guardians of child members.</span>
+      {ids.length === 0 ? (
+        <span className="caption">No teams chosen. Add them by season and division above.</span>
+      ) : (
+        <ul className="list" aria-label="Teams chosen">
+          {ids.map((id) => {
+            const name = names[id] ?? 'A team (name not available to you)';
+            return (
+              <li key={id} data-team-entry-id={id}>
+                <span>{name}</span>{' '}
+                <Button
+                  variant="secondary"
+                  className="button-sm"
+                  aria-label={`Remove ${name}`}
+                  onClick={() => onRemove(id)}
+                >
+                  Remove
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {error ? <span className="error-text">{error}</span> : null}
+    </div>
+  );
+}
+
+/** People in the audience, by name, each removable (never contact details, SPK-COMMS-006). */
+function ChosenPeople({
+  label,
+  hint,
+  ids,
+  onRemove,
+  error,
+}: {
+  label: string;
+  hint?: string;
+  ids: readonly string[];
+  onRemove: (id: string) => void;
+  error?: string;
+}) {
+  const names = usePersonNames([...ids]);
+  return (
+    <div className="ops-field">
+      <span>{label}</span>
+      {hint ? <span className="caption">{hint}</span> : null}
+      {ids.length === 0 ? (
+        <span className="caption">Nobody chosen. Find people by name above.</span>
+      ) : (
+        <ul className="list" aria-label={`${label} chosen`}>
+          {ids.map((id) => {
+            const name = nameOf(names, id);
+            return (
+              <li key={id} data-person-id={id}>
+                <span>{name}</span>{' '}
+                <Button
+                  variant="secondary"
+                  className="button-sm"
+                  aria-label={`Remove ${name} from ${label.toLowerCase()}`}
+                  onClick={() => onRemove(id)}
+                >
+                  Remove
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {error ? <span className="error-text">{error}</span> : null}
+    </div>
   );
 }

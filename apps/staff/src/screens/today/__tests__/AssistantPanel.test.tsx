@@ -211,7 +211,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     const card = await within(panel).findByRole('listitem', {
       name: 'Tell U12 families about the pitch change',
     });
-    expect(within(card).getByText('Status: proposed')).toBeInTheDocument();
+    expect(within(card).getByText('Waiting for review')).toBeInTheDocument();
     expect(within(card).getByText('Changes records when applied')).toBeInTheDocument();
     const command = within(card).getByLabelText('Command to apply');
     expect(within(command).getByText('communications.send')).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     await user.click(within(card).getByRole('button', { name: /^Approve recommendation/ }));
     expect(await within(card).findByText('Recommendation approved.')).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: /^Apply recommendation/ }));
-    expect(await within(card).findByText('Apply applied.')).toBeInTheDocument();
+    expect(await within(card).findByText('Applied.')).toBeInTheDocument();
     const approve = app.fake.requests.find((r) => r.route === '/recommendations/{id}/approve');
     const apply = app.fake.requests.find((r) => r.route === '/recommendations/{id}/apply');
     expect(approve?.body).toEqual({ expectedRevision: 2 });
@@ -350,7 +350,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     const answer = await within(panel).findByRole('list', { name: 'Proposals from this answer' });
     await user.click(within(answer).getByRole('button', { name: /^Approve recommendation/ }));
     const awaiting = within(panel).getByRole('list', { name: 'Recommendations awaiting review' });
-    await waitFor(() => expect(within(awaiting).getByText('Status: approved')).toBeInTheDocument());
+    await waitFor(() => expect(within(awaiting).getByText('Approved')).toBeInTheDocument());
     expect(within(awaiting).queryByRole('button', { name: /^Approve recommendation/ })).toBeNull();
   });
 
@@ -491,7 +491,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
     expect(
       await within(panel).findByText(
-        'Outcome recorded for “Tell U12 families about the pitch change”. Recommendation applied; apply applied.',
+        'Outcome recorded for “Tell U12 families about the pitch change”: applied.',
       ),
     ).toBeInTheDocument();
     // The settled recommendation left "Awaiting review" after the lists were re-read.
@@ -507,7 +507,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     );
     expect(
       within(panel).getByText(
-        'Outcome recorded for “Tell U12 families about the pitch change”. Recommendation applied; apply applied.',
+        'Outcome recorded for “Tell U12 families about the pitch change”: applied.',
       ),
     ).toBeInTheDocument();
     expect(within(panel).getByRole('status')).toHaveTextContent(/Outcome recorded/);

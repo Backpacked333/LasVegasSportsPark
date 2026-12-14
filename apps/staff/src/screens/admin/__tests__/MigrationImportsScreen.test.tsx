@@ -60,7 +60,10 @@ describe('SCR-S-48 MigrationImportsScreen', () => {
     const [applied, received] = within(list).getAllByRole('listitem') as HTMLElement[];
     expect(within(applied!).getByText('applied')).toBeInTheDocument();
     expect(within(applied!).getByText(/transformation staging-v1\.0/)).toBeInTheDocument();
-    expect(within(applied!).getByText(`Checksum ${'c'.repeat(64)}`)).toBeInTheDocument();
+    const fingerprint = within(applied!).getByTestId('batch-fingerprint');
+    expect(fingerprint).toHaveAttribute('data-checksum', 'c'.repeat(64));
+    expect(fingerprint).toHaveTextContent('Contents sealed');
+    expect(within(applied!).queryByText(new RegExp('c'.repeat(64)))).toBeNull();
     expect(
       within(applied!).getByText(/2 created, 0 matched, 0 updated, 1 skipped, 0 exceptions/),
     ).toBeInTheDocument();

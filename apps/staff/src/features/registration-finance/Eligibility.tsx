@@ -5,7 +5,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { formatDate, formatInstant, humanize, shortRef } from './format';
+import { formatDate, formatInstant, humanize } from './format';
 import { severityBadge } from './labels';
 import { actorWords } from '../../ui/codes';
 
@@ -38,9 +38,10 @@ export function EligibilityView({
               : 'Not eligible'
           }
         />{' '}
-        <span className="caption">
-          Policy {result.policyVersionId ? shortRef(result.policyVersionId) : 'none'}; reference
-          date {formatDate(result.referenceDate)}; evaluated {formatInstant(result.evaluatedAt)}
+        <span className="caption" data-policy-version-id={result.policyVersionId ?? undefined}>
+          {result.policyVersionId ? 'Checked against the approved policy' : 'No policy applies'};
+          reference date {formatDate(result.referenceDate)}; evaluated{' '}
+          {formatInstant(result.evaluatedAt)}
         </span>
       </span>
       {result.reasons.length > 0 ? (

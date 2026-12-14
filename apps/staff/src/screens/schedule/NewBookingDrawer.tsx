@@ -391,7 +391,7 @@ export function NewBookingDrawer({
       footer={
         booked ? (
           <div className="nb-foot">
-            <Button variant="secondary" disabled title="Proposed: pay links are not in the API yet">
+            <Button variant="secondary" disabled title="Proposed: pay links are not available yet">
               <Icon name="sms" size={18} />
               Text a pay link
             </Button>
@@ -407,13 +407,13 @@ export function NewBookingDrawer({
               <Button onClick={onClose}>Done</Button>
             )}
             <p className="caption nb-foot-note">
-              ◷ A pay link that keeps the hold is proposed. A card on file is not in the API: take
+              ◷ A pay link that keeps the hold is proposed. A card on file is not available: take
               the card at checkout.
             </p>
           </div>
         ) : (
           <div className="nb-foot">
-            <Button variant="secondary" disabled title="Proposed: pay links are not in the API yet">
+            <Button variant="secondary" disabled title="Proposed: pay links are not available yet">
               <Icon name="sms" size={18} />
               Text a pay link
             </Button>
@@ -668,7 +668,7 @@ export function NewBookingDrawer({
           <div className="nb-field">
             <span>Add-ons</span>
             <span className="proposed-tag">
-              ◷ Proposed: extras on a booking are not in the API yet
+              ◷ Proposed: extras on a booking are not available yet
             </span>
           </div>
           <dl className="nb-price">

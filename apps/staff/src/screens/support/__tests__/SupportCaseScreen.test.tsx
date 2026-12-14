@@ -291,7 +291,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     expect(within(facts).getByText('staff')).toBeInTheDocument();
     // The related checkout is in recovery: shown beside the case.
     const related = screen.getByRole('list', { name: 'Related records' });
-    expect(await within(related).findByText('State: recovery required')).toBeInTheDocument();
+    expect(await within(related).findByText('Recovery required')).toBeInTheDocument();
     // The origin exception and its own status.
     expect(await screen.findByText('Exception status: open')).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Case history' });
@@ -364,7 +364,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     await user.selectOptions(within(panel).getByLabelText(/^Resolution$/), 'information_provided');
     await user.type(within(panel).getByLabelText(/Resolution summary/), 'Explained the hold');
     await user.click(within(panel).getByRole('button', { name: 'Resolve' }));
-    expect(await within(panel).findByText('Case updated. State: resolved.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Case updated: resolved.')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/transition');
     expect(post?.body).toEqual({
       event: 'resolve',
@@ -409,7 +409,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
       'Finance owns the recovery',
     );
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(await within(panel).findByText('Case updated. State: closed.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Case updated: closed.')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/transition');
     expect(post?.body).toEqual({
       event: 'close',
@@ -465,7 +465,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     );
     await user.type(within(panel).getByLabelText(/Why the case may end now/), 'Refund reconciled');
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(await within(panel).findByText('Case updated. State: closed.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Case updated: closed.')).toBeInTheDocument();
     const posts = app.fake.requests.filter((r) => r.route === '/cases/{id}/transition');
     expect(posts[0]?.body).toEqual({ event: 'close', expectedRevision: 3 });
     expect(posts[1]?.body).toEqual({
@@ -664,9 +664,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     const panel = await screen.findByRole('region', { name: 'Status' });
     await within(panel).findByRole('list', { name: 'Records still in recovery' });
     await user.click(within(panel).getByRole('button', { name: 'Wait for the customer' }));
-    expect(
-      await within(panel).findByText('Case updated. State: waiting customer.'),
-    ).toBeInTheDocument();
+    expect(await within(panel).findByText('Case updated: waiting customer.')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/transition');
     expect(post?.body).toEqual({ event: 'wait_customer', expectedRevision: 3 });
   });

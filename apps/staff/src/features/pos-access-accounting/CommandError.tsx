@@ -17,6 +17,12 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError as FinanceCommandError } from '../registration-finance/CommandError';
 import { formatMoney } from '../registration-finance/format';
 import { ledgerAccountLabel } from './labels';
+import { codeLabel } from '../../ui/codes';
+
+/** A charge policy named by its key ("tax_fee.city_tax") in words: "The City tax policy". */
+function policyWords(key: string | null | undefined): string {
+  return key ? `The ${codeLabel(key).toLowerCase()} policy` : 'A charge policy';
+}
 import { ErrorReference } from '../../ui/ErrorReference';
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -85,15 +91,15 @@ const EXPLAINED: Readonly<Record<string, (error: ApiError, ctx: Context) => Expl
   }),
   CHARGE_POLICY_NOT_APPROVED: (e) => ({
     title: 'A tax or fee of this product is not approved',
-    advice: `${detailString(e, 'policyKey') ?? 'A charge policy'} has no approved version in effect. Nothing was added. Finance approves the tax or fee, or the product is changed.`,
+    advice: `${policyWords(detailString(e, 'policyKey'))} has no approved version in effect. Nothing was added. Finance approves the tax or fee, or the product is changed.`,
   }),
   CHARGE_POLICY_INVALID: (e) => ({
     title: 'A tax or fee of this product cannot be applied',
-    advice: `${detailString(e, 'policyKey') ?? 'A charge policy'} is not a valid approved tax or fee. Ask finance to correct it.`,
+    advice: `${policyWords(detailString(e, 'policyKey'))} is not a valid approved tax or fee. Ask finance to correct it.`,
   }),
   CHARGE_POLICY_CURRENCY_MISMATCH: (e) => ({
     title: 'A fixed fee is in another currency',
-    advice: `${detailString(e, 'policyKey') ?? 'A charge policy'} is a fixed amount in another currency than the sale.`,
+    advice: `${policyWords(detailString(e, 'policyKey'))} is a fixed amount in another currency than the sale.`,
   }),
   TENDER_EXCEEDS_REMAINING: (e, ctx) => ({
     title: 'The tender exceeds what remains to be paid',
@@ -217,12 +223,12 @@ const EXPLAINED: Readonly<Record<string, (error: ApiError, ctx: Context) => Expl
         another person approves it, then prepare again.
         <ul aria-label="Accounts without an approved mapping">
           {detailStrings(e, 'accounts').map((account) => (
-            <li key={account}>
+            <li key={account} data-ledger-account={account}>
               {ledgerAccountLabel(account)}:{' '}
               <Link
                 to={`/finance/accounting-exports/mappings?propose=${encodeURIComponent(account)}`}
               >
-                Propose a mapping for {account}
+                Propose a mapping for {ledgerAccountLabel(account)}
               </Link>
             </li>
           ))}

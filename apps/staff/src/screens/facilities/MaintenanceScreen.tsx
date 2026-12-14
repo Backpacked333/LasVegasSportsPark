@@ -17,6 +17,7 @@
  * Offline: read-only with the age of what is shown; reporting, evidence and edits need a connection
  * (no queued evidence upload is offered).
  */
+import { codeLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -216,7 +217,7 @@ function TaskList({ facility }: { facility: FacilityContext }) {
             <option value="">Any</option>
             {SEVERITIES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {codeLabel(s)}
               </option>
             ))}
           </select>

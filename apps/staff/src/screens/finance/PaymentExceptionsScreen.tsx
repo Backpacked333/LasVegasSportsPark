@@ -29,6 +29,7 @@ import {
   EXCEPTION_STATUS,
   PAYMENT_STATUS,
   PROVIDER_EVENT_STATUS,
+  purposeLabel,
 } from '../../features/registration-finance/labels';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
 import { PENDING } from '../../features/registration-finance/pending';
@@ -139,7 +140,7 @@ function ExceptionRow({ exception }: { exception: OperationalException }) {
         ) : (
           <span className="caption">
             The affected {exception.affected ? humanize(exception.affected.type) : 'record'} has no
-            read in the API.
+            read in the system.
           </span>
         )}
       </div>
@@ -304,7 +305,7 @@ function AttemptsView() {
           value={purpose}
           placeholder="Every purpose"
           onChange={(v) => setPurpose(v as Purpose | '')}
-          options={PURPOSES.map((p) => ({ value: p, label: humanize(p) }))}
+          options={PURPOSES.map((p) => ({ value: p, label: purposeLabel(p) }))}
         />
         <PersonReferenceField
           label="Payer reference"

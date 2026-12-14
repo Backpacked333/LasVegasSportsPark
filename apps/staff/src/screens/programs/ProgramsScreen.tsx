@@ -594,8 +594,8 @@ export function ProgramsScreen() {
           <LoadMore pages={programs} label="programs" />
           {capacity.moreOfferings ? (
             <p className="caption">
-              Capacity is summed over the first 200 offerings the API listed; open a program for all
-              of its offerings.
+              Capacity is summed over the first 200 offerings the system listed; open a program for
+              all of its offerings.
             </p>
           ) : null}
         </div>

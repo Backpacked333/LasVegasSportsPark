@@ -216,19 +216,30 @@ const INVITATION_BADGE: Record<StaffInvitation['status'], { tone: StatusTone; la
 const ROLE_OPTIONS = STAFF_ROLES.map((role) => ({ value: role, label: roleLabel(role) }));
 
 function IssuedToken({ issued }: { issued: StaffInvitationIssued }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  // The invitation's reference is what acceptance looks it up by, not words for the screen
+  // (walkthrough wording): it stays on the element and goes with the code when it is copied.
+  const copy = () => {
+    const text = `Invitation ${issued.id}\nOne-time code ${issued.token}`;
+    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+    if (!clipboard) {
+      setCopied('Copying is not available in this browser; read the code out instead.');
+      return;
+    }
+    void clipboard.writeText(text).then(
+      () => setCopied('Copied: the invitation and its code are ready to paste for them.'),
+      () => setCopied('Could not copy; read the code out instead.'),
+    );
+  };
   return (
-    <div className="ia-issued" role="status">
+    <div className="ia-issued" role="status" data-invitation-id={issued.id}>
       <StatusBadge tone="pending" label={`Invitation pending for ${issued.recipientEmail}`} />
       <p className="caption" data-decisions="DEC-012 DEC-062">
-        No messaging channel is approved yet, so nothing is sent automatically. Hand the invitation
-        reference and one-time code to {issued.recipientEmail}; the code is shown only now. They
-        accept signed in with that verified email address, until {formatInstant(issued.expiresAt)}.
+        No messaging channel is approved yet, so nothing is sent automatically. Copy the invitation
+        and hand it to {issued.recipientEmail}; the code is shown only now. They accept signed in
+        with that verified email address, until {formatInstant(issued.expiresAt)}.
       </p>
       <dl className="ia-dl">
-        <dt>Invitation reference</dt>
-        <dd>
-          <code>{issued.id}</code>
-        </dd>
         <dt>One-time code</dt>
         <dd>
           <code className="ia-token" data-testid="invitation-token">
@@ -236,6 +247,10 @@ function IssuedToken({ issued }: { issued: StaffInvitationIssued }) {
           </code>
         </dd>
       </dl>
+      <Button variant="secondary" onClick={copy}>
+        Copy the invitation for them
+      </Button>
+      {copied ? <p className="caption">{copied}</p> : null}
     </div>
   );
 }

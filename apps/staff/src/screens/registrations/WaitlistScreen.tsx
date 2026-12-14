@@ -127,9 +127,9 @@ function OfferPlace({
       }}
     >
       <p className="caption">
-        The API offers a free place to the next waiting entry in priority order and holds it until
-        the offer expires. The expiry comes from the waitlist policy, pending a decision (owner:{' '}
-        {PENDING.waitlistOfferExpiry.owner}).
+        The system offers a free place to the next waiting entry in priority order and holds it
+        until the offer expires. The expiry comes from the waitlist policy, pending a decision
+        (owner: {PENDING.waitlistOfferExpiry.owner}).
       </p>
       <TextArea
         label="Reason for offering the place"
@@ -151,7 +151,7 @@ function OfferPlace({
         <p role="status">
           Offered.{' '}
           {made
-            ? `The place is held until ${formatInstant(made.expiresAt, zone)} (the API's expiry).`
+            ? `The place is held until ${formatInstant(made.expiresAt, zone)} (the system's expiry).`
             : `The entry is now ${WAITLIST_ENTRY_STATUS[offer.data.status].label}.`}
         </p>
       ) : null}

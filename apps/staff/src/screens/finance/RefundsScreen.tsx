@@ -11,6 +11,7 @@
  * Refund eligibility and amounts are pending DEC-009 (owner Finance): staff enter the amount; no
  * policy is computed here.
  */
+import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -165,7 +166,10 @@ export function RefundsScreen() {
                 items={[
                   ['Amount', formatMoney(data.amountMinor, data.currency)],
                   ['Still refundable', formatMoney(data.refundableMinor, data.currency)],
-                  ['Provider reference', data.providerReference ?? 'None recorded'],
+                  [
+                    'Provider reference',
+                    <ProviderReference key="ref" reference={data.providerReference} />,
+                  ],
                 ]}
               />
               <Link to={`/finance/payments/${data.id}`}>Open the payment attempt</Link>

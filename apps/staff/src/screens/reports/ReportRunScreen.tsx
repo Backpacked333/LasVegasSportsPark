@@ -37,7 +37,7 @@ function parameterText(
   if (key === 'facilityId' && typeof value === 'string') return `${label}: ${facilityName(value)}`;
   if (key === 'asOf' && typeof value === 'string')
     return `${label}: ${formatInstant(value, timeZone)}`;
-  return `${label}: ${formatScalar(value)}`;
+  return `${label}: ${formatScalar(value, timeZone)}`;
 }
 
 function sentence(text: string): string {
@@ -77,9 +77,13 @@ export function ReportRunScreen() {
               </dd>
               <dt>Reproducibility</dt>
               <dd>{POINT_IN_TIME_LABELS[data.pointInTime]}</dd>
-              <dt>Result digest</dt>
-              <dd className="ia-mono">{data.resultDigest}</dd>
-              <dt>Metric definition versions</dt>
+              {/* The digest is how a rerun is compared, not words (walkthrough wording): it stays on
+                  the element for support. */}
+              <dt>Integrity check</dt>
+              <dd data-testid="run-digest" data-digest={data.resultDigest}>
+                Recorded: a rerun of this report is compared against these figures
+              </dd>
+              <dt>Metric definitions cited</dt>
               <dd>{data.metricDefinitionIds.length}</dd>
               <dt>Parameters</dt>
               <dd>

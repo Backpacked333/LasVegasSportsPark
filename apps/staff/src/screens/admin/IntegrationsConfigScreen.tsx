@@ -38,38 +38,29 @@ import {
 } from '../../features/insight-admin/format';
 import {
   ADAPTER_KIND_LABELS,
+  badgeOptions,
+  decisionOwner,
   DECISIONS,
   EVIDENCE_LEVELS,
   FACILITY_STATUS_BADGES,
+  gateTitle,
   ORGANIZATION_STATUS_BADGES,
   POLICY_BADGES,
+  POLICY_KIND_LABELS,
   REGISTER_FIELD_LABELS,
-  SCENARIO_LABELS,
-  decisionOwner,
-  gateTitle,
   roleLabel,
+  SCENARIO_LABELS,
 } from '../../features/insight-admin/labels';
 import { AdminNav } from '../../features/insight-admin/nav';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
-import { decisionWords, providerLabel } from '../../ui/codes';
+import { codeLabel, decisionWords, providerLabel } from '../../ui/codes';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 type PolicyVersion = Schema<'PolicyVersion'>;
 
-const POLICY_KINDS: Schema<'PolicyKind'>[] = [
-  'eligibility',
-  'cancellation',
-  'refund',
-  'discount',
-  'waitlist',
-  'hold',
-  'approval',
-  'form',
-  'overpayment',
-  'installment',
-];
+const POLICY_KINDS = Object.keys(POLICY_KIND_LABELS) as Schema<'PolicyKind'>[];
 
 function ApiConnection() {
   const { services } = useApp();
@@ -79,7 +70,7 @@ function ApiConnection() {
       <h3 id="api-connection-title">API connection</h3>
       <InsightQueryBoundary
         query={health}
-        label="the API status"
+        label="the system status"
         empty={{ title: 'Not available', description: '' }}
       >
         {(data) => (
@@ -223,7 +214,8 @@ function ProviderGates() {
         isEmpty={(data) => data.gates.length === 0}
         empty={{
           title: 'No providers configured',
-          description: 'The API listed no provider-selection gate: it runs on test adapters only.',
+          description:
+            'The system listed no provider-selection gate: it runs on test adapters only.',
         }}
         deniedDescription="Reading the integration register is for the general manager and system administration."
       >
@@ -233,7 +225,7 @@ function ProviderGates() {
             <>
               <p className="caption" role="status">
                 {live.length === 0
-                  ? 'No provider is selected: the API runs against its test adapters only, and no production account exists.'
+                  ? 'No provider is selected: the system runs against its test adapters only, and no production account exists.'
                   : `${live.length} adapter${live.length === 1 ? '' : 's'} may serve production.`}
               </p>
               <ul className="list" aria-label="Provider-selection gates">
@@ -370,7 +362,7 @@ function PolicyApprovals({ policy }: { policy: PolicyVersion }) {
         <ul aria-label={`Approvals of ${policy.title}`}>
           {data.map((approval) => (
             <li key={approval.id}>
-              {approval.decision} {formatInstant(approval.occurredAt)}
+              {codeLabel(approval.decision)} {formatInstant(approval.occurredAt)}
               {approval.reason ? `: ${approval.reason}` : ''}
             </li>
           ))}
@@ -387,11 +379,12 @@ function PolicyRow({ policy }: { policy: PolicyVersion }) {
     <li aria-labelledby={`policy-${policy.id}`}>
       <div className="row-text">
         <span className="row-title" id={`policy-${policy.id}`}>
-          {policy.title} · {policy.key} version {policy.version}
+          <span data-policy-key={policy.key}>{policy.title}</span> · version {policy.version}
         </span>
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
-          {policy.kind} · effective {formatInstant(policy.effectiveFrom)}
+          <span data-policy-kind={policy.kind}>{POLICY_KIND_LABELS[policy.kind]}</span> · effective{' '}
+          {formatInstant(policy.effectiveFrom)}
           {policy.effectiveTo ? ` to ${formatInstant(policy.effectiveTo)}` : ', open-ended'}
           {policy.approvedAt ? ` · approved ${formatInstant(policy.approvedAt)}` : ''}
           {policy.retiredAt
@@ -428,7 +421,7 @@ function PolicyVersions() {
             setCursors([null]);
           }}
           placeholder="All kinds"
-          options={POLICY_KINDS.map((k) => ({ value: k, label: k }))}
+          options={POLICY_KINDS.map((k) => ({ value: k, label: POLICY_KIND_LABELS[k] }))}
         />
         <SelectField
           label="Approval status"
@@ -438,7 +431,7 @@ function PolicyVersions() {
             setCursors([null]);
           }}
           placeholder="All statuses"
-          options={['draft', 'approved', 'retired'].map((s) => ({ value: s, label: s }))}
+          options={badgeOptions(POLICY_BADGES)}
         />
       </div>
       {cursors.map((cursor, index) => (

@@ -143,11 +143,42 @@ export function shortId(id: string): string {
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A scalar the API sent in a report row or reconciliation evidence, as plain text. */
-export function formatScalar(value: unknown): string {
+/** "Mar 3, 2026" for a YYYY-MM-DD calendar day (a facility-local day, no zone involved). */
+export function formatDay(date: string | null | undefined): string {
+  if (!date) return 'not recorded';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(date);
+  if (!match) return date;
+  const [, y, m, d] = match.map(Number) as [number, number, number, number];
+  return new Intl.DateTimeFormat(LOCALE, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** "Mar 3 to Mar 9, 2026"-style period of two calendar days, or one day when they are equal. */
+export function formatPeriod(from: string, to: string): string {
+  return from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`;
+}
+
+/** An ISO instant the API sent as a value ("2026-03-03T17:30:00.000Z"). */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/u;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
+
+/**
+ * A scalar the API sent in a report row or reconciliation evidence, as plain text. An instant is
+ * shown in the facility's time zone and a calendar day as a date (walkthrough wording, SPK-SCHED-008):
+ * never the raw ISO text.
+ */
+export function formatScalar(value: unknown, timeZone?: string | null): string {
   if (value === null || value === undefined) return 'none';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number') return formatCount(value);
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') {
+    if (ISO_INSTANT.test(value)) return formatInstant(value, timeZone);
+    if (ISO_DAY.test(value)) return formatDay(value);
+    return value;
+  }
   return JSON.stringify(value);
 }

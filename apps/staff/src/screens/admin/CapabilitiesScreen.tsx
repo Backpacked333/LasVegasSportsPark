@@ -50,7 +50,7 @@ import { personText, useDisplayNames, type DisplayNames } from '../../features/i
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { decisionWords, withoutCodes } from '../../ui/codes';
+import { areasWords, decisionWords, withoutCodes } from '../../ui/codes';
 
 import { PageHeader } from '../../ui/Page';
 type Capability = Schema<'Capability'>;
@@ -297,7 +297,9 @@ function CapabilityRow({ capability, names }: { capability: Capability; names: D
             ? ` Shaped by ${capability.relatedDecisions.length === 1 ? 'one other decision' : `${capability.relatedDecisions.length} other decisions`}, which never turn it on.`
             : ''}
         </span>
-        <span className="caption">Checked by: {capability.owningModules.join(', ')}</span>
+        <span className="caption" data-modules={capability.owningModules.join(' ')}>
+          Applies to {areasWords(capability.owningModules)}
+        </span>
         {capability.changedAt ? (
           <span className="caption">
             Last change {formatInstant(capability.changedAt)} following{' '}
@@ -387,7 +389,7 @@ export function CapabilitiesScreen() {
         isEmpty={(data) => data.items.length === 0}
         empty={{
           title: 'No capability switches',
-          description: 'The API listed no conditional capability for this organization.',
+          description: 'The system listed no conditional capability for this organization.',
         }}
         unavailableOffline={['turning a capability on or off']}
         deniedDescription="Reading the capability switches is for the general manager and system administration."

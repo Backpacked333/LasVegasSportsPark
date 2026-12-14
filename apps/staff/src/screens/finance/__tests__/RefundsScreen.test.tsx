@@ -14,11 +14,13 @@ import { createTestApp } from '../../../testing/test-app';
 import {
   ADULT_ID,
   CREDIT_ID,
+  OBLIGATION_ID,
   PAYMENT_ID,
   REFUND_ID,
   apiError,
   credit,
   nameRoutes,
+  obligation,
   ok,
   paymentDetail,
   peopleSearch,
@@ -484,7 +486,7 @@ describe('SCR-S-37 CreditsScreen', () => {
     expect(
       await screen.findByRole('heading', { name: 'Choose a credit owner' }),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/^Credit owner reference/), ADULT_ID);
+    await user.type(screen.getByLabelText(/^Whose credits/), ADULT_ID);
     const list = await screen.findByRole('list', { name: 'Credits' });
     const [pending, active] = within(list)
       .getAllByRole('listitem')
@@ -527,7 +529,7 @@ describe('SCR-S-37 CreditsScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/credits' && r.method === 'POST')).toBe(
       false,
     );
-    await user.type(f.getByLabelText(/^Owner reference/), ADULT_ID);
+    await user.type(f.getByLabelText(/^Credit for/), ADULT_ID);
     await user.type(f.getByLabelText(/^Credit amount/), '10');
     await user.type(f.getByLabelText(/^Credit currency/), 'USD');
     await user.type(f.getByLabelText(/^Expires at the end of/), '2027-06-30');
@@ -610,7 +612,7 @@ describe('SCR-S-37 CreditsScreen', () => {
       }),
     });
     render(app.at('/finance/credits'));
-    await user.type(await screen.findByLabelText(/^Credit owner reference/), ADULT_ID);
+    await user.type(await screen.findByLabelText(/^Whose credits/), ADULT_ID);
     await user.click(await screen.findByRole('button', { name: 'Load more credits' }));
     const list = screen.getByRole('list', { name: 'Credits' });
     await waitFor(() => expect(list.querySelectorAll(':scope > li')).toHaveLength(2));
@@ -631,10 +633,7 @@ describe('SCR-S-37 CreditsScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the credit owner' }),
     );
-    expect(screen.getByLabelText(/^Credit owner reference/)).toHaveAttribute(
-      'data-person-id',
-      ADULT_ID,
-    );
+    expect(screen.getByLabelText(/^Whose credits/)).toHaveAttribute('data-person-id', ADULT_ID);
     expect(await screen.findByRole('list', { name: 'Credits' })).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/credits')?.query).toMatchObject({
       ownerPersonId: ADULT_ID,
@@ -643,13 +642,15 @@ describe('SCR-S-37 CreditsScreen', () => {
     await user.click(screen.getByText('Issue a credit'));
     const form = screen.getByRole('form', { name: 'Issue a credit' });
     const f = within(form);
-    await user.clear(f.getByLabelText(/^Owner reference/));
-    const ownerFinder = f.getByRole('group', { name: 'Find the owner' });
-    await user.type(within(ownerFinder).getByLabelText(/^Find the owner/), 'Rivera{Enter}');
+    await user.clear(f.getByLabelText(/^Credit for/));
+    const ownerFinder = f.getByRole('group', { name: 'Find the credit holder' });
+    await user.type(within(ownerFinder).getByLabelText(/^Find the credit holder/), 'Rivera{Enter}');
     await user.click(
-      await within(ownerFinder).findByRole('button', { name: 'Use Sam Rivera as the owner' }),
+      await within(ownerFinder).findByRole('button', {
+        name: 'Use Sam Rivera as the credit holder',
+      }),
     );
-    expect(f.getByLabelText(/^Owner reference/)).toHaveAttribute('data-person-id', ADULT_ID);
+    expect(f.getByLabelText(/^Credit for/)).toHaveAttribute('data-person-id', ADULT_ID);
     expect(app.fake.requests.some((r) => r.route === '/credits' && r.method === 'POST')).toBe(
       false,
     );
@@ -671,7 +672,35 @@ describe('SCR-S-37 CreditsScreen', () => {
     expect(
       await within(finder).findByText(/Person search is not available to you/),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/^Credit owner reference/), ADULT_ID);
+    await user.type(screen.getByLabelText(/^Whose credits/), ADULT_ID);
     expect(await screen.findByRole('list', { name: 'Credits' })).toBeInTheDocument();
+  });
+
+  it('SPK-PAY-009: a credit is redeemed against a balance chosen by what it is for, never a typed reference', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /credits/{id}': ok(credit({ status: 'active' })),
+        'GET /obligations': ok({ items: [obligation()], nextCursor: null }),
+        'POST /credits/{id}/redeem': ok(credit({ status: 'active', remainingMinor: 500 }), 201),
+      }),
+    });
+    render(app.at(`/finance/credits/${CREDIT_ID}`));
+    const form = await screen.findByRole('form', { name: 'Redeem against an obligation' });
+    const f = within(form);
+    expect(f.queryByLabelText(/reference/i)).toBeNull();
+    await f.findByRole('option', { name: 'Spring academy U10 installments · $75.00 left to pay' });
+    await user.selectOptions(f.getByLabelText(/^Pay toward/), OBLIGATION_ID);
+    await user.type(f.getByLabelText(/^Amount to redeem/), '5');
+    await user.click(f.getByRole('button', { name: 'Redeem' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.route === '/credits/{id}/redeem')?.body).toMatchObject(
+        { obligationId: OBLIGATION_ID, amountMinor: 500 },
+      ),
+    );
+    expect(app.fake.requests.find((r) => r.route === '/obligations')?.query).toMatchObject({
+      debtorPersonId: ADULT_ID,
+      status: 'open',
+    });
   });
 });

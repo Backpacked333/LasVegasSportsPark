@@ -4,12 +4,13 @@
  * available). An `unknown` refund keeps its reservation until authoritative reconciliation, and
  * partial refunds show what remains refundable.
  */
+import { ProviderReference } from './ProviderReference';
 import type { Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Facts } from './fields';
-import { formatMoney, humanize } from './format';
-import { RESERVATION_STATUS, refundBadge } from './labels';
+import { formatMoney } from './format';
+import { RESERVATION_STATUS, refundBadge, purposeLabel } from './labels';
 import { useInstant } from './facilities';
 
 export function RefundView({
@@ -43,9 +44,12 @@ export function RefundView({
         label="Refund details"
         items={[
           ['Amount', formatMoney(refund.amountMinor, refund.currency)],
-          ['Purpose', humanize(refund.purpose)],
+          ['Purpose', purposeLabel(refund.purpose)],
           ['Reason', refund.reason],
-          ['Provider reference', refund.providerReference ?? 'None recorded'],
+          [
+            'Provider reference',
+            <ProviderReference key="ref" reference={refund.providerReference} />,
+          ],
           ['Failure reason', refund.failureReason ?? 'None'],
           ['Unknown since', instant(refund.unknownSince)],
           ['Resolved', instant(refund.resolvedAt)],

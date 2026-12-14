@@ -7,7 +7,7 @@
  * the customer opened it, due time in the facility's zone and overdue. Cases outside the viewer's
  * scope are never listed by the API; ACCESS_DENIED is shown as not available.
  */
-import { queueLabel } from '../../ui/codes';
+import { codeLabel, queueLabel } from '../../ui/codes';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -154,14 +154,14 @@ export function SupportCasesScreen() {
         <SelectField
           label="Status"
           placeholder="Any status"
-          options={CASE_STATUSES.map((s) => ({ value: s, label: s }))}
+          options={CASE_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
           value={filters.status}
           onChange={(status) => update({ status })}
         />
         <SelectField
           label="Category"
           placeholder="Any category"
-          options={CASE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+          options={CASE_CATEGORIES.map((c) => ({ value: c, label: codeLabel(c) }))}
           value={filters.category}
           onChange={(category) => update({ category })}
         />

@@ -9,6 +9,7 @@
  * earlier refunds (SCR-S-37). Provider events are listed by provider in the events view (K-08);
  * the API does not tie an event to one attempt. The provider itself is pending DEC-019.
  */
+import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { formatAge } from '@sportspark/api-client';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -20,6 +21,7 @@ import {
   PAYMENT_STATUS,
   paymentUnresolved,
   refundBadge,
+  purposeLabel,
 } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
@@ -68,10 +70,13 @@ export function PaymentAttemptScreen() {
                 label="Payment attempt"
                 items={[
                   ['Amount', formatMoney(data.amountMinor, data.currency)],
-                  ['Purpose', humanize(data.purpose)],
+                  ['Purpose', purposeLabel(data.purpose)],
                   ['Payer', <PersonName key="payer" id={data.payerPersonId} fallback="Payer" />],
                   ['Provider', providerLabel(data.provider)],
-                  ['Provider reference', data.providerReference ?? 'None recorded'],
+                  [
+                    'Provider reference',
+                    <ProviderReference key="ref" reference={data.providerReference} />,
+                  ],
                   [
                     'Evidence',
                     data.evidenceSource
@@ -164,8 +169,8 @@ export function PaymentAttemptScreen() {
               <section className="rf-panel" aria-labelledby="payment-events-title">
                 <h3 id="payment-events-title">Provider events</h3>
                 <p className="caption">
-                  The API does not tie a provider event to one attempt; the events of this provider
-                  show their signature verification and processing state.
+                  The system does not tie a provider event to one attempt; the events of this
+                  provider show their signature verification and processing state.
                 </p>
                 <Link
                   to={`/finance/payments?view=events&provider=${encodeURIComponent(data.provider)}`}

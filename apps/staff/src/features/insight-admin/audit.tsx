@@ -19,8 +19,8 @@ import { LoadMore } from '../../ui/LoadMore';
 import { InsightQueryBoundary } from './feedback';
 import { formatInstant, formatScalar } from './format';
 import { roleLabel } from './labels';
-import { personText, useDisplayNames } from './names';
-import { actionLabel, actorWords, fieldLabel } from '../../ui/codes';
+import { personText, useDisplayNames, type DisplayNames } from './names';
+import { actionLabel, actorWords, codeLabel, fieldLabel } from '../../ui/codes';
 import { supportReference } from '../../ui/ErrorReference';
 import { RecordRef } from '../../ui/RecordRef';
 
@@ -76,7 +76,52 @@ function revisionText(record: AuditRecord): string | null {
   return `revision ${record.beforeRevision} → ${record.afterRevision ?? 'none'}`;
 }
 
-export function AuditRecordRow({ record, actorName }: { record: AuditRecord; actorName: string }) {
+const NAME_KEYS = ['name', 'displayName', 'title', 'teamName', 'label'] as const;
+const PERSON_KEYS = ['personId', 'subjectPersonId', 'memberPersonId'] as const;
+const ID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** The person a record is about, when the audit says so: the target itself or a detail. */
+export function auditPersonId(record: AuditRecord): string | null {
+  if (record.targetType === 'person' && ID_LIKE.test(record.targetId)) return record.targetId;
+  for (const key of PERSON_KEYS) {
+    const value = record.details[key];
+    if (typeof value === 'string' && ID_LIKE.test(value)) return value;
+  }
+  return null;
+}
+
+/**
+ * Which record an entry is about, in words, as far as the client can say it (walkthrough wording):
+ * a name the audit recorded, the person it is about, or a key that is a word ("rentals"); null when
+ * the audit only kept the record's reference (the kind is still shown, the reference stays on the
+ * element).
+ */
+export function auditRecordName(record: AuditRecord, names: DisplayNames): string | null {
+  for (const key of NAME_KEYS) {
+    const value = record.details[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  const personId = auditPersonId(record);
+  if (personId) {
+    const name = names.nameOf(personId);
+    if (name) return name;
+  }
+  if (!ID_LIKE.test(record.targetId) && /^[a-z][a-z0-9_.-]*$/u.test(record.targetId)) {
+    return codeLabel(record.targetId);
+  }
+  return null;
+}
+
+export function AuditRecordRow({
+  record,
+  actorName,
+  recordName = null,
+}: {
+  record: AuditRecord;
+  actorName: string;
+  /** Which record it is, in words, when the client can say it. */
+  recordName?: string | null;
+}) {
   const details = Object.entries(record.details);
   const revision = revisionText(record);
   return (
@@ -85,12 +130,15 @@ export function AuditRecordRow({ record, actorName }: { record: AuditRecord; act
         <span className="row-title" id={`audit-${record.id}`}>
           <span data-action={record.action}>{actionLabel(record.action)}</span> ·{' '}
           <RecordRef type={record.targetType} id={record.targetId} />
+          {recordName ? `: ${recordName}` : ''}
         </span>
         <span className="caption">
           {formatInstant(record.occurredAt)} · by {actorName}
           {record.actor.staffRoles.length > 0
             ? ` (${record.actor.staffRoles.map(roleLabel).join(', ')})`
-            : ` (${record.actor.kind})`}
+            : record.actor.kind === 'customer'
+              ? ' (customer)'
+              : ''}
           {revision ? ` · ${revision}` : ''}
         </span>
         {record.reason ? <span className="caption">Reason: {record.reason}</span> : null}
@@ -110,7 +158,7 @@ export function AuditRecordRow({ record, actorName }: { record: AuditRecord; act
               {details.map(([key, value]) => (
                 <div key={key}>
                   <dt>{fieldLabel(key)}</dt>
-                  <dd>{formatScalar(value)}</dd>
+                  <dd>{ID_LIKE.test(String(value)) ? 'Recorded' : formatScalar(value)}</dd>
                 </div>
               ))}
             </dl>
@@ -132,7 +180,9 @@ export function AuditRecordList({
   emptyText: string;
 }) {
   const pages = useAuditPages(filters);
-  const names = useDisplayNames((pages.data ?? []).map((r) => r.actor.personId));
+  const names = useDisplayNames(
+    (pages.data ?? []).flatMap((r) => [r.actor.personId, auditPersonId(r)]),
+  );
   return (
     <>
       <InsightQueryBoundary
@@ -148,6 +198,7 @@ export function AuditRecordList({
               <AuditRecordRow
                 key={record.id}
                 record={record}
+                recordName={auditRecordName(record, names)}
                 actorName={
                   record.actor.personId
                     ? personText(names, record.actor.personId)
