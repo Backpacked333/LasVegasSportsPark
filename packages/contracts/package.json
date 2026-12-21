@@ -10,8 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "9.1.0",
-    "openapi3-ts": "4.6.2",
+    "@asteasolutions/zod-to-openapi": "9.3.0",
+    "openapi3-ts": "4.6.3",
     "zod": "4.6.7"
   }
 }
