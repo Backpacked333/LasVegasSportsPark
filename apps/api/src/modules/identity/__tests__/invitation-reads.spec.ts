@@ -353,6 +353,63 @@ describe('invitation reads and decline (ID-03; SPK-IAM-004, §4.6, §4.10)', () 
     expect(accepted.body.relationships[0]).toMatchObject({ kind: 'caregiver' });
   });
 
+  it('SPK-IAM-004, §4.9: answers sent at once without the link leave one answer, and a repeated one its outcome', async () => {
+    const family = await createOrganizationPeople(t, { guardianPermissions: ['view', 'collect'] });
+    const parent = await authHeaderForPerson(t, family.adult.personId);
+    const sitter = await adultWithAccount();
+    const outsiders = await seedOrganization(t.db);
+    const outsider = await createPersonFixture(t, {
+      kind: 'adult',
+      organizationId: outsiders.organizationId,
+    });
+    await createAccountFixture(t, {
+      personId: outsider,
+      organizationId: outsiders.organizationId,
+    });
+    const { id } = await invite(parent, {
+      recipientPersonId: sitter.personId,
+      scope: { type: 'person', personId: family.child.personId },
+      requestedPermissions: ['view'],
+    });
+    const answer = (header: Record<string, string>, verb: string, idempotencyKey = key()) =>
+      t.http
+        .post(`/v1/invitations/${id}/${verb}`)
+        .set(header)
+        .set('Idempotency-Key', idempotencyKey)
+        .send({});
+    const foreign = await authHeaderForPerson(t, outsider);
+    expect((await answer(foreign, 'accept')).status).toBe(404);
+
+    const repeated = key();
+    const answers = await Promise.all([
+      answer(sitter.header, 'accept', repeated),
+      answer(sitter.header, 'accept'),
+      answer(sitter.header, 'decline'),
+      answer(sitter.header, 'accept'),
+      answer(sitter.header, 'decline'),
+    ]);
+    const won = answers.filter((a) => a.status === 200);
+    expect(won, JSON.stringify(answers.map((a) => [a.status, a.body.code]))).toHaveLength(1);
+    for (const lost of answers.filter((a) => a.status !== 200)) {
+      expect([lost.status, lost.body.code]).toEqual([409, 'INVALID_TRANSITION']);
+    }
+    const grants = await t.db
+      .selectFrom('access_grants')
+      .select('id')
+      .where('actor_person_id', '=', sitter.personId)
+      .execute();
+    const row = await t.db
+      .selectFrom('invitations')
+      .select(['status', 'revision'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(row.revision).toBe(2);
+    expect(grants).toHaveLength(row.status === 'accepted' ? 1 : 0);
+    // Sent again with the same key: what that request was told before, and nothing new.
+    const again = await answer(sitter.header, 'accept', repeated);
+    expect([again.status, again.body.code]).toEqual([answers[0].status, answers[0].body.code]);
+  });
+
   it('declining an invitation past its expiry records the expiry and answers INVALID_TRANSITION', async () => {
     const family = await createOrganizationPeople(t, { guardianPermissions: ['view'] });
     const parent = await authHeaderForPerson(t, family.adult.personId);
