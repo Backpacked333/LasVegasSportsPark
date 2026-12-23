@@ -31,6 +31,7 @@ import { MemoryPersonFilterStore } from '../ui/person-filter-store';
 import type { ThemeName } from '../ui/theme';
 import { MemoryThemeStore } from '../ui/theme-preference';
 import { ToastProvider } from '../ui/Toast';
+import type { ManagedSignIn } from '../session/managed-sign-in';
 
 export const TEST_NOW = new Date('2026-10-24T12:00:00.000Z');
 export const TEST_SESSION: Session = {
@@ -64,6 +65,8 @@ export interface TestAppOptions {
   personFilter?: string | null;
   /** Mount the app's `ToastProvider` (as the root layout does), so toasts can be asserted. */
   toasts?: boolean;
+  /** A managed sign-in double; absent as in a build that names no identity provider. */
+  managedSignIn?: ManagedSignIn;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -96,6 +99,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     themeStore,
     personFilterStore,
     haptics,
+    ...(options.managedSignIn ? { managedSignIn: options.managedSignIn } : {}),
   };
   // No retries and no cache time in tests: each assertion sees the API's first answer.
   const queryClient = new QueryClient({

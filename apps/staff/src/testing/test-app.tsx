@@ -26,6 +26,7 @@ import { createManualConnectivity } from '../connectivity/sources';
 import { AppProviders, MUTATION_DEFAULTS } from '../providers/AppProviders';
 import { memoryPreferences } from '../providers/preferences';
 import type { StaffServices } from '../providers/services';
+import type { ManagedSignIn } from '../session/managed-sign-in';
 
 export const TEST_NOW = new Date('2026-10-24T12:00:00.000Z');
 export const TEST_SESSION: Session = {
@@ -116,6 +117,8 @@ export interface TestAppOptions {
   now?: () => Date;
   /** Display preferences already stored in this browser (theme, sidebar, recent screens). */
   preferences?: Record<string, string>;
+  /** A managed sign-in double; absent as in a build that names no identity provider. */
+  managedSignIn?: ManagedSignIn;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -144,6 +147,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     generateKey: sequentialKeys(),
     now: options.now ?? (() => TEST_NOW),
     preferences: memoryPreferences(options.preferences),
+    ...(options.managedSignIn ? { managedSignIn: options.managedSignIn } : {}),
   };
   const queryClient = new QueryClient({
     defaultOptions: {

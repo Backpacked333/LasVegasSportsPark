@@ -3,17 +3,25 @@
  * PA-11, **Proposed**), and the facility pass, the notification inbox and a cart in progress
  * reachable from Home and from every destination without a tab. Renders the real app/ routes with
  * the root layout swapped for the test providers.
+ *
+ * And the gate in front of it all (`AccountGate`; SCR-C-01, SPK-IAM-001, SPK-IAM-002, §4.13): an
+ * account with no record of its own reaches account setup before any screen about a person asks
+ * the API for anything, and can always sign out.
  */
 import type { FakeHandler } from '@sportspark/api-client/testing';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
-import { createTestApp } from '../../testing/test-app';
+import { apiError, me, ok } from '../../screens/account/__tests__/fixtures';
+import { createTestApp, TEST_SESSION } from '../../testing/test-app';
+import { OPEN_SCREENS } from '../AccountGate';
 import { DESTINATIONS } from '../destinations';
 import { RootNavigator } from '../RootNavigator';
 
 const EMPTY_INBOX = { status: 200, body: { items: [], nextCursor: null } };
 
 function renderApp(initialUrl = '/', routes: Record<string, FakeHandler> = {}) {
-  const app = createTestApp({ routes: { 'GET /me/inbox': EMPTY_INBOX, ...routes } });
+  const app = createTestApp({
+    routes: { 'GET /me': ok(me({})), 'GET /me/inbox': EMPTY_INBOX, ...routes },
+  });
   const TestRootLayout = () => (
     <app.wrapper>
       <RootNavigator />
@@ -25,6 +33,86 @@ function renderApp(initialUrl = '/', routes: Record<string, FakeHandler> = {}) {
   );
   return { app, router };
 }
+
+describe('an account with no record of its own (SCR-C-01, SPK-IAM-001, SPK-IAM-002, §4.13)', () => {
+  const UNLINKED = { 'GET /me': ok(me({ person: null })) };
+  /** What the API answers an account with no person on every read about a person. */
+  const noPerson = () => apiError(401, 'AUTHENTICATION_REQUIRED', { nextAction: 'authenticate' });
+
+  it.each(['/', '/schedule', '/discover', '/teams', '/account'])(
+    'opening %s lands on account setup, asks only who is signed in, and keeps the session',
+    async (path) => {
+      const { app, router } = renderApp(path, {
+        ...UNLINKED,
+        'GET /me/family-calendar': noPerson,
+        'GET /me/baskets': noPerson,
+        'GET /me/inbox': noPerson,
+      });
+      expect(await screen.findByRole('tab', { name: "I'm new here" })).toBeOnTheScreen();
+      expect(router.getPathname()).toBe('/onboarding');
+      expect(await app.sessionStore.load()).toEqual(TEST_SESSION);
+      expect(new Set(app.fake.requests.map((r) => r.route))).toEqual(new Set(['/me']));
+    },
+  );
+
+  it.each([
+    '/inbox',
+    '/pass',
+    '/support',
+    '/payments',
+    '/messages/team',
+    '/preferences',
+    '/people/new',
+    '/registration/offering/0192f1a0-0000-7000-8000-0000000000e1',
+    '/registration/waitlists',
+  ])('%s says what comes first and asks the API for nothing else', async (path) => {
+    const { app, router } = renderApp(path, UNLINKED);
+    expect(await screen.findByLabelText('Finish setting up first')).toBeOnTheScreen();
+    expect(new Set(app.fake.requests.map((r) => r.route))).toEqual(new Set(['/me']));
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Go to account setup' }));
+    expect(router.getPathname()).toBe('/onboarding');
+  });
+
+  it('can sign out before linking a record', async () => {
+    const { app, router } = renderApp('/', UNLINKED);
+    fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+    expect(router.getPathname()).toBe('/onboarding');
+    expect(await app.sessionStore.load()).toBeNull();
+    expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+  });
+
+  it('while the account cannot be read, nothing behind the gate is asked for and signing out works', async () => {
+    const { app } = renderApp('/', {
+      'GET /me': () => apiError(503, 'INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' }),
+    });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('tab-index')).toBeNull();
+    expect(new Set(app.fake.requests.map((r) => r.route))).toEqual(new Set(['/me']));
+    fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+    // Signed out, the app is open again: each screen asks for the sign-in itself.
+    expect(await screen.findByTestId('tab-index')).toBeOnTheScreen();
+    expect(await app.sessionStore.load()).toBeNull();
+  });
+
+  it('is closed by default: only sign-in, setup, links, public pages and screens that check the account themselves are open', () => {
+    expect([...OPEN_SCREENS].sort()).toEqual([
+      '+not-found',
+      'dev-gallery',
+      'family',
+      'forms',
+      'invitations/[id]',
+      'invitations/index',
+      'link',
+      'onboarding',
+      'public/schedule',
+      'public/standings',
+      'recovery',
+      'sign-in',
+    ]);
+  });
+});
 
 describe('primary navigation (SPK-UX-002)', () => {
   it('PA-11 SPK-UX-002: has exactly five tabs, in order, with accessible labels: Home, Explore, Calendar, Teams, You', async () => {

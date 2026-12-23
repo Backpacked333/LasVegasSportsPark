@@ -333,6 +333,37 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
     expect(await authority.hasPermission(t.organizationId, guardian, child, 'collect')).toBe(true);
   });
 
+  it("SPK-IAM-002, SPK-IAM-007: an account with no person cannot take a child's claim; the answer says to make its own record first, and the claim stays open", async () => {
+    const people = await createOrganizationPeople(t);
+    const staff = await authHeaderForPerson(t, people.staff.personId);
+    const child = await createPersonFixture(t, { kind: 'child' });
+    const issued = await t.http
+      .post(`/v1/people/${child}/claims`)
+      .set(staff)
+      .set('Idempotency-Key', key())
+      .send({
+        kind: 'guardian',
+        requestedPermissions: ['view'],
+        recipientContact: { kind: 'email', value: `parent-${newId()}@example.test` },
+      });
+    expect(issued.status).toBe(201);
+    const newcomer = await createAccountFixture(t, { personId: null });
+    const refused = await t.http
+      .post('/v1/claims/accept')
+      .set(await authHeaderForAccount(t, newcomer.id))
+      .set('Idempotency-Key', key())
+      .send({ token: issued.body.token });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('ACCESS_DENIED');
+    expect(refused.body.details).toMatchObject({ code: 'OWN_RECORD_REQUIRED' });
+    const claim = await t.db
+      .selectFrom('claims')
+      .select(['status', 'accepted_by_account_id'])
+      .where('subject_person_id', '=', child)
+      .executeTakeFirstOrThrow();
+    expect(claim).toEqual({ status: 'pending', accepted_by_account_id: null });
+  });
+
   it('SPK-IAM-002: a revoked claim cannot be accepted', async () => {
     const people = await createOrganizationPeople(t);
     const staff = await authHeaderForPerson(t, people.staff.personId);

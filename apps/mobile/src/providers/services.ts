@@ -3,9 +3,20 @@
  * with deterministic doubles (memory session store, manual connectivity, fake fetch, fixed clock,
  * recorded haptics).
  */
-import type { FetchLike, KeyGenerator, SessionStore } from '@sportspark/api-client';
+import {
+  RefreshingSessionStore,
+  type FetchLike,
+  type KeyGenerator,
+  type SessionStore,
+} from '@sportspark/api-client';
 import { randomUUID } from 'expo-crypto';
 import { readAppConfig, type AppConfig } from '../config/app-config';
+import {
+  createManagedSignIn,
+  deviceOidcPlatform,
+  openDeviceAuthSession,
+  type ManagedSignIn,
+} from '../session/managed-sign-in';
 import { SecureSessionStore } from '../session/secure-session-store';
 import { SecurePersonFilterStore, type PersonFilterStore } from '../ui/person-filter-store';
 import { SecureThemeStore } from '../ui/secure-theme-store';
@@ -37,19 +48,34 @@ export interface AppServices {
   personFilterStore?: PersonFilterStore;
   /** Selection, impact and outcome haptics (ADR-008): the device's engine, silent on the web. */
   haptics: Haptics;
+  /** Managed sign-in at the identity provider; absent when the build names no provider (DEC-018). */
+  managedSignIn?: ManagedSignIn | null;
 }
 
 export function createDeviceServices(): AppServices {
+  const config = readAppConfig();
+  const now = () => new Date();
+  const managedSignIn = config.auth
+    ? createManagedSignIn(config.auth, {
+        platform: deviceOidcPlatform(now),
+        openAuthSession: openDeviceAuthSession,
+      })
+    : null;
+  const stored = new SecureSessionStore();
   return {
-    config: readAppConfig(),
-    sessionStore: new SecureSessionStore(),
+    config,
+    // §4.13: with managed sign-in the bearer token is renewed shortly before it expires.
+    sessionStore: managedSignIn
+      ? new RefreshingSessionStore(stored, (token) => managedSignIn.renew(token), now)
+      : stored,
     connectivity: expoNetworkSource,
     appState: reactNativeAppStateSource,
     generateKey: randomUUID,
-    now: () => new Date(),
+    now,
     crashReporter: consoleCrashReporter,
     themeStore: new SecureThemeStore(),
     personFilterStore: new SecurePersonFilterStore(),
     haptics: platformHaptics(),
+    managedSignIn,
   };
 }

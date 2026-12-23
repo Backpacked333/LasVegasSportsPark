@@ -6,8 +6,11 @@
 import {
   ApiError,
   PERMISSIONS_QUERY_PREFIX,
+  apiQueryKey,
   createApiClient,
   type ApiClient,
+  type ApiResponse,
+  type Schema,
   type Session,
   type UpdateRequiredError,
 } from '@sportspark/api-client';
@@ -45,7 +48,11 @@ export interface AppContextValue {
   services: AppServices;
   api: ApiClient;
   session: SessionState;
-  signIn(session: Session): Promise<void>;
+  /**
+   * Starts a session. `known.me` is the account as `GET /v1/me` just answered it for this session
+   * (managed sign-in reads it first), so the gate for accounts with no record knows it at once.
+   */
+  signIn(session: Session, known?: { me: ApiResponse<Schema<'Me'>> }): Promise<void>;
   signOut(): Promise<void>;
   /** Set when the API says this build is below the minimum supported version (SCR-C-39). */
   updateRequired: UpdateRequiredError | null;
@@ -185,11 +192,12 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
   }, [services.appState]);
 
   const signIn = useCallback(
-    async (next: Session) => {
+    async (next: Session, known?: { me: ApiResponse<Schema<'Me'>> }) => {
       await services.sessionStore.save(next);
       // Another account's link secrets are dropped; one opened while signed out is now theirs.
       linkSecretsFollowSession(next);
       client.clear();
+      if (known) client.setQueryData(apiQueryKey('/me', {}), known.me);
       setSession({ status: 'signed_in', session: next, expired: false });
     },
     [services.sessionStore, client],

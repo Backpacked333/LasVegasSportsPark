@@ -7,6 +7,7 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { ok } from '../../../features/today/__tests__/fixtures';
 import { RootNavigator } from '../../../navigation/RootNavigator';
 import { createTestApp } from '../../../testing/test-app';
+import { me } from '../../account/__tests__/fixtures';
 
 const CASE_ID = '0192f1a0-0000-7000-8000-00000000ca01';
 const PAYMENT = '0192f1a0-0000-7000-8000-00000000cb01';
@@ -14,6 +15,7 @@ const PAYMENT = '0192f1a0-0000-7000-8000-00000000cb01';
 function renderAt(initialUrl: string) {
   const app = createTestApp({
     routes: {
+      'GET /me': ok(me({})),
       'GET /me/inbox': ok({ items: [], nextCursor: null }),
       'GET /me/cases': ok({ items: [], nextCursor: null }),
       'GET /me/team-entries': ok([]),

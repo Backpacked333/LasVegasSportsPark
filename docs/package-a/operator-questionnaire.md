@@ -274,3 +274,22 @@ Three open questions to finish:
 - **P13.** If you could fix three things about Dash tomorrow, what would they be?
 - **P14.** What takes your staff the most time each week that software should be doing?
 - **P15.** Is there anything Dash does well that you would be upset to lose?
+
+## For engineers: what the software does until an answer arrives
+
+This part is not a question to the facility. It lists the values the code uses today, so an unanswered row above is never mistaken for a decision. **Verified** as code, not as policy: each is an engineering placeholder until the named record is answered (decision register section 3, item 9).
+
+| Asked in | Value in the code today                                                                                                                                                                              | Where                                                    | Our ref          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------- |
+| F5       | On the field and roster: 11-a-side 11, 11 to 22; boarded indoor 6, 6 to 16; futsal 5, 5 to 14; 7-a-side 7, 7 to 16                                                                                   | `apps/api/src/modules/competition/competition.policy.ts` | DEC-002          |
+| F6       | Win 3, draw 1, loss 0; a forfeit is recorded 3 to 0 (futsal 5 to 0) after 15 minutes of grace in 11-a-side and 10 in the others; ties: points, head-to-head, goal difference, goals, fair play, lots | `apps/api/src/modules/competition/competition.policy.ts` | DEC-002          |
+| F7       | Officials and the league manager submit a score; the league manager approves it; captains do not confirm                                                                                             | `apps/api/src/modules/competition/competition.policy.ts` | DEC-065          |
+| D10      | A freed place is held 48 hours for the next person waiting; a place is held 10 minutes while someone pays                                                                                            | `apps/api/src/modules/enrollment/enrollment.policy.ts`   | DEC-006, DEC-027 |
+| E1, E4   | Anyone the identity service verifies may make a login and, from age 18, their own adult record; a child's record is made or handed over by a guardian or the front desk                              | `apps/api/src/modules/identity/`                         | DEC-004          |
+| E2       | An invitation to another adult of the family stays open 72 hours, a team invitation 7 days                                                                                                           | `packages/contracts/src/api/identity.ts`, competition    | DEC-004          |
+
+Three things the first launch needs are not asked above and must be settled in conversation:
+
+- **Protests.** How long a team has to protest a result, and who rules on it. The code uses 48 hours; who rules has no suggestion (DEC-002).
+- **A second step at sign-in.** Which staff roles must use one (B3 and B4 ask only which roles exist). **Proposed**: system administrator, finance operator and general manager; it is switched on at the identity service (DEC-091, DEC-018).
+- **People and phones for acceptance.** Two or three staff for half a day each on the real desk equipment (§6.3), and two or three captains and parents who register, pay and check in on their own phones (§6.2). No row of [native-acceptance-matrix.md](native-acceptance-matrix.md) has been run on a device.

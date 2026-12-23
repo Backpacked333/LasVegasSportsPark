@@ -3,10 +3,15 @@
  * deterministic doubles (memory session store, manual connectivity, fake fetch, fixed clock).
  */
 import type { FetchLike, KeyGenerator, SessionStore } from '@sportspark/api-client';
-import { defaultKeyGenerator } from '@sportspark/api-client';
+import { RefreshingSessionStore, defaultKeyGenerator } from '@sportspark/api-client';
 import { readConfig, type StaffConfig } from '../config/config';
 import { browserConnectivity, type ConnectivitySource } from '../connectivity/sources';
 import { BrowserSessionStore } from '../session/browser-session-store';
+import {
+  browserOidcPlatform,
+  createManagedSignIn,
+  type ManagedSignIn,
+} from '../session/managed-sign-in';
 import { consoleCrashReporter, type CrashReporter } from './crash-report';
 import { browserPreferences, type PreferenceStore } from './preferences';
 
@@ -21,6 +26,8 @@ export interface StaffServices {
   crashReporter?: CrashReporter;
   /** Display preferences of this browser (theme, sidebar); in memory when absent. */
   preferences?: PreferenceStore;
+  /** Managed sign-in at the identity provider; absent when the build names no provider (DEC-018). */
+  managedSignIn?: ManagedSignIn | null;
 }
 
 /** How far the device clock may be from the API's before the dashboard follows the API's. */
@@ -47,10 +54,23 @@ export function apiFollowingClock(real: () => number = Date.now) {
 }
 
 export function createBrowserServices(): StaffServices {
+  const config = readConfig();
   const clock = apiFollowingClock();
+  const managedSignIn = config.auth
+    ? createManagedSignIn(config.auth, {
+        platform: browserOidcPlatform(clock.now),
+        storage: window.sessionStorage,
+        origin: window.location.origin,
+        leave: (url) => window.location.assign(url),
+      })
+    : null;
+  const stored = new BrowserSessionStore();
   return {
-    config: readConfig(),
-    sessionStore: new BrowserSessionStore(),
+    config,
+    // §4.13: with managed sign-in the bearer token is renewed shortly before it expires.
+    sessionStore: managedSignIn
+      ? new RefreshingSessionStore(stored, (token) => managedSignIn.renew(token), clock.now)
+      : stored,
     connectivity: browserConnectivity,
     fetch: async (input, init) => {
       const response = await globalThis.fetch(input, init);
@@ -61,5 +81,6 @@ export function createBrowserServices(): StaffServices {
     now: clock.now,
     crashReporter: consoleCrashReporter,
     preferences: browserPreferences(),
+    managedSignIn,
   };
 }

@@ -21,11 +21,8 @@
  * in development demo builds, none in release builds (DEC-018), where this flow is not shown.
  */
 import { useRouter, type Href } from 'expo-router';
-// The screen's navigation (expo-router's own copy of React Navigation); null outside a navigator.
-import { NavigationContext } from 'expo-router/build/react-navigation/core/NavigationContext';
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { onboardingArtwork } from '../../artwork/manifest';
 import { useApiQuery } from '../../api/useApiQuery';
 import {
   CODE_LENGTH,
@@ -37,7 +34,6 @@ import {
 } from '../../features/sign-in/code-sign-in';
 import { useApp, useConnectivity, useNow } from '../../providers/AppProviders';
 import { LiveText } from '../../ui/announce';
-import { Artwork } from '../../ui/Artwork';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -57,6 +53,13 @@ import {
   type,
   useTheme,
 } from '../../ui/theme';
+import {
+  FloodlightButton,
+  LookAround,
+  NightWelcome,
+  useNightStyles,
+  useWelcomeHeader,
+} from './NightWelcome';
 
 type Step =
   | { kind: 'welcome' }
@@ -64,41 +67,6 @@ type Step =
   | { kind: 'family' };
 
 export const WRONG_CODE = "That code didn't match. Try again.";
-
-function FloodlightButton({
-  label,
-  onPress,
-  disabled,
-  busy,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  busy?: boolean;
-  testID?: string;
-}) {
-  const styles = useStyles();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled || busy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
-      style={({ pressed }) => [
-        styles.flood,
-        disabled ? styles.floodDisabled : null,
-        pressed ? styles.pressed : null,
-      ]}
-      testID={testID}
-    >
-      <Text style={[styles.floodText, disabled ? styles.floodTextDisabled : null]}>
-        {busy ? 'Sending…' : label}
-      </Text>
-    </Pressable>
-  );
-}
 
 function Welcome({
   onSend,
@@ -112,77 +80,54 @@ function Welcome({
   extra?: ReactNode;
 }) {
   const styles = useStyles();
+  const night = useNightStyles();
   const theme = useTheme();
-  const router = useRouter();
-  // Explore, today's schedule and the standings need no sign-in where the organization is known
-  // (SPK-SCHED-010): the welcome says so (family walkthrough issue 12).
-  const browsable = Boolean(useApp().services.config.organizationSlug);
   const offline = useConnectivity().reachable === false;
   const [entry, setEntry] = useState('');
   const kind = contactKind(entry);
   return (
-    <View style={styles.welcome} testID="welcome">
-      {/* 6:5, so the field and "Send me a code" are on the first screen of a 390×844 phone (M 5a). */}
-      <Artwork source={onboardingArtwork.welcome} aspectRatio={6 / 5} rounded={false} />
-      <View style={styles.welcomeBody}>
-        <View style={styles.logo}>
-          <Icon name="sports_soccer" size={28} color={theme.colors.onFloodlight} />
-        </View>
-        <Text style={styles.headline} accessibilityRole="header">
-          Every game, class and camp for your family.
-        </Text>
-        <Text style={styles.place}>Sportspark Las Vegas</Text>
-        <Text style={styles.fieldLabel} nativeID="contact-label">
-          Phone or email
-        </Text>
-        <TextInput
-          value={entry}
-          onChangeText={setEntry}
-          accessibilityLabel="Phone or email"
-          accessibilityLabelledBy="contact-label"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          textContentType="username"
-          keyboardType="email-address"
-          keyboardAppearance="dark"
-          returnKeyType="send"
-          onSubmitEditing={() => (kind ? onSend(entry, kind) : undefined)}
-          placeholder="(702) 555-0148"
-          placeholderTextColor={theme.colors.nightMuted}
-          style={[styles.input, kind ? styles.inputReady : null]}
-          testID="welcome-contact"
-        />
-        <FloodlightButton
-          label="Send me a code"
-          onPress={() => (kind ? onSend(entry, kind) : undefined)}
-          disabled={!kind || offline}
-          busy={busy}
-          testID="welcome-send"
-        />
-        {offline ? <Text style={styles.small}>Signing in needs a connection.</Text> : null}
-        {error ? (
-          <LiveText announcement={error} style={styles.errorOnNight}>
-            {error}
-          </LiveText>
-        ) : null}
-        <Text style={[styles.small, styles.center]}>
-          No password. New here? The same steps create your account.
-        </Text>
-        {browsable ? (
-          <Pressable
-            onPress={() => router.push('/discover' as Href)}
-            accessibilityRole="button"
-            accessibilityHint="Opens Explore, today's schedule and the standings without signing in"
-            style={styles.browse}
-            testID="welcome-browse"
-          >
-            <Text style={[styles.browseText, styles.center]}>Look around without signing in</Text>
-          </Pressable>
-        ) : null}
-        {extra}
-      </View>
-    </View>
+    <NightWelcome testID="welcome">
+      <Text style={styles.fieldLabel} nativeID="contact-label">
+        Phone or email
+      </Text>
+      <TextInput
+        value={entry}
+        onChangeText={setEntry}
+        accessibilityLabel="Phone or email"
+        accessibilityLabelledBy="contact-label"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username"
+        textContentType="username"
+        keyboardType="email-address"
+        keyboardAppearance="dark"
+        returnKeyType="send"
+        onSubmitEditing={() => (kind ? onSend(entry, kind) : undefined)}
+        placeholder="(702) 555-0148"
+        placeholderTextColor={theme.colors.nightMuted}
+        style={[styles.input, kind ? styles.inputReady : null]}
+        testID="welcome-contact"
+      />
+      <FloodlightButton
+        label="Send me a code"
+        busyLabel="Sending…"
+        onPress={() => (kind ? onSend(entry, kind) : undefined)}
+        disabled={!kind || offline}
+        busy={busy}
+        testID="welcome-send"
+      />
+      {offline ? <Text style={night.small}>Signing in needs a connection.</Text> : null}
+      {error ? (
+        <LiveText announcement={error} style={night.message}>
+          {error}
+        </LiveText>
+      ) : null}
+      <Text style={[night.small, night.center]}>
+        No password. New here? The same steps create your account.
+      </Text>
+      <LookAround />
+      {extra}
+    </NightWelcome>
   );
 }
 
@@ -362,25 +307,9 @@ function FamilyStep() {
 
 export function WelcomeFlow({ port, extra }: { port: CodeSignInPort; extra?: ReactNode }) {
   const now = useNow();
-  const theme = useTheme();
-  const navigation = useContext(NavigationContext);
   const [step, setStep] = useState<Step>({ kind: 'welcome' });
-  // M 5a draws the picture to the top edge with no title bar (a back arrow floats over it when
-  // there is somewhere to go back to); the code and family steps draw their own back.
-  const welcome = step.kind === 'welcome';
-  useEffect(() => {
-    navigation?.setOptions(
-      welcome
-        ? {
-            title: '',
-            headerShown: true,
-            headerTransparent: true,
-            headerStyle: { backgroundColor: 'transparent' },
-            headerTintColor: theme.colors.onNight,
-          }
-        : { headerShown: false },
-    );
-  }, [navigation, welcome, theme.colors.onNight]);
+  // The code and family steps draw their own back.
+  useWelcomeHeader(step.kind === 'welcome');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -423,23 +352,6 @@ export function WelcomeFlow({ port, extra }: { port: CodeSignInPort; extra?: Rea
 }
 
 const useStyles = makeStyles(({ colors }) => ({
-  welcome: { backgroundColor: colors.night, flexGrow: 1 },
-  welcomeBody: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxl,
-    marginTop: -spacing.xxxl * 2,
-    gap: 14,
-  },
-  logo: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.floodlight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headline: { ...fonts.bold, fontSize: 34, lineHeight: 40, color: colors.onNight },
-  place: { ...type.body, color: colors.nightText },
   fieldLabel: { ...fonts.semibold, fontSize: 13, color: colors.nightText, marginTop: spacing.xs },
   input: {
     height: 54,
@@ -453,22 +365,6 @@ const useStyles = makeStyles(({ colors }) => ({
     color: colors.onNight,
   },
   inputReady: { borderColor: colors.floodlight },
-  flood: {
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.floodlight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  floodDisabled: { backgroundColor: colors.nightLine },
-  floodText: { ...fonts.bold, fontSize: 17, color: colors.onFloodlight },
-  floodTextDisabled: { color: colors.nightMuted },
-  pressed: { opacity: 0.8 },
-  small: { ...fonts.regular, fontSize: 12, lineHeight: 17, color: colors.nightMuted },
-  center: { textAlign: 'center' },
-  browse: { minHeight: MIN_TOUCH_SIZE, justifyContent: 'center' },
-  browseText: { ...fonts.semibold, fontSize: 15, lineHeight: 20, color: colors.floodlight },
-  errorOnNight: { ...type.callout, color: colors.onNight },
   code: { paddingHorizontal: layout.gutter, gap: spacing.sm },
   back: {
     width: MIN_TOUCH_SIZE,

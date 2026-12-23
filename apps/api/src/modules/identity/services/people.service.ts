@@ -8,6 +8,7 @@ import {
   type AddContactPointInput,
   type ContactPoint,
   type ContactPointRemoved,
+  type CreateOwnPersonInput,
   type CreatePersonInput,
   type ImportProvenance,
   type MakePrimaryContactPointInput,
@@ -31,6 +32,7 @@ import {
   CLOCK,
   DATABASE,
   Outbox,
+  RECORD_AUTHORITY_PORT,
   UnitOfWork,
   assertExpectedRevision,
   assertImportPrincipal,
@@ -39,7 +41,9 @@ import {
   snapshotActor,
   executorFor,
   type Clock,
+  type RecordAuthorityPort,
   type Trx,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -87,9 +91,31 @@ const DUPLICATE_SCORE_NAME_DOB = 80;
 const DUPLICATE_SCORE_VERIFIED_CONTACT = 70;
 
 /**
+ * The contact points an identity provider's token proves (OpenID Connect standard claims), each
+ * primary for its kind. `verified` is true only when the provider says so; the claims are never
+ * read from a request body.
+ */
+export function verifiedContactClaims(identity: VerifiedIdentity): AddContactPointInput[] {
+  const { email, email_verified, phone_number, phone_number_verified } = identity.claims;
+  const contacts: AddContactPointInput[] = [];
+  const add = (kind: 'email' | 'phone', claim: unknown, verified: boolean) => {
+    if (typeof claim !== 'string') return;
+    const value = normalizeContactValue(kind, claim);
+    // The bounds of `contact_points.value`: an unusable claim is left out, never a failed command.
+    if (value.length < 3 || value.length > 320) return;
+    contacts.push({ kind, value, isPrimary: true, verified });
+  };
+  add('email', email, email_verified === true);
+  add('phone', phone_number, phone_number_verified === true);
+  return contacts;
+}
+
+/**
  * Persons and contact points (SPK-IAM-001/002/007). A person is never an account, a household or
- * a relationship; this service only records who exists. Reads are object-level authorized against
- * the real subject so a stranger receives NOT_FOUND, never confirmation (§4.10).
+ * a relationship; this service only records who exists. `createOwnPerson` is the one command here
+ * that links an account, and it takes that account from the authenticated principal, never from
+ * the request. Reads are object-level authorized against the real subject so a stranger receives
+ * NOT_FOUND, never confirmation (§4.10).
  */
 @Injectable()
 export class PeopleService implements PersonDirectoryPort {
@@ -101,6 +127,7 @@ export class PeopleService implements PersonDirectoryPort {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly capabilities: CapabilityService,
+    @Inject(RECORD_AUTHORITY_PORT) private readonly recordAuthority: RecordAuthorityPort,
   ) {}
 
   /**
@@ -238,6 +265,165 @@ export class PeopleService implements PersonDirectoryPort {
         aggregateType: 'person',
         aggregateId: id,
         payload: { personId: id, kind: input.kind, source },
+        correlationId,
+      });
+      await this.detectDuplicates(trx, principal, organizationId, id, correlationId);
+      return this.detail(trx, organizationId, id);
+    });
+  }
+
+  /**
+   * POST /v1/me/person (SPK-IAM-001, SPK-IAM-002, SPK-IAM-007, §4.9; SCR-C-01): the holder of an
+   * account that is linked to no person creates their own adult record, and the account is linked
+   * to it in the same transaction. Nothing else is granted: the new person holds no relationship
+   * and no grant over anyone, joins no household and holds no staff membership.
+   *
+   * Authority is the account itself (it has no person for `allowSelf` to compare), so the rule is
+   * structural: a signed-in customer's own account row, read and locked by the principal's ids,
+   * active and with no person. The date of birth must be an adult's (`ADULT_AGE_YEARS`; a child
+   * never holds an account's authority). While the legacy system is the writer of persons or of
+   * accounts nothing is created (§5.6, §4.7 invariant 11): the command writes both, so it asserts
+   * both, for in-process callers as well as the route.
+   *
+   * Contact points come only from the identity provider's verified token, never from the body:
+   * the OpenID Connect claims `email` with `email_verified`, and `phone_number` with
+   * `phone_number_verified`. A claim the provider did not mark verified is recorded unverified.
+   * When a verified claim already identifies another person (staff verified the same address on a
+   * record made at the desk), nothing is created: the answer is RESOURCE_CONFLICT with
+   * `resolution: claim_existing_record`, so no second participant exists (SPK-IAM-002). Matching
+   * the provider's verified contact to that record automatically is a guardian-verification policy
+   * (§6.6, DEC-004) and is not done. Other likenesses (same name and date of birth, a shared
+   * verified contact that is not a primary one) become duplicate candidates for staff review; the
+   * answer never mentions them.
+   */
+  async createOwnPerson(
+    principal: Principal,
+    identity: VerifiedIdentity,
+    input: CreateOwnPersonInput,
+    correlationId: string | null,
+  ): Promise<PersonDetail> {
+    const organizationId = principal.organizationId;
+    const accountId = principal.accountId;
+    if (!organizationId || !accountId) throw errors.authenticationRequired();
+    if (principal.kind !== 'customer') {
+      throw errors.accessDenied('Only a customer account with no record creates its own record.');
+    }
+    const now = this.clock.now();
+    assertKindMatchesDateOfBirth('adult', input.dateOfBirth, now);
+    const contacts = verifiedContactClaims(identity);
+    const id = newId();
+    return runInTransaction(this.uow, async ({ trx }) => {
+      // §4.9: locked, so two requests for one account create one person, and a claim accepted at
+      // the same moment (`ClaimsService.accept`) links it or fails, never both.
+      const account = await trx
+        .selectFrom('accounts')
+        .select(['id', 'person_id', 'revision'])
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', accountId)
+        .where('status', '=', 'active')
+        .forUpdate()
+        .executeTakeFirst();
+      if (!account) throw errors.authenticationRequired('No active account matches this token.');
+      if (account.person_id !== null) {
+        throw errors.resourceConflict('This account is already linked to a person.', {
+          personId: account.person_id,
+        });
+      }
+      assertExpectedRevision(input.expectedRevision, account.revision);
+      await this.recordAuthority.assertNoLegacyAuthority(organizationId, 'person', undefined, trx);
+      await this.recordAuthority.assertNoLegacyAuthority(organizationId, 'account', undefined, trx);
+      await trx
+        .insertInto('persons')
+        .values({
+          id,
+          organization_id: organizationId,
+          kind: 'adult',
+          given_name: input.givenName,
+          family_name: input.familyName,
+          date_of_birth: input.dateOfBirth,
+          source: 'self_service',
+          created_by: json(snapshotActor(principal)),
+          created_by_person_id: null,
+          merged_into_person_id: null,
+        })
+        .execute();
+      for (const contact of contacts) {
+        if (contact.verified) {
+          // The database's unique index on verified primary contacts is the guarantee (a racing
+          // request fails there); this read gives the person the way forward.
+          const holder = await trx
+            .selectFrom('contact_points')
+            .select('id')
+            .where('organization_id', '=', organizationId)
+            .where('kind', '=', contact.kind)
+            .where('value', '=', contact.value)
+            .where('verified_at', 'is not', null)
+            .where('is_primary', '=', true)
+            .executeTakeFirst();
+          if (holder) {
+            throw errors.resourceConflict(
+              `A record with this verified ${contact.kind === 'email' ? 'email address' : 'phone number'} already exists. Enter the claim code from the front desk to link your account to it.`,
+              { kind: contact.kind, resolution: 'claim_existing_record' },
+            );
+          }
+        }
+        await this.insertContactPoint(trx, organizationId, id, contact);
+      }
+      const linked = await trx
+        .updateTable('accounts')
+        .set({ person_id: id, revision: account.revision + 1 })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', account.id)
+        .where('status', '=', 'active')
+        .where('person_id', 'is', null)
+        .where('revision', '=', account.revision)
+        .executeTakeFirst();
+      ensureUpdated(linked.numUpdatedRows, () =>
+        errors.staleRevision(account.revision, account.revision + 1),
+      );
+      const reason = input.reason ?? null;
+      const policyReferences = input.policyReferences ?? [];
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.createOwnPerson.id,
+        targetType: 'person',
+        targetId: id,
+        afterRevision: 1,
+        reason,
+        correlationId,
+        details: {
+          kind: 'adult',
+          source: 'self_service',
+          accountId: account.id,
+          contactKinds: contacts.map((c) => ({ kind: c.kind, verified: c.verified })),
+          policyReferences,
+        },
+      });
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.manageAccount.id,
+        targetType: 'account',
+        targetId: account.id,
+        beforeRevision: account.revision,
+        afterRevision: account.revision + 1,
+        reason,
+        correlationId,
+        details: { operation: 'link', personId: id, via: 'self_registration', policyReferences },
+      });
+      await this.outbox.enqueue(trx, IdentityEvents.personCreated, {
+        organizationId,
+        aggregateType: 'person',
+        aggregateId: id,
+        payload: { personId: id, kind: 'adult', source: 'self_service' },
+        correlationId,
+      });
+      await this.outbox.enqueue(trx, IdentityEvents.accountLinked, {
+        organizationId,
+        aggregateType: 'account',
+        aggregateId: account.id,
+        payload: { accountId: account.id, personId: id, via: 'self_registration' },
         correlationId,
       });
       await this.detectDuplicates(trx, principal, organizationId, id, correlationId);

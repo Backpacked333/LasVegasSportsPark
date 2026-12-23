@@ -298,7 +298,9 @@ export class ClaimsService {
         }
       } else {
         if (!account.person_id) {
-          throw errors.accessDenied('Link your account to a person before claiming guardianship.');
+          throw errors.accessDenied('Link your account to a person before claiming guardianship.', {
+            code: 'OWN_RECORD_REQUIRED',
+          });
         }
         const claimant = await this.loadPerson(trx, organizationId, account.person_id);
         if (!claimant || claimant.status !== 'active' || claimant.kind !== 'adult') {
