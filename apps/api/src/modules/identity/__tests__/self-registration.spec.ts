@@ -809,6 +809,40 @@ describe('self-registration (SPK-IAM-001, SPK-IAM-002, SPK-IAM-007, SPK-UX-001)'
       await limited.close();
     }
   });
+
+  it('§4.14, SPK-IAM-002: only new accounts count: a returning person signs in after the limit of the shared address is spent', async () => {
+    const limited = await createTestApp({
+      imports: [IdentityModule],
+      principalResolver: 'module',
+      clockStart: '2026-10-23T12:00:00Z',
+      env: { RATE_LIMITS: 'account_registration=2/600' },
+    });
+    try {
+      const organization = await limited.db
+        .selectFrom('organizations')
+        .select('slug')
+        .where('id', '=', limited.organizationId)
+        .executeTakeFirstOrThrow();
+      const signIn = async (subject: string) => {
+        const token = await limited.identityProvider.mint({ subject });
+        return limited.http
+          .post('/v1/accounts/register')
+          .set({ Authorization: `Bearer ${token}` })
+          .send({ organizationSlug: organization.slug });
+      };
+      const first = await signIn('returning-person');
+      expect(first.status).toBe(200);
+      // Signing in again is not a registration: it leaves the allowance alone.
+      for (let i = 0; i < 5; i += 1) expect((await signIn('returning-person')).status).toBe(200);
+      expect((await signIn('second-person')).status).toBe(200);
+      expect((await signIn('third-person')).status).toBe(429);
+      const again = await signIn('returning-person');
+      expect(again.status).toBe(200);
+      expect(again.body.id).toBe(first.body.id);
+    } finally {
+      await limited.close();
+    }
+  });
 });
 
 describe('creating your own record while the legacy system writes it (SCR-C-01, §5.6)', () => {

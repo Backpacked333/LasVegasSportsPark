@@ -20,6 +20,7 @@ import {
   LocalJwtIdentityProvider,
   Outbox,
   RECORD_AUTHORITY_PORT,
+  RateLimits,
   UnitOfWork,
   assertExpectedRevision,
   ensureUpdated,
@@ -48,6 +49,7 @@ export class AccountsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(IDENTITY_PROVIDER) private readonly identityProvider: IdentityProviderPort,
     @Inject(RECORD_AUTHORITY_PORT) private readonly recordAuthority: RecordAuthorityPort,
+    private readonly rateLimits: RateLimits,
     private readonly uow: UnitOfWork,
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
@@ -156,11 +158,16 @@ export class AccountsService {
    * who is no longer active, is answered as the guard answers it: no active account matches. Who
    * may register is a guardian-verification policy (§6.6, DEC-004); the default is Proposed:
    * anyone the identity provider verified.
+   *
+   * Both apps send this at every sign-in, so only a request that would create an account counts
+   * towards the `account_registration` limit of its address (§4.14): a returning person signs in
+   * whatever others on the same network did.
    */
   async registerAccount(
     identity: VerifiedIdentity,
     input: RegisterAccountInput,
     correlationId: string | null,
+    address: string,
   ): Promise<Account> {
     const organization = await this.db
       .selectFrom('organizations')
@@ -169,6 +176,13 @@ export class AccountsService {
       .executeTakeFirst();
     if (!organization || organization.status !== 'active') throw errors.notFound('organization');
     const organizationId = organization.id;
+    const known = await this.db
+      .selectFrom('accounts')
+      .select('id')
+      .where('issuer', '=', identity.issuer)
+      .where('subject', '=', identity.subject)
+      .executeTakeFirst();
+    if (!known) await this.rateLimits.enforce('account_registration', address);
     return runInTransaction(this.uow, async ({ trx }) => {
       const id = newId();
       const inserted = await trx

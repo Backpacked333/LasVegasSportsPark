@@ -118,6 +118,57 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
     });
   });
 
+  it('§4.14, SPK-IAM-002: a hundred families on the facility network accept their claims in one window; the ceiling still answers 429 with Retry-After', async () => {
+    const evening = await createTestApp({
+      imports: [IdentityModule],
+      principalResolver: 'module',
+      clockStart: '2026-10-23T18:00:00Z',
+    });
+    try {
+      const staff = await createStaffMemberFixture(evening, { roles: ['front_desk'] });
+      const desk = await authHeaderForPerson(evening, staff.personId);
+      const accept = async (token: string) =>
+        evening.http
+          .post('/v1/claims/accept')
+          .set(
+            await authHeaderForAccount(
+              evening,
+              (await createAccountFixture(evening, { personId: null })).id,
+            ),
+          )
+          .set('Idempotency-Key', key())
+          .send({ token });
+      const statuses: number[] = [];
+      for (let i = 0; i < 100; i += 1) {
+        const parent = await createPersonFixture(evening, { kind: 'adult' });
+        const issued = await evening.http
+          .post(`/v1/people/${parent}/claims`)
+          .set(desk)
+          .set('Idempotency-Key', key())
+          .send({ kind: 'self' });
+        statuses.push((await accept(issued.body.token as string)).status);
+      }
+      expect(new Set(statuses)).toEqual(new Set([200]));
+    } finally {
+      await evening.close();
+    }
+    const flooded = await createTestApp({
+      imports: [IdentityModule],
+      principalResolver: 'module',
+      clockStart: '2026-10-23T18:00:00Z',
+      env: { RATE_LIMITS: 'claims=1/600' },
+    });
+    try {
+      const guess = () => flooded.http.post('/v1/claims/accept').send({ token: 'x'.repeat(43) });
+      expect((await guess()).status).toBe(401);
+      const refused = await guess();
+      expect(refused.status).toBe(429);
+      expect(refused.headers['retry-after']).toBe('600');
+    } finally {
+      await flooded.close();
+    }
+  }, 60_000);
+
   it('SPK-IAM-002: a guardian claim grants only the permissions staff wrote on it', async () => {
     const people = await createOrganizationPeople(t);
     const staff = await authHeaderForPerson(t, people.staff.personId);
