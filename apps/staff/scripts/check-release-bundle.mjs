@@ -8,11 +8,15 @@
 // The bundle: the development sign-in, the development card methods of the point of sale (fake
 // provider tokens, DEC-019 pending) and the demo mode (src/demo: demo role picker and tours,
 // `vite build --mode demo` only) must not ship, and no source map may be in the served folder.
+//
+// VITE_STAGING=true builds a protected staging site with the passcode sign-in and the test card
+// methods; everything else is checked as for a release.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const MARKERS = ['Development sign-in', '/dev/tokens', 'pm_fake_', 'Demo mode', 'sportspark.demo'];
+const STAGING_ONLY = ['Development sign-in', '/dev/tokens', 'pm_fake_'];
+const NEVER = ['Demo mode', 'sportspark.demo'];
 
 function httpsUrl(value) {
   try {
@@ -40,6 +44,7 @@ export function settingsProblems(env) {
   }
   const issuer = value('VITE_AUTH_ISSUER');
   const clientId = value('VITE_AUTH_CLIENT_ID');
+  if (value('VITE_STAGING') === 'true' && !issuer && !clientId) return problems;
   if (value('VITE_ALLOW_NO_SIGN_IN') === 'true') {
     if (issuer || clientId)
       problems.push('VITE_ALLOW_NO_SIGN_IN is only for a build without VITE_AUTH_*');
@@ -66,7 +71,8 @@ function files(root) {
 }
 
 /** What must not be in the served folder; empty when it is clean. */
-export function bundleProblems(dir) {
+export function bundleProblems(dir, { staging = false } = {}) {
+  const markers = staging ? NEVER : [...STAGING_ONLY, ...NEVER];
   const all = files(dir);
   const emitted = all.filter((f) => /\.(js|mjs|html|css)$/.test(f));
   if (emitted.length === 0) return [`no bundle files found in ${dir}`];
@@ -74,9 +80,9 @@ export function bundleProblems(dir) {
     ...all.filter((f) => f.endsWith('.map')).map((f) => `${path.relative(dir, f)}: a source map`),
     ...emitted.flatMap((file) => {
       const text = readFileSync(file, 'utf8');
-      return MARKERS.filter((m) => text.includes(m)).map(
-        (m) => `${path.relative(dir, file)}: development-only code ("${m}")`,
-      );
+      return markers
+        .filter((m) => text.includes(m))
+        .map((m) => `${path.relative(dir, file)}: development-only code ("${m}")`);
     }),
   ];
 }
@@ -84,7 +90,8 @@ export function bundleProblems(dir) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const dir = path.resolve(process.argv[2] ?? 'dist');
   const settings = settingsProblems(process.env);
-  const bundle = bundleProblems(dir);
+  const staging = process.env.VITE_STAGING === 'true';
+  const bundle = bundleProblems(dir, { staging });
   if (settings.length > 0) {
     console.error(
       `This build cannot be released, its settings are not complete:\n  ${settings.join('\n  ')}`,
@@ -94,7 +101,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error(`Found in the release bundle and not allowed there:\n  ${bundle.join('\n  ')}`);
   }
   if (settings.length + bundle.length > 0) process.exit(1);
-  if (process.env.VITE_ALLOW_NO_SIGN_IN === 'true') {
+  if (staging) {
+    console.warn('STAGING BUILD: it has the passcode sign-in. Never serve it with real data.');
+  } else if (process.env.VITE_ALLOW_NO_SIGN_IN === 'true') {
     console.warn(
       'WARNING: this build has no sign-in (VITE_ALLOW_NO_SIGN_IN); staff cannot use it.',
     );

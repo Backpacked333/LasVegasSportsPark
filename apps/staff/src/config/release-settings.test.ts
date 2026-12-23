@@ -62,6 +62,17 @@ describe('§4.13 a release of the staff site is refused unless its settings are 
       'index.html: development-only code ("Demo mode")',
     ]);
   });
+
+  it('lets a protected staging build keep the passcode sign-in, and nothing else', () => {
+    expect(settingsProblems({ VITE_STAGING: 'true', VITE_API_SAME_ORIGIN: 'true' })).toEqual([]);
+    expect(settingsProblems({ VITE_STAGING: 'true' }).join()).toMatch(/VITE_API_BASE_URL/);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'spk-bundle-'));
+    writeFileSync(path.join(dir, 'index.js'), '"/dev/tokens"');
+    expect(bundleProblems(dir)).toHaveLength(1);
+    expect(bundleProblems(dir, { staging: true })).toEqual([]);
+    writeFileSync(path.join(dir, 'index.js'), '"sportspark.demo"');
+    expect(bundleProblems(dir, { staging: true })).toHaveLength(1);
+  });
 });
 
 describe('§4.14, SPK-UX-014 the server stack sends the security headers of the static host', () => {
