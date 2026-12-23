@@ -3,10 +3,11 @@
  * operating restrictions and release to service, and the gates and walk times the parent app
  * shows (SPK-UX-004).
  */
-import { Link, Navigate, Route, Routes } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 import { DaySummaryLine } from '../../features/schedule-facilities/DaySummary';
+import { SectionRedirect } from '../../features/schedule-facilities/SectionRedirect';
 import { SubNav } from '../../features/schedule-facilities/SubNav';
 import '../../features/schedule-facilities/schedule-facilities.css';
 import { NotFoundScreen } from '../not-found/NotFoundScreen';
@@ -46,7 +47,7 @@ export function FacilitiesArea() {
       />
       <SubNav label="Facilities sections" items={SECTIONS} />
       <Routes>
-        <Route index element={<Navigate to="maintenance" replace />} />
+        <Route index element={<SectionRedirect to="/facilities/maintenance" />} />
         <Route path="maintenance" element={<MaintenanceScreen />} />
         <Route path="maintenance/tasks/:taskId" element={<MaintenanceTaskScreen />} />
         <Route path="restrictions" element={<RestrictionsScreen />} />
