@@ -9,26 +9,24 @@
  *   who the desk was told is not coming (`notComing`, PA-19, SPK-ENTRY-009), by name only;
  * - the offering's name and the session's place (`GET /v1/offerings/{id}`,
  *   `GET /v1/offerings/{id}/sessions`), read as the coach may (child-safe view);
- * - flags: which children have care notes, by kind only (`GET /v1/attendance/care-flags`, nothing
- *   audited), and which miss a waiver the offering requires (`GET /v1/offerings/{id}/required-waivers`
- *   and `GET /v1/people/{id}/waivers`, at most `WAIVER_READS` children).
+ * - flags: which children have care notes, by kind only, and which miss a waiver the offering
+ *   requires, by its title (`GET /v1/attendance/care-flags`, nothing audited; at most `FLAG_READS`
+ *   children). A coach never reads a person's waivers themselves.
  */
 import type { Schema } from '@sportspark/api-client';
-import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { attendanceQuery, type ActivityRef } from '../../../features/operations/activity';
 import { usePersonNames } from '../../../features/operations/context';
 import { useExpectedFallback } from '../../../features/operations/expected';
-import { useApi } from '../../../providers/AppProviders';
 import { usePersonColoursFrom } from '../../../ui/person-colours';
 import { byName } from './tile-model';
 import type { TileChild } from './useTileAttendance';
 
 type PersonAttendance = Schema<'PersonAttendance'>;
-type PersonWaivers = Schema<'PersonWaivers'>;
 
-export const WAIVER_READS = 40;
+/** The API answers the flags of at most this many people at a time. */
+const FLAG_READS = 60;
 
 export interface RosterChild extends TileChild {
   givenName: string | null;
@@ -41,7 +39,6 @@ export interface RosterChild extends TileChild {
 }
 
 export function useSessionRoster(activity: ActivityRef | null) {
-  const api = useApi();
   const isSession = activity?.type === 'session';
   const offeringId = isSession ? activity.offeringId : null;
   const sessionId = isSession ? activity.sessionId : null;
@@ -130,45 +127,16 @@ export function useSessionRoster(activity: ActivityRef | null) {
         activityType: 'session',
         activityId: sessionId ?? '',
         offeringId: offeringId ?? undefined,
-        personIds: ids.slice(0, 60),
+        personIds: ids.slice(0, FLAG_READS),
       },
     },
     enabled: isSession && ids.length > 0,
     staleTime: 60_000,
   });
-  const required = useApiQuery({
-    path: '/offerings/{id}/required-waivers',
-    request: { path: { id: offeringId ?? '' } },
-    enabled: !!offeringId,
-    staleTime: 5 * 60_000,
-  });
-  const requiredKeys = useMemo(
-    () => new Set((required.data?.waivers ?? []).map((w) => w.policyKey)),
-    [required.data],
-  );
-  const waiverIds = requiredKeys.size > 0 ? ids.slice(0, WAIVER_READS) : [];
-  const waivers = useQueries({
-    queries: waiverIds.map((personId) => ({
-      queryKey: ['api', '/people/{id}/waivers', { path: { id: personId } }],
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        (await api.request('get', '/people/{id}/waivers', { path: { id: personId }, signal })).data,
-      staleTime: 60_000,
-    })),
-  });
-
   const notComing = attendance.data?.notComing;
-  const waiverStamp = waivers.map((q) => q.dataUpdatedAt).join(',');
   const children: RosterChild[] = useMemo(() => {
-    const kinds = new Map((flags.data?.items ?? []).map((i) => [i.personId, i.kinds]));
+    const flagged = new Map((flags.data?.items ?? []).map((i) => [i.personId, i]));
     const away = new Set((notComing ?? []).map((n) => n.personId));
-    const missing = new Map<string, string[]>();
-    waiverIds.forEach((personId, i) => {
-      const data = waivers[i]?.data as PersonWaivers | undefined;
-      const titles = (data?.waivers ?? [])
-        .filter((w) => requiredKeys.has(w.policyKey) && w.status !== 'current')
-        .map((w) => w.title);
-      if (titles.length > 0) missing.set(personId, titles);
-    });
     const list = [...base.entries()].map(([personId, v]) => {
       const entry = names.get(personId);
       const fromNames = entry?.status === 'ok' ? entry.name : null;
@@ -180,14 +148,13 @@ export function useSessionRoster(activity: ActivityRef | null) {
         givenName: v.given,
         familyName: v.family,
         record: v.record,
-        careKinds: kinds.get(personId) ?? [],
-        missingForms: missing.get(personId) ?? [],
+        careKinds: flagged.get(personId)?.kinds ?? [],
+        missingForms: flagged.get(personId)?.missingForms ?? [],
         notComing: away.has(personId),
       };
     });
     return byName(list);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- waivers is a fresh array each render
-  }, [base, names, flags.data, notComing, requiredKeys, waiverStamp]);
+  }, [base, names, flags.data, notComing]);
 
   const session = sessions.data?.find((s) => s.id === sessionId) ?? null;
   return {

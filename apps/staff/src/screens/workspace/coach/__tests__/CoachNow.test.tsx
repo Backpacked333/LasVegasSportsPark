@@ -275,6 +275,8 @@ describe('S 2d coach attendance tiles', () => {
     const form = await screen.findByRole('button', { name: 'Form missing for Leo Ortiz: details' });
     // No care-note text is read until the flag is tapped.
     expect(app.fake.requests.some((r) => r.route === '/attendance/care-notes')).toBe(false);
+    // SPK-UX-007: the missing form comes with the session's flags, never from a person's waivers.
+    expect(app.fake.requests.some((r) => r.route === '/people/{id}/waivers')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Allergy for Noah Brooks: details' }));
     const sheet = await screen.findByTestId('coach-flag-sheet');
     expect(await within(sheet).findByText('Tree nuts. Pen in the blue bag.')).toBeInTheDocument();

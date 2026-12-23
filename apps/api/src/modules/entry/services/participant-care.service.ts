@@ -8,10 +8,12 @@ import {
   type Principal,
 } from '@sportspark/contracts';
 import { CLOCK, UnitOfWork, type Clock } from '../../../kernel';
+import { POLICY_PORT, type PolicyPort } from '../../catalog';
 import { CareNotesService } from '../../identity';
 import { EntryActions } from '../entry.actions';
 import { organizationOf } from '../entry.shared';
 import { ActivityResolver, type ResolvedActivity } from './activity-resolver';
+import { waiverActivities } from './arrival-checks';
 import { ReleasesService } from './releases.service';
 import { StaffScope } from './staff-scope';
 
@@ -23,7 +25,8 @@ type ActivityQuery = Pick<ParticipantCareFlagsQuery, 'activityType' | 'activityI
  *
  * - The assigned coach or official of the activity (an accepted assignment, StaffScope) reads, for
  *   the people taking part in it only: which ones have a note, by kind (`/attendance/care-flags`,
- *   no text, nothing audited) and, one person at a time, the notes' text
+ *   no text, nothing audited), or miss a waiver the activity requires, by its title (SPK-REG-011;
+ *   the same catalog rule as the arrival checks, without the person's waiver history), and, one person at a time, the notes' text
  *   (`/attendance/care-notes`, one audit record per person whose notes were shown, through
  *   identity's `readForArrivalIn`).
  * - Desk staff reach the same reads when their role may read care notes at the facility
@@ -35,6 +38,7 @@ type ActivityQuery = Pick<ParticipantCareFlagsQuery, 'activityType' | 'activityI
 export class ParticipantCareService {
   constructor(
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(POLICY_PORT) private readonly policies: PolicyPort,
     private readonly uow: UnitOfWork,
     private readonly resolver: ActivityResolver,
     private readonly scope: StaffScope,
@@ -56,10 +60,30 @@ export class ParticipantCareService {
         }
       }
       const kinds = await this.careNotes.kindsIn(trx, organizationId, taking);
+      const missing = new Map<string, string[]>();
+      if (activity.requiredWaiverKeys.length > 0 && taking.length > 0) {
+        const findings = await this.policies.waiverFindings(
+          organizationId,
+          {
+            personIds: taking,
+            policyKeys: activity.requiredWaiverKeys,
+            at: this.clock.now(),
+            activities: waiverActivities(activity),
+          },
+          trx,
+        );
+        for (const { personId, title } of findings) {
+          missing.set(personId, [...(missing.get(personId) ?? []), title]);
+        }
+      }
       return {
         items: taking
-          .filter((id) => kinds.has(id))
-          .map((personId) => ({ personId, kinds: kinds.get(personId) ?? [] })),
+          .filter((id) => kinds.has(id) || missing.has(id))
+          .map((personId) => ({
+            personId,
+            kinds: kinds.get(personId) ?? [],
+            missingForms: missing.get(personId) ?? [],
+          })),
       };
     });
   }

@@ -272,6 +272,41 @@ describe('R3-TRACE-A-01: staff powers follow the action’s staff roles, never t
     expect(archived.status).toBe(403);
   });
 
+  it('SPK-UX-007 / SPK-CAP-002: a coach opens the team they captain; another team’s entry, roster, eligibility and the season’s team list do not exist for them', async () => {
+    const coach = await staffMember(t, ['coach']);
+    const season = await createSeasonFixture(t, { status: 'open' });
+    const own = await createTeamEntryFixture(t, {
+      seasonId: season.seasonId,
+      captainPersonId: coach.personId,
+    });
+    const other = await createTeamEntryFixture(t, {
+      seasonId: season.seasonId,
+      captainPersonId: await createPersonFixture(t, { kind: 'adult' }),
+    });
+    const player = await createPersonFixture(t, { kind: 'child' });
+    await addRosterMemberFixture(t, { teamEntryId: other.teamEntryId, personId: player });
+
+    const paths = (entryId: string) =>
+      [
+        [`/team-entries/${entryId}`, {}],
+        [`/team-entries/${entryId}/roster`, {}],
+        [`/team-entries/${entryId}/eligibility`, { personId: player }],
+      ] as const;
+    for (const [path, query] of paths(other.teamEntryId)) {
+      const refused = await get(path, coach, query);
+      expect(refused.status, path).toBe(404);
+      expect(JSON.stringify(refused.body)).not.toContain(player);
+      // The league office still opens it.
+      expect((await get(path, leagueManager, query)).status, path).toBe(200);
+    }
+    expect((await get(`/team-entries/${own.teamEntryId}`, coach)).status).toBe(200);
+    expect((await get(`/team-entries/${own.teamEntryId}/roster`, coach)).status).toBe(200);
+
+    const listed = await get('/team-entries', coach, { seasonId: season.seasonId });
+    const ids = Array.isArray(listed.body) ? listed.body.map((e: { id: string }) => e.id) : [];
+    expect(ids).not.toContain(other.teamEntryId);
+  });
+
   it('§3.1 / SPK-DISC-002: a coach who is also a parent lists their child’s suspensions as the parent, not as discipline staff', async () => {
     const coach = await staffMember(t, ['coach']);
     const child = await createPersonFixture(t, { kind: 'child' });
@@ -432,7 +467,7 @@ describe('R3-TRACE-A-01: staff powers follow the action’s staff roles, never t
     expect(JSON.stringify(reasons)).not.toContain('suspension-77');
   }
 
-  it('SPK-DISC-004 / SPK-CAP-002: restricted detail belongs to discipline staff; a coach who captains, a coach and front desk with no role on the entry read explanations and invitation previews redacted', async () => {
+  it('SPK-DISC-004 / SPK-CAP-002: restricted detail belongs to discipline staff; a coach who captains and front desk with no role on the entry read explanations and invitation previews redacted', async () => {
     const coach = await staffMember(t, ['coach']);
     const season = await createSeasonFixture(t, { status: 'open' });
     const u11 = await createDivisionFixture(t, {
@@ -447,8 +482,7 @@ describe('R3-TRACE-A-01: staff powers follow the action’s staff roles, never t
     const tooOld = await createPersonFixture(t, { kind: 'child', dateOfBirth: '2012-06-01' });
     suspended.add(tooOld);
     try {
-      const otherCoach = await staffMember(t, ['coach']);
-      for (const actor of [coach, otherCoach, frontDesk]) {
+      for (const actor of [coach, frontDesk]) {
         const res = await get(`/team-entries/${entry.teamEntryId}/eligibility`, actor, {
           personId: tooOld,
         });

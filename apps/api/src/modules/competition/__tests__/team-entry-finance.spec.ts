@@ -190,7 +190,7 @@ describe('team entry financial status (R2-JOURNEYS-05, SPK-COMP-004, SPK-CAP-002
     expect(failed.financial[0]?.message).toContain('An obligation is recorded for this entry');
   });
 
-  it('R2-JOURNEYS-05 / SPK-CAP-002: a rostered member, a guardian of a child player and a coach open the workspace but see neither the amount nor the due date of the team balance, which finance shows only to the captain and financial staff', async () => {
+  it('R2-JOURNEYS-05 / SPK-CAP-002: a rostered member, a guardian of a child player and a coach who is on the roster open the workspace but see neither the amount nor the due date of the team balance, which finance shows only to the captain and financial staff', async () => {
     // the workspace follows finance's own read rule for the team obligation
     expect(READ_TEAM_OBLIGATION_ACTION).toBe(FinanceActions.readObligation.id);
     const hawks = await entry('Hawks');
@@ -205,6 +205,7 @@ describe('team entry financial status (R2-JOURNEYS-05, SPK-COMP-004, SPK-CAP-002
       permissions: ['view'],
     });
     const coach = await staffMember(t, ['coach']);
+    await addRosterMemberFixture(t, { teamEntryId: hawks.teamEntryId, personId: coach.personId });
     await record(hawks.teamEntryId, newId());
     statuses.set(hawks.teamEntryId, {
       status: 'outstanding',

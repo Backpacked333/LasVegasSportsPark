@@ -87,7 +87,9 @@ describe('care flags and notes for the assigned coach (S 2d)', () => {
     const res = await flags(coach, [fam.childA, fam.childB, stranger]);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // childB has a note too but is not in the session: left out.
-    expect(res.body).toEqual({ items: [{ personId: fam.childA, kinds: ['allergy'] }] });
+    expect(res.body).toEqual({
+      items: [{ personId: fam.childA, kinds: ['allergy'], missingForms: [] }],
+    });
     expect(JSON.stringify(res.body)).not.toContain('Peanuts');
     expect(await auditCount()).toBe(before);
   });
@@ -132,7 +134,9 @@ describe('care flags and notes for the assigned coach (S 2d)', () => {
     });
     expect(quiet.status, JSON.stringify(quiet.body)).toBe(201);
     const tile = await flags(coach, [fam.childA]);
-    expect(tile.body).toEqual({ items: [{ personId: fam.childA, kinds: ['allergy'] }] });
+    expect(tile.body).toEqual({
+      items: [{ personId: fam.childA, kinds: ['allergy'], missingForms: [] }],
+    });
 
     const before = await auditCount();
     const read = await notes(coach, fam.childA);

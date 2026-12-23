@@ -754,6 +754,11 @@ export const ParticipantCareFlagsSchema = z
       z.object({
         personId: z.uuid(),
         kinds: z.array(z.enum(['allergy', 'care_instruction'])),
+        /**
+         * SPK-REG-011: titles of the waivers the activity requires that this participant has not
+         * signed or whose acceptance lapsed. Always empty while liability waivers are off.
+         */
+        missingForms: z.array(z.string()),
       }),
     ),
   })
@@ -1132,7 +1137,7 @@ query(
 );
 query(
   '/attendance/care-flags',
-  "Which participants of an activity have operational care notes, by kind only (the assigned coach's tiles, S 2d; SPK-ENTRY-004)",
+  "Which participants of an activity have operational care notes, by kind only, or miss a waiver it requires, by title (the assigned coach's tiles, S 2d; SPK-ENTRY-004, SPK-REG-011)",
   ParticipantCareFlagsQuery,
   ParticipantCareFlagsSchema,
 );

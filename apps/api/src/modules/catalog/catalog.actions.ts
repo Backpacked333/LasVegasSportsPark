@@ -21,6 +21,14 @@ const CATALOG_READERS: readonly StaffRole[] = [
   'support_operator',
   'coach',
 ];
+/**
+ * Roles that read a person's waiver history (§4.14 least privilege): the ones that register, admit
+ * or answer for people. A coach sees which forms their own session's children miss through the
+ * assignment-scoped `GET /v1/attendance/care-flags`; field crew need none of it.
+ */
+const PERSON_WAIVER_READERS: readonly StaffRole[] = CATALOG_READERS.filter(
+  (role) => role !== 'coach' && role !== 'facilities_operator',
+);
 /** Prices, taxes, discounts and rounding belong to finance (§6.6 "Prices, taxes, discounts, rounding"). */
 const FINANCE: readonly StaffRole[] = [
   'finance_operator',
@@ -163,7 +171,7 @@ export const CatalogActions = defineActions({
     id: 'catalog.read_person_waivers',
     description:
       "Read a person's waivers: current, lapsed or missing, with the acceptance history (staff, the person, or a guardian holding complete_forms)",
-    staffRoles: CATALOG_READERS,
+    staffRoles: PERSON_WAIVER_READERS,
     allowSelf: true,
     subjectPermission: 'complete_forms',
     requirements: ['SPK-REG-011', 'SPK-IAM-003', '§4.14'],

@@ -38278,11 +38278,18 @@
                       "care_instruction"
                     ]
                   }
+                },
+                "missingForms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
                 "personId",
-                "kinds"
+                "kinds",
+                "missingForms"
               ]
             }
           }
@@ -103620,7 +103627,7 @@
     },
     "/attendance/care-flags": {
       "get": {
-        "summary": "Which participants of an activity have operational care notes, by kind only (the assigned coach's tiles, S 2d; SPK-ENTRY-004)",
+        "summary": "Which participants of an activity have operational care notes, by kind only, or miss a waiver it requires, by title (the assigned coach's tiles, S 2d; SPK-ENTRY-004, SPK-REG-011)",
         "tags": [
           "Entry"
         ],

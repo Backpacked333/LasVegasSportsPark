@@ -1,5 +1,5 @@
 /** Shared fixtures of the coach workspace tests (S 2d, S 3g, S 4d, S 5c). Not a spec file. */
-import { fakeResponse, type FakeHandler, type FakeRequest } from '@sportspark/api-client/testing';
+import type { FakeHandler } from '@sportspark/api-client/testing';
 import { FACILITY_A } from '../../../../testing/test-app';
 
 export const OFFERING = '0192f1a0-0000-7000-8000-00000000of01';
@@ -179,29 +179,13 @@ export function coachRoutes(extra: Record<string, FakeHandler> = {}): Record<str
     },
     'GET /attendance/care-flags': {
       status: 200,
-      body: { items: [{ personId: NOAH, kinds: ['allergy'] }] },
-    },
-    'GET /offerings/{id}/required-waivers': {
-      status: 200,
       body: {
-        offeringId: OFFERING,
-        waivers: [{ policyKey: 'waiver', currentVersion: null, enforcement: null }],
+        items: [
+          { personId: NOAH, kinds: ['allergy'], missingForms: [] },
+          { personId: LEO, kinds: [], missingForms: ['Liability waiver'] },
+        ],
       },
     },
-    'GET /people/{id}/waivers': (request: FakeRequest) =>
-      fakeResponse(200, {
-        personId: request.params['id'],
-        evaluated: true,
-        waivers: [
-          {
-            policyKey: 'waiver',
-            title: 'Liability waiver',
-            status: request.params['id'] === LEO ? 'missing' : 'current',
-            history: [],
-            overrides: [],
-          },
-        ],
-      }),
     ...extra,
   };
 }

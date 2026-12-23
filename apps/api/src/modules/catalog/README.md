@@ -584,7 +584,7 @@ Routes (contracts in `packages/contracts/src/api/catalog-waivers.ts`):
 
 | Route                                      | Who                                                                           |
 | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| `GET /v1/people/{id}/waivers`              | staff; the person; a guardian holding `complete_forms`; else 404              |
+| `GET /v1/people/{id}/waivers`              | staff, but not a coach or field crew; the person; a guardian; else 404        |
 | `POST /v1/waiver-acceptances`              | digital: the adult, a guardian, or staff naming the signer; paper: staff only |
 | `POST /v1/waiver-overrides`                | staff whose role the approved waiver names                                    |
 | `GET /v1/offerings/{id}/required-waivers`  | any signed-in person once the offering is published; staff before; else 404   |

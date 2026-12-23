@@ -7198,7 +7198,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Which participants of an activity have operational care notes, by kind only (the assigned coach's tiles, S 2d; SPK-ENTRY-004) */
+        /** Which participants of an activity have operational care notes, by kind only, or miss a waiver it requires, by title (the assigned coach's tiles, S 2d; SPK-ENTRY-004, SPK-REG-011) */
         get: {
             parameters: {
                 query: {
@@ -72519,6 +72519,7 @@ export type components = {
         ParticipantCareFlags: {
             items: {
                 kinds: ("allergy" | "care_instruction")[];
+                missingForms: string[];
                 /** Format: uuid */
                 personId: string;
             }[];
