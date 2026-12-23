@@ -23,6 +23,7 @@
     "competition.availability_requested": ["communications.notify_availability_request"],
     "competition.fixture_changed": [
       "communications.follow_season_first_game",
+      "workforce.declare_fixture_officials",
       "workforce.follow_fixture"
     ],
     "competition.incident_reported": ["communications.notify_injury_report"],
@@ -30,7 +31,10 @@
     "competition.result_reminder_requested": ["communications.notify_result_reminder"],
     "competition.season_created": ["communications.schedule_season_messages"],
     "competition.season_updated": ["communications.follow_season_messages"],
-    "competition.team_entry_status_changed": ["communications.notify_team_waiting_status"],
+    "competition.team_entry_status_changed": [
+      "communications.notify_team_entry_decision",
+      "communications.notify_team_waiting_status"
+    ],
     "competition.team_invitation_created": ["communications.notify_team_invitation"],
     "competition.team_place_offer_expiry_due": ["competition.expire_team_place_offer"],
     "competition.team_place_offer_resolved": ["communications.notify_team_place_offer_resolved"],
@@ -75,6 +79,7 @@
     "finance.installment_failed": ["finance.notify_installment_failed"],
     "finance.installment_notice": ["finance.notify_installment_due"],
     "finance.installment_notice_due": ["finance.record_installment_notice"],
+    "finance.obligation_created": ["finance.notify_obligation_created"],
     "finance.order_paid": ["support.index_order"],
     "finance.payment_failed": ["finance.notify_payment_failed", "support.index_payment"],
     "finance.payment_outcome_unknown": ["support.index_payment"],

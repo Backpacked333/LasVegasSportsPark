@@ -6,7 +6,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ID,
   created,
@@ -16,6 +16,7 @@ import {
   ok,
   ruleSet,
   season,
+  teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
 import { describeCriteria } from '../SeasonScreen';
 import { expectDecisions } from '../../../testing/decisions';
@@ -182,6 +183,23 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     });
     render(app.at(`/leagues/seasons/${ID.season}`));
     expect(await screen.findByText('Not available')).toBeInTheDocument();
+  });
+
+  it('SPK-COMP-004: teams that applied wait in "Needs your call" and open the entries to decide', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.approve_team_entry'] }),
+        'GET /team-entries': ok([teamEntry()]),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    expect(await screen.findByText('1 team applied')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review the teams' })).toHaveAttribute(
+      'href',
+      `/teams/seasons/${ID.season}/entries?show=applied`,
+    );
+    expect(screen.queryByText('Nothing waiting')).toBeNull();
   });
 
   it('describes criteria in words and says when none are documented', () => {

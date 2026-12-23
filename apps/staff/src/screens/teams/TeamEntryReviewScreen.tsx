@@ -18,7 +18,7 @@
 import { queueLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -87,6 +87,7 @@ const ENTRY_KEYS = keys(
   '/team-entries/{id}',
   '/divisions',
   '/seasons/{id}/waiting-list',
+  '/me/attention',
 );
 
 function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: readonly Division[] }) {
@@ -408,7 +409,10 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
 
 export function TeamEntryReviewScreen() {
   const { seasonId = '' } = useParams();
-  const [status, setStatus] = useState('');
+  // The applications a count elsewhere stands for open filtered (`?show=applied`).
+  const [params] = useSearchParams();
+  const shown = params.get('show') ?? '';
+  const [status, setStatus] = useState(shown in TEAM_ENTRY_STATUS ? shown : '');
   const [divisionId, setDivisionId] = useState('');
   const divisions = useApiQuery({ path: '/divisions', request: { query: { seasonId } } });
   const entries = useApiQuery({

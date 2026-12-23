@@ -70,6 +70,7 @@ import { CalendarFeedsService } from './services/calendar-feeds.service';
 import { CompetitionTeamMembership } from './services/competition-team-membership';
 import { ChangeNoticeCheck } from './services/change-notice-check';
 import { CompetitionNotices } from './services/competition-notices';
+import { TeamEntryNotices } from './services/team-entry-notices';
 import { TeamWaitingNotices } from './services/team-waiting-notices';
 import { DeliveryReconciliationService } from './services/delivery-reconciliation.service';
 import { DeliveryRetryService } from './services/delivery-retry.service';
@@ -148,6 +149,8 @@ const providers: Provider[] = [
   DeliveryReconciliationService,
   CompetitionNotices,
   TeamWaitingNotices,
+  // SPK-COMP-004: registers its own handler (`communications.notify_team_entry_decision`).
+  TeamEntryNotices,
   PersonMergeFollowUp,
   ActivityReminders,
   // Fixture readiness "Material change notifications" (SPK-READY-001): this module's delivery

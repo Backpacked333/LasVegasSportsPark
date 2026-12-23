@@ -598,6 +598,23 @@ other role holder learns of it).
 are in the inbox and go out by push and email as any operational notice); a rostered player who
 is not a captain or co-captain is not told.
 
+## Team application notices (SPK-COMP-004)
+
+**Verified** (`services/team-entry-notices.ts`; `__tests__/team-entry-notices.spec.ts`, over the API
+and the outbox):
+
+- `communications.notify_team_entry_decision` (`competition.team_entry_status_changed`): one
+  protected, operational `registration_outcome` notice to the captain and co-captains when league
+  staff accept an applied team (the league, the season, the division when it has one, the next
+  step) and one when they do not. The staff reason is not repeated (§4.14): the captain is pointed
+  to the league office. A team that joins or leaves the waiting list is told by the notices above.
+- The provider registers its own handler, so `communications.module.ts` only lists the class.
+- The fee a team is asked to pay afterwards is told by finance
+  (`finance.notify_obligation_created`), when finance staff record it.
+
+**Not built**: staff get no message when a team applies; they see the number beside "Teams and
+placement" (`GET /v1/me/attention`), in the season's "Needs your call" and on the season's card.
+
 ## Stage 3 (COM-01 … COM-06)
 
 No communications behaviour of stage 3 is a Package G capability: none of the K-12 capability

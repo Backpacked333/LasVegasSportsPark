@@ -42,6 +42,7 @@ const AREA_TONE: Partial<Record<NavigationAreaId, StatusTone>> = {
   today: 'danger',
   staff: 'warning',
   registrations: 'pending',
+  teams: 'pending',
   finance: 'info',
   arrival: 'warning',
 };

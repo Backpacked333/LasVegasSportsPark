@@ -6,7 +6,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ID,
   TEAM_ROUTES,
@@ -248,6 +248,44 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     const app = createTestApp({ routes: { ...routes, 'GET /team-entries': ok([]) } });
     render(app.at(`/teams/seasons/${ID.season}/entries`));
     expect(await screen.findByRole('heading', { name: 'No entries' })).toBeInTheDocument();
+  });
+});
+
+describe('SPK-COMP-004 / SPK-UX-006 team applications waiting for a decision', () => {
+  const decider = mePermissions({ actions: ['competition.approve_team_entry'] });
+
+  it('SPK-COMP-004: the season card names how many teams applied and opens the entries showing only those', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': decider,
+        'GET /competitions': ok([competition()]),
+        'GET /seasons': ok([season()]),
+        'GET /team-entries': ok([teamEntry(), teamEntry({ id: ID.entryBlue })]),
+      },
+    });
+    render(app.at('/teams'));
+    await user.selectOptions(await screen.findByLabelText('Competition'), ID.competition);
+    await user.click(await screen.findByRole('link', { name: '2 teams applied to Autumn 2026' }));
+    await screen.findByRole('heading', { name: 'Team entries' });
+    expect(screen.getByLabelText('Approval')).toHaveValue('applied');
+    expect(app.fake.requests.filter((r) => r.route === '/team-entries').at(-1)?.query).toEqual({
+      seasonId: ID.season,
+      status: 'applied',
+    });
+  });
+
+  it('SPK-COMP-004: staff who cannot decide are shown no number and no read is made for it', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: { 'GET /competitions': ok([competition()]), 'GET /seasons': ok([season()]) },
+    });
+    render(app.at('/teams'));
+    await user.selectOptions(await screen.findByLabelText('Competition'), ID.competition);
+    await screen.findByRole('list', { name: 'Seasons' });
+    expect(screen.queryByText(/applied/)).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/team-entries')).toBe(false);
   });
 });
 

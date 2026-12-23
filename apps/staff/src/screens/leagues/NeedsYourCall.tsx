@@ -15,6 +15,8 @@
  *   players marked present per side and, when the API suggests one from the rule set and the
  *   attendance, the forfeit to record.
  *
+ * - with `seasonId`, how many teams applied and wait to be accepted or declined (SPK-COMP-004).
+ *
  * Inline decisions use the ordinary commands, each with its own idempotency key: "Accept the
  * report" publishes a submitted result (`POST /v1/results/{id}/publish` with its revision; a
  * correction that needs management review says so and publishes nothing); "Record the forfeit"
@@ -37,6 +39,7 @@ import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { AppliedTeamsCall, useAppliedTeams } from '../../features/competition/AppliedTeams';
 import { CommandError } from '../../features/competition/CommandError';
 import { keys } from '../../features/competition/feedback';
 import { CardHead } from '../../ui/Page';
@@ -399,7 +402,8 @@ export function NeedsYourCall({
     (!tasks.data && !tasks.error) ||
     (readsResults && !submitted.data && !submitted.error) ||
     (!!seasonId && !awaiting.data && !awaiting.error);
-  const total = open.length + results.length + waiting.length;
+  const applied = useAppliedTeams(seasonId) ?? 0;
+  const total = open.length + results.length + waiting.length + applied;
   return (
     <section className="card card-flush" aria-labelledby="calls-title">
       <CardHead aside={<span className="caption">Results review</span>}>
@@ -423,6 +427,7 @@ export function NeedsYourCall({
             onRetry={() => void awaiting.refetch()}
           />
         ) : null}
+        {seasonId && applied > 0 ? <AppliedTeamsCall seasonId={seasonId} count={applied} /> : null}
         {results.map((revision) => (
           <SubmittedCall key={revision.id} revision={revision} />
         ))}

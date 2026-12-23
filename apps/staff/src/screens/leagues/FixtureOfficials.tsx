@@ -146,7 +146,7 @@ function Role({
     <li data-role={r.role}>
       <span className="row-title">{role}</span>{' '}
       <StatusBadge
-        tone={open === 0 ? 'positive' : 'warning'}
+        tone={open === 0 ? 'success' : 'warning'}
         label={open === 0 ? 'Covered' : `${open} still needed`}
       />{' '}
       <span className="caption">

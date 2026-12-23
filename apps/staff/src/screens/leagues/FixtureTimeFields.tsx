@@ -95,7 +95,7 @@ export function useFixtureTimeDefaults(game: {
   });
   const plans = useApiQuery({
     path: '/divisions/{id}/fixture-specifications',
-    request: { path: { id: game.divisionId ?? '' }, query: { limit: 1 } },
+    request: { path: { id: game.divisionId ?? '' } },
     enabled: game.divisionId !== null,
   });
   const plan = plans.data?.items[0];
