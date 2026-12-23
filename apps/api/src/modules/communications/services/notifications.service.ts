@@ -480,6 +480,7 @@ export class NotificationsService {
     notificationId: string,
     correlationId: string | null,
   ): Promise<void> {
+    await this.waiting.lockForDispatch(trx, organizationId);
     const row = await this.loadForUpdate(trx, organizationId, notificationId);
     if (!row || row.status !== 'queued') return; // suppressed meanwhile, or a replay
     const actor = systemPrincipal(organizationId, 'communications.dispatch');

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { systemPrincipal } from '@sportspark/contracts';
+import { sql } from 'kysely';
 import { CLOCK, OperationalExceptions, Outbox, type Clock, type Trx } from '../../../kernel';
 import { PeopleService } from '../../identity';
 import { DeliveryDelivered } from '../communications.events';
@@ -10,6 +11,9 @@ import { MergedPersons } from './merged-persons';
 
 /** A call-worthy notice went to people who have no way to receive it; affects the notification. */
 export const NOT_REACHABLE_EXCEPTION = 'communications.recipients_not_reachable';
+
+const lockKey = (organizationId: string): string =>
+  `communications:waiting_notices:${organizationId}`;
 
 /**
  * Notices for people who cannot sign in yet (SPK-COMMS-004, SPK-UX-006). The copy in the app of a
@@ -28,6 +32,18 @@ export class WaitingNotices {
     private readonly people: PeopleService,
     private readonly resolver: AudienceResolver,
   ) {}
+
+  /**
+   * A notice going out and an account being linked at the same moment must not miss each other: the
+   * notice would find no account and the link no waiting copy. Sending holds this lock shared from
+   * before it looks who has an account; `deliverTo` holds it alone, so it runs entirely before or
+   * after (one lock per organization, until the transaction ends).
+   */
+  async lockForDispatch(trx: Trx, organizationId: string): Promise<void> {
+    await sql`select pg_advisory_xact_lock_shared(hashtextextended(${lockKey(organizationId)}, 0))`.execute(
+      trx,
+    );
+  }
 
   /** SPK-UX-006: the front desk is told whom nothing can reach. Replays keep one open item. */
   async raise(trx: Trx, notification: NotificationRow, recipientIds: string[]): Promise<void> {
@@ -54,6 +70,9 @@ export class WaitingNotices {
     personId: string,
     correlationId: string | null,
   ): Promise<number> {
+    await sql`select pg_advisory_xact_lock(hashtextextended(${lockKey(organizationId)}, 0))`.execute(
+      trx,
+    );
     const personIds = await this.merges.resolving(trx, organizationId, personId);
     const waiting = await trx
       .selectFrom('delivery_attempts as a')

@@ -14,8 +14,8 @@ import {
 } from '../../identity';
 import { SupportModule } from '../../support';
 import { CommunicationsModule } from '../communications.module';
-import { NOT_REACHABLE_EXCEPTION } from '../services/waiting-notices';
-import type { ComposeInput } from '../services/notifications.service';
+import { NOT_REACHABLE_EXCEPTION, WaitingNotices } from '../services/waiting-notices';
+import { NotificationsService, type ComposeInput } from '../services/notifications.service';
 import {
   attemptsOf,
   composeAndDispatch,
@@ -265,6 +265,32 @@ describe('people a notice cannot reach (SPK-COMMS-004, SPK-UX-006)', () => {
       'delivered',
     ]);
     expect((await itemsOf(n.id))[0]?.status).toBe('resolved');
+  });
+
+  it('SPK-COMMS-004: a notice going out while the person signs up is not left waiting (PGlite and TEST_DATABASE_URL)', async () => {
+    const { guardian, child } = await family({ account: false });
+    const notifications = t.app.get(NotificationsService);
+    const n = await notifications.composeAndQueue(system, canceled([child]), null);
+    let sent = (): void => undefined;
+    const sending = new Promise<void>((resolve) => (sent = resolve));
+    // The account is linked, and its follow-up runs, before the sending is committed.
+    const signedUp = (async () => {
+      await sending;
+      await createAccountFixture(t, { personId: guardian });
+      await t.app
+        .get(UnitOfWork)
+        .run(({ trx }) => t.app.get(WaitingNotices).deliverTo(trx, org, guardian, null));
+    })();
+    await t.app.get(UnitOfWork).run(async ({ trx }) => {
+      await notifications.dispatch(trx, org, n.id, null);
+      sent();
+      if (t.database.concurrent) {
+        await Promise.race([signedUp, new Promise((resolve) => setTimeout(resolve, 1_500))]);
+      }
+    });
+    await signedUp;
+    expect((await attemptsOf(t.db, org, n.id)).map((a) => a.status)).toEqual(['delivered']);
+    expect((await itemsOf(n.id)).map((i) => i.status)).toEqual(['resolved']);
   });
 
   it('SPK-UX-003: someone who signs in before that follow-up ran already reads what waited, and the unread count has it', async () => {
