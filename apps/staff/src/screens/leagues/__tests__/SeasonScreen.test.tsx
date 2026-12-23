@@ -6,7 +6,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
+import {
+  OFFERING_ID,
+  PROGRAM_ID,
+  offering,
+  program,
+} from '../../../features/registration-finance/__tests__/fixtures';
 import {
   ID,
   created,
@@ -75,6 +81,74 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     const patch = app.fake.requests.find((r) => r.method === 'PATCH');
     expect(patch?.body).toEqual({ expectedRevision: 4, status: 'open' });
     expect(patch?.headers['idempotency-key']).toMatch(/^key-/);
+  });
+
+  it('SPK-REG-011: with no registration offering it says nothing is checked; one is chosen by program and saved with the revision', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /seasons/{id}': ok(season({ registrationOfferingRef: null })),
+        'GET /programs': ok({ items: [program()], nextCursor: null }),
+        'GET /programs/{id}/offerings': ok({
+          items: [offering({ name: 'Autumn teams' })],
+          nextCursor: null,
+        }),
+        'PATCH /seasons/{id}': ok(season({ registrationOfferingRef: OFFERING_ID, revision: 5 })),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const card = await screen.findByRole('region', { name: 'Registration and waivers' });
+    expect(within(card).getByText(/no waiver or form is checked/)).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Choose the offering' }));
+    const programs = await within(card).findByRole('combobox', { name: 'Registration: program' });
+    await waitFor(() => expect(programs).toBeEnabled());
+    await user.selectOptions(programs, PROGRAM_ID);
+    const offerings = within(card).getByRole('combobox', { name: 'Registration: offering' });
+    await waitFor(() => expect(offerings).toBeEnabled());
+    await user.selectOptions(offerings, OFFERING_ID);
+    await user.click(within(card).getByRole('button', { name: 'Use this offering' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
+        expectedRevision: 4,
+        registrationOfferingRef: OFFERING_ID,
+      }),
+    );
+  });
+
+  it('SPK-REG-011: names the waivers the chosen offering requires, or says there are none', async () => {
+    const withWaivers = (waivers: unknown[]) =>
+      createTestApp({
+        routes: {
+          ...routes,
+          'GET /me/permissions': mePermissions({ enabled: ['liability_waivers'] }),
+          'GET /seasons/{id}': ok(season({ registrationOfferingRef: OFFERING_ID })),
+          'GET /offerings/{id}': ok(offering({ name: 'Autumn teams' })),
+          'GET /offerings/{id}/required-waivers': ok({ offeringId: OFFERING_ID, waivers }),
+        },
+      });
+    const { unmount } = render(
+      withWaivers([
+        {
+          policyKey: 'adult-league',
+          enforcement: 'block',
+          currentVersion: {
+            policyVersionId: OFFERING_ID,
+            version: 1,
+            title: 'Adult league waiver',
+            effectiveFrom: '2026-10-01T00:00:00.000Z',
+          },
+        },
+      ]).at(`/leagues/seasons/${ID.season}`),
+    );
+    const list = await screen.findByRole('list', { name: 'Waivers players sign' });
+    expect(within(list).getByText('Adult league waiver')).toBeInTheDocument();
+    expect(
+      within(list).getByText('A player without it is not cleared to play.'),
+    ).toBeInTheDocument();
+    unmount();
+    render(withWaivers([]).at(`/leagues/seasons/${ID.season}`));
+    expect(await screen.findByText('No waiver is required for this season.')).toBeInTheDocument();
   });
 
   it('archiving asks for confirmation, names the consequence and sends the reason (irreversible)', async () => {

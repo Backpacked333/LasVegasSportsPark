@@ -51,8 +51,10 @@ import {
 import { PeopleService } from '../../identity';
 import {
   FINANCIAL_CONDITIONS_PORT,
+  FORMS_CHECK_PORT,
   TEAM_PLAYER_COMMITMENTS_PORT,
   type FinancialConditionsPort,
+  type FormsCheckPort,
   type TeamEntryFinancialStatus,
   type TeamPlayerCommitmentsPort,
 } from '../competition-matches.ports';
@@ -198,6 +200,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
     private readonly exceptions: OperationalExceptions,
     @Inject(TEAM_PLAYER_COMMITMENTS_PORT)
     private readonly playerCommitments: TeamPlayerCommitmentsPort,
+    @Inject(FORMS_CHECK_PORT) private readonly forms: FormsCheckPort,
   ) {}
 
   private readonly logger = new Logger(TeamEntriesService.name);
@@ -1318,6 +1321,19 @@ export class TeamEntriesService implements TeamEntryQueryPort {
   ): Promise<RosterMember[]> {
     const evaluate = options.evaluate ?? true;
     const out: RosterMember[] = [];
+    const open = rows.filter((row) => statusAt(row) !== null || row.effective_to === null);
+    const waivers =
+      evaluate && open.length > 0
+        ? await this.forms.waiversSigned?.(
+            context.entry.organization_id,
+            {
+              registrationOfferingRef: context.season.registration_offering_ref,
+              personIds: [...new Set(open.map((row) => row.person_id))],
+              at,
+            },
+            db.isTransaction ? (db as Trx) : undefined,
+          )
+        : null;
     for (const row of rows) {
       const person = await this.people.loadPerson(db, context.entry.organization_id, row.person_id);
       const status = statusAt(row);
@@ -1341,6 +1357,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
           row,
           person ?? { given_name: 'Unknown', family_name: 'person', kind: 'adult' },
           indicator,
+          row.removed_at === null ? (waivers?.get(row.person_id) ?? null) : null,
         ),
       );
     }
@@ -1765,8 +1782,8 @@ export function rosterFactsOf(count: number, rules: RuleSetContent): RosterFacts
 /**
  * SPK-CAP-002 / SPK-DISC-004: what an ordinary teammate or guardian sees of a roster member. The
  * free-text removal reason (written by staff or captains) is never shown, and eligibility codes
- * such as `suspended` appear only on the viewer's own membership; staff and captains, who manage
- * the roster, keep the full member.
+ * such as `suspended` appear only on the viewer's own membership; whether a waiver is signed is
+ * for whoever manages the roster. Staff and captains, who do, keep the full member.
  */
 export function teammateView(member: RosterMember, viewerPersonId: string | null): RosterMember {
   return {
@@ -1774,6 +1791,7 @@ export function teammateView(member: RosterMember, viewerPersonId: string | null
     removalReason: null,
     eligibility:
       viewerPersonId !== null && member.personId === viewerPersonId ? member.eligibility : null,
+    waiversSigned: null,
   };
 }
 

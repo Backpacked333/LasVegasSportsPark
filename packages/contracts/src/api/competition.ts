@@ -857,6 +857,12 @@ export const RosterMemberSchema = z
     removedAt: Instant.nullable(),
     removalReason: z.string().nullable(),
     eligibility: RosterEligibilityIndicatorSchema.nullable(),
+    /**
+     * Whether every liability waiver the season's registration offering requires is current for
+     * the player (SPK-REG-011): yes or no, never which one, who signed or why (SPK-CAP-002). Null
+     * when no waiver is required, and for a viewer who does not manage the roster.
+     */
+    waiversSigned: z.boolean().nullable(),
   })
   .openapi('RosterMember');
 export type RosterMember = z.infer<typeof RosterMemberSchema>;

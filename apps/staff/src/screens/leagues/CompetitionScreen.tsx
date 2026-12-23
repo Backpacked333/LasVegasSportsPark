@@ -25,6 +25,7 @@ import {
   SPORT_FORMAT,
 } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
+import { OfferingPicker } from '../../features/registration-finance/OfferingPicker';
 import { Button } from '../../ui/Button';
 import { PublicationPanel } from '../../features/competition/PublicationPanel';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -137,7 +138,7 @@ function CreateSeasonForm({ competition }: { competition: Competition }) {
           endsOn,
           ...(registrationOpensAt ? { registrationOpensAt } : {}),
           ...(registrationClosesAt ? { registrationClosesAt } : {}),
-          ...(offeringRef.trim() ? { registrationOfferingRef: offeringRef.trim() } : {}),
+          ...(offeringRef ? { registrationOfferingRef: offeringRef } : {}),
         },
       })
       .then((season) => navigate(`/leagues/seasons/${season.id}`))
@@ -217,12 +218,14 @@ function CreateSeasonForm({ competition }: { competition: Competition }) {
           hint={inputZoneHint(null)}
         />
       </div>
-      <TextField
-        label="Registration offering reference"
-        value={offeringRef}
-        onChange={setOfferingRef}
-        hint="The catalog offering customers register through, when there is one."
-      />
+      <fieldset>
+        <legend>Registration offering</legend>
+        <p className="caption">
+          The offering teams and players register through. The waivers and forms it requires are
+          checked before each game. You can also choose it later on the season.
+        </p>
+        <OfferingPicker label="Registration" value={offeringRef} onChange={setOfferingRef} />
+      </fieldset>
       <div className="actions">
         <CommandButton type="submit" busy={create.isProcessing}>
           Create season (draft)

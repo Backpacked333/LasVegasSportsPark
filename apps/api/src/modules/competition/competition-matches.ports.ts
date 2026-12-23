@@ -75,6 +75,16 @@ export interface FormsCheckPort {
     context: FixtureConditionContext,
     trx?: Trx,
   ): Promise<ConditionFinding[]>;
+  /**
+   * SPK-REG-011: for each person, whether every waiver the registration offering requires is
+   * current at the instant. Null when none is required (or nobody can say). An implementation
+   * without it is read as "none required"; the findings above still name what is missing.
+   */
+  waiversSigned?(
+    organizationId: string,
+    request: { registrationOfferingRef: string | null; personIds: readonly string[]; at: Date },
+    trx?: Trx,
+  ): Promise<ReadonlyMap<string, boolean> | null>;
 }
 export const FORMS_CHECK_PORT = Symbol('FORMS_CHECK_PORT');
 export const FORMS_CHECK_IMPL = Symbol('FORMS_CHECK_IMPL');
