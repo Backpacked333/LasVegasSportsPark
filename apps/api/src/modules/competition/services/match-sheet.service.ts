@@ -7,7 +7,7 @@ import { MatchActions } from '../competition-matches.actions';
 import { ASSIGNMENT_CHECK_PORT, type AssignmentCheckPort } from '../competition-matches.ports';
 import { latestAttendanceMarks } from '../competition-field.queries';
 import { teamNamesOf } from '../competition.queries';
-import { organizationOf } from '../competition.shared';
+import { nameForOthers, organizationOf } from '../competition.shared';
 import { FixturesService } from './fixtures.service';
 import { RosterService } from './roster.service';
 
@@ -21,7 +21,7 @@ const LEAGUE_STAFF = ['league_manager', 'general_manager', 'system_administrator
  * details or guardian data. League staff read it by role; an official only with an accepted
  * assignment for the fixture (ASSIGNMENT_CHECK_PORT; proposed or offered do not count, and
  * without workforce no official is accepted); a captain of either side reads names and numbers
- * only. Anyone else gets protected NOT_FOUND (§4.10).
+ * only, and a child on the other side by given name and initial. Anyone else gets protected NOT_FOUND (§4.10).
  */
 @Injectable()
 export class MatchSheetService {
@@ -55,13 +55,17 @@ export class MatchSheetService {
     };
     const out: MatchSheet['sides'] = [];
     for (const entryId of sides) {
+      // §4.14: the other side's captain reads its children by given name and initial.
+      const others = view === 'captain' && !(await this.leads(principal, fixture, entryId));
       const members = await this.roster.effectiveRoster(organizationId, entryId, at);
       const players: MatchSheet['sides'][number]['players'] = [];
       for (const member of members) {
         const person = await this.people.loadPerson(db, organizationId, member.personId);
-        const displayName = person
-          ? `${person.given_name} ${person.family_name}`.trim()
-          : 'Unknown person';
+        const displayName = !person
+          ? 'Unknown person'
+          : others
+            ? nameForOthers(person)
+            : `${person.given_name} ${person.family_name}`.trim();
         players.push(
           view === 'full'
             ? {
@@ -149,13 +153,24 @@ export class MatchSheetService {
       }
     }
     for (const entryId of [fixture.home_entry_id, fixture.away_entry_id]) {
-      if (!entryId) continue;
-      const captain = await this.authorization.decide(principal, MatchActions.readMatchSheet, {
-        ...base,
-        teamEntryId: entryId,
-      });
-      if (captain.allowed && captain.basis.startsWith('team_role')) return 'captain';
+      if (entryId && (await this.leads(principal, fixture, entryId))) return 'captain';
     }
     return null;
+  }
+
+  /** Whether the principal is a captain or co-captain of this side. */
+  private async leads(
+    principal: Principal,
+    fixture: { id: string; organization_id: string },
+    teamEntryId: string,
+  ): Promise<boolean> {
+    const decision = await this.authorization.decide(principal, MatchActions.readMatchSheet, {
+      type: 'fixture',
+      id: fixture.id,
+      organizationId: fixture.organization_id,
+      protected: true,
+      teamEntryId,
+    });
+    return decision.allowed && decision.basis.startsWith('team_role');
   }
 }

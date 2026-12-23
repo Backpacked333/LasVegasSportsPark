@@ -97,7 +97,7 @@ import {
 import { JoinRequestMachine, TeamInvitationMachine } from '../competition.state-machines';
 import type { EffectiveRosterMember, RosterPort } from '../ports';
 import { EligibilityService } from './eligibility.service';
-import { TeamEntriesService, indicatorOf, teammateView } from './team-entries.service';
+import { TeamEntriesService, indicatorOf } from './team-entries.service';
 
 /**
  * Rosters, invitations and join requests (SPK-COMP-005, SPK-CAP-001/002/004, SPK-AT-002/013).
@@ -250,7 +250,8 @@ export class RosterService implements RosterPort {
     const view = await this.rosterView(this.db, context, at, query.includeHistory);
     if (viewer.canManage) return view;
     // SPK-CAP-002 / SPK-DISC-004: ordinary viewers get no removal reasons or other players' codes
-    return { ...view, members: view.members.map((m) => teammateView(m, principal.personId)) };
+    const members = await this.entries.asTeammateSees(this.db, principal, view.members);
+    return { ...view, members };
   }
 
   /** Explain a player's eligibility for the entry (captain or staff only, SPK-CAP-004). */
