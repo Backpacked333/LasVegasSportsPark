@@ -1,12 +1,62 @@
-// Release-bundle check (§5.2, §4.14): the development sign-in, the development card methods of
-// the point of sale (fake provider tokens, DEC-019 pending) and the demo mode (src/demo: demo
-// role picker and tours, `vite build --mode demo` only) must not ship in a production build.
-// Run after `vite build`; fails when any emitted file contains a development-only marker.
+// Release checks for the staff site, run after `vite build` (§5.2, §4.13, §4.14).
+//
+// The settings: a browser reads them from the bundle, so a missing one cannot be corrected after
+// the build and shows up as a site nobody can sign in to. A release says where the API is
+// (VITE_API_BASE_URL, or VITE_API_SAME_ORIGIN=true when the site's own address serves /v1) and
+// where staff sign in (VITE_AUTH_ISSUER and VITE_AUTH_CLIENT_ID).
+//
+// The bundle: the development sign-in, the development card methods of the point of sale (fake
+// provider tokens, DEC-019 pending) and the demo mode (src/demo: demo role picker and tours,
+// `vite build --mode demo` only) must not ship, and no source map may be in the served folder.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const dir = path.resolve(process.argv[2] ?? 'dist');
 const MARKERS = ['Development sign-in', '/dev/tokens', 'pm_fake_', 'Demo mode', 'sportspark.demo'];
+
+function httpsUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.search && !url.hash ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What is missing or wrong in the settings a release is built with; empty when complete. */
+export function settingsProblems(env) {
+  const value = (name) => env[name]?.trim() ?? '';
+  const problems = [];
+  const api = value('VITE_API_BASE_URL');
+  const sameOrigin = value('VITE_API_SAME_ORIGIN') === 'true';
+  if (api && sameOrigin) {
+    problems.push('set either VITE_API_BASE_URL or VITE_API_SAME_ORIGIN=true, not both');
+  } else if (!api && !sameOrigin) {
+    problems.push(
+      "VITE_API_BASE_URL is not set: give the API's address (https://<api>/v1), or set VITE_API_SAME_ORIGIN=true when the site's own address serves /v1",
+    );
+  } else if (api && !httpsUrl(api)?.pathname.endsWith('/v1')) {
+    problems.push('VITE_API_BASE_URL must be an https address that ends in /v1');
+  }
+  const issuer = value('VITE_AUTH_ISSUER');
+  const clientId = value('VITE_AUTH_CLIENT_ID');
+  if (value('VITE_ALLOW_NO_SIGN_IN') === 'true') {
+    if (issuer || clientId)
+      problems.push('VITE_ALLOW_NO_SIGN_IN is only for a build without VITE_AUTH_*');
+  } else {
+    if (!issuer) {
+      problems.push(
+        "VITE_AUTH_ISSUER is not set: staff could not sign in (the identity provider's issuer address)",
+      );
+    } else if (!httpsUrl(issuer)) problems.push('VITE_AUTH_ISSUER must be an https address');
+    if (!clientId) {
+      problems.push(
+        'VITE_AUTH_CLIENT_ID is not set: staff could not sign in (the client id of this site)',
+      );
+    }
+  }
+  return problems;
+}
 
 function files(root) {
   return readdirSync(root).flatMap((name) => {
@@ -15,19 +65,39 @@ function files(root) {
   });
 }
 
-const emitted = files(dir).filter((f) => /\.(js|mjs|html|css)$/.test(f));
-if (emitted.length === 0) {
-  console.error(`No bundle files found in ${dir}`);
-  process.exit(1);
+/** What must not be in the served folder; empty when it is clean. */
+export function bundleProblems(dir) {
+  const all = files(dir);
+  const emitted = all.filter((f) => /\.(js|mjs|html|css)$/.test(f));
+  if (emitted.length === 0) return [`no bundle files found in ${dir}`];
+  return [
+    ...all.filter((f) => f.endsWith('.map')).map((f) => `${path.relative(dir, f)}: a source map`),
+    ...emitted.flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      return MARKERS.filter((m) => text.includes(m)).map(
+        (m) => `${path.relative(dir, file)}: development-only code ("${m}")`,
+      );
+    }),
+  ];
 }
-const offending = emitted.flatMap((file) => {
-  const text = readFileSync(file, 'utf8');
-  return MARKERS.filter((m) => text.includes(m)).map((m) => `${path.relative(dir, file)}: "${m}"`);
-});
-if (offending.length > 0) {
-  console.error(`Development-only code found in the release bundle:\n  ${offending.join('\n  ')}`);
-  process.exit(1);
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const dir = path.resolve(process.argv[2] ?? 'dist');
+  const settings = settingsProblems(process.env);
+  const bundle = bundleProblems(dir);
+  if (settings.length > 0) {
+    console.error(
+      `This build cannot be released, its settings are not complete:\n  ${settings.join('\n  ')}`,
+    );
+  }
+  if (bundle.length > 0) {
+    console.error(`Found in the release bundle and not allowed there:\n  ${bundle.join('\n  ')}`);
+  }
+  if (settings.length + bundle.length > 0) process.exit(1);
+  if (process.env.VITE_ALLOW_NO_SIGN_IN === 'true') {
+    console.warn(
+      'WARNING: this build has no sign-in (VITE_ALLOW_NO_SIGN_IN); staff cannot use it.',
+    );
+  }
+  console.log('Release bundle clean: settings complete, no development code, no source maps.');
 }
-console.log(
-  `Release bundle clean: ${emitted.length} files checked, no development sign-in, card methods or demo mode.`,
-);
