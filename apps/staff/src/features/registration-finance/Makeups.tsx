@@ -37,7 +37,7 @@ type OfferingSession = Schema<'OfferingSession'>;
 const MAKEUPS_KEY = ['api', '/makeup-entitlements'] as const;
 const GIVE = 'enrollment.issue_makeup';
 
-/** How long a makeup lasts unless staff choose another day. */
+/** How long a makeup lasts after the missed session, unless staff choose another day. */
 const USUAL_DAYS = 60;
 
 const SAME_PROGRAM = 'program';
@@ -47,13 +47,19 @@ const ANOTHER = 'another';
 function useMakeupTerms(
   offering: Pick<Offering, 'id' | 'programId'>,
   zone: string,
-  knownReason = '',
+  /** The missed session, once it is known. */
+  session: Pick<OfferingSession, 'scheduledStart' | 'cancelReason'> | null = null,
 ) {
   const now = useNow(60_000);
   const [where, setWhere] = useState(SAME_PROGRAM);
   const [other, setOther] = useState('');
-  const [day, setDay] = useState(() => addDaysToLocalDate(localDateOf(now, zone), USUAL_DAYS));
-  const [reason, setReason] = useState(knownReason);
+  const [chosenDay, setDay] = useState<string | null>(null);
+  // A session canceled weeks ahead counts from its own date, so the makeup outlasts it.
+  const missedOn = session ? new Date(session.scheduledStart) : now;
+  const from = missedOn > now ? missedOn : now;
+  const day = chosenDay ?? addDaysToLocalDate(localDateOf(from, zone), USUAL_DAYS);
+  // The reason given when the session was canceled is the usual reason for the makeup.
+  const [reason, setReason] = useState(session?.cancelReason ?? '');
   const [missing, setMissing] = useState<Record<string, string>>({});
 
   /** The part of the request the terms decide, or null after saying what is missing. */
@@ -208,7 +214,6 @@ function GiveMakeup({
 }) {
   const online = useOnline();
   const now = useNow(60_000);
-  const terms = useMakeupTerms(offering, zone);
   const [missed, setMissed] = useState('');
   const [missing, setMissing] = useState<string | undefined>();
   const sessions = useApiQuery({
@@ -222,6 +227,8 @@ function GiveMakeup({
       (s.status === 'canceled' || new Date(s.scheduledStart) <= now) &&
       (!enrollment.selectedSessionIds || enrollment.selectedSessionIds.includes(s.id)),
   );
+  const chosen = past.find((s) => s.id === missed) ?? null;
+  const terms = useMakeupTerms(offering, zone, chosen);
   return (
     <form
       noValidate
@@ -229,7 +236,6 @@ function GiveMakeup({
       aria-label="Give a makeup"
       onSubmit={(event) => {
         event.preventDefault();
-        const chosen = past.find((s) => s.id === missed);
         setMissing(missed ? undefined : 'Choose the session, or say that there is none.');
         const body = terms.read();
         if (!body || !missed) return;
@@ -353,8 +359,7 @@ export function MakeupForEveryone({
   const online = useOnline();
   const { isPermitted } = usePermissions();
   const { send, refresh } = useIntentSend([MAKEUPS_KEY]);
-  // The reason given when the session was canceled is the usual reason for the makeup.
-  const terms = useMakeupTerms(offering, zone, session.cancelReason ?? '');
+  const terms = useMakeupTerms(offering, zone, session);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);

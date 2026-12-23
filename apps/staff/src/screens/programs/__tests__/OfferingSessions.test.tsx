@@ -307,8 +307,9 @@ describe('SCR-S-14 OfferingSessions', () => {
       [1, 3].map((n) => ({
         eligibleOfferingIds: [OFFERING_ID],
         eligibleProgramIds: [offering().programId],
-        // the end of the last day, sixty days on, at the facility
-        expiresAt: '2026-12-24T08:00:00.000Z',
+        // the end of the last day at the facility, sixty days after the missed session (Nov 2),
+        // which was canceled ahead of its date
+        expiresAt: '2027-01-02T08:00:00.000Z',
         redemptionLimit: 1,
         reason: 'Lightning',
         participantPersonId: child(n),
