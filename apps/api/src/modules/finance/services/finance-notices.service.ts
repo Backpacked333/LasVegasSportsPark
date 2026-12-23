@@ -33,6 +33,14 @@ function amount(amountMinor: number, currency: string): string {
 }
 
 /**
+ * What a notice says about money going back, for the app: `payment_attention` otherwise asks for a
+ * payment, and nobody is asked to pay because they were refunded (SPK-UX-003).
+ */
+function moneyBack(refund: 'made' | 'credited' | 'failed') {
+  return { refund };
+}
+
+/**
  * Finance-owned customer notices (FIN-05; SPK-COMMS-002 `payment_attention`, SPK-PAY-004,
  * SPK-PAY-006; IF-22): communications does not import finance, so finance composes its own
  * notices in the handler's transaction through `NotificationsService.composeAndQueueIn`, with the
@@ -237,6 +245,7 @@ export class FinanceNotices {
         protected: true,
         title: event.payload.method === 'refund' ? 'Your refund was made' : 'A credit was added',
         body,
+        detailsAfter: moneyBack(event.payload.method === 'refund' ? 'made' : 'credited'),
       },
     );
   }
@@ -272,6 +281,7 @@ export class FinanceNotices {
           protected: true,
           title: 'Your refund did not go through',
           body: `The refund of ${amount(event.payload.amountMinor, event.payload.currency)}${paid.what ? ` for ${paid.what}` : ''} did not go through, so the money has not been returned to your payment method. The facility will contact you about it.`,
+          detailsAfter: moneyBack('failed'),
         },
       );
       return;
@@ -308,6 +318,7 @@ export class FinanceNotices {
         protected: true,
         title: 'Your refund did not go through',
         body: `The refund of ${amount(event.payload.amountMinor, event.payload.currency)} for the registration that could not be completed did not go through, so the money has not been returned to your payment method. The facility will contact you about it.`,
+        detailsAfter: moneyBack('failed'),
       },
     );
   }
@@ -342,6 +353,7 @@ export class FinanceNotices {
       protected: true,
       title: 'Your refund was made',
       body: `A refund of ${amount(refund.amount_minor, refund.currency)}${paid.what ? ` for ${paid.what}` : ''} was made to the payment method you used. It can take a few days until your bank shows it.`,
+      detailsAfter: moneyBack('made'),
     });
   }
 

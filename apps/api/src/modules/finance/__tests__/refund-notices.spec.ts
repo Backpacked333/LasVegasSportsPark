@@ -47,6 +47,7 @@ describe('a refund staff made is announced to the payer (SPK-COMMS-002, SPK-PAY-
         'notifications.title as title',
         'notifications.body as body',
         'notifications.protected as protected',
+        'notifications.details_after as detailsAfter',
         'notifications.source_event_id as sourceEventId',
       ])
       .where('notification_recipients.person_id', '=', personId)
@@ -97,6 +98,8 @@ describe('a refund staff made is announced to the payer (SPK-COMMS-002, SPK-PAY-
       protected: true,
       title: 'Your refund was made',
       body: `A refund of $125.00 for ${name} was made to the payment method you used. It can take a few days until your bank shows it.`,
+      // What tells the app not to list it as something to pay (SPK-UX-003).
+      detailsAfter: { refund: 'made' },
     });
     expect(await refundNotices(other.personId)).toEqual([]);
 
@@ -136,9 +139,9 @@ describe('a refund staff made is announced to the payer (SPK-COMMS-002, SPK-PAY-
       provider(t).refundWebhook(made.body.id as string, { eventId: `evt_${newId()}` }),
     );
     await processInbox(t);
-    expect((await refundNotices(debtor.personId)).map((n) => n.title)).toEqual([
-      'Your refund was made',
-      'Your refund did not go through',
+    expect((await refundNotices(debtor.personId)).map((n) => [n.title, n.detailsAfter])).toEqual([
+      ['Your refund was made', { refund: 'made' }],
+      ['Your refund did not go through', { refund: 'failed' }],
     ]);
   });
 });

@@ -320,6 +320,27 @@ describe('SPK-UX-003 notices on Home', () => {
     expect(section({ kind: 'payment_attention', supersededByNotificationId: 'n' })).toBeNull();
   });
 
+  it('SPK-UX-003: a refund that was made asks for nothing; one that did not go through stays on Home', () => {
+    const section = (refund: string) =>
+      noticeSection(asItem(notice({ kind: 'payment_attention', detailsAfter: { refund } })), NOW);
+    expect(section('made')).toBeNull();
+    expect(section('credited')).toBeNull();
+    expect(section('failed')).toBe('actions');
+  });
+
+  it('SPK-UX-003, SPK-COMMS-005: a change without a date of its own leaves Home once it was opened', () => {
+    // One message about several games, and a registration that ended.
+    for (const o of [
+      { kind: 'schedule_changed', subject: { type: 'publication', id: EVENT } },
+      { kind: 'cancellation', subject: { type: 'enrollment', id: EVENT } },
+    ]) {
+      expect(noticeSection(asItem(notice(o)), NOW)).toBe('urgent');
+      expect(noticeSection(asItem(notice({ ...o, readAt: 'x' })), NOW)).toBeNull();
+    }
+    // A change with a date stays until that activity is over, read or not.
+    expect(noticeSection(asItem(scheduleChange({ readAt: 'x' })), NOW)).toBe('urgent');
+  });
+
   it('COM-06, SPK-UX-003: an availability request is an action until its fixture starts', () => {
     const request = asItem(
       notice({
