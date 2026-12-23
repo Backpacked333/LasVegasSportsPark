@@ -7,7 +7,14 @@ import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ID, competition, fail, ok } from '../../../features/competition/__tests__/fixtures';
+import {
+  ID,
+  competition,
+  division,
+  fail,
+  ok,
+  season as staffSeason,
+} from '../../../features/competition/__tests__/fixtures';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 
 const ORG = 'desert-park';
@@ -406,7 +413,15 @@ describe('SPK-SCHED-010 staff controls', () => {
     organizationSlug: ORG,
     publicCode: null,
     changedAt: null,
-    seasons: [{ seasonId: ID.season, name: 'Winter 2026', publicCode: null, hasDivisions: true }],
+    seasons: [
+      {
+        seasonId: ID.season,
+        name: 'Winter 2026',
+        publicCode: null,
+        hasDivisions: true,
+        shown: true,
+      },
+    ],
     blockers: [],
     minorDivisions: [],
     revision: 4,
@@ -435,6 +450,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
                 hasDivisions: true,
+                shown: true,
               },
             ],
             revision: 5,
@@ -465,6 +481,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
                 hasDivisions: true,
+                shown: true,
               },
             ],
           }),
@@ -498,6 +515,8 @@ describe('SPK-SCHED-010 staff controls', () => {
                 reason: 'under_18',
                 seasonName: 'Winter 2026',
                 divisionName: 'Under 12',
+                seasonId: ID.season,
+                divisionId: ID.division,
                 message:
                   'Division "Under 12" (Winter 2026) admits players under 18: its age band starts below 18.',
               },
@@ -506,6 +525,8 @@ describe('SPK-SCHED-010 staff controls', () => {
                 reason: 'age_not_stated',
                 seasonName: 'Winter 2026',
                 divisionName: 'Gold',
+                seasonId: ID.season,
+                divisionId: ID.division,
                 message:
                   'Division "Gold" (Winter 2026) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
               },
@@ -551,6 +572,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
                 hasDivisions: true,
+                shown: false,
               },
             ],
             blockers: [
@@ -559,6 +581,8 @@ describe('SPK-SCHED-010 staff controls', () => {
                 reason: 'age_not_stated',
                 seasonName: 'Winter 2026',
                 divisionName: 'Gold',
+                seasonId: ID.season,
+                divisionId: ID.division,
                 message:
                   'Division "Gold" (Winter 2026) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
               },
@@ -573,6 +597,61 @@ describe('SPK-SCHED-010 staff controls', () => {
     expect(await within(notShown).findByText(/Made public, but not shown/)).toBeInTheDocument();
     expect(within(notShown).getByText('Cannot be public')).toBeInTheDocument();
     expect(within(notShown).getByRole('button', { name: 'Make private' })).toBeInTheDocument();
+  });
+
+  it('SPK-SCHED-010: in a public competition the next season without an adult age is named as not shown, the running one stays shown, and the reason opens the division to correct', async () => {
+    const app = createTestApp({
+      routes: {
+        ...competitionRoutes,
+        'GET /seasons/{id}': ok(staffSeason({ name: 'Spring 2027' })),
+        'GET /divisions': ok([division({ name: 'Gold' })]),
+        'GET /competitions/{id}/publication': ok(
+          publication({
+            visibility: 'public',
+            publicCode: CODE,
+            seasons: [
+              {
+                seasonId: ID.season,
+                name: 'Spring 2027',
+                publicCode: 'springcode0123456789',
+                hasDivisions: true,
+                shown: false,
+              },
+              {
+                seasonId: ID.facility,
+                name: 'Winter 2026',
+                publicCode: SEASON_CODE,
+                hasDivisions: true,
+                shown: true,
+              },
+            ],
+            blockers: [
+              {
+                scope: 'division',
+                reason: 'age_not_stated',
+                seasonName: 'Spring 2027',
+                divisionName: 'Gold',
+                seasonId: ID.season,
+                divisionId: ID.division,
+                message:
+                  'Division "Gold" (Spring 2027) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
+              },
+            ],
+          }),
+        ),
+      },
+    });
+    render(app.at(`/leagues/competitions/${ID.competition}`));
+    const panel = await screen.findByRole('region', { name: 'Public pages' });
+    expect(await within(panel).findByText('Some seasons are not shown')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Made public, but not shown/)).toBeNull();
+    const links = within(panel).getByRole('list', { name: 'Public links' });
+    expect(within(links).getAllByText('Not shown: see the reasons above.')).toHaveLength(1);
+    const correct = within(panel).getByRole('link', { name: 'Correct Gold (Spring 2027)' });
+    expect(correct).toHaveAttribute('href', `/leagues/seasons/${ID.season}?edit=${ID.division}`);
+    await userEvent.setup().click(correct);
+    const form = await screen.findByRole('form', { name: 'Edit Gold' });
+    expect(form).toHaveFocus();
   });
 
   it('SPK-SCHED-010 capability off: the competition screen reads no publication and offers no public page', async () => {

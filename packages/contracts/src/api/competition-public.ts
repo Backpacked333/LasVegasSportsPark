@@ -155,6 +155,9 @@ export const PublicationBlockerSchema = z
     reason: z.enum(['no_divisions', 'age_not_stated', 'under_18', 'name_suggests_minors']),
     seasonName: z.string().nullable(),
     divisionName: z.string().nullable(),
+    /** The season and division to correct (staff read); null for a reason about the competition. */
+    seasonId: z.uuid().nullable(),
+    divisionId: z.uuid().nullable(),
     message: z.string(),
   })
   .openapi('PublicationBlocker');
@@ -178,11 +181,17 @@ export const CompetitionPublicationSchema = z
          * answers "not available" even while the competition is public.
          */
         hasDivisions: z.boolean(),
+        /**
+         * Whether the season's page is shown while the competition is public: it has a division,
+         * and no reason below is about the season, one of its divisions, or the competition.
+         */
+        shown: z.boolean(),
       }),
     ),
     /**
-     * Why the competition cannot be public. While any is listed, publishing is refused and a
-     * competition that is already public answers "not available" on every public read.
+     * Why the competition cannot be made public. While any is listed, publishing is refused. In a
+     * competition that is already public, a reason about a season or a division hides that season
+     * in full and no other; a reason about the competition itself hides everything.
      */
     blockers: z.array(PublicationBlockerSchema),
     /**

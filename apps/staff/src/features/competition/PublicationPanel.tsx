@@ -4,11 +4,14 @@
  * publishing. A competition is private until league staff publish it. It can be public only when
  * every division of its seasons states a minimum age of 18 or more, and no competition, season or
  * division name suggests players under 18 (the rule fails closed; proposed, pending decision
- * DEC-100). The panel lists each reason the API gives, with what to set. While any reason stands,
- * a competition that is already public is not served, and the panel says so. The links are built
- * from the organization's slug and public codes; they carry no record id.
+ * DEC-100). The panel lists each reason the API gives, with what to set and a link to the season or
+ * division to correct. In a competition that is already public a reason about a season hides that
+ * season and no other; a reason about the competition itself hides everything. The panel says which
+ * seasons are not shown. The links are built from the organization's slug and public codes; they
+ * carry no record id.
  */
 import type { Schema } from '@sportspark/api-client';
+import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CapabilityGate } from '../../ui/CapabilityGate';
@@ -49,9 +52,11 @@ function Links({ publication }: { publication: Publication }) {
               <div className="row-text">
                 <span className="row-title">{season.name}</span>
                 <a href={`${base}/standings`}>{`${origin}${base}/standings`}</a>
-                {season.hasDivisions ? null : (
+                {season.shown ? null : (
                   <span className="caption">
-                    Not shown yet: this season has no division, so nothing says who plays in it.
+                    {season.hasDivisions
+                      ? 'Not shown: see the reasons above.'
+                      : 'Not shown yet: this season has no division, so nothing says who plays in it.'}
                   </span>
                 )}
                 <span className="caption">
@@ -63,6 +68,24 @@ function Links({ publication }: { publication: Publication }) {
           );
         })}
     </ul>
+  );
+}
+
+/** Where the reason is corrected: the season's page, with the season's or the division's form open. */
+function correctionPath(blocker: Publication['blockers'][number]): string | null {
+  if (!blocker.seasonId) return null;
+  return `/leagues/seasons/${blocker.seasonId}?edit=${blocker.divisionId ?? 'season'}`;
+}
+
+function CorrectionLink({ blocker }: { blocker: Publication['blockers'][number] }) {
+  const path = correctionPath(blocker);
+  if (!path) return null;
+  return (
+    <Link className="button button-secondary button-sm" to={path}>
+      {blocker.divisionName
+        ? `Correct ${blocker.divisionName} (${blocker.seasonName ?? 'season'})`
+        : `Correct ${blocker.seasonName ?? 'the season'}`}
+    </Link>
   );
 }
 
@@ -88,6 +111,7 @@ function Controls({ publication }: { publication: Publication }) {
   };
   const blocked = publication.blockers.length > 0;
   const isPublic = publication.visibility === 'public';
+  const nothingShown = !publication.seasons.some((season) => season.shown);
   return (
     <div className="form">
       <p>
@@ -96,7 +120,7 @@ function Controls({ publication }: { publication: Publication }) {
           label={publication.visibility === 'public' ? 'Public' : 'Private'}
         />{' '}
         <span className="caption">
-          {isPublic && blocked
+          {isPublic && nothingShown
             ? 'Made public, but not shown: nothing of this competition is readable without sign-in until the reasons below are resolved.'
             : isPublic
               ? 'Fixtures, results, standings and bracket are readable without sign-in: team names, scores, times and fields only.'
@@ -105,15 +129,22 @@ function Controls({ publication }: { publication: Publication }) {
       </p>
       {blocked ? (
         <div>
-          <StatusBadge tone="warning" label="Cannot be public" />{' '}
+          <StatusBadge
+            tone="warning"
+            label={isPublic && !nothingShown ? 'Some seasons are not shown' : 'Cannot be public'}
+          />{' '}
           <span className="caption">
-            A competition is shown publicly only when every division states a minimum age of 18 or
-            more and no name suggests players under 18. Proposed rule, waiting on a decision about
-            public adult competitions.
+            {isPublic
+              ? 'A season is shown publicly only when every division of it states a minimum age of 18 or more and no name suggests players under 18.'
+              : 'A competition is made public only when every division states a minimum age of 18 or more and no name suggests players under 18.'}{' '}
+            Proposed rule, waiting on a decision about public adult competitions.
           </span>
           <ul className="list" aria-label="Why it cannot be public">
             {publication.blockers.map((blocker, index) => (
-              <li key={`${index}-${blocker.scope}-${blocker.reason}`}>{blocker.message}</li>
+              <li key={`${index}-${blocker.scope}-${blocker.reason}`}>
+                <span>{blocker.message}</span>
+                <CorrectionLink blocker={blocker} />
+              </li>
             ))}
           </ul>
         </div>

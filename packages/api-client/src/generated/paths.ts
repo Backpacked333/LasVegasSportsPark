@@ -66847,6 +66847,7 @@ export type components = {
                 publicCode: components["schemas"]["PublicCode"] | null;
                 /** Format: uuid */
                 seasonId: string;
+                shown: boolean;
             }[];
             /** @enum {string} */
             visibility: "private" | "public";
@@ -73675,12 +73676,16 @@ export type components = {
             };
         };
         PublicationBlocker: {
+            /** Format: uuid */
+            divisionId: string | null;
             divisionName: string | null;
             message: string;
             /** @enum {string} */
             reason: "no_divisions" | "age_not_stated" | "under_18" | "name_suggests_minors";
             /** @enum {string} */
             scope: "competition" | "season" | "division";
+            /** Format: uuid */
+            seasonId: string | null;
             seasonName: string | null;
         };
         PublicationCheck: {

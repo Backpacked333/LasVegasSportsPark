@@ -28513,6 +28513,20 @@
               "null"
             ]
           },
+          "seasonId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "divisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "message": {
             "type": "string"
           }
@@ -28522,6 +28536,8 @@
           "reason",
           "seasonName",
           "divisionName",
+          "seasonId",
+          "divisionId",
           "message"
         ]
       },
@@ -28583,13 +28599,17 @@
                 },
                 "hasDivisions": {
                   "type": "boolean"
+                },
+                "shown": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "seasonId",
                 "name",
                 "publicCode",
-                "hasDivisions"
+                "hasDivisions",
+                "shown"
               ]
             }
           },

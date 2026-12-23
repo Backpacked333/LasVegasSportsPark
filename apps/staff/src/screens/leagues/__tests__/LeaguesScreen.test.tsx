@@ -150,14 +150,35 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     expect(patch?.body).toEqual({ expectedRevision: 2, status: 'active' });
   });
 
-  it('lists seasons and keeps the season copy unavailable with the reason', async () => {
+  it('SPK-COMP-001 / §4.9: the competition is renamed with its revision; its description is kept', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        'GET /competitions/{id}': ok(competition({ description: 'Sunday evenings' })),
+        'GET /seasons': ok([]),
+        'PATCH /competitions/{id}': ok(competition({ name: 'Sunday League', revision: 3 })),
+      },
+    });
+    render(app.at(`/leagues/competitions/${ID.competition}`));
+    await user.click(await screen.findByRole('button', { name: 'Edit name and description' }));
+    const form = screen.getByRole('form', { name: 'Edit Autumn League' });
+    await user.clear(within(form).getByLabelText(/^Competition name/));
+    await user.type(within(form).getByLabelText(/^Competition name/), 'Sunday League');
+    await user.click(within(form).getByRole('button', { name: 'Save the competition' }));
+    expect(await screen.findByText('Competition saved')).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
+      name: 'Sunday League',
+      expectedRevision: 2,
+    });
+  });
+
+  it('lists seasons and offers no season copy, which the API does not have', async () => {
     const app = createTestApp({ routes });
     render(app.at(`/leagues/competitions/${ID.competition}`));
     const seasons = await screen.findByRole('list', { name: 'Seasons' });
     expect(within(seasons).getByRole('link', { name: 'Autumn 2026' })).toBeInTheDocument();
     expect(within(seasons).getByText('Season draft')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy a season as a draft' })).toBeDisabled();
-    expect(screen.getByText(/the system has no copy command/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copy a season/ })).toBeNull();
   });
 
   it('creates a season against the latest rule-set version of the competition’s format; its registration window names the time zone (SPK-SCHED-008)', async () => {

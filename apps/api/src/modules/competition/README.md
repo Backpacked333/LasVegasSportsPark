@@ -917,7 +917,7 @@ nothing is refunded automatically. The uniform list of a team that is not placed
   refused while the capability is off and unless every division is known to be an adult division,
   see the rule below), `POST /competitions/{id}/unpublish` (never gated).
 - **The under-18 rule fails closed** (`public/publication-rule.ts`; security review M-2,
-  2026-11-14). A competition is public only when every division of its seasons is positively
+  2026-11-14). A competition is made public only when every division of its seasons is positively
   known to be an adult division. The only fact that says so is structured: the division's age
   band with a minimum age of 18 or more (`criteria.ageBand.minAge`; the criteria carry no
   birth-year bound and no other adult marker). A division with no age band, a band open at the
@@ -930,16 +930,19 @@ nothing is refunded automatically. The uniform list of a team that is not placed
   "U19" count, "U21" and "U23" do not). The refusal is `VALIDATION_FAILED`
   `COMPETITION_NOT_KNOWN_ADULT` with `details.blockers`, each with a message that says what to
   set; `GET /competitions/{id}/publication` lists the same blockers.
-- The rule is judged again on every public read: a public competition whose divisions later
-  change to youth or unknown, or whose names change, answers the standard "not available" on the
-  directory, the competition view, every season view and the facility schedule's game titles
-  until staff resolve it. A season that has no division is not shown (its view answers "not
-  available" and it is left out of the competition view) while the rest of the competition is.
+- The rule is judged again on every public read, season by season (`shownSeasonIds`): a season
+  whose divisions later change to youth or unknown, or whose names change, is hidden in full on
+  the competition view, its own view and the facility schedule's game titles until staff resolve
+  it, and the other seasons stay, so preparing the next season never takes the running one
+  offline. A reason about the competition itself (its name), or no season left to show, hides the
+  competition everywhere, the directory included. A season that has no division is not shown.
+  `GET /competitions/{id}/publication` says per season whether it is `shown`, and each blocker
+  carries the ids of the season and division to correct.
 - Migration `0471_competition_public_adult_divisions.sql`: the database refuses to make a
   competition public while it has no division, or a division that does not state a numeric
   minimum age of 18 or more (the structured part of the rule; the wording checks stay in the
   service). A division changed after publication is not refused there: the read re-check hides
-  the competition instead, so staff can still record the division.
+  its season instead, so staff can still record the division.
 - Public reads (`public/public-competition.controller.ts`, no sign-in, rate limit `public_views`,
   `Cache-Control: public, max-age=30` on success, `computedAt` in the body):
   `GET /public/{organization}/directory`, `/competitions/{code}`, `/seasons/{code}` (fixtures,

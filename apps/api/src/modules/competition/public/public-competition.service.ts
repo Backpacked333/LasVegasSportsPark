@@ -42,7 +42,7 @@ import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
 import { organizationOf } from '../competition.shared';
 import { StandingsService } from '../services/standings.service';
-import { publicationBlockers } from './publication-rule';
+import { publicationBlockers, shownSeasonIds } from './publication-rule';
 
 type Reader = Db | Trx;
 type CompetitionRow = Selectable<CompetitionsTable>;
@@ -54,11 +54,12 @@ const isoOrNull = (value: Date | string | null): string | null => (value ? iso(v
  * Public competition views and the staff switch behind them (SPK-SCHED-010, proposed amendment
  * PA-06; capability `public_schedule`, pending DEC-100; ADR-005). A competition is private until a
  * permitted staff member publishes it. The under-18 rule fails closed (`publication-rule.ts`;
- * security review M-2): publishing is refused, and a public competition answers "not available"
- * on every read, unless every division of its seasons states a minimum age of 18 or more and no
- * competition, season or division name suggests players under 18. A season that has no division
- * is not shown. The public reads are queries of their own into shapes with team names, scores,
- * times and field names only.
+ * security review M-2): publishing is refused unless every division of its seasons states a
+ * minimum age of 18 or more and no competition, season or division name suggests players under 18.
+ * Every public read judges again, season by season: a season with a division that does not pass is
+ * hidden in full while the others stay, a competition whose own name does not pass is hidden
+ * altogether, and a season that has no division is not shown. The public reads are queries of
+ * their own into shapes with team names, scores, times and field names only.
  */
 @Injectable()
 export class PublicCompetitionService {
@@ -456,9 +457,10 @@ export class PublicCompetitionService {
   // -------------------------------------------------------------------------------------------
   /**
    * The seasons of a competition that may be shown, or null when the competition is not shown at
-   * all: private, archived, or anything stops it from being public (judged on every read, so a
-   * public competition whose divisions later change to youth or unknown stops being served). A
-   * season without a division is left out.
+   * all: private, archived, stopped by a reason about the competition itself, or without a single
+   * season to show. Judged on every read and season by season: one whose divisions later change to
+   * youth or unknown stops being served in full, and the others stay. A season without a division
+   * is left out.
    */
   private async shownSeasons(
     db: Reader,
@@ -467,19 +469,26 @@ export class PublicCompetitionService {
     if (competition.public_visibility !== 'public' || competition.status === 'archived') {
       return null;
     }
-    const audience = await this.audience(db, competition);
-    return audience.blockers.length === 0 ? audience.seasonsWithDivisions : null;
+    const { shownSeasons } = await this.audience(db, competition);
+    return shownSeasons.size > 0 ? shownSeasons : null;
   }
 
   private async isShown(db: Reader, competition: CompetitionRow): Promise<boolean> {
     return (await this.shownSeasons(db, competition)) !== null;
   }
 
-  /** What stops the competition from being public, and which of its seasons have a division. */
+  /**
+   * What stops the competition from being made public, which of its seasons have a division, and
+   * which would be shown while it is public.
+   */
   private async audience(
     db: Reader,
     competition: CompetitionRow,
-  ): Promise<{ blockers: PublicationBlocker[]; seasonsWithDivisions: ReadonlySet<string> }> {
+  ): Promise<{
+    blockers: PublicationBlocker[];
+    seasonsWithDivisions: ReadonlySet<string>;
+    shownSeasons: ReadonlySet<string>;
+  }> {
     const seasons = await db
       .selectFrom('seasons')
       .select(['id', 'name', 'starts_on', 'ends_on'])
@@ -491,7 +500,7 @@ export class PublicCompetitionService {
         ? []
         : await db
             .selectFrom('divisions')
-            .select(['season_id', 'name', 'criteria'])
+            .select(['id', 'season_id', 'name', 'criteria'])
             .where('organization_id', '=', competition.organization_id)
             .where(
               'season_id',
@@ -499,6 +508,12 @@ export class PublicCompetitionService {
               seasons.map((season) => season.id),
             )
             .execute();
+    const audienceDivisions = divisions.map((division) => ({
+      id: division.id,
+      seasonId: division.season_id,
+      name: division.name,
+      criteria: division.criteria,
+    }));
     const blockers = publicationBlockers({
       competitionName: competition.name,
       seasons: seasons.map((season) => ({
@@ -506,14 +521,14 @@ export class PublicCompetitionService {
         name: season.name,
         years: [...new Set([yearOf(season.starts_on), yearOf(season.ends_on)])],
       })),
-      divisions: divisions.map((division) => ({
-        seasonId: division.season_id,
-        name: division.name,
-        criteria: division.criteria,
-      })),
+      divisions: audienceDivisions,
       currentYear: this.clock.now().getUTCFullYear(),
     });
-    return { blockers, seasonsWithDivisions: new Set(divisions.map((d) => d.season_id)) };
+    return {
+      blockers,
+      seasonsWithDivisions: new Set(divisions.map((d) => d.season_id)),
+      shownSeasons: shownSeasonIds({ blockers, divisions: audienceDivisions }),
+    };
   }
 
   private async load(
@@ -551,7 +566,7 @@ export class PublicCompetitionService {
       .orderBy('name')
       .orderBy('id')
       .execute();
-    const { blockers, seasonsWithDivisions } = await this.audience(db, competition);
+    const { blockers, seasonsWithDivisions, shownSeasons } = await this.audience(db, competition);
     return {
       competitionId: competition.id,
       visibility: competition.public_visibility,
@@ -563,6 +578,7 @@ export class PublicCompetitionService {
         name: season.name,
         publicCode: season.public_code,
         hasDivisions: seasonsWithDivisions.has(season.id),
+        shown: shownSeasons.has(season.id),
       })),
       blockers,
       minorDivisions: divisionsOf(blockers),
