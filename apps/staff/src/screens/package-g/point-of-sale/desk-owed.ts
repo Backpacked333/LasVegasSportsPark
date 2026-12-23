@@ -79,7 +79,7 @@ export function useOwedFees(members: readonly Person[] | null) {
 
   const fees: OwedFee[] = [...found.values()]
     .sort((a, b) => a.obligation.dueAt.localeCompare(b.obligation.dueAt))
-    .flatMap(({ obligation, adult }) => {
+    .flatMap(({ obligation, adult }): OwedFee[] => {
       const teamAt = teamIds.indexOf(obligation.debtor.teamEntryId ?? '');
       const base = {
         obligation,
