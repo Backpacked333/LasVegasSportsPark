@@ -205,13 +205,16 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     `finance.checkout_compensated`, `finance.notify_payment_failed` on `finance.payment_failed`,
     `finance.notify_installment_failed` on `finance.installment_failed`,
     `finance.notify_installment_due` on `finance.installment_notice`,
+    `finance.notify_refund_settled` on `finance.refund_settled` (SPK-COMMS-002: the payer, and
+    nobody else, is told that a refund staff made has gone back, with its amount and what it was
+    for; not a compensation, which `finance.notify_checkout_compensated` tells, not a return at
+    the counter, not a refund that failed),
     `finance.notify_refund_reversed` on `finance.refund_reversed` (R4-PROVIDER-OUTCOMES-02: the
-    payer of a compensation refund the provider reported failed after success is told it did not
-    go through);
+    payer who was told a refund was made is told that it did not go through after all);
   - `finance.follow_person_merge` on `identity.persons_merged` (R2-LIFECYCLES-02, below).
 
-  All are idempotent under replay. A change to the payload of `finance.refund_settled` reaches two
-  of them (compensation and POS returns).
+  All are idempotent under replay. A change to the payload of `finance.refund_settled` reaches three
+  of them (compensation, POS returns and the payer's notice).
 
 - Inbox handler `finance.apply_payment_event` for provider `fake-payments`.
 - `FinanceWorker` (outside any transaction; started in non-test processes, `runOnce()` in tests):
@@ -336,8 +339,9 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
   is read where the refund is: `reversedAt` on the refund, on each refund listed on
   `GET /payments/{id}` (the payer's and staff's payment detail) and as `refundReversedAt` on a
   point-of-sale return, so a reversed refund (status still `succeeded`) is never shown as money
-  returned; event `finance.refund_reversed` names it once. The payer of a compensation refund
-  whose checkout it compensated (and who was told "Your refund was made") is told it did not go
+  returned; event `finance.refund_reversed` names it once. The payer of a refund staff made, and
+  of a compensation refund whose checkout it compensated (both were told "Your refund was made"),
+  is told it did not go
   through and that the facility will contact them (`finance.notify_refund_reversed`, once per
   reversal); a compensation refund already reversed when its `finance.refund_settled` is handled
   does not compensate the checkout (it stays `recovery_required`, plan `manual`, with the

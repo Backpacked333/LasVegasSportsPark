@@ -22,7 +22,8 @@
  * - A row: start and end on the facility's clock, the stripe in the person's colour, the title,
  *   "Maya · Field 2", its status and the person's avatar. A game shows the person's answer
  *   (✓ Going, ◷ Maybe, ✕ Not going), mirroring Home and Game day (row 4: the same cached reads);
- *   a cancelled or postponed game shows that instead. A session shows "▲ Waiver needed" while the
+ *   a cancelled or postponed game shows that instead. A canceled session or game stays on its day
+ *   struck through with "Canceled" (SPK-AT-009): it has no dot and clashes with nothing. A session shows "▲ Waiver needed" while the
  *   person has a form to sign (`GET /v1/people/{id}/waivers`, as the pass does), else its booking
  *   state when it is not simply confirmed. A row opens the game (Game day) or the activity.
  * - States: loading is grey day headings with two placeholder rows each; an empty week says
@@ -51,7 +52,12 @@ import { useFilterPeople, useHousehold, type HouseholdPerson } from '../../featu
 import { shortTime, timeParts } from '../../features/home/when';
 import { mergeCalendars } from '../../features/today/calendar';
 import { ChangeDetails } from '../../features/today/ChangeDetails';
-import { entryPersonIds, mergeEntries, type TodayEntry } from '../../features/today/entries';
+import {
+  entryPersonIds,
+  isCanceled,
+  mergeEntries,
+  type TodayEntry,
+} from '../../features/today/entries';
 import { fixtureTitle } from '../../features/today/fixture-model';
 import { upcomingScheduleChanges } from '../../features/today/notices';
 import {
@@ -260,12 +266,14 @@ export function answerBadge(
   }
 }
 
-/** A session's status on its row: a form to sign first, else a booking state worth saying. */
+/** A session's status on its row: canceled first, a form to sign, else a booking state worth saying. */
 export function sessionBadge(
   item: Schema<'FamilyCalendarItem'>,
   waiverNeeded: boolean,
 ): StatusBadgeProps | null {
-  if (waiverNeeded) return { tone: 'warning', label: 'Waiver needed' };
+  if (waiverNeeded && item.status !== 'canceled') {
+    return { tone: 'warning', label: 'Waiver needed' };
+  }
   const status = calendarItemStatus(item);
   return status.tone === 'success' ? null : status;
 }
@@ -333,7 +341,7 @@ function CalendarRow({ row, first }: { row: RowModel; first: boolean }) {
       </View>
       <View style={[styles.stripe, { backgroundColor: accent }]} />
       <View style={styles.words}>
-        <Text style={styles.rowTitle}>{row.title}</Text>
+        <Text style={[styles.rowTitle, isCanceled(entry) ? styles.off : null]}>{row.title}</Text>
         <Text variant="footnote" tone="muted">
           {line}
         </Text>
@@ -550,8 +558,9 @@ function CalendarContent() {
   const dayDots: Record<string, { color: string; selectedColor: string }[]> = {};
   const dayWords: Record<string, string> = {};
   for (const [day, list] of byDay) {
+    if (list.every(isCanceled)) continue;
     const who = people.filter((p) =>
-      list.some((e) => entryPersonIds(e, teams.data).includes(p.id)),
+      list.some((e) => !isCanceled(e) && entryPersonIds(e, teams.data).includes(p.id)),
     );
     dayDots[day] = who.map((p) => {
       const color = personColorOf(theme, p.slot);
@@ -784,6 +793,8 @@ const useStyles = makeStyles(({ colors }) => ({
   stripe: { width: 4, alignSelf: 'stretch', borderRadius: 4 },
   words: { flex: 1, gap: 3 },
   rowTitle: { ...fonts.bold, fontSize: 16, lineHeight: 21, color: colors.text },
+  /** Called off: the words are struck through; the badge says "Canceled" too. */
+  off: { textDecorationLine: 'line-through', color: colors.textMuted },
   badge: { alignItems: 'flex-start' },
   banner: {
     flexDirection: 'row',

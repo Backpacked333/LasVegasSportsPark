@@ -79,9 +79,16 @@ export const SESSION_CANCELED_EVENT_REASON = 'The program canceled this session.
 export type LinkedEventOutcome =
   'canceled' | 'already_canceled' | 'not_found' | 'kept_shared' | 'kept_owned_elsewhere';
 
+/** The outcome, and whether the event's own notice tells the session's families (SPK-AT-009). */
+interface LinkedEventRelease {
+  outcome: LinkedEventOutcome;
+  announced: boolean;
+}
+
 interface FollowedSchedulingEvent {
   eventId: string;
   change: string;
+  before?: { status: string } | null;
   reason: string | null;
   closureId: string | null;
 }
@@ -561,18 +568,15 @@ export class SessionsService {
         .where('revision', '=', current.revision)
         .returningAll()
         .executeTakeFirstOrThrow();
-      const schedulingEvent = current.scheduling_event_id
-        ? {
-            id: current.scheduling_event_id,
-            outcome: await this.releaseLinkedEvent(
-              principal,
-              trx,
-              organizationId,
-              current.id,
-              current.scheduling_event_id,
-              correlationId,
-            ),
-          }
+      const release = current.scheduling_event_id
+        ? await this.releaseLinkedEvent(
+            principal,
+            trx,
+            organizationId,
+            current.id,
+            current.scheduling_event_id,
+            correlationId,
+          )
         : null;
       await this.audit.record(trx, {
         organizationId,
@@ -584,7 +588,9 @@ export class SessionsService {
         afterRevision: updated.revision,
         reason: body.reason,
         correlationId,
-        details: schedulingEvent ? { schedulingEvent } : undefined,
+        details: release
+          ? { schedulingEvent: { id: current.scheduling_event_id, outcome: release.outcome } }
+          : undefined,
       });
       await this.outbox.enqueue(trx, CatalogEvents.sessionCanceled, {
         organizationId,
@@ -596,11 +602,40 @@ export class SessionsService {
           sequence: current.sequence,
           schedulingEventId: current.scheduling_event_id,
           reason: body.reason,
+          scheduledStart: new Date(current.scheduled_start).toISOString(),
+          scheduledEnd: new Date(current.scheduled_end).toISOString(),
+          announcedByEvent: release?.announced ?? false,
         },
         correlationId,
       });
       return toOfferingSession(updated);
     });
+  }
+
+  /**
+   * When the next scheduled session of the offering starts, read through the caller's executor so
+   * an outbox handler can name it (SPK-COMMS-002); `sessionIds` narrows it to the days chosen.
+   */
+  async nextScheduledStart(
+    db: Db | Trx,
+    organizationId: string,
+    offeringId: string,
+    after: Date,
+    sessionIds: readonly string[] | null,
+  ): Promise<Date | null> {
+    const row = await db
+      .selectFrom('offering_sessions')
+      .select('scheduled_start')
+      .where('organization_id', '=', organizationId)
+      .where('offering_id', '=', offeringId)
+      .where('status', '=', 'scheduled')
+      .where('scheduled_start', '>', after)
+      .$if(sessionIds !== null, (qb) => qb.where('id', 'in', [...(sessionIds ?? [])]))
+      .orderBy('scheduled_start')
+      .orderBy('id')
+      .limit(1)
+      .executeTakeFirst();
+    return row ? new Date(row.scheduled_start) : null;
   }
 
   /**
@@ -671,12 +706,13 @@ export class SessionsService {
     sessionId: string,
     eventId: string,
     correlationId: string | null,
-  ): Promise<LinkedEventOutcome> {
+  ): Promise<LinkedEventRelease> {
     const event = await this.currentEvent(organizationId, eventId);
-    if (!event) return 'not_found';
-    if (event.status === 'canceled') return 'already_canceled';
+    if (!event) return { outcome: 'not_found', announced: false };
+    // Its cancellation was announced to the audience of the session, which was still scheduled.
+    if (event.status === 'canceled') return { outcome: 'already_canceled', announced: true };
     if (event.sourceType && EVENT_SOURCES_WITH_OWN_LIFECYCLE.has(event.sourceType)) {
-      return 'kept_owned_elsewhere';
+      return { outcome: 'kept_owned_elsewhere', announced: false };
     }
     const sibling = await trx
       .selectFrom('offering_sessions')
@@ -687,12 +723,13 @@ export class SessionsService {
       .where('id', '!=', sessionId)
       .limit(1)
       .executeTakeFirst();
-    if (sibling) return 'kept_shared';
+    if (sibling) return { outcome: 'kept_shared', announced: false };
     await this.events.cancelEvent(principal, eventId, {
       reason: SESSION_CANCELED_EVENT_REASON,
       correlationId,
     });
-    return 'canceled';
+    // A draft was never announced, so its cancellation is not announced either (SPK-SCHED-005).
+    return { outcome: 'canceled', announced: event.status === 'published' };
   }
 
   /**
@@ -782,6 +819,9 @@ export class SessionsService {
           sequence: current.sequence,
           schedulingEventId: current.scheduling_event_id,
           reason,
+          scheduledStart: new Date(current.scheduled_start).toISOString(),
+          scheduledEnd: new Date(current.scheduled_end).toISOString(),
+          announcedByEvent: event.payload.before?.status === 'published',
         },
         correlationId: event.correlationId,
       });
@@ -929,6 +969,29 @@ export class SessionsService {
       overlapping: overlapping.map(map),
       scheduledStarts: await this.scheduledStartsOf(row.organization_id, row.id),
     };
+  }
+
+  /**
+   * The canceled sessions of an offering that overlap `[from, to)`, for a calendar that says a
+   * session is off instead of dropping it (SPK-YOUTH-007, SPK-AT-009). Same visibility as `list`.
+   */
+  async canceledOverlapping(
+    principal: Principal,
+    offeringId: string,
+    window: { from: Date; to: Date },
+  ): Promise<OfferingSession[]> {
+    const { row, staff } = await this.offerings.loadVisible(principal, offeringId);
+    const rows = await this.db
+      .selectFrom('offering_sessions')
+      .selectAll()
+      .where('organization_id', '=', row.organization_id)
+      .where('offering_id', '=', row.id)
+      .where('status', '=', 'canceled')
+      .where(spanOverlaps('scheduled_start', 'scheduled_end', window.from, window.to))
+      .orderBy('sequence')
+      .orderBy('id')
+      .execute();
+    return rows.map(staff ? toOfferingSession : toPublicOfferingSession);
   }
 
   /**

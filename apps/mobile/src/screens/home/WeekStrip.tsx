@@ -12,7 +12,12 @@ import { useRouter, type Href } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import type { HouseholdPerson } from '../../features/home/household';
 import { dayWord, shortTime, timeParts } from '../../features/home/when';
-import { entryPersonIds, groupOccurrences, type TodayEntry } from '../../features/today/entries';
+import {
+  entryPersonIds,
+  groupOccurrences,
+  isCanceled,
+  type TodayEntry,
+} from '../../features/today/entries';
 import { fixtureTitle, joinNames, venueOf } from '../../features/today/fixture-model';
 import { sessionHref } from '../../features/today/session-activity';
 import { addLocalDays, formatDay, localDayKey, startOfLocalDay } from '../../features/today/time';
@@ -62,6 +67,7 @@ export function WeekStrip({
   const days = Array.from({ length: 7 }, (_, i) => addLocalDays(monday, i, zone));
   const byDay = new Map<string, Set<string>>();
   for (const entry of entries) {
+    if (isCanceled(entry)) continue;
     const key = localDayKey(entry.start, zone);
     const set = byDay.get(key) ?? new Set<string>();
     for (const id of entryPersonIds(entry, teams)) set.add(id);
@@ -156,7 +162,13 @@ export function WeekRows({
           entry.type === 'fixture'
             ? (venueOf(entry.fixture)?.resources[0]?.name ?? venueOf(entry.fixture)?.facilityName)
             : null;
-        const line = [who, place, `to ${shortTime(entry.end, entryZone)}`]
+        const canceled = isCanceled(entry);
+        const line = [
+          canceled ? 'Canceled' : null,
+          who,
+          place,
+          `to ${shortTime(entry.end, entryZone)}`,
+        ]
           .filter(Boolean)
           .join(' · ');
         const href =
@@ -176,7 +188,7 @@ export function WeekRows({
             onPress={href ? () => router.push(href) : undefined}
             disabled={!href}
             accessibilityRole="button"
-            accessibilityLabel={`${title}. ${who}. ${day === 'Today' ? 'Today' : formatDay(entry.start, entryZone)} at ${time} ${period}`}
+            accessibilityLabel={`${canceled ? 'Canceled. ' : ''}${title}. ${who}. ${day === 'Today' ? 'Today' : formatDay(entry.start, entryZone)} at ${time} ${period}`}
             style={({ pressed }) => [
               styles.row,
               index > 0 ? styles.divider : null,
@@ -191,7 +203,11 @@ export function WeekRows({
             </View>
             <View style={[styles.stripe, { backgroundColor: kindColor }]} />
             <View style={styles.words}>
-              <Text variant="callout" style={styles.rowTitle} numberOfLines={1}>
+              <Text
+                variant="callout"
+                style={[styles.rowTitle, canceled ? styles.off : null]}
+                numberOfLines={1}
+              >
                 {title}
               </Text>
               <Text variant="footnote" tone="muted" numberOfLines={1}>
@@ -254,4 +270,5 @@ const useStyles = makeStyles(({ colors }) => ({
   stripe: { width: 4, alignSelf: 'stretch', borderRadius: 4 },
   words: { flex: 1, gap: 1 },
   rowTitle: { ...fonts.bold },
+  off: { textDecorationLine: 'line-through', color: colors.textMuted },
 }));

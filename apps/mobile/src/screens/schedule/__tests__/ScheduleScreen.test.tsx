@@ -886,6 +886,56 @@ describe('SCR-C-19 family calendar in Calendar: pickup sessions, team fixtures a
     expect(reads.map((r) => r.params.id)).toEqual([facilityId]);
   });
 
+  it('SPK-AT-009: a session the facility canceled stays on its day, struck through and marked Canceled, with no dot, no clash and no form to sign', async () => {
+    const off = calendarItem({ status: 'canceled' });
+    const app = createTestApp({
+      routes: familyRoutes({
+        'GET /me/family-calendar': (req) =>
+          fakeResponse(
+            200,
+            req.query.from === WINDOW_0.from ? calendar([off, SWIM]) : calendar([]),
+          ),
+        'GET /people/{id}/waivers': (req) =>
+          fakeResponse(200, {
+            personId: req.params.id,
+            evaluated: true,
+            waivers: [{ policyKey: 'liability', status: 'missing', title: 'Liability waiver' }],
+          }),
+      }),
+    });
+    render(<ScheduleScreen />, { wrapper: app.wrapper });
+    const row = await screen.findByTestId(`schedule-item-${off.id}`);
+    expect(within(row).getByText('Canceled')).toBeOnTheScreen();
+    expect(within(row).getByText('Junior Skills')).toHaveStyle({
+      textDecorationLine: 'line-through',
+    });
+    // The other session of the same time still asks for the form; nothing clashes with what is off.
+    const swim = screen.getByTestId(`schedule-item-${SWIM.id}`);
+    await waitFor(() => expect(within(swim).getByText('Waiver needed')).toBeOnTheScreen());
+    expect(within(row).queryByText('Waiver needed')).toBeNull();
+    expect(within(swim).getByText('Swim club')).not.toHaveStyle({
+      textDecorationLine: 'line-through',
+    });
+    expect(screen.queryByLabelText(/Clash:/)).toBeNull();
+  });
+
+  it('SPK-AT-009: a day with only a canceled session has no dot and reads as nothing to go to', async () => {
+    const app = createTestApp({
+      routes: familyRoutes({
+        'GET /me/family-calendar': (req) =>
+          fakeResponse(
+            200,
+            req.query.from === WINDOW_0.from
+              ? calendar([calendarItem({ status: 'canceled' })])
+              : calendar([]),
+          ),
+      }),
+    });
+    render(<ScheduleScreen />, { wrapper: app.wrapper });
+    await screen.findByTestId(`schedule-item-${SKILLS.id}`);
+    expect(screen.getByRole('button', { name: 'Saturday 24 October, today' })).toBeSelected();
+  });
+
   it('handoff M 1h: a session shows "Waiver needed" while the person has a form to sign', async () => {
     const app = createTestApp({
       routes: familyRoutes({

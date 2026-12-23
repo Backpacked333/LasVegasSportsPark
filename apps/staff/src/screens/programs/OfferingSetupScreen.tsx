@@ -67,6 +67,7 @@ import {
   type TierRow,
 } from './OfferingExtras';
 import { OfferingForm, RequiredWaivers } from './OfferingForm';
+import { SessionCancelNotice } from './SessionCancelNotice';
 import '../../features/grow/grow.css';
 
 type Offering = Schema<'Offering'>;
@@ -177,6 +178,7 @@ function SessionRow({
               onChange={setReason}
               error={fieldErrorsOf(cancel.error).reason}
             />
+            <SessionCancelNotice session={session} />
             <div className="rf-actions">
               <Button
                 type="submit"

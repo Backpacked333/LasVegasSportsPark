@@ -42,6 +42,7 @@
     "enrollment.enrollment_canceled": [
       "enrollment.booking_follow_cancellation",
       "enrollment.membership_canceled",
+      "enrollment.notify_enrollment_canceled",
       "enrollment.revoke_package"
     ],
     "enrollment.enrollment_completed": ["enrollment.membership_completed"],
@@ -52,7 +53,10 @@
       "enrollment.retire_redundant_waitlist_entries",
       "enrollment.start_membership"
     ],
-    "enrollment.enrollment_transferred": ["enrollment.retire_redundant_waitlist_entries"],
+    "enrollment.enrollment_transferred": [
+      "enrollment.notify_enrollment_transferred",
+      "enrollment.retire_redundant_waitlist_entries"
+    ],
     "enrollment.hold_expiry_due": ["enrollment.expire_hold"],
     "enrollment.makeup_expiry_due": ["enrollment.expire_makeup"],
     "enrollment.placement_assigned": ["enrollment.notify_placement"],
@@ -84,6 +88,7 @@
     "finance.refund_reversed": ["finance.notify_refund_reversed"],
     "finance.refund_settled": [
       "finance.complete_compensation",
+      "finance.notify_refund_settled",
       "finance.pos_return_refund_outcome",
       "support.index_refund"
     ],

@@ -246,6 +246,24 @@ describe('SPK-UX-004 status vocabulary (journeys.md section 3)', () => {
     ).toBe('processing');
   });
 
+  it('SPK-AT-009: a session the facility canceled reads Canceled and is never the next activity', () => {
+    const off = calendarItem({ id: 'enrollment:off', status: 'canceled' });
+    const later = calendarItem({
+      id: 'enrollment:later',
+      start: '2026-10-25T17:00:00.000Z',
+      end: '2026-10-25T18:00:00.000Z',
+    });
+    expect(calendarItemStatus(off as never)).toEqual({ tone: 'danger', label: 'Canceled' });
+    const now = new Date('2026-10-24T12:00:00.000Z');
+    expect(nextActivity([off, later] as never, now)?.id).toBe('enrollment:later');
+    expect(
+      nextEntry(
+        [off, later].map((i) => sessionEntry(i as never)),
+        now,
+      )?.id,
+    ).toBe('enrollment:later');
+  });
+
   it('labels calendar items, RSVP, readiness and results with their own words', () => {
     expect(calendarItemStatus(BOOKING_ITEM as never).label).toBe('Booking pending');
     expect(calendarItemStatus(calendarItem() as never).label).toBe('Confirmed');

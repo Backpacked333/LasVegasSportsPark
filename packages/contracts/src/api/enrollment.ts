@@ -1600,6 +1600,11 @@ export const FamilyCalendarItemSchema = z
     spaceResourceId: z.uuid().nullable().optional(),
     start: Instant,
     end: Instant,
+    /**
+     * The registration's or booking's own state (`pending`, `confirmed`), or `canceled` when the
+     * facility canceled this session (SPK-AT-009): it stays on the calendar from today on, marked
+     * as off, and counts in no overlap.
+     */
     status: z.string(),
     /** ENR-02 (SPK-SCHED-008): where it happens and the IANA zone its local times are shown in. */
     facilityId: z.uuid().nullable(),
@@ -1627,6 +1632,19 @@ export const FamilyCalendarSchema = z
   })
   .openapi('FamilyCalendar');
 export type FamilyCalendar = z.infer<typeof FamilyCalendarSchema>;
+
+/** Who hears about it when a session is canceled (SPK-AT-009, SPK-COMMS-004). Counts only. */
+export const SessionCancelPreviewSchema = z
+  .object({
+    /** Participants who attend the session, by registration or by booking it. */
+    participants: z.number().int(),
+    /** The people told in the app: adult participants, and who receives messages for the children. */
+    people: z.number().int(),
+    /** Of those, how many have no account yet: a message in the app does not reach them. */
+    withoutAccount: z.number().int(),
+  })
+  .openapi('SessionCancelPreview');
+export type SessionCancelPreview = z.infer<typeof SessionCancelPreviewSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // OpenAPI registration
@@ -1709,6 +1727,18 @@ function query(
   });
 }
 
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/offerings/{id}/sessions/{sessionId}/cancel-preview',
+  summary: 'How many people are told when this session is canceled (SPK-AT-009, SPK-COMMS-004)',
+  tags: [TAG],
+  request: { params: IdParams.extend({ sessionId: z.uuid() }) },
+  responses: {
+    200: ok('Counts only: no name or contact detail', SessionCancelPreviewSchema),
+    403: err('Access denied'),
+    404: err('Not found or not visible'),
+  },
+});
 command(
   'post',
   '/applications',

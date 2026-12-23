@@ -127,6 +127,11 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
           status: 'canceled',
           cancelReason: 'Field closed',
         }),
+        'GET /offerings/{id}/sessions/{sessionId}/cancel-preview': ok({
+          participants: 9,
+          people: 12,
+          withoutAccount: 2,
+        }),
       }),
     });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
@@ -155,6 +160,12 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel Week 1' }));
     const cancelForm = screen.getByRole('form', { name: 'Cancel Week 1' });
     expect(within(cancelForm).getByRole('button', { name: 'Cancel the session' })).toBeDisabled();
+    // SPK-AT-009, SPK-COMMS-004: who hears about it, before the button is pressed.
+    expect(
+      await within(cancelForm).findByText(
+        /12 people will be told in the app that it is canceled\. 2 of them have no account yet, so call them as well/,
+      ),
+    ).toHaveTextContent('Your reason stays with staff.');
     await user.type(
       within(cancelForm).getByLabelText(/^Reason for canceling Week 1/),
       'Field closed',

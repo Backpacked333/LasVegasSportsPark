@@ -22,7 +22,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useActivityForms, type ActivityForm } from '../../features/home/activity-forms';
 import { useHousehold, type HouseholdPerson } from '../../features/home/household';
 import { calendarWindowQuery } from '../../features/today/calendar';
-import { entryPersonIds, mergeEntries } from '../../features/today/entries';
+import { entryPersonIds, isCanceled, mergeEntries } from '../../features/today/entries';
 import { fixtureTitle } from '../../features/today/fixture-model';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { useCalendarWindow, useMyFixtures, useMyTeams } from '../../features/today/queries';
@@ -168,7 +168,10 @@ function PassPeopleSwitch({
   ];
   const today = localDayKey(now, zone);
   const entries = mergeEntries(calendar.data?.items ?? [], fixtures.data ?? []).filter(
-    (e) => localDayKey(e.start, e.zone.zone) === today && Date.parse(e.end) > now.getTime(),
+    (e) =>
+      !isCanceled(e) &&
+      localDayKey(e.start, e.zone.zone) === today &&
+      Date.parse(e.end) > now.getTime(),
   );
   const lineFor = (personId: string): string => {
     const entry = entries.find((e) => entryPersonIds(e, teams.data).includes(personId));

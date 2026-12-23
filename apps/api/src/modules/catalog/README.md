@@ -394,13 +394,15 @@ Tests: `__tests__/session-scheduling-follow.spec.ts` (assembled application, PGl
 - **Who is told of a cancellation.** Enrollment consumes `catalog.session_canceled`
   (`enrollment.follow_session_canceled`) and tells each family whose session booking it cancels
   (`enrollment.notify_session_booking_canceled`, with the catalog's customer-safe reason on the
-  booking, never the staff one). **Pending:** in the `kept_shared` and `kept_owned_elsewhere`
-  outcomes the event stays published, so scheduling sends no "Canceled" notice, and the families
-  enrolled in the offering (not booked into the session) are not told the session is canceled
-  (SPK-COMMS-002). In `kept_owned_elsewhere` (a fixture's or booking's event) they also stay in
-  that event's audience. Closing it needs a `catalog.session_canceled` consumer in communications
-  (a family notice with the customer-safe text, never the staff reason), or the outcome carried on
-  the event so communications can tell those families.
+  booking, never the staff one). The event carries `announcedByEvent`: true when the session's own
+  scheduling event was canceled with it after being published, so the schedule's "Canceled" notice
+  reaches the families; otherwise (no event of its own, `kept_shared`, `kept_owned_elsewhere`, never
+  published) the same enrollment handler tells the families registered for the session once, with
+  the customer-safe text (SPK-COMMS-002; `enrollment/__tests__/session-cancel-notice.spec.ts`). In
+  `kept_owned_elsewhere` (a fixture's or booking's event) they stay in that event's audience.
+- `SessionsService.canceledOverlapping` (the canceled sessions of offerings in a period, for the
+  family calendar) and `SessionsService.nextScheduledStart` (an offering's next session, for the
+  transfer notice) are reads for enrollment.
 
 ## Stage-3 integration fixes — verified 2026-10-29
 

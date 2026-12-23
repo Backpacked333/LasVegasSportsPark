@@ -247,8 +247,9 @@ export class FinanceNotices {
    * is about to be) told the refund was made; the provider has since reported it failed, so the
    * money did not reach them. The notice says so and that the facility will contact them (a
    * reversed compensation refund is the finance operator's decision, not retried automatically).
-   * Nothing is sent for a customer refund (finance sent no "refund made" notice for it) or when the
-   * checkout was not compensated by this refund.
+   * Nothing is sent when the checkout was not compensated by this refund. A customer refund that is
+   * reversed is told too: `refundSettled` said it was made (SPK-COMMS-002). A point-of-sale refund
+   * was announced to nobody, so its reversal is finance's alone.
    */
   async refundReversed(
     trx: Trx,
@@ -256,7 +257,26 @@ export class FinanceNotices {
   ): Promise<void> {
     const organizationId = event.organizationId;
     const { purpose, checkoutId, refundAttemptId } = event.payload;
-    if (purpose !== 'compensation' || !checkoutId) return;
+    if (purpose === 'customer_refund') {
+      const paid = await this.refundedPayment(trx, organizationId, event.payload.paymentAttemptId);
+      if (!paid) return;
+      await this.compose(
+        trx,
+        financeSystem(organizationId, 'finance.notify_refund_reversed'),
+        event,
+        {
+          kind: 'payment_attention',
+          facilityId: paid.facilityId,
+          subject: paid.subject,
+          audience: { subjectPersonIds: [paid.payerPersonId] },
+          protected: true,
+          title: 'Your refund did not go through',
+          body: `The refund of ${amount(event.payload.amountMinor, event.payload.currency)}${paid.what ? ` for ${paid.what}` : ''} did not go through, so the money has not been returned to your payment method. The facility will contact you about it.`,
+        },
+      );
+      return;
+    }
+    if (!checkoutId) return;
     const checkout = await trx
       .selectFrom('checkouts')
       .select(['payer_person_id', 'order_id', 'status', 'recovery'])
@@ -290,6 +310,98 @@ export class FinanceNotices {
         body: `The refund of ${amount(event.payload.amountMinor, event.payload.currency)} for the registration that could not be completed did not go through, so the money has not been returned to your payment method. The facility will contact you about it.`,
       },
     );
+  }
+
+  /**
+   * finance.refund_settled → the payer, and nobody else (SPK-COMMS-002, SPK-PAY-008): a refund
+   * that staff made has gone back, with its amount and what it was for. A compensation refund is
+   * told by `checkoutCompensated`, a return at the counter by the receipt in the payer's hand, and
+   * a refund that failed is finance's to put right, so nothing is said that did not happen.
+   */
+  async refundSettled(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof FinanceEvents.refundSettled>>,
+  ): Promise<void> {
+    if (event.payload.status !== 'succeeded' || event.payload.purpose !== 'customer_refund') return;
+    const organizationId = event.organizationId;
+    const refund = await trx
+      .selectFrom('refund_attempts')
+      .select(['amount_minor', 'currency', 'reversed_at'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', event.payload.refundAttemptId)
+      .executeTakeFirst();
+    // Reported failed meanwhile (deliveries arrive late): `refundReversed` says so.
+    if (!refund || refund.reversed_at) return;
+    const paid = await this.refundedPayment(trx, organizationId, event.payload.paymentAttemptId);
+    if (!paid) return;
+    await this.compose(trx, financeSystem(organizationId, 'finance.notify_refund_settled'), event, {
+      kind: 'payment_attention',
+      facilityId: paid.facilityId,
+      subject: paid.subject,
+      audience: { subjectPersonIds: [paid.payerPersonId] },
+      protected: true,
+      title: 'Your refund was made',
+      body: `A refund of ${amount(refund.amount_minor, refund.currency)}${paid.what ? ` for ${paid.what}` : ''} was made to the payment method you used. It can take a few days until your bank shows it.`,
+    });
+  }
+
+  /** The payment a refund returns: its payer and what it paid for; null for a sale at the counter. */
+  private async refundedPayment(
+    trx: Trx,
+    organizationId: string,
+    paymentAttemptId: string,
+  ): Promise<{
+    payerPersonId: string;
+    facilityId: string | undefined;
+    what: string | null;
+    subject: { type: string; id: string };
+  } | null> {
+    const attempt = await trx
+      .selectFrom('payment_attempts')
+      .select(['payer_person_id', 'order_id', 'obligation_id', 'purpose'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', paymentAttemptId)
+      .executeTakeFirst();
+    if (!attempt || attempt.purpose === 'pos_sale') return null;
+    if (attempt.order_id) {
+      const lines = await trx
+        .selectFrom('order_lines')
+        .select('offering_id')
+        .where('organization_id', '=', organizationId)
+        .where('order_id', '=', attempt.order_id)
+        .orderBy('sequence')
+        .execute();
+      const offeringIds = [...new Set(lines.map((line) => line.offering_id))];
+      const first = offeringIds[0];
+      const snapshot = first
+        ? await this.offerings.getOffering(organizationId, first, this.clock.now(), trx)
+        : null;
+      return {
+        payerPersonId: attempt.payer_person_id,
+        facilityId: snapshot?.offering.facilityId,
+        // The refund names no line: with several activities in the order it is for the order.
+        what: snapshot
+          ? offeringIds.length === 1
+            ? snapshot.offering.name
+            : `your registration for ${snapshot.offering.name} and ${offeringIds.length - 1} more`
+          : null,
+        subject: { type: 'order', id: attempt.order_id },
+      };
+    }
+    const obligation = attempt.obligation_id
+      ? await trx
+          .selectFrom('obligations')
+          .select('description')
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', attempt.obligation_id)
+          .executeTakeFirst()
+      : undefined;
+    return {
+      payerPersonId: attempt.payer_person_id,
+      facilityId: undefined,
+      what: obligation?.description ?? null,
+      subject: { type: 'payment_attempt', id: paymentAttemptId },
+    };
   }
 
   /** finance.payment_failed → the payer (SPK-COMMS-002 payment attention). */

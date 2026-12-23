@@ -53,7 +53,12 @@ export function missingActivityForms(input: {
 }): ActivityForm[] {
   const out = new Map<string, ActivityForm>();
   const coming = [...input.items]
-    .filter((i) => Date.parse(i.end) > input.now.getTime() && input.signers.has(i.personId))
+    .filter(
+      (i) =>
+        i.status !== 'canceled' &&
+        Date.parse(i.end) > input.now.getTime() &&
+        input.signers.has(i.personId),
+    )
     .sort((a, b) => a.start.localeCompare(b.start));
   for (const item of coming) {
     const offering = input.offerings.get(item.offeringId);

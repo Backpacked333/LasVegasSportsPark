@@ -418,6 +418,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
         ),
       { failureOwner: 'finance_operator' },
     );
+    // SPK-COMMS-002, SPK-PAY-008: the payer hears that a refund staff made has gone back.
+    this.registry.on<EventPayload<typeof RefundSettled>>(
+      RefundSettled.type,
+      'finance.notify_refund_settled',
+      (event, ctx) => runWithTransaction(ctx.trx, () => this.notices.refundSettled(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
     // SPK-PAY-006 notices before an installment falls due.
     this.registry.on<EventPayload<typeof InstallmentNoticeDue>>(
       InstallmentNoticeDue.type,

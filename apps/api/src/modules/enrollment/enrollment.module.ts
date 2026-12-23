@@ -86,6 +86,7 @@ import { PlacementService } from './services/placement.service';
 import { PackageEntitlementsService } from './services/package-entitlements.service';
 import { RegistrationEvaluator } from './services/registration-evaluator';
 import { SessionBookingsService } from './services/session-bookings.service';
+import { SessionCancelPreviewService } from './services/session-cancel-preview.service';
 import { SessionCanceledFollowUp } from './services/session-canceled-follow-up';
 import { SessionRetimedFollowUp } from './services/session-retimed-follow-up';
 import { SessionParticipants } from './services/session-participants';
@@ -162,6 +163,7 @@ const providers: Provider[] = [
   FamilyCalendarService,
   SessionParticipants,
   SessionCanceledFollowUp,
+  SessionCancelPreviewService,
   SessionRetimedFollowUp,
   // SPK-AT-009: communications addresses session change notices to the sessions' participants.
   { provide: SESSION_AUDIENCE_IMPL, useExisting: SessionParticipants },
@@ -628,6 +630,22 @@ export class EnrollmentModule implements OnModuleInit {
       'enrollment.notify_registration_confirmed',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.notices.enrollmentConfirmed(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    // SPK-COMMS-002, SPK-REG-010: a canceled or moved registration is told to the family once,
+    // whoever did it.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.enrollmentCanceled>>(
+      EnrollmentEvents.enrollmentCanceled.type,
+      'enrollment.notify_enrollment_canceled',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.enrollmentCanceled(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    this.registry.on<EventPayload<typeof EnrollmentEvents.enrollmentTransferred>>(
+      EnrollmentEvents.enrollmentTransferred.type,
+      'enrollment.notify_enrollment_transferred',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.enrollmentTransferred(ctx.trx, event)),
       { failureOwner: 'program_manager' },
     );
     // Stage-6 rework of R2-JOURNEYS-01 (SPK-AT-009, SPK-COMMS-002): a booking canceled because the
