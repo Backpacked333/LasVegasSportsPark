@@ -1,0 +1,272 @@
+import { readFileSync } from 'node:fs';
+import { createServer, type RequestListener, type Server } from 'node:http';
+import net, { type AddressInfo } from 'node:net';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkSite, requiredHeaders } from '../../../../../scripts/check-staff-headers.mjs';
+import {
+  AlertBook,
+  composeMessage,
+  deliver,
+  look,
+  metricsProblems,
+  PROBLEMS,
+  readinessProblems,
+  readSettings,
+  sendMail,
+  type Problem,
+} from '../../../../../scripts/watch.mjs';
+import { createTestApp } from '../../testing/test-app';
+
+const servers: Array<Server | net.Server> = [];
+afterEach(async () => {
+  for (const server of servers.splice(0)) {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+async function listen(server: Server | net.Server): Promise<number> {
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return (server.address() as AddressInfo).port;
+}
+const serve = (handler: RequestListener): Promise<number> => listen(createServer(handler));
+
+const settings = (env: Record<string, string>) =>
+  readSettings({ WATCH_URL: 'http://127.0.0.1:1/v1/ready', WATCH_NAME: 'Park', ...env });
+
+describe('§5.11 the health watch tells a person', () => {
+  it('reads the API’s own answers: every readiness reason and count has an entry with a first step', async () => {
+    const TOKEN = 'metrics-token-of-32-characters-xx';
+    const t = await createTestApp({ env: { METRICS_TOKEN: TOKEN } });
+    try {
+      const ready = await t.http.get('/v1/ready');
+      expect(readinessProblems(ready.status, ready.body)).toEqual([]);
+      t.clock.advance(3_600_000);
+      const idle = await t.http.get('/v1/ready');
+      expect(readinessProblems(idle.status, idle.body)).toMatchObject([
+        { id: 'worker', urgent: true, first: expect.stringContaining('restart worker') },
+      ]);
+      const metrics = await t.http.get('/v1/metrics').set('X-Metrics-Token', TOKEN);
+      expect(metricsProblems(metrics.text)).toEqual([]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('names what is wrong and never a person or a setting', () => {
+    const reasons = {
+      'outbox backlog: oldest due event waited 900s': 'queue',
+      'no database backups are configured': 'backup',
+      'the last database backup succeeded 30h ago': 'backup',
+      'the last test restore of a database backup failed': 'backup_check',
+      'migrations applied but missing from this build: 0030': 'newer_migrations',
+      'something new': 'other',
+    };
+    for (const [reason, id] of Object.entries(reasons)) {
+      expect(readinessProblems(200, { status: 'degraded', reasons: [reason] })).toMatchObject([
+        { id, what: reason },
+      ]);
+    }
+    expect(
+      readinessProblems(503, { status: 'not_ready', reasons: ['database unavailable'] }),
+    ).toMatchObject([{ id: 'not_ready', urgent: true }]);
+    expect(readinessProblems(502, null)).toMatchObject([{ id: 'site_down', urgent: true }]);
+    // A parked domain or an error page answers 200 too.
+    expect(readinessProblems(200, null)).toMatchObject([{ id: 'site_down' }]);
+    const problems = metricsProblems(
+      [
+        'sportspark_queue_dead_events{queue="outbox"} 2',
+        'sportspark_queue_dead_events{queue="inbox"} 1',
+        'sportspark_critical_exceptions_unacknowledged 1',
+        'sportspark_open_operational_exceptions{category="finance.payment_outcome_unknown",severity="high",owner_queue="finance_operator"} 4',
+        'sportspark_periodic_job_consecutive_failures{job="identity.expire"} 3',
+        'sportspark_periodic_job_consecutive_failures{job="entry.sweep"} 2',
+      ].join('\n'),
+    );
+    expect(problems.map((p) => [p.id, p.what])).toEqual([
+      ['dead_letters', '3 event(s) failed for good'],
+      ['critical_exceptions', '1 critical exception(s) nobody has acknowledged'],
+      ['unknown_payments', '4 payment(s) with an unknown outcome'],
+      ['failing_jobs', 'background job(s) keep failing: identity.expire'],
+    ]);
+  });
+
+  it('every alert has its entry in the alerts runbook, with the same urgency', () => {
+    const runbook = readFileSync(
+      path.join(__dirname, '../../../../../docs/runbooks/alerts.md'),
+      'utf8',
+    );
+    const entries = [...runbook.matchAll(/^\| `(\w+)`\s*\| (yes|no)\s*\|/gm)].map((m) => [
+      m[1],
+      m[2] === 'yes',
+    ]);
+    expect(entries).toEqual(Object.entries(PROBLEMS).map(([id, p]) => [id, p.urgent]));
+  });
+
+  it('a service that does not answer is a problem, and its counts are not a second one', async () => {
+    const found = await look(
+      settings({ WATCH_METRICS_URL: 'http://127.0.0.1:1/v1/metrics', METRICS_TOKEN: 'x' }),
+    );
+    expect(found.map((p) => p.id)).toEqual(['site_down']);
+  });
+
+  it('tells a problem once when it is confirmed, once an hour while it lasts, and once when it is over', () => {
+    const book = new AlertBook({ confirm: 2, repeatMs: 3_600_000 });
+    const down: Problem = { id: 'site_down', urgent: true, what: 'down', first: 'look' };
+    const minute = 60_000;
+    // One slow answer is not an alert.
+    expect(book.update([down], 0).started).toEqual([]);
+    expect(book.update([], minute)).toEqual({ started: [], lasting: [], over: [] });
+    book.update([down], 2 * minute);
+    const start = book.update([down], 3 * minute);
+    expect(start.started).toEqual([down]);
+    // Not delivered: it is offered again.
+    const again = book.update([down], 4 * minute);
+    expect(again.started).toEqual([down]);
+    book.told(again, 4 * minute);
+    expect(book.update([down], 63 * minute)).toEqual({ started: [], lasting: [], over: [] });
+    const hour = book.update([down], 64 * minute);
+    expect(hour.lasting).toEqual([down]);
+    book.told(hour, 64 * minute);
+    const end = book.update([], 65 * minute);
+    expect(end.over).toEqual([down]);
+    book.told(end, 65 * minute);
+    expect(book.update([], 66 * minute)).toEqual({ started: [], lasting: [], over: [] });
+    // A release under way is told only when it takes too long.
+    const release = { ...down, id: 'newer_migrations', waitSeconds: 900 };
+    expect(book.update([release], 0).started).toEqual([]);
+    expect(book.update([release], 10 * minute).started).toEqual([]);
+    expect(book.update([release], 15 * minute).started).toEqual([release]);
+  });
+
+  it('sends the message to a webhook and keeps trying when it is refused', async () => {
+    const received: Array<{ type: string | undefined; body: string }> = [];
+    let refusals = 1;
+    const port = await serve((request, response) => {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        if (refusals-- > 0) response.statusCode = 500;
+        else received.push({ type: request.headers['content-type'], body });
+        response.end();
+      });
+    });
+    const message = composeMessage('Park', {
+      started: readinessProblems(503, { status: 'not_ready', reasons: ['database unavailable'] }),
+    });
+    expect(message.title).toBe('Park: URGENT, someone must look now');
+    const at = { ALERT_WEBHOOK_URL: `http://127.0.0.1:${port}/hook` };
+    const noWait = async (): Promise<void> => undefined;
+    expect(await deliver(settings(at), message, noWait)).toBe(true);
+    expect(JSON.parse(received[0]?.body ?? '')).toEqual({ text: message.text });
+    expect(message.text).toContain('First step: On the server run ./stack.sh logs');
+    expect(await deliver(settings({ ...at, ALERT_WEBHOOK_FORMAT: 'plain' }), message)).toBe(true);
+    expect(received[1]).toEqual({ type: 'text/plain; charset=utf-8', body: message.text });
+    refusals = 10;
+    expect(await deliver(settings(at), message, noWait)).toBe(false);
+    expect(refusals).toBe(7);
+  });
+
+  it('sends the message by mail, with the lines a mail server expects', async () => {
+    const lines: string[] = [];
+    let data = false;
+    const port = await listen(
+      net.createServer((socket) => {
+        socket.write('220 ready\r\n');
+        let buffer = '';
+        socket.on('data', (chunk) => {
+          buffer += chunk;
+          let end: number;
+          while ((end = buffer.indexOf('\r\n')) >= 0) {
+            const line = buffer.slice(0, end);
+            buffer = buffer.slice(end + 2);
+            lines.push(line);
+            if (data) {
+              if (line === '.') {
+                data = false;
+                socket.write('250 queued\r\n');
+              }
+            } else if (line.startsWith('EHLO')) socket.write('250-here\r\n250 AUTH PLAIN\r\n');
+            else if (line.startsWith('AUTH')) socket.write('235 ok\r\n');
+            else if (line === 'DATA') {
+              data = true;
+              socket.write('354 go\r\n');
+            } else if (line === 'QUIT') socket.end('221 bye\r\n');
+            else socket.write('250 ok\r\n');
+          }
+        });
+      }),
+    );
+    await sendMail(
+      {
+        smtpUrl: `smtp://user%40park:p%24w@127.0.0.1:${port}`,
+        from: 'watch@park.example',
+        to: 'desk@park.example, owner@park.example',
+      },
+      { title: 'Park: back to normal', text: 'Park: back to normal\n- Over: down.' },
+      new Date('2026-12-23T10:30:00Z'),
+    );
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        `AUTH PLAIN ${Buffer.from('\0user@park\0p$w').toString('base64')}`,
+        'MAIL FROM:<watch@park.example>',
+        'RCPT TO:<desk@park.example>',
+        'RCPT TO:<owner@park.example>',
+        'Date: Wed, 23 Dec 2026 10:30:00 +0000',
+      ]),
+    );
+    const body = lines.slice(lines.indexOf('') + 1, lines.indexOf('.')).join('');
+    expect(Buffer.from(body, 'base64').toString()).toBe('Park: back to normal\n- Over: down.');
+  });
+
+  it('§4.14: mail beyond this machine is refused without encryption or with a forged address', async () => {
+    const message = { title: 't', text: 't' };
+    await expect(
+      sendMail({ smtpUrl: 'smtps://h', from: 'a@b>\r\nRCPT TO:<x@y', to: 'c@d' }, message),
+    ).rejects.toThrow(/is not an address/);
+    await expect(
+      sendMail({ smtpUrl: 'http://h', from: 'a@b', to: 'c@d' }, message),
+    ).rejects.toThrow(/smtps/);
+    expect(() => settings({ ALERT_SMTP_URL: 'smtps://h' })).toThrow(/mail needs all of/);
+    expect(() => settings({ ALERT_WEBHOOK_FORMAT: 'xml' })).toThrow(/ALERT_WEBHOOK_FORMAT/);
+  });
+});
+
+describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
+  // As built: a small script beside the page, which is not in the folder of built files.
+  const page =
+    '<script src="/theme.js"></script><div id="root"></div><script type="module" src="/assets/index-1.js"></script>';
+  function site(options: { drop?: string; map?: boolean; fallback?: boolean } = {}) {
+    return serve((request, response) => {
+      const { pathname } = new URL(request.url ?? '/', 'http://site');
+      for (const { key, value } of requiredHeaders()) {
+        if (key !== options.drop) response.setHeader(key, value);
+      }
+      if (pathname === '/v1/ready') return response.end('{"status":"ready"}');
+      if (pathname === '/assets/index-1.js' || pathname === '/theme.js') {
+        response.setHeader('content-type', 'text/javascript');
+        return response.end('ok');
+      }
+      if (pathname.endsWith('.map') && options.map) return response.end('{"mappings":""}');
+      if (pathname.startsWith('/assets/') && !options.fallback) response.statusCode = 404;
+      return response.end(page);
+    });
+  }
+  const check = async (options?: Parameters<typeof site>[0]) =>
+    // Plain http is itself refused; the rehearsal checks the real thing over TLS.
+    (await checkSite(`http://127.0.0.1:${await site(options)}`)).filter(
+      (w) => w !== 'the site must be served over https',
+    );
+
+  it('passes when every header is there, and names the one that is not', async () => {
+    expect(await check()).toEqual([]);
+    const wrong = await check({ drop: 'Content-Security-Policy' });
+    expect(wrong).toHaveLength(4);
+    expect(wrong[0]).toMatch(/^\/: Content-Security-Policy is missing/);
+  });
+
+  it('fails when a source map is served or a missing file answers with the page', async () => {
+    expect((await check({ map: true })).join()).toMatch(/the source map is served/);
+    expect((await check({ fallback: true })).join()).toMatch(/a missing file must be 404/);
+  });
+});
