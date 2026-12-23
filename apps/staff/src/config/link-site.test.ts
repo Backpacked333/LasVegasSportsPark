@@ -133,6 +133,14 @@ describe('the page for people whose phone did not open the app (SCR-C-39)', () =
     expect(fetched).not.toHaveBeenCalled();
   });
 
+  it('points to "Open in the app" only when the page has that button', () => {
+    const named = appLink({ to: 'claim', token: TOKEN }, 'links.example.org');
+    expect(open(named, COMPLETE).shown('back')).toBe(true);
+    const incomplete = open('https://links.example.org/link', COMPLETE);
+    expect(document.getElementById('title')).toHaveTextContent('This link is incomplete');
+    expect(incomplete.shown('open') || incomplete.shown('back')).toBe(false);
+  });
+
   it('copies the link as it is, to paste in the app', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });

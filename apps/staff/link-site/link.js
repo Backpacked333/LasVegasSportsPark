@@ -25,6 +25,8 @@
     if (Object.hasOwn(TITLES, to)) byId('title').textContent = TITLES[to];
     byId('invited').hidden = !to.includes('invitation');
     byId('copying').hidden = !token;
+    // Only on a page that names where to get the app.
+    byId('back')?.removeAttribute('hidden');
   } else {
     byId('title').textContent = 'This link is incomplete';
     byId('lead').textContent = 'Open it again from the message you received.';

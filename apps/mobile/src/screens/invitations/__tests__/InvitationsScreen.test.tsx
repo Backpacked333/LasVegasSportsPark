@@ -217,16 +217,13 @@ describe('SCR-C-17 "Have a link?" (SPK-IAM-004, SPK-CAP-001)', () => {
   const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd';
   afterEach(clearLinkSecrets);
 
-  function openAt(app: ReturnType<typeof createTestApp>) {
+  function openAt(app: ReturnType<typeof createTestApp>, initialUrl = '/invitations') {
     const TestRootLayout = () => (
       <app.wrapper>
         <RootNavigator />
       </app.wrapper>
     );
-    return renderRouter(
-      { appDir: 'app', overrides: { _layout: TestRootLayout } },
-      { initialUrl: '/invitations' },
-    );
+    return renderRouter({ appDir: 'app', overrides: { _layout: TestRootLayout } }, { initialUrl });
   }
 
   it('a pasted message opens the invitation, with the code in memory and not in the route (§4.14)', async () => {
@@ -248,6 +245,22 @@ describe('SCR-C-17 "Have a link?" (SPK-IAM-004, SPK-CAP-001)', () => {
     expect(router.getSearchParams()).toEqual({ id: TEAM_ID, type: 'team' });
     expect(readLinkSecret('team-invitation', TEAM_ID)).toBe(TOKEN);
     expect(await routerScreen.findByLabelText('Team, Thursday Strikers')).toBeOnTheScreen();
+  });
+
+  it('an account with no record yet gets there from setting it up, and a claim link comes back with its code', async () => {
+    const app = createTestApp({ routes: { 'GET /me': ok(me({ person: null })) } });
+    // Every tab leads an account with no record to account setup, so the way in is there.
+    const router = openAt(app, '/');
+    await waitFor(() => expect(router.getPathname()).toBe('/onboarding'));
+    routerFire.press(await routerScreen.findByRole('button', { name: 'I have a link' }));
+    expect(router.getPathname()).toBe('/invitations');
+    routerFire.changeText(
+      await routerScreen.findByLabelText('Invitation link'),
+      `https://links.example.org/link/?to=claim#token=${TOKEN}`,
+    );
+    routerFire.press(routerScreen.getByRole('button', { name: 'Open invitation' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/onboarding'));
+    expect(await routerScreen.findByLabelText('Claim code')).toHaveProp('value', TOKEN);
   });
 
   it('says what is wrong with anything else and stays where it is', async () => {

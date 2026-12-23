@@ -206,6 +206,7 @@ const METHODS: readonly Segment<Method>[] = [
 ];
 
 function UnlinkedOnboarding({ claimToken }: { claimToken: string | null }) {
+  const router = useRouter();
   const styles = useStyles();
   const [method, setMethod] = useState<Method>('claim');
   const [childClaim, setChildClaim] = useState<string | null>(null);
@@ -251,6 +252,14 @@ function UnlinkedOnboarding({ claimToken }: { claimToken: string | null }) {
           onUseClaimCode={() => setMethod('claim')}
         />
       </View>
+      {/* The tabs, and with them You, open only after this step: a link that did not open the app
+          by itself is pasted from here. */}
+      <Button
+        label="I have a link"
+        variant="text"
+        onPress={() => router.push('/invitations')}
+        accessibilityHint="Opens the page where you can paste an invitation or claim link"
+      />
     </View>
   );
 }

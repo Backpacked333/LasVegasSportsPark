@@ -133,7 +133,7 @@ export function page(env) {
         ${
           stores.length > 0
             ? `${stores.join('\n        ')}
-        <p>Then come back to this page and choose “Open in the app”.</p>`
+        <p id="back" hidden>Then come back to this page and choose “Open in the app”.</p>`
             : '<p>Ask the person who sent you this link, or the front desk, how to get the app.</p>'
         }
         <p id="invited" hidden>
@@ -145,7 +145,10 @@ export function page(env) {
         <h2>If the button does nothing</h2>
         <ol>
           <li>Copy the link.</li>
-          <li>In the app, open You, then Invitations.</li>
+          <li>
+            In the app, sign in and open You, then Invitations. Still setting up your account? Choose
+            “I have a link” there.
+          </li>
           <li>Paste it under “Have a link?”.</li>
         </ol>
         <button class="button quiet" id="copy" type="button">Copy the link</button>
