@@ -77,7 +77,7 @@ async function main(): Promise<void> {
           manifest,
           verification: result,
           operator,
-          appVersion: process.env['APP_VERSION'] || process.env['SOURCE_COMMIT'] || null,
+          appVersion: restoringBuild(process.env),
         });
         console.warn(
           `restore recorded: database_restores ${record.id} at ${record.restoredAt.toISOString()} by ${operator.trim()}`,
@@ -103,6 +103,13 @@ async function main(): Promise<void> {
   } finally {
     await close();
   }
+}
+
+/** The build that restored: the image's commit, or its release name; null outside an image. */
+function restoringBuild(env: NodeJS.ProcessEnv): string | null {
+  const named = [env['APP_VERSION'], env['SOURCE_COMMIT']].map((v) => v?.trim() ?? '');
+  // An image built without a commit says `unknown`.
+  return named.find((v) => v !== '' && v !== 'unknown') ?? null;
 }
 
 main().catch(failCommand);
