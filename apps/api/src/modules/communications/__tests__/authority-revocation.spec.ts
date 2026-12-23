@@ -371,13 +371,13 @@ describe('SPK-AT-017 / invariant 10: revoked authority and unsent protected noti
     const addresses = t.app.get(RecipientAddresses);
     const original = addresses.resolve.bind(addresses);
     let fired = false;
-    addresses.resolve = async (organizationId, personId, channel, db) => {
+    addresses.resolve = async (organizationId, personId, channel, options, db) => {
       if (!fired && personId === coach.personId) {
         fired = true;
         await revokeViaApi(coach.grantId);
         await dispatchOutbox(t.app); // identity.access_grant_revoked → re-evaluation commits
       }
-      return original(organizationId, personId, channel, db);
+      return original(organizationId, personId, channel, options, db);
     };
     try {
       await deliverQueued(t.app);
@@ -670,6 +670,7 @@ describe('SPK-AT-017 / invariant 10: revoked authority and unsent protected noti
         personId: scheduler.personId,
         kind: 'email',
         value: email,
+        verified: true, // a protected notice goes only to a confirmed address
       });
       return { ...scheduler, email };
     };

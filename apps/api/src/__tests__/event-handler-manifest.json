@@ -121,6 +121,7 @@
   "inbox": {
     "fake-access-control": ["entry.access_device_signal", "entry.access_event"],
     "fake-messaging": ["communications.delivery_receipt"],
-    "fake-payments": ["finance.apply_payment_event"]
+    "fake-payments": ["finance.apply_payment_event"],
+    "resend": ["communications.delivery_receipt"]
   }
 }

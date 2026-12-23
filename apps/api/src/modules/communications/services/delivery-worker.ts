@@ -13,6 +13,7 @@ import {
   AuditWriter,
   CLOCK,
   DATABASE,
+  FacilityDirectory,
   OperationalExceptions,
   Outbox,
   UnitOfWork,
@@ -38,14 +39,24 @@ import {
 import {
   CHANNEL_PROVIDERS,
   type ChannelProviderPort,
+  type ChannelSendRequest,
   type ChannelSendResult,
   type ExternalChannel,
 } from '../ports';
 import { AudienceResolver } from './audience-resolver';
+import { MessageLinks, linkTargetOf } from './message-links';
 import { NotificationSettingsService } from './notification-settings.service';
 import { NotificationsService } from './notifications.service';
 import { PreferencesService } from './preferences.service';
-import { RecipientAddresses } from './recipient-addresses';
+import { PushDevicesService } from './push-devices.service';
+import { PushReceipts } from './push-receipts';
+import {
+  ADDRESS_PROBLEM_TEXT,
+  RecipientAddresses,
+  addressHash,
+  type ResolvedAddresses,
+} from './recipient-addresses';
+import { UndeliverableAddresses } from './undeliverable-addresses';
 
 export interface DeliverySummary {
   claimed: number;
@@ -54,6 +65,8 @@ export interface DeliverySummary {
   unknown: number;
   revoked: number;
   skipped: number;
+  /** Put back to be handed over again later: the provider took nothing (`retry_later`). */
+  postponed: number;
 }
 type DeliveryOutcome = Exclude<keyof DeliverySummary, 'claimed'>;
 
@@ -81,8 +94,12 @@ interface OperatorRecord {
   correlationId: string | null;
 }
 
-type RecordedResult =
-  ChannelSendResult | { outcome: 'failed'; error: string; failureCode: DeliveryFailureCodeValue };
+/** What a provider's final refusal is recorded as (SPK-COMMS-004). */
+const FAILURE_CODES: Record<'address' | 'message' | 'access', DeliveryFailureCodeValue> = {
+  address: 'NO_ADDRESS',
+  message: 'PROVIDER_REJECTED',
+  access: 'PROVIDER_ERROR',
+};
 
 /** What the hand-off claim transaction decided: a recorded outcome, or a committed claim to send. */
 type HandOff =
@@ -105,6 +122,11 @@ type HandOff =
  * record always matches what the provider received. An attempt another poller re-claimed after this
  * worker's lease expired is skipped, and an interrupted hand-off is recorded as `unknown`, never
  * retried blindly, so one logical message is never sent twice (§4.12).
+ *
+ * A provider that takes nothing and says to come back (a rate limit, an outage) gets the same
+ * attempt again after a growing wait, a bounded number of times (`policy.retryLater`): the attempt
+ * id is the idempotency key, so this is one message however often it is handed over. Each call is
+ * given up after MESSAGING_SEND_TIMEOUT_MS, well inside the lease, and is then `unknown`.
  *
  * The kernel's outbox dispatcher runs handlers inside a transaction, so this worker is a separate
  * poller: the dispatch handler releases attempts (`ready_at`) and this loop delivers them.
@@ -134,6 +156,11 @@ export class DeliveryWorker {
     private readonly recovery: RecoveryMode,
     private readonly preferences: PreferencesService,
     private readonly settings: NotificationSettingsService,
+    private readonly links: MessageLinks,
+    private readonly pushDevices: PushDevicesService,
+    private readonly pushReceipts: PushReceipts,
+    private readonly undeliverable: UndeliverableAddresses,
+    private readonly facilities: FacilityDirectory,
   ) {}
 
   start(): void {
@@ -190,6 +217,7 @@ export class DeliveryWorker {
       unknown: 0,
       revoked: 0,
       skipped: 0,
+      postponed: 0,
     };
     const claimed = await this.claim(limit);
     summary.claimed = claimed.length;
@@ -243,7 +271,7 @@ export class DeliveryWorker {
     );
     const loaded = await this.db
       .selectFrom('notification_recipients')
-      .select('person_id')
+      .select(['person_id', 'subject_person_ids'])
       .where('organization_id', '=', organizationId)
       .where('id', '=', claimed.recipient_id)
       .executeTakeFirst();
@@ -251,48 +279,98 @@ export class DeliveryWorker {
     const channel: ExternalChannel = claimed.channel;
 
     // 1. Plain reads before any lock: the addresses (contact points stay in identity; push goes to
-    // the person's active devices, COM-01) and the adapter.
-    const addresses = await this.addresses.resolve(organizationId, loaded.person_id, channel);
+    // the person's active devices, COM-01; only confirmed ones for a protected notice or one about
+    // somebody else, §4.14), who the message says it is from, and the adapter.
+    const resolved = await this.addresses.resolve(organizationId, loaded.person_id, channel, {
+      confirmedOnly: this.addresses.confirmedOnly(notification, loaded),
+    });
+    const senderName = await this.senderName(notification);
     const provider = this.providers.find(
       (p) => p.name === claimed.provider && p.channel === channel,
     );
 
     // 2. The hand-off claim, atomically: re-check and "about to call" mark in one transaction.
     const handOff = await this.uow.run(({ trx }) =>
-      this.claimHandOff(trx, claimed, notification, channel, addresses, provider),
+      this.claimHandOff(trx, claimed, notification, channel, resolved, provider),
     );
     if (handOff.kind !== 'send') return handOff.kind;
 
     // 3. The provider call, only after the claim committed and outside any transaction (§4.11).
-    let result: ChannelSendResult;
+    const target = linkTargetOf(notification, handOff.recipient.resolved_basis);
+    const promotional = notification.category === 'promotional';
+    const result = await this.handOver(handOff.provider, {
+      attemptId: claimed.id,
+      organizationId,
+      notificationId: notification.id,
+      channel,
+      personId: handOff.recipient.person_id,
+      address: handOff.addresses[0] as string,
+      addresses: handOff.addresses,
+      title: notification.title,
+      body: notification.body,
+      category: notification.category,
+      correlationId: notification.correlation_id,
+      kind: notification.kind,
+      senderName,
+      replyTo: this.config.MESSAGING_EMAIL_REPLY_TO ?? null,
+      link: target ? this.links.open(target) : null,
+      appLink: target ? MessageLinks.inApp(target) : null,
+      unsubscribeUrl: promotional ? this.links.unsubscribe(claimed.id) : null,
+      postalAddress: promotional ? this.links.postalAddress : null,
+    });
+
+    // 4. Record exactly what the provider said.
+    return this.record(claimed, notification, handOff.recipient, result);
+  }
+
+  /**
+   * One provider call with an end: at MESSAGING_SEND_TIMEOUT_MS the adapter is told to stop and
+   * the outcome is `unknown`, whether or not it listens, so a hanging provider can hold neither
+   * the batch nor the lease (§4.12).
+   */
+  private async handOver(
+    provider: ChannelProviderPort,
+    request: ChannelSendRequest,
+  ): Promise<ChannelSendResult> {
+    const limit = this.config.MESSAGING_SEND_TIMEOUT_MS;
+    const call = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const timeUp = new Promise<ChannelSendResult>((resolve) => {
+      timer = setTimeout(() => {
+        resolve({ outcome: 'unknown', error: `the provider did not answer within ${limit} ms` });
+        call.abort();
+      }, limit);
+    });
     try {
-      result = await handOff.provider.send({
-        attemptId: claimed.id,
-        organizationId,
-        notificationId: notification.id,
-        channel,
-        personId: handOff.recipient.person_id,
-        address: handOff.addresses[0] as string,
-        addresses: handOff.addresses,
-        title: notification.title,
-        body: notification.body,
-        category: notification.category,
-        correlationId: notification.correlation_id,
-      });
+      return await Promise.race([provider.send(request, call.signal), timeUp]);
     } catch (error) {
-      result = {
+      return {
         outcome: 'unknown',
         error: `provider adapter failed: ${error instanceof Error ? error.message : String(error)}`,
       };
+    } finally {
+      clearTimeout(timer);
     }
+  }
 
-    // 4. Record exactly what the provider said.
-    await this.record(claimed, notification, handOff.recipient, result);
-    return result.outcome === 'accepted'
-      ? 'accepted'
-      : result.outcome === 'failed'
-        ? 'failed'
-        : 'unknown';
+  /** Who a message says it is from: the facility it is about, else the organization. */
+  private async senderName(notification: NotificationRow): Promise<string> {
+    if (notification.facility_id) {
+      const facility = (
+        await this.facilities.describe(
+          notification.organization_id,
+          [notification.facility_id],
+          this.db,
+        )
+      ).get(notification.facility_id);
+      if (facility) return facility.name;
+    }
+    const organization = await this.db
+      .selectFrom('organizations')
+      .select('name')
+      .where('id', '=', notification.organization_id)
+      .executeTakeFirstOrThrow();
+    return organization.name;
   }
 
   /**
@@ -307,9 +385,10 @@ export class DeliveryWorker {
     claimed: ClaimedAttempt,
     notification: NotificationRow,
     channel: ExternalChannel,
-    addresses: string[],
+    resolved: ResolvedAddresses,
     provider: ChannelProviderPort | undefined,
   ): Promise<HandOff> {
+    const { addresses } = resolved;
     const organizationId = claimed.organization_id;
     const recipient = await trx
       .selectFrom('notification_recipients')
@@ -483,13 +562,17 @@ export class DeliveryWorker {
       }
       return { kind: 'skipped' };
     }
-    if (addresses.length === 0) {
+    // SPK-COMMS-007: promotional email never goes out without a way to stop it and the sender's
+    // postal address (dispatch already leaves it out; this covers a setting removed since).
+    if (channel === 'email' && !this.links.emailAllowed(notification.category)) {
       await fail(
-        'NO_ADDRESS',
-        channel === 'push'
-          ? 'no active push device is registered for the recipient'
-          : `no ${channel} contact point for the recipient`,
+        'CHANNEL_DISABLED',
+        'promotional email is off until the postal address and link settings are configured',
       );
+      return { kind: 'skipped' };
+    }
+    if (addresses.length === 0) {
+      await fail('NO_ADDRESS', ADDRESS_PROBLEM_TEXT[resolved.problem ?? 'none'](channel));
       return { kind: 'failed' };
     }
     if (!provider) {
@@ -508,6 +591,8 @@ export class DeliveryWorker {
       .set({
         attempted_at: now,
         locked_until: new Date(now.getTime() + this.policy.deliveryLeaseSeconds * 1000),
+        // Which address this was, for a bounce or complaint that comes back later; never itself.
+        address_hash: channel === 'push' ? null : addressHash(addresses[0] as string),
         revision: current.revision + 1,
       })
       .where('id', '=', current.id)
@@ -523,9 +608,19 @@ export class DeliveryWorker {
     claimed: ClaimedAttempt,
     notification: NotificationRow,
     recipient: RecipientRow,
-    result: RecordedResult,
-  ): Promise<void> {
-    await this.uow.run(async ({ trx }) => {
+    result: ChannelSendResult,
+  ): Promise<DeliveryOutcome> {
+    return this.uow.run(async ({ trx }) => {
+      // SPK-UX-001: a device the push service says is gone is not addressed again, whatever became
+      // of the rest of the hand-off.
+      if (claimed.channel === 'push' && result.invalidAddresses?.length) {
+        await this.pushDevices.retireTokens(
+          trx,
+          claimed.organization_id,
+          result.invalidAddresses,
+          notification.correlation_id,
+        );
+      }
       const current = await trx
         .selectFrom('delivery_attempts')
         .selectAll()
@@ -533,28 +628,103 @@ export class DeliveryWorker {
         .forUpdate()
         .executeTakeFirst();
       // A receipt or a revocation that landed first is an independent fact; never overwrite it (§4.6).
-      if (!current || current.status !== 'queued') return;
-      const event: DeliveryEvent =
-        result.outcome === 'accepted'
-          ? 'accept'
-          : result.outcome === 'failed'
-            ? 'fail'
-            : 'lose_track';
-      await this.applyTransition(trx, current, event, {
+      if (!current || current.status !== 'queued') return 'skipped';
+      const facts = {
         notification,
         recipient,
-        providerMessageId: result.outcome === 'accepted' ? result.providerMessageId : null,
-        failureCode:
-          result.outcome === 'failed'
-            ? 'failureCode' in result
-              ? result.failureCode
-              : 'PROVIDER_REJECTED'
-            : null,
-        error: result.outcome === 'accepted' ? null : result.error,
-        response: 'response' in result ? (result.response ?? null) : null,
+        providerMessageId: null,
+        failureCode: null,
+        error: null,
+        response: result.response ?? null,
         at: this.clock.now(),
-        source: 'worker',
-      });
+        source: 'worker' as const,
+      };
+      switch (result.outcome) {
+        case 'accepted':
+          await this.applyTransition(trx, current, 'accept', {
+            ...facts,
+            providerMessageId: result.providerMessageId,
+          });
+          if (result.receiptIds?.length) {
+            await this.pushReceipts.track(trx, current, result.receiptIds, facts.at);
+          }
+          return 'accepted';
+        case 'unknown':
+          await this.applyTransition(trx, current, 'lose_track', { ...facts, error: result.error });
+          return 'unknown';
+        case 'failed':
+          await this.applyTransition(trx, current, 'fail', {
+            ...facts,
+            failureCode: FAILURE_CODES[result.reason ?? 'message'],
+            error: result.error,
+          });
+          return 'failed';
+        case 'retry_later': {
+          const tries = current.send_tries + 1;
+          if (tries < this.policy.retryLater.maxTries) {
+            await this.postpone(trx, current, notification, tries, result);
+            return 'postponed';
+          }
+          await this.applyTransition(trx, current, 'fail', {
+            ...facts,
+            failureCode: 'PROVIDER_ERROR',
+            error: `the provider could not take the message in ${tries} tries: ${result.error}`,
+          });
+          return 'failed';
+        }
+      }
+    });
+  }
+
+  /**
+   * §4.12: the provider took nothing and asked to come back. The attempt stays the same queued row
+   * (the same idempotency key) and waits, twice as long each time or as long as the provider
+   * asked, never longer than the policy's longest wait. Clearing `attempted_at` says no hand-off
+   * is in doubt; everything is re-checked before the next one.
+   */
+  private async postpone(
+    trx: Trx,
+    current: AttemptRow,
+    notification: NotificationRow,
+    tries: number,
+    result: { error: string; retryAfterSeconds?: number | null },
+  ): Promise<void> {
+    const { firstWaitSeconds, maxWaitSeconds } = this.policy.retryLater;
+    const wait = Math.min(
+      maxWaitSeconds,
+      Math.max(firstWaitSeconds * 2 ** (tries - 1), result.retryAfterSeconds ?? 0),
+    );
+    const readyAt = new Date(this.clock.now().getTime() + wait * 1000);
+    await trx
+      .updateTable('delivery_attempts')
+      .set({
+        send_tries: tries,
+        attempted_at: null,
+        locked_until: null,
+        ready_at: readyAt,
+        error: result.error,
+        revision: current.revision + 1,
+      })
+      .where('id', '=', current.id)
+      .where('revision', '=', current.revision)
+      .execute();
+    await this.audit.record(trx, {
+      organizationId: current.organization_id,
+      actor: systemPrincipal(current.organization_id, 'communications.delivery_worker'),
+      action: 'communications.delivery_postponed',
+      targetType: 'delivery_attempt',
+      targetId: current.id,
+      beforeRevision: current.revision,
+      afterRevision: current.revision + 1,
+      correlationId: notification.correlation_id,
+      details: {
+        notificationId: current.notification_id,
+        channel: current.channel,
+        provider: current.provider,
+        tries,
+        nextTryAt: readyAt.toISOString(),
+        error: result.error,
+      },
     });
   }
 
@@ -563,6 +733,9 @@ export class DeliveryWorker {
    * accepted, delivered or failed. Duplicates and out-of-order receipts are ignored rather than
    * rewriting a later fact (§4.11 "tolerate duplicates and reordering"). A receipt that resolves
    * an `unknown` attempt also resolves its `communications.delivery_unknown` exception.
+   *
+   * A bounce or spam report is also a fact about the address the attempt went to: nothing more is
+   * sent there (`undeliverable_addresses`), even when the attempt itself can no longer change.
    */
   async applyReceipt(
     trx: Trx,
@@ -587,6 +760,10 @@ export class DeliveryWorker {
     ) {
       return 'unmatched';
     }
+    const at = receipt.occurredAt ? new Date(receipt.occurredAt) : this.clock.now();
+    if (receipt.addressProblem) {
+      await this.undeliverable.report(trx, current, receipt.addressProblem, at);
+    }
     const event: DeliveryEvent =
       receipt.status === 'delivered' ? 'deliver' : receipt.status === 'failed' ? 'fail' : 'accept';
     if (!DeliveryAttemptMachine.can(current.status, event)) return 'ignored';
@@ -608,10 +785,52 @@ export class DeliveryWorker {
       failureCode: receipt.status === 'failed' ? 'PROVIDER_REJECTED' : null,
       error: receipt.error,
       response: { inboxEventId, status: receipt.status },
-      at: receipt.occurredAt ? new Date(receipt.occurredAt) : this.clock.now(),
+      at,
       source: 'receipt',
     });
     return 'applied';
+  }
+
+  /**
+   * SPK-COMMS-004: the push service's later answers (`PushReceipts`) say no device took the notice.
+   * An attempt already settled by something else is left alone.
+   */
+  async rejectPush(
+    trx: Trx,
+    organizationId: string,
+    attemptId: string,
+    failure: { failureCode: 'NO_ADDRESS' | 'PROVIDER_REJECTED'; error: string },
+  ): Promise<boolean> {
+    const current = await trx
+      .selectFrom('delivery_attempts')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', attemptId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!current || !DeliveryAttemptMachine.can(current.status, 'fail')) return false;
+    const notification = await this.notifications.load(
+      trx,
+      organizationId,
+      current.notification_id,
+    );
+    const recipient = await trx
+      .selectFrom('notification_recipients')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', current.recipient_id)
+      .executeTakeFirst();
+    if (!notification || !recipient) return false;
+    await this.applyTransition(trx, current, 'fail', {
+      notification,
+      recipient,
+      providerMessageId: null,
+      ...failure,
+      response: null,
+      at: this.clock.now(),
+      source: 'receipt',
+    });
+    return true;
   }
 
   /**

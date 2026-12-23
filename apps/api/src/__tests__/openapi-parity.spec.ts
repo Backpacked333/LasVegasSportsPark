@@ -30,6 +30,8 @@ const HEADER_FREE = [
   // Read-only: a family found by name at the desk opens what a scan of their pass would (S 2a).
   'POST /arrival-lookups',
   'POST /releases/collector-checks',
+  // A mail app posts to it with nothing but the link (RFC 8058); repeating it changes nothing.
+  'POST /unsubscribe',
   'POST /webhooks/payments/{provider}',
   'POST /webhooks/messaging/{provider}',
   'POST /webhooks/access-control/{provider}',

@@ -88,7 +88,7 @@ describe('fake messaging providers (§5.2 provider-selection gate, SPK-COMMS-004
     expect(push.deviceSends).toHaveLength(2);
   });
 
-  it('signs receipts so the webhook can authenticate them, independent of key order', () => {
+  it('§4.11: signs receipts over their exact bytes, so the same facts written another way are refused', () => {
     const email = new FakeEmailProvider();
     const { body, signature } = email.receipt(
       { attemptId: newId(), organizationId: newId() },
@@ -96,7 +96,8 @@ describe('fake messaging providers (§5.2 provider-selection gate, SPK-COMMS-004
     );
     expect(FakeMessagingProvider.verify(body, signature)).toBe(true);
     const reordered = { data: { ...body.data }, type: body.type, id: body.id };
-    expect(FakeMessagingProvider.verify(reordered, signature)).toBe(true);
+    expect(FakeMessagingProvider.verify(reordered, signature)).toBe(false);
+    expect(FakeMessagingProvider.verify(Buffer.from(JSON.stringify(body)), signature)).toBe(true);
     expect(FakeMessagingProvider.verify({ ...body, id: 'tampered' }, signature)).toBe(false);
     expect(FakeMessagingProvider.verify(body, undefined)).toBe(false);
     expect(FakeMessagingProvider.verify(body, 'short')).toBe(false);

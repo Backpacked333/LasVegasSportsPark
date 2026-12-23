@@ -11,7 +11,6 @@ import {
   type Audience,
   type AudienceCount,
   type AudienceCountInput,
-  type DeliveryChannelValue,
   type DeliveryFailureCodeValue,
   type ListNotificationsQuery,
   type Notification,
@@ -75,8 +74,8 @@ import {
   type NotificationRow,
   type RecipientRow,
 } from '../communications.shared';
-import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
 import { AudienceResolver, type ResolvedRecipient } from './audience-resolver';
+import { Channels } from './channels';
 import { NotificationSettingsService } from './notification-settings.service';
 import { PreferencesService } from './preferences.service';
 
@@ -131,7 +130,6 @@ export class NotificationsService {
     @Inject(DATABASE) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(COMMUNICATIONS_POLICY) private readonly policy: CommunicationsPolicy,
-    @Inject(CHANNEL_PROVIDERS) private readonly providers: ChannelProviderPort[],
     @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
     private readonly uow: UnitOfWork,
     private readonly authorization: AuthorizationService,
@@ -142,6 +140,7 @@ export class NotificationsService {
     private readonly preferences: PreferencesService,
     private readonly people: PeopleService,
     private readonly settings: NotificationSettingsService,
+    private readonly channels: Channels,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -562,8 +561,10 @@ export class NotificationsService {
             correlationId,
           });
         } else {
-          const provider = this.providers.find((p) => p.channel === channel);
-          if (!provider) continue; // channel approved for nobody until a provider exists (DEC-020)
+          // Channel approved for nobody until a provider exists (DEC-020), nor promotional email
+          // until it can carry a way out and the postal address (SPK-COMMS-007).
+          const provider = this.channels.providerFor(channel, row.category);
+          if (!provider) continue;
           const holdUntil = this.settings.holds(ruling, channel) ? ruling.holdUntil : null;
           await trx
             .insertInto('delivery_attempts')
@@ -957,10 +958,6 @@ export class NotificationsService {
     const reader = this.uow.reader();
     const resolved = await this.resolver.resolve(organizationId, audience);
     const people = [...new Set(resolved.map((r) => r.personId))];
-    const providers = new Set<DeliveryChannelValue>([
-      'in_app',
-      ...this.providers.map((p) => p.channel),
-    ]);
     const counts = new Map(
       ALL_CHANNELS.map((channel) => [
         channel,
@@ -979,7 +976,7 @@ export class NotificationsService {
         if (!preference || !preference.enabled) {
           if (preference?.stored) count.optedOut += 1;
           else count.offByDefault += 1;
-        } else if (!providers.has(channel)) {
+        } else if (!this.channels.available(channel, category)) {
           count.noProvider += 1;
         } else {
           count.reachable += 1;

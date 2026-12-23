@@ -32,6 +32,8 @@ export type PushDeviceRow = Selectable<PushDevicesTable>;
 /** Why a device stopped receiving pushes (stored in `revoked_reason`). */
 export const PUSH_REVOKED_REREGISTERED = 'reregistered';
 export const PUSH_REVOKED_ACCOUNT_RELINKED = 'account_relinked';
+/** The push service reported the device gone (SPK-UX-001, `retireTokens`). */
+export const PUSH_REVOKED_NOT_REGISTERED = 'not_registered';
 
 export function toPushDevice(row: PushDeviceRow): PushDevice {
   return {
@@ -308,6 +310,65 @@ export class PushDevicesService {
         correlationId,
         reason: 'account recovered to another sign-in identity',
         details: { relinkedAt: relinkedAt.toISOString() },
+      });
+    }
+    return rows.length;
+  }
+
+  /**
+   * SPK-UX-001, SPK-COMMS-004: the push service says these tokens no longer reach the app (it was
+   * removed, or notices were switched off on the phone). Their registrations end and the tokens
+   * are erased; signing in to the app again registers the device anew.
+   */
+  async retireTokens(
+    trx: Trx,
+    organizationId: string,
+    tokens: readonly string[],
+    correlationId: string | null,
+  ): Promise<number> {
+    if (tokens.length === 0) return 0;
+    const rows = await trx
+      .selectFrom('push_devices')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('token_hash', 'in', [...new Set(tokens.map(hashToken))])
+      .where('status', '=', 'active')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    return this.retire(trx, rows, correlationId);
+  }
+
+  /** The same for devices named by their registration (`PushReceipts`). */
+  async retireDevices(
+    trx: Trx,
+    organizationId: string,
+    deviceIds: readonly string[],
+    correlationId: string | null,
+  ): Promise<number> {
+    if (deviceIds.length === 0) return 0;
+    const rows = await trx
+      .selectFrom('push_devices')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', 'in', [...new Set(deviceIds)])
+      .where('status', '=', 'active')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    return this.retire(trx, rows, correlationId);
+  }
+
+  private async retire(
+    trx: Trx,
+    rows: readonly PushDeviceRow[],
+    correlationId: string | null,
+  ): Promise<number> {
+    for (const row of rows) {
+      await this.revokeRow(trx, row, PUSH_REVOKED_NOT_REGISTERED, {
+        actor: systemPrincipal(row.organization_id, 'communications.retire_push_device'),
+        correlationId,
+        reason: 'the push service no longer reaches the app on this device',
       });
     }
     return rows.length;

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DOMAIN_MODULES } from '../modules';
 import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../modules/communications/ports';
@@ -114,4 +115,76 @@ describe('production configuration refuses fakes and unset gates (§5.2)', () =>
       expect(development[key as keyof typeof development]).toBeUndefined();
     }
   });
+});
+
+describe('production boot with the real messaging adapters (§5.2, DEC-020)', () => {
+  const SIGNING_KEY = Buffer.from('0123456789abcdef0123456789');
+  const MESSAGING_ENV: NodeJS.ProcessEnv = {
+    ...PRODUCTION_CONFIG_ENV,
+    PROVIDER_DECISIONS: 'identity=DEC-018,messaging=DEC-020',
+    MESSAGING_EMAIL_PROVIDER: 'resend',
+    MESSAGING_EMAIL_API_KEY: 're_test_key',
+    MESSAGING_EMAIL_FROM: 'notices@fields.example.test',
+    MESSAGING_EMAIL_REPLY_TO: 'desk@fields.example.test',
+    MESSAGING_EMAIL_WEBHOOK_SECRET: `whsec_${SIGNING_KEY.toString('base64')}`,
+    // Nothing listens there: this test never sends, and could not reach the real services.
+    MESSAGING_EMAIL_API_URL: 'https://email.invalid',
+    MESSAGING_PUSH_PROVIDER: 'expo',
+    MESSAGING_PUSH_ACCESS_TOKEN: 'push-access-token',
+    MESSAGING_PUSH_API_URL: 'https://push.invalid',
+    PUBLIC_LINK_BASE_URL: 'https://api.fields.example.test',
+    PUBLIC_LINK_SECRET: 'l'.repeat(40),
+  };
+  const boot = (env: NodeJS.ProcessEnv) =>
+    createTestApp({ imports: DOMAIN_MODULES, principalResolver: 'module', env });
+
+  it('§5.2, DEC-020: refuses to boot until the messaging decision is recorded', async () => {
+    await expect(
+      boot({ ...MESSAGING_ENV, PROVIDER_DECISIONS: 'identity=DEC-018' }),
+    ).rejects.toThrow(/gate messaging.*DEC-020/);
+  }, 90_000);
+
+  it('§4.11, §5.2: with it, both adapters run, and the webhook answers for the one that has signed events', async () => {
+    const t = await boot(MESSAGING_ENV);
+    try {
+      expect(
+        t.app
+          .get<ChannelProviderPort[]>(CHANNEL_PROVIDERS)
+          .map((p) => [p.channel, p.name])
+          .sort(),
+      ).toEqual([
+        ['email', 'resend'],
+        ['push', 'expo'],
+      ]);
+      expect(
+        t.app
+          .get<IntegrationRegistryPort>(INTEGRATION_REGISTRY)
+          .list()
+          .filter((i) => i.gate === 'messaging')
+          .map((i) => [i.id, i.adapter, i.reconciliationOwner]),
+      ).toEqual([
+        ['communications.email_provider', { name: 'resend', kind: 'provider' }, 'front_desk'],
+        ['communications.push_provider', { name: 'expo', kind: 'provider' }, 'front_desk'],
+      ]);
+      const rawBody = JSON.stringify({ type: 'email.opened', data: { email_id: 'x' } });
+      const timestamp = String(Math.floor(t.clock.now().getTime() / 1000));
+      const signature = createHmac('sha256', SIGNING_KEY)
+        .update(`msg_1.${timestamp}.${rawBody}`)
+        .digest('base64');
+      const call = (name: string, signed: string) =>
+        t.http
+          .post(`/v1/webhooks/messaging/${name}`)
+          .set('content-type', 'application/json')
+          .set('svix-id', 'msg_1')
+          .set('svix-timestamp', timestamp)
+          .set('svix-signature', `v1,${signed}`)
+          .send(rawBody);
+      expect((await call('resend', signature)).status).toBe(202);
+      expect((await call('resend', signature.replace(/^./, 'x'))).status).toBe(401);
+      expect((await call('fake-messaging', signature)).status).toBe(404);
+      expect((await call('expo', signature)).status).toBe(404);
+    } finally {
+      await t.close();
+    }
+  }, 90_000);
 });

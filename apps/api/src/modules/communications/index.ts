@@ -25,6 +25,7 @@ export {
   PushDevicesService,
   toPushDevice,
   PUSH_REVOKED_ACCOUNT_RELINKED,
+  PUSH_REVOKED_NOT_REGISTERED,
   PUSH_REVOKED_REREGISTERED,
 } from './services/push-devices.service';
 export { DeliveryRetryService } from './services/delivery-retry.service';

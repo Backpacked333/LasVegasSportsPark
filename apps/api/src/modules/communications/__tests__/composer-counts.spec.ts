@@ -10,7 +10,7 @@ import {
   type OrganizationPeople,
 } from '../../identity';
 import { CommunicationsModule } from '../communications.module';
-import { composeAndDispatch } from '../testing/communications-fixtures';
+import { composeAndDispatch, PROMOTIONAL_EMAIL_ENV } from '../testing/communications-fixtures';
 import { withDeclaredPortDoubles } from './support';
 
 const key = () => `k-${newId()}`;
@@ -31,6 +31,7 @@ describe('composer audience counts and the inbox unread count', () => {
       configure: withDeclaredPortDoubles,
       imports: [CommunicationsModule],
       principalResolver: 'module',
+      env: PROMOTIONAL_EMAIL_ENV,
       clockStart: '2026-10-23T12:00:00Z',
     });
     system = systemPrincipal(t.organizationId, 'test');
@@ -46,7 +47,13 @@ describe('composer audience counts and the inbox unread count', () => {
     t.http.post('/v1/notification-audience-counts').set(headers).send(body);
 
   it('SPK-COMMS-006: the live count resolves the audience now and breaks it down by channel, opt-outs and defaults, without a name', async () => {
-    // A second guardian of the same child who switched promotional email off.
+    // The first guardian asked for promotional email; a second one of the same child said no.
+    const optIn = await t.http
+      .patch('/v1/me/communication-preferences')
+      .set(parent)
+      .set('Idempotency-Key', key())
+      .send({ preferences: [{ channel: 'email', category: 'promotional', enabled: true }] });
+    expect(optIn.status).toBe(200);
     const second = await createPersonFixture(t, { kind: 'adult' });
     await createAccountFixture(t, { personId: second });
     await createRelationshipFixture(t, {
