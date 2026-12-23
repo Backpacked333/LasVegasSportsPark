@@ -294,6 +294,35 @@ function FacilitySettingsRow({ facility }: { facility: Schema<'AdminFacilitySett
   );
 }
 
+/**
+ * What does not work, or works in a careful way, because a setting of this deployment has no
+ * value (SPK-UX-006). They are set where the system is deployed, so the variable is named for
+ * whoever does that.
+ */
+function UnsetSettings({ settings }: { settings: Schema<'AdminSettings'>['unsetSettings'] }) {
+  if (settings.length === 0) return null;
+  return (
+    <>
+      <h4 id="unset-settings-title">Settings without a value</h4>
+      <p className="caption">
+        Each one waits on a decision of the park. Ask whoever runs the system to set it.
+      </p>
+      <ul className="list" aria-labelledby="unset-settings-title">
+        {settings.map((setting) => (
+          <li key={setting.name}>
+            <div className="row-text">
+              <span className="row-title">{setting.effect}</span>
+              <span className="caption">
+                Setting: <code>{setting.name}</code>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function OrganizationSettings() {
   const settings = useApiQuery({ path: '/admin/settings' });
   return (
@@ -330,6 +359,7 @@ function OrganizationSettings() {
                   ))}
                 </ul>
               )}
+              <UnsetSettings settings={data.unsetSettings} />
             </>
           );
         }}

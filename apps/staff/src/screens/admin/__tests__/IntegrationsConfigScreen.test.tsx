@@ -37,6 +37,36 @@ function app(routes: Record<string, FakeHandler> = {}) {
 }
 
 describe('SCR-S-47 IntegrationsConfigScreen', () => {
+  it('SPK-UX-006: says what does not work because a setting has no value, and names the setting', async () => {
+    const settings = adminSettings();
+    render(
+      app({
+        'GET /admin/settings': ok({
+          ...settings,
+          unsetSettings: [
+            {
+              name: 'COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES',
+              effect: 'No reminder of a coming game or session is sent.',
+            },
+          ],
+        }),
+      }).at('/admin/integrations'),
+    );
+    const list = await screen.findByRole('list', { name: 'Settings without a value' });
+    expect(
+      within(list).getByText('No reminder of a coming game or session is sent.'),
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByText('COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES'),
+    ).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: says nothing about settings when every one has a value', async () => {
+    render(app().at('/admin/integrations'));
+    await screen.findByRole('list', { name: 'Facility settings' });
+    expect(screen.queryByText('Settings without a value')).toBeNull();
+  });
+
   it('§5.2, K-09: shows every provider-selection gate from the register as waiting on its decision', async () => {
     render(app().at('/admin/integrations'));
     const gates = await screen.findByRole('list', { name: 'Provider-selection gates' });

@@ -619,7 +619,18 @@ function checkMessagingSettings(
 export type AppConfig = z.infer<typeof ConfigSchema> & {
   /** Each module's parsed settings section (`defineModuleSettings`, K-15), by module name. */
   readonly moduleSettings: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /**
+   * The policy settings this process runs without (`policySetting`): whoever deploys is told, in
+   * the start-up log and on the staff settings screen, what does not work until they are set.
+   */
+  readonly unsetPolicySettings: readonly UnsetPolicySetting[];
 };
+
+/** One policy setting with no value: its environment variable and what follows from that. */
+export interface UnsetPolicySetting {
+  readonly name: string;
+  readonly effect: string;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Module settings (K-15, IF-43)
@@ -686,9 +697,38 @@ export function defineModuleSettings<S extends z.ZodRawShape>(
   return definition;
 }
 
-/** A policy value: optional, no default (absent = the item's conservative behaviour). */
-export function policySetting<T extends z.ZodType>(schema: T) {
-  return schema.optional();
+const unsetEffects = new WeakMap<z.ZodType, string>();
+const UNDESCRIBED_EFFECT = 'The careful behaviour described where the setting is defined applies.';
+
+/**
+ * A policy value: optional, no default (absent = the item's conservative behaviour). `whenUnset`
+ * says in plain words what staff and customers notice while it has no value; it is shown to
+ * whoever runs the system (`unsetPolicySettings`).
+ */
+export function policySetting<T extends z.ZodType>(schema: T, whenUnset?: string) {
+  const setting = schema.optional();
+  unsetEffects.set(setting, whenUnset ?? UNDESCRIBED_EFFECT);
+  return setting;
+}
+
+/** Every policy setting of every module: its environment variable and what being unset means. */
+export function policySettingList(): Array<UnsetPolicySetting & { module: string; key: string }> {
+  return moduleSettingsDefinitionList().flatMap((definition) =>
+    Object.entries(definition.schema.shape).flatMap(([key, schema]) => {
+      const effect = unsetEffects.get(schema as z.ZodType);
+      return effect === undefined
+        ? []
+        : [{ module: definition.module, key, name: `${definition.prefix}${key}`, effect }];
+    }),
+  );
+}
+
+/** One line per policy setting without a value, for the start-up log of a deployed process. */
+export function unsetPolicySettingLines(
+  config: Pick<AppConfig, 'NODE_ENV' | 'unsetPolicySettings'>,
+): string[] {
+  if (config.NODE_ENV !== 'production') return [];
+  return config.unsetPolicySettings.map(({ name, effect }) => `${name} is not set. ${effect}`);
 }
 
 /** A technical value (interval, batch size, retry threshold): may default. */
@@ -990,7 +1030,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!parsed.success || lines.length > 0) {
     throw new Error(`Invalid configuration:\n${lines.join('\n')}`);
   }
-  return { ...parsed.data, moduleSettings: modules.settings };
+  return {
+    ...parsed.data,
+    moduleSettings: modules.settings,
+    unsetPolicySettings: policySettingList()
+      .filter(({ module, key }) => modules.settings[module]?.[key] === undefined)
+      .map(({ name, effect }) => ({ name, effect })),
+  };
 }
 
 /**

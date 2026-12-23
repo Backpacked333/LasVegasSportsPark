@@ -32,13 +32,14 @@ import { AuthorizationService } from '../authorization/authorization.service';
 import { CoreActions } from '../authorization/core-actions';
 import { MePermissionsService } from '../authorization/me-permissions.service';
 import { CapabilityService } from '../capabilities/capability.service';
+import type { AppConfig } from '../config';
 import { FacilityDirectory, type FacilitySummary } from '../facilities/facility-directory';
 import { Idempotent } from '../http/idempotency.interceptor';
 import { NoRecordAuthority } from '../http/record-authority.decorator';
 import { CurrentCorrelationId } from '../http/request-context';
 import { ZodBody, ZodParams, ZodQuery } from '../http/zod-validation.pipe';
 import { IntegrationRegistry } from '../integrations/integration-registry';
-import { DATABASE } from '../tokens';
+import { APP_CONFIG, DATABASE } from '../tokens';
 import { OrganizationSettingsService } from './organization-settings.service';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -128,6 +129,7 @@ export class AdminController {
     private readonly integrations: IntegrationRegistry,
     private readonly capabilities: CapabilityService,
     private readonly organizationSettings: OrganizationSettingsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   /** SPK-PAY-001: the organization default currency (system administrator; expected revision). */
@@ -175,6 +177,7 @@ export class AdminController {
         address: f.address ?? null,
         settings: (f.settings ?? {}) as Record<string, unknown>,
       })),
+      unsetSettings: this.config.unsetPolicySettings.map(({ name, effect }) => ({ name, effect })),
     };
   }
 
