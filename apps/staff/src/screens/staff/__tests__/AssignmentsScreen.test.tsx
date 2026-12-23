@@ -445,6 +445,44 @@ describe('SCR-S-33 AssignmentsScreen', () => {
       expect(await screen.findByText('1 session assigned.')).toBeInTheDocument();
     });
 
+    it('SPK-STAFF-002: a session added later is assigned alone; the ones this coach already had are counted, not listed as refused', async () => {
+      const user = userEvent.setup();
+      const app = createTestApp({
+        routes: coachRoutes({
+          'POST /assignments': (request) =>
+            (request.body as { targetId: string }).targetId === THIRD
+              ? fakeResponse(201, {
+                  assignment: assignmentRecord({ kind: 'coach', targetId: THIRD }),
+                  uncovered: null,
+                  warnings: [],
+                })
+              : fakeResponse(
+                  409,
+                  apiErrorBody('RESOURCE_CONFLICT', {
+                    message: 'The person already holds a live assignment for this slot.',
+                    details: { conflicts: [{ code: 'already_assigned_to_slot' }] },
+                  }),
+                ),
+        }),
+      });
+      render(app.at(`/staff?offering=${OFFERING}`));
+      const picker = await screen.findByLabelText('Person');
+      await waitFor(() =>
+        expect(
+          within(picker).getByRole('option', { name: 'Casey Lee (coach)' }),
+        ).toBeInTheDocument(),
+      );
+      await user.selectOptions(picker, CANDIDATE);
+      await user.click(
+        await screen.findByRole('button', { name: 'Propose and offer for 3 sessions' }),
+      );
+      const result = await screen.findByRole('status', { name: 'What was assigned' });
+      expect(result).toHaveTextContent('1 session assigned. 2 already had this person.');
+      expect(
+        within(result).queryByRole('list', { name: 'Sessions that were not assigned' }),
+      ).toBeNull();
+    });
+
     it('says that the organization refuses an unchecked coach, and says nothing when the check is in order', async () => {
       const user = userEvent.setup();
       let status = 'expired';

@@ -93,6 +93,8 @@ interface Refusal {
 
 interface Run {
   assigned: number;
+  /** Sessions this person already held an assignment for: nothing was left to do. */
+  already: number;
   refused: Refusal[];
   /** Sessions not tried because the connection was lost. */
   untried: number;
@@ -113,7 +115,7 @@ export function useSessionRun() {
     // One person's run in one role: another person or role starts over.
     const keyOf = (s: OfferingSession) => `${body.personId}:${body.role}:${s.id}`;
     const left = sessions.filter((s) => !done.current.has(keyOf(s)));
-    const result: Run = { assigned: 0, refused: [], untried: 0, warnings: [] };
+    const result: Run = { assigned: 0, already: 0, refused: [], untried: 0, warnings: [] };
     setRun(null);
     for (const [i, session] of left.entries()) {
       setProgress({ at: i + 1, of: left.length });
@@ -132,6 +134,11 @@ export function useSessionRun() {
         }
       } catch (cause) {
         const error = cause as ApiError;
+        if (conflictsOf(error).some((c) => c.code === 'already_assigned_to_slot')) {
+          done.current.add(keyOf(session));
+          result.already += 1;
+          continue;
+        }
         result.refused.push({ session, error });
         if (error.isOffline) {
           result.untried = left.length - i - 1;
@@ -146,16 +153,17 @@ export function useSessionRun() {
   return { start, progress, run };
 }
 
-/** `details.conflicts[].message` of a refusal, else its own message. */
-function reasonOf(error: ApiError): string {
+/** `details.conflicts[]` of a refusal: what stood in the way. */
+function conflictsOf(error: ApiError): { code?: unknown; message?: unknown }[] {
   const conflicts = (error.details as { conflicts?: unknown } | null | undefined)?.conflicts;
-  const messages = Array.isArray(conflicts)
-    ? conflicts.flatMap((c) =>
-        typeof (c as { message?: unknown }).message === 'string'
-          ? [(c as { message: string }).message]
-          : [],
-      )
-    : [];
+  return Array.isArray(conflicts) ? (conflicts as { code?: unknown; message?: unknown }[]) : [];
+}
+
+/** The message of each conflict, else the refusal's own. */
+function reasonOf(error: ApiError): string {
+  const messages = conflictsOf(error).flatMap((c) =>
+    typeof c.message === 'string' ? [c.message] : [],
+  );
   return messages.length > 0 ? [...new Set(messages)].join(' ') : error.message;
 }
 
@@ -166,6 +174,9 @@ export function SessionRunResult({ run, timezone }: { run: Run; timezone: string
         <strong>
           {run.assigned === 1 ? '1 session assigned.' : `${run.assigned} sessions assigned.`}
         </strong>
+        {run.already > 0
+          ? ` ${run.already === 1 ? '1 already had' : `${run.already} already had`} this person.`
+          : ''}
         {run.refused.length > 0
           ? ` ${run.refused.length === 1 ? '1 was' : `${run.refused.length} were`} not:`
           : ''}
