@@ -102,7 +102,7 @@ interface SeriesSpec {
  * SPK-COND-003, IF-31: RESOURCE_CONFLICT naming each conflicting occurrence by its start, with the
  * conflicting event ids and the detector's details.
  */
-function occurrenceConflictError(
+export function occurrenceConflictError(
   occurrences: Array<{
     occurrenceIndex: number;
     occurrenceStart: string;

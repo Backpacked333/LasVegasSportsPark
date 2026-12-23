@@ -9,11 +9,13 @@
     ],
     "catalog.session_canceled": [
       "enrollment.follow_session_canceled",
+      "enrollment.notify_session_canceled",
       "entry.withdraw_on_session_canceled",
       "workforce.follow_session"
     ],
     "catalog.session_retimed": [
       "enrollment.follow_session_retimed",
+      "enrollment.notify_session_retimed",
       "entry.follow_session_retimed",
       "workforce.follow_session_retimed"
     ],
@@ -55,6 +57,7 @@
     "enrollment.enrollment_transferred": ["enrollment.retire_redundant_waitlist_entries"],
     "enrollment.hold_expiry_due": ["enrollment.expire_hold"],
     "enrollment.makeup_expiry_due": ["enrollment.expire_makeup"],
+    "enrollment.makeup_issued": ["enrollment.notify_makeup_issued"],
     "enrollment.placement_assigned": ["enrollment.notify_placement"],
     "enrollment.recommendation_shared": ["enrollment.notify_recommendation_shared"],
     "enrollment.session_booked": ["enrollment.retire_redundant_waitlist_entries"],

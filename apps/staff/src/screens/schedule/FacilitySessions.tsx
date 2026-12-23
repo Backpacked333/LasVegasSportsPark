@@ -7,7 +7,7 @@
  *
  * A session holds space only through its scheduling event, which the calendar shows on its space.
  * The list says whether a session has one (CAT-05 `schedulingEventId`): a scheduled session
- * without one holds no space, and is marked so the scheduler can book it. Sessions stay listed
+ * without one holds no space, is marked, and links to where its space is booked. Sessions stay listed
  * here, apart from the spaces, and are never used to mark a space busy or free.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -93,7 +93,9 @@ export function FacilitySessions({
                         <StatusBadge tone="warning" label="No space booked" />
                       ) : null}
                       <Link to={`/programs/offerings/${s.offeringId}`}>
-                        Offering setup for {s.offeringName}
+                        {!s.schedulingEventId && s.status === 'scheduled'
+                          ? `Book the space for ${s.offeringName}`
+                          : `Offering setup for ${s.offeringName}`}
                       </Link>
                     </li>
                   );

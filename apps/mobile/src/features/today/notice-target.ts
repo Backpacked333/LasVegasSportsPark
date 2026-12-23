@@ -14,6 +14,7 @@
  * | `team_entry`           | team            | `/team/{id}`                    |
  * | `contribution_request` | your share      | `/team/contribution/{id}`       |
  * | `booking`              | booking         | `/bookings/{id}`                |
+ * | `makeup_entitlement`   | makeup          | `/credits/makeup/{id}`          |
  * | `offering`             | activity        | `/registration/offering/{id}`   |
  * | `message_thread`       | conversation    | `/messages/thread/{id}`         |
  *
@@ -41,6 +42,7 @@ const ROUTES: Readonly<Record<string, (id: string) => string>> = {
   team_entry: (id) => `/team/${id}`,
   contribution_request: (id) => `/team/contribution/${id}`,
   booking: (id) => `/bookings/${id}`,
+  makeup_entitlement: (id) => `/credits/makeup/${id}`,
   offering: (id) => `/registration/offering/${id}`,
   // A conversation with a coach or a team's thread (SPK-COMMS-010, proposed).
   message_thread: (id) => `/messages/thread/${id}`,

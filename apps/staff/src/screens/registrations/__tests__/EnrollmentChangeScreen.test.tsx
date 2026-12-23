@@ -869,4 +869,99 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
         .map((r) => r.query.cursor ?? null),
     ).toEqual([null, 'o2']);
   });
+
+  it('SPK-YOUTH-004: staff give a makeup for a missed session, see the ones the child has, and take an unused one back with a reason', async () => {
+    const user = userEvent.setup();
+    const MAKEUP = '0192f1a0-0000-7000-8000-000000007001';
+    const MISSED = '0192f1a0-0000-7000-8000-000000007002';
+    const makeup = (over: Record<string, unknown> = {}) => ({
+      id: MAKEUP,
+      participantPersonId: PERSON_ID,
+      originatingEnrollmentId: ENROLLMENT_ID,
+      originatingSessionId: MISSED,
+      originKind: 'absence',
+      originReference: null,
+      eligibleOfferingIds: [OFFERING_ID],
+      eligibleProgramIds: [PROGRAM_ID],
+      reason: 'Was ill',
+      expiresAt: '2026-12-24T07:59:59.999Z',
+      redemptionLimit: 1,
+      redeemedCount: 0,
+      status: 'active',
+      redemptions: [],
+      revokedAt: null,
+      revision: 4,
+      createdAt: NOW,
+      ...over,
+    });
+    let items: unknown[] = [];
+    const session = (n: number, start: string, status = 'scheduled') => ({
+      id: n === 1 ? MISSED : `0192f1a0-0000-7000-8000-00000000701${n}`,
+      offeringId: OFFERING_ID,
+      sequence: n,
+      title: null,
+      scheduledStart: start,
+      scheduledEnd: start,
+      status,
+      revision: 1,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['enrollment.issue_makeup'] }),
+        'GET /enrollments/{id}': ok(enrollment({ offering: enrollmentOffering() })),
+        'GET /makeup-entitlements': () => fakeResponse(200, items),
+        'GET /offerings/{id}/sessions': ok([
+          session(1, '2026-10-20T23:00:00.000Z'),
+          session(2, '2026-11-20T23:00:00.000Z'),
+          session(3, '2026-11-27T23:00:00.000Z', 'canceled'),
+        ]),
+        'POST /makeup-entitlements': () => {
+          items = [makeup()];
+          return fakeResponse(201, makeup());
+        },
+        'POST /makeup-entitlements/{id}/revoke': () => {
+          items = [makeup({ status: 'revoked', revision: 5 })];
+          return fakeResponse(200, items[0]);
+        },
+      }),
+    });
+    render(app.at(PATH));
+    const panel = within(await screen.findByRole('region', { name: 'Makeups' }));
+    expect(await panel.findByText('No makeups')).toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: 'Give a makeup' }));
+    const form = within(await panel.findByRole('form', { name: 'Give a makeup' }));
+    // only what can have been missed: a session that started, or one that was canceled
+    await waitFor(() =>
+      expect(form.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        'Choose a session',
+        expect.stringMatching(/^Session 1, .*Oct 20/),
+        expect.stringMatching(/^Session 3, .*Nov 27.*\(canceled\)$/),
+        'No particular session',
+        'Any activity of the same program',
+        'One other activity',
+      ]),
+    );
+    await user.selectOptions(form.getByLabelText('Session it makes up for'), MISSED);
+    await user.type(form.getByLabelText(/^Reason/), 'Was ill');
+    await user.click(form.getByRole('button', { name: 'Give the makeup' }));
+    const list = within(await panel.findByRole('list', { name: 'Makeups' }));
+    expect(list.getByText('Ready to use')).toBeInTheDocument();
+    const sent = (route: string) =>
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === route)?.body;
+    expect(sent('/makeup-entitlements')).toMatchObject({
+      participantPersonId: PERSON_ID,
+      originKind: 'absence',
+      originatingEnrollmentId: ENROLLMENT_ID,
+      originatingSessionId: MISSED,
+      eligibleProgramIds: [PROGRAM_ID],
+    });
+    await user.click(list.getByRole('button', { name: 'Take back' }));
+    await user.type(list.getByLabelText(/^Reason/), 'Entered twice');
+    await user.click(list.getByRole('button', { name: 'Take it back' }));
+    expect(await panel.findByText('Taken back')).toBeInTheDocument();
+    expect(sent('/makeup-entitlements/{id}/revoke')).toEqual({
+      reason: 'Entered twice',
+      expectedRevision: 4,
+    });
+  });
 });

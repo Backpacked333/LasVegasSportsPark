@@ -70,6 +70,7 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
     'GET /offerings/{id}': ok(offering()),
     'GET /offerings/{id}/sessions': ok([session]),
     'GET /offerings/{id}/price-rules': ok([]),
+    'GET /resources': ok([]),
     'GET /policy-versions': () => fakeResponse(200, { items: [], nextCursor: null }),
     'GET /entitlement-definitions': ok([entitlement()]),
     ...extra,
@@ -115,57 +116,6 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
       registrationOpensAt: '2026-10-20T16:00:00.000Z',
       cancellationPolicyVersionId: null,
     });
-  });
-
-  it('adds a session entered in facility time and cancels one with a reason', async () => {
-    const user = userEvent.setup();
-    const app = createTestApp({
-      routes: routes({
-        'POST /offerings/{id}/sessions': ok({ ...session, id: `${SESSION_ID.slice(0, -1)}2` }, 201),
-        'POST /sessions/{id}/cancel': ok({
-          ...session,
-          status: 'canceled',
-          cancelReason: 'Field closed',
-        }),
-      }),
-    });
-    render(app.at(`/programs/offerings/${OFFERING_ID}`));
-    const add = await screen.findByRole('form', { name: 'Add a session' });
-    await user.type(
-      within(add).getByLabelText(/^Session starts \(facility time, America\/Los_Angeles\)/),
-      '2026-11-09T17:00',
-    );
-    await user.type(within(add).getByLabelText(/^Session ends/), '2026-11-09T18:30');
-    await user.click(within(add).getByRole('button', { name: 'Add session' }));
-    await waitFor(() =>
-      expect(
-        app.fake.requests.some(
-          (r) => r.route === '/offerings/{id}/sessions' && r.method === 'POST',
-        ),
-      ).toBe(true),
-    );
-    expect(
-      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/offerings/{id}/sessions')
-        ?.body,
-    ).toEqual({
-      scheduledStart: '2026-11-10T01:00:00.000Z',
-      scheduledEnd: '2026-11-10T02:30:00.000Z',
-    });
-
-    await user.click(screen.getByRole('button', { name: 'Cancel Week 1' }));
-    const cancelForm = screen.getByRole('form', { name: 'Cancel Week 1' });
-    expect(within(cancelForm).getByRole('button', { name: 'Cancel the session' })).toBeDisabled();
-    await user.type(
-      within(cancelForm).getByLabelText(/^Reason for canceling Week 1/),
-      'Field closed',
-    );
-    await user.click(within(cancelForm).getByRole('button', { name: 'Cancel the session' }));
-    await waitFor(() =>
-      expect(app.fake.requests.find((r) => r.route === '/sessions/{id}/cancel')?.body).toEqual({
-        reason: 'Field closed',
-        expectedRevision: 2,
-      }),
-    );
   });
 
   it('SPK-PAY-001: creates a price rule version in minor units with its taxes', async () => {
@@ -466,9 +416,9 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
       }),
     });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
-    const add = await screen.findByRole('form', { name: 'Add a session' });
+    const add = await screen.findByRole('form', { name: 'Add sessions' });
     expect(
-      within(add).getByLabelText(/^Session starts \(facility time, America\/Los_Angeles\)/),
+      await within(add).findByText(/facility time \(America\/Los_Angeles\)/),
     ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/facilities')).toBe(true);
   });

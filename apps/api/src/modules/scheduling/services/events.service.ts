@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   decodeCursor,
+  DomainError,
   encodeCursor,
   errors,
   SCHEDULE_QUERY_MAX_SPAN_DAYS,
@@ -29,6 +30,7 @@ import type {
   CancelEventInput,
   CancelEventSeriesInput,
   CreateEventInput,
+  CreateEventsInput,
   CreateEventSeriesInput,
   EventSchedulingPort,
   EventSeriesCreated,
@@ -42,11 +44,14 @@ import { SchedulingActions } from '../scheduling.actions';
 import { EventMachine } from '../scheduling.state-machines';
 import { localMinuteSpan, minutesOf } from '../time/local-time';
 import { EventImportService } from './event-import.service';
-import { EventSeriesService } from './event-series.service';
+import { EventSeriesService, occurrenceConflictError } from './event-series.service';
 import { assertEventTitle, EventWriter, sameResourceSet } from './event-writer';
 import { organizationOf } from './organization';
 
 export { organizationOf } from './organization';
+
+/** A program's sessions in one command (EventSchedulingPort.createEvents); more is a second one. */
+const MAX_DATED_EVENTS = 60;
 
 const Cursor = z.object({ start: z.string(), id: z.string() });
 
@@ -183,6 +188,161 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
     });
   }
 
+  /**
+   * EventSchedulingPort.createEvents (SPK-CAT-002, SPK-SCHED-001, SPK-SCHED-002): the dated
+   * sessions of one owning record in one space, in the caller's unit of work. One detection covers
+   * every date, against the schedule and against each other; the exclusion constraints stay the
+   * guarantee, and a concurrent winner refuses the whole call.
+   */
+  async createEvents(principal: Principal, input: CreateEventsInput): Promise<Event[]> {
+    const organizationId = organizationOf(principal);
+    const { occurrences } = input;
+    if (occurrences.length === 0 || occurrences.length > MAX_DATED_EVENTS) {
+      throw errors.validation(`Give 1 to ${MAX_DATED_EVENTS} dates.`, { path: 'occurrences' });
+    }
+    const times = occurrences.map((o) => {
+      assertEventTitle(o.title);
+      const start = new Date(o.scheduledStart);
+      const end = new Date(o.scheduledEnd);
+      if (!(start < end)) {
+        throw errors.validation('scheduledStart must be before scheduledEnd.');
+      }
+      return { title: o.title, start, end };
+    });
+    return this.uow.run(async ({ trx }) => {
+      const facility = await this.writer.loadFacility(trx, organizationId, input.facilityId);
+      await this.authorization.require(principal, SchedulingActions.manageEvents, {
+        type: 'event',
+        organizationId,
+        facilityId: facility.id,
+      });
+      await this.writer.assertScheduleAuthority(trx, organizationId, facility.id);
+      this.writer.assertPortSource(principal, input.kind, input.sourceType);
+      const resources = await this.writer.loadResources(
+        trx,
+        organizationId,
+        facility.id,
+        input.resourceIds,
+      );
+      const { setupMinutes, cleanupMinutes } = this.writer.effectiveBuffers(resources, {});
+      const resourceIds = resources.map((r) => r.id);
+      const keyOf = (index: number) => `occurrence:${index}`;
+      const blocking = (
+        await this.writer.detectConflicts(
+          trx,
+          organizationId,
+          facility,
+          times.map((t, index) => ({
+            key: keyOf(index),
+            eventId: null,
+            kind: input.kind,
+            format: null,
+            sport: null,
+            scheduledStart: t.start,
+            scheduledEnd: t.end,
+            setupMinutes,
+            cleanupMinutes,
+            resourceIds,
+            commitments: [],
+          })),
+        )
+      ).filter((c) => c.severity === 'error');
+      if (blocking.length > 0) {
+        throw await this.withEventNames(
+          trx,
+          organizationId,
+          occurrenceConflictError(
+            times.map((t, index) => ({
+              occurrenceIndex: index,
+              occurrenceStart: t.start.toISOString(),
+              details: blocking.filter((c) => c.key === keyOf(index)).map((c) => c.detail),
+            })),
+          ),
+        );
+      }
+      // the same lock order as publication and series edits (no deadlock between them)
+      await this.writer.lockHolds(trx, organizationId, facility, [
+        { resourceIds, commitments: [] },
+      ]);
+      const created: Event[] = [];
+      for (const t of times) {
+        const event = await this.writer.insertEvent(trx, {
+          organizationId,
+          facilityId: facility.id,
+          timezone: facility.timezone,
+          kind: input.kind,
+          title: t.title,
+          format: null,
+          sport: null,
+          scheduledStart: t.start,
+          scheduledEnd: t.end,
+          setupMinutes,
+          cleanupMinutes,
+          status: 'published',
+          resourceIds,
+          commitments: [],
+          sourceType: input.sourceType,
+          sourceId: input.sourceId,
+        });
+        await this.writer.reserve(trx, event, facility);
+        await this.audit.record(trx, {
+          organizationId,
+          actor: principal,
+          action: 'scheduling.event_created',
+          targetType: 'event',
+          targetId: event.id,
+          afterRevision: event.revision,
+          reason: input.reason ?? null,
+          correlationId: input.correlationId ?? null,
+          details: {
+            status: 'published',
+            sourceType: input.sourceType,
+            sourceId: input.sourceId,
+          },
+        });
+        await this.writer.notifyChanged(trx, {
+          organizationId,
+          event,
+          change: 'created',
+          before: null,
+          after: await this.writer.details(trx, event),
+          reason: input.reason ?? null,
+          correlationId: input.correlationId ?? null,
+        });
+        created.push(this.writer.view(event));
+      }
+      return created;
+    });
+  }
+
+  /**
+   * A schedule conflict says what holds the space, by name: the caller may manage the facility's
+   * schedule, so the other activity's title is theirs to read (SPK-UX-008).
+   */
+  private async withEventNames(trx: Trx, organizationId: string, error: Error): Promise<Error> {
+    if (!DomainError.is(error)) return error;
+    const details = (error.details ?? {}) as { conflictingEventIds?: string[] };
+    const ids = details.conflictingEventIds ?? [];
+    if (ids.length === 0) return error;
+    const rows = await trx
+      .selectFrom('events')
+      .select(['id', 'title', 'scheduled_start', 'scheduled_end'])
+      .where('organization_id', '=', organizationId)
+      .where('id', 'in', ids)
+      .orderBy('scheduled_start')
+      .orderBy('id')
+      .execute();
+    return errors.resourceConflict(error.message, {
+      ...details,
+      conflictingEvents: rows.map((r) => ({
+        eventId: r.id,
+        title: r.title,
+        scheduledStart: new Date(r.scheduled_start).toISOString(),
+        scheduledEnd: new Date(r.scheduled_end).toISOString(),
+      })),
+    });
+  }
+
   async moveEvent(principal: Principal, eventId: string, input: MoveEventInput): Promise<Event> {
     const organizationId = organizationOf(principal);
     const scheduledStart = new Date(input.scheduledStart);
@@ -228,7 +388,12 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
       });
       const published = event.status === 'published';
       if (published) {
-        await this.writer.detectOrThrow(trx, organizationId, facility, [proposal], [event.id]);
+        const blocking = (
+          await this.writer.detectConflicts(trx, organizationId, facility, [proposal], [event.id])
+        ).filter((c) => c.severity === 'error');
+        if (blocking.length > 0) {
+          throw await this.withEventNames(trx, organizationId, this.writer.conflictError(blocking));
+        }
         await this.writer.release(trx, organizationId, event.id);
       }
       const updated = await trx

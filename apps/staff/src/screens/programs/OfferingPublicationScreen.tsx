@@ -141,6 +141,19 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                   ))}
                 </ul>
               ) : null}
+              {data.warnings.length > 0 ? (
+                <ul className="list" aria-label="Worth checking before publishing">
+                  {data.warnings.map((warning) => (
+                    <li key={warning.code}>
+                      <div className="row-text">
+                        <span className="row-title">{warning.message}</span>
+                        <Link to={`/programs/offerings/${offering.id}`}>Open the sessions</Link>
+                      </div>
+                      <StatusBadge tone="warning" label="Check" />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {!data.publishable && data.problems.length === 0 ? (
                 <p>
                   The configuration is complete, but an offering in state{' '}

@@ -23,6 +23,7 @@ describe('noticeTarget (PA-11 SPK-UX-003)', () => {
     ['team_entry', 'a team', `/team/${ID}`],
     ['contribution_request', 'your share', `/team/contribution/${ID}`],
     ['booking', 'a booking', `/bookings/${ID}`],
+    ['makeup_entitlement', 'a makeup', `/credits/makeup/${ID}`],
     ['offering', 'an activity', `/registration/offering/${ID}`],
     ['message_thread', 'a conversation', `/messages/thread/${ID}`],
   ])('a notice about a %s (%s) opens %s', (type, _word, href) => {
@@ -32,13 +33,14 @@ describe('noticeTarget (PA-11 SPK-UX-003)', () => {
     });
   });
 
-  it('covers exactly the eleven subject kinds with a screen of their own', () => {
+  it('covers exactly the twelve subject kinds with a screen of their own', () => {
     expect([...NOTICE_TARGET_SUBJECTS].sort()).toEqual(
       [
         'booking',
         'contribution_request',
         'enrollment',
         'fixture',
+        'makeup_entitlement',
         'message_thread',
         'obligation',
         'offering',

@@ -1107,12 +1107,68 @@ export class OfferingsService implements OfferingLookupPort {
       publishable:
         problems.length === 0 && OfferingPublicationMachine.can(row.publication_state, 'publish'),
       problems,
+      warnings: await this.publicationWarnings(organizationId, row.id),
     };
+  }
+
+  /**
+   * SPK-CAT-002: an upcoming session without a booked space is published with a time that another
+   * booking of the field can take. It is a warning: an off-site or online session has no space.
+   */
+  private async publicationWarnings(
+    organizationId: string,
+    offeringId: string,
+  ): Promise<PublicationProblem[]> {
+    const { count } = await this.db
+      .selectFrom('offering_sessions')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('organization_id', '=', organizationId)
+      .where('offering_id', '=', offeringId)
+      .where('status', '=', 'scheduled')
+      .where('scheduling_event_id', 'is', null)
+      .where('scheduled_start', '>', this.clock.now())
+      .executeTakeFirstOrThrow();
+    const without = Number(count);
+    if (without === 0) return [];
+    return [
+      {
+        code: 'sessions_without_space',
+        field: 'sessions',
+        message:
+          without === 1
+            ? '1 upcoming session has no space booked. Another booking could take its place.'
+            : `${without} upcoming sessions have no space booked. Other bookings could take their place.`,
+      },
+    ];
   }
 
   // -------------------------------------------------------------------------------------------
   // OfferingLookupPort
   // -------------------------------------------------------------------------------------------
+
+  /**
+   * The age band of each offering's program, for another module that treats children's activities
+   * differently (workforce's background checks). An unknown id is absent from the answer.
+   */
+  async ageBandsOf(
+    db: Db | Trx,
+    organizationId: string,
+    offeringIds: readonly string[],
+  ): Promise<Map<string, AgeBand>> {
+    if (offeringIds.length === 0) return new Map();
+    const rows = await db
+      .selectFrom('offerings')
+      .innerJoin('programs', (join) =>
+        join
+          .onRef('programs.organization_id', '=', 'offerings.organization_id')
+          .onRef('programs.id', '=', 'offerings.program_id'),
+      )
+      .select(['offerings.id as id', 'programs.age_band as age_band'])
+      .where('offerings.organization_id', '=', organizationId)
+      .where('offerings.id', 'in', [...offeringIds])
+      .execute();
+    return new Map(rows.map((r) => [r.id, r.age_band as AgeBand]));
+  }
 
   async facilitiesOfOfferings(
     organizationId: string,

@@ -10,6 +10,7 @@ import {
   type CancelOfferingSessionInput,
   type DomainEvent,
   type CreateOfferingSessionInput,
+  type CreateOfferingSessionsInput,
   type Event,
   type CapacityUnit,
   type FacilitySession,
@@ -19,6 +20,7 @@ import {
   type OfferingSession,
   type Page,
   type Principal,
+  type UpdateOfferingSessionInput,
 } from '@sportspark/contracts';
 import { isUniqueViolation, json, spanOverlaps, type Db } from '@sportspark/db';
 import { sql } from 'kysely';
@@ -39,6 +41,7 @@ import {
   EVENT_SCHEDULING_PORT,
   ResourcesService,
   type EventSchedulingPort,
+  type MoveEventInput,
 } from '../../scheduling';
 import { CatalogActions } from '../catalog.actions';
 import { CatalogEvents } from '../catalog.events';
@@ -301,20 +304,7 @@ export class SessionsService {
   ): Promise<OfferingSession> {
     const organizationId = organizationOf(principal);
     return this.uow.run(async ({ trx }) => {
-      const offering = await this.offerings.loadOffering(trx, organizationId, offeringId, true);
-      if (!offering) throw errors.notFound('offering', offeringId);
-      await this.authorization.require(principal, CatalogActions.manageSessions, {
-        type: 'offering_session',
-        organizationId,
-        facilityId: offering.facility_id,
-      });
-      if (!EDITABLE_PUBLICATION_STATES.includes(offering.publication_state)) {
-        throw errors.invalidTransition(
-          'OfferingPublication',
-          offering.publication_state,
-          'add_session',
-        );
-      }
+      const offering = await this.loadForNewSessions(trx, principal, offeringId);
       const overrideStaffing = body.capacityOverride
         ? await this.checkCapacityOverride(principal, offering, body)
         : null;
@@ -323,78 +313,383 @@ export class SessionsService {
       }
       if (body.location)
         await this.assertLocationResources(organizationId, offering, body.location);
-      const latest = await trx
-        .selectFrom('offering_sessions')
-        .select((eb) => eb.fn.max('sequence').as('sequence'))
-        .where('organization_id', '=', organizationId)
-        .where('offering_id', '=', offeringId)
-        .executeTakeFirst();
-      const sequence = body.sequence ?? (latest?.sequence ?? 0) + 1;
-      const id = newId();
-      let row;
-      try {
-        row = await trx
-          .insertInto('offering_sessions')
-          .values({
-            id,
-            organization_id: organizationId,
-            offering_id: offeringId,
+      const [event] = body.resourceIds
+        ? await this.bookSpace(principal, offering, body.resourceIds, [body], correlationId)
+        : [];
+      return this.insertSession(trx, principal, offering, {
+        ...body,
+        sequence: body.sequence ?? (await this.nextSequence(trx, offering)),
+        schedulingEventId: event?.id ?? body.schedulingEventId ?? null,
+        overrideStaffing,
+        correlationId,
+      });
+    });
+  }
+
+  /**
+   * SPK-CAT-002, SPK-SCHED-001: a program's dates in one unit of work. With spaces, scheduling
+   * reserves them for every date first; one conflict refuses the whole command, names every date
+   * that conflicts, and leaves neither a session nor an event behind. Sessions are numbered in
+   * time order after the offering's last one.
+   */
+  async createMany(
+    principal: Principal,
+    offeringId: string,
+    body: CreateOfferingSessionsInput,
+    correlationId: string | null,
+  ): Promise<OfferingSession[]> {
+    return this.uow.run(async ({ trx }) => {
+      const offering = await this.loadForNewSessions(trx, principal, offeringId);
+      const planned = [...body.sessions].sort(
+        (a, b) => Date.parse(a.scheduledStart) - Date.parse(b.scheduledStart),
+      );
+      const events = body.resourceIds
+        ? await this.bookSpace(principal, offering, body.resourceIds, planned, correlationId)
+        : [];
+      let sequence = await this.nextSequence(trx, offering);
+      const created: OfferingSession[] = [];
+      for (const [index, session] of planned.entries()) {
+        created.push(
+          await this.insertSession(trx, principal, offering, {
+            ...session,
             sequence,
-            title: body.title ?? null,
-            scheduled_start: new Date(body.scheduledStart),
-            scheduled_end: new Date(body.scheduledEnd),
-            scheduling_event_id: body.schedulingEventId ?? null,
-            capacity_override:
-              body.capacityOverride === undefined ? null : json(body.capacityOverride),
-            location: body.location ? json(normalizedLocation(body.location)) : null,
-            canceled_at: null,
-            cancel_reason: null,
-          })
-          .returningAll()
-          .executeTakeFirstOrThrow();
-      } catch (error) {
-        if (isUniqueViolation(error)) {
-          throw errors.resourceConflict('A session with this sequence already exists.', {
-            sequence,
-          });
-        }
-        throw error;
+            schedulingEventId: events[index]?.id ?? null,
+            overrideStaffing: null,
+            reason: body.reason,
+            correlationId,
+          }),
+        );
+        sequence += 1;
       }
+      return created;
+    });
+  }
+
+  /** The offering, locked, when the caller may add sessions to it and its state allows them. */
+  private async loadForNewSessions(
+    trx: Trx,
+    principal: Principal,
+    offeringId: string,
+  ): Promise<OfferingRow> {
+    const organizationId = organizationOf(principal);
+    const offering = await this.offerings.loadOffering(trx, organizationId, offeringId, true);
+    if (!offering) throw errors.notFound('offering', offeringId);
+    await this.authorization.require(principal, CatalogActions.manageSessions, {
+      type: 'offering_session',
+      organizationId,
+      facilityId: offering.facility_id,
+    });
+    if (!EDITABLE_PUBLICATION_STATES.includes(offering.publication_state)) {
+      throw errors.invalidTransition(
+        'OfferingPublication',
+        offering.publication_state,
+        'add_session',
+      );
+    }
+    return offering;
+  }
+
+  private async nextSequence(trx: Trx, offering: OfferingRow): Promise<number> {
+    const latest = await trx
+      .selectFrom('offering_sessions')
+      .select((eb) => eb.fn.max('sequence').as('sequence'))
+      .where('organization_id', '=', offering.organization_id)
+      .where('offering_id', '=', offering.id)
+      .executeTakeFirst();
+    return (latest?.sequence ?? 0) + 1;
+  }
+
+  /**
+   * Reserves the spaces for sessions of the offering through scheduling's port, in the caller's
+   * unit of work and with the caller's own authority (`scheduling.manage_events` at the facility).
+   * The published events carry the offering as their source, so the calendar, closures and family
+   * notices treat them as the program's sessions.
+   */
+  private bookSpace(
+    principal: Principal,
+    offering: OfferingRow,
+    resourceIds: string[],
+    sessions: ReadonlyArray<{
+      title?: string | null;
+      scheduledStart: string;
+      scheduledEnd: string;
+    }>,
+    correlationId: string | null,
+  ): Promise<Event[]> {
+    return this.events.createEvents(principal, {
+      facilityId: offering.facility_id,
+      kind: 'session',
+      resourceIds: [...new Set(resourceIds)],
+      occurrences: sessions.map((s) => ({
+        title: sessionEventTitle(offering.name, s.title),
+        scheduledStart: s.scheduledStart,
+        scheduledEnd: s.scheduledEnd,
+      })),
+      sourceType: 'offering',
+      sourceId: offering.id,
+      correlationId,
+    });
+  }
+
+  private async insertSession(
+    trx: Trx,
+    principal: Principal,
+    offering: OfferingRow,
+    input: {
+      sequence: number;
+      title?: string;
+      scheduledStart: string;
+      scheduledEnd: string;
+      schedulingEventId: string | null;
+      capacityOverride?: CapacityUnit[];
+      overrideStaffing: Record<string, unknown> | null;
+      location?: OfferingLocation;
+      reason?: string;
+      correlationId: string | null;
+    },
+  ): Promise<OfferingSession> {
+    const organizationId = offering.organization_id;
+    const offeringId = offering.id;
+    const { sequence, correlationId } = input;
+    const id = newId();
+    let row;
+    try {
+      row = await trx
+        .insertInto('offering_sessions')
+        .values({
+          id,
+          organization_id: organizationId,
+          offering_id: offeringId,
+          sequence,
+          title: input.title ?? null,
+          scheduled_start: new Date(input.scheduledStart),
+          scheduled_end: new Date(input.scheduledEnd),
+          scheduling_event_id: input.schedulingEventId,
+          capacity_override:
+            input.capacityOverride === undefined ? null : json(input.capacityOverride),
+          location: input.location ? json(normalizedLocation(input.location)) : null,
+          canceled_at: null,
+          cancel_reason: null,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw errors.resourceConflict('A session with this sequence already exists.', {
+          sequence,
+        });
+      }
+      throw error;
+    }
+    await this.audit.record(trx, {
+      organizationId,
+      actor: principal,
+      action: 'catalog.session_created',
+      targetType: 'offering_session',
+      targetId: id,
+      afterRevision: row.revision,
+      reason: input.reason ?? null,
+      correlationId,
+      details: {
+        offeringId,
+        sequence,
+        ...(input.schedulingEventId ? { schedulingEventId: input.schedulingEventId } : {}),
+        ...(input.overrideStaffing
+          ? { capacityOverride: input.capacityOverride, ...input.overrideStaffing }
+          : {}),
+        ...(input.location ? { location: normalizedLocation(input.location) } : {}),
+      },
+    });
+    await this.outbox.enqueue(trx, CatalogEvents.sessionCreated, {
+      organizationId,
+      aggregateType: 'offering',
+      aggregateId: offeringId,
+      payload: {
+        sessionId: id,
+        offeringId,
+        sequence,
+        scheduledStart: new Date(row.scheduled_start).toISOString(),
+        scheduledEnd: new Date(row.scheduled_end).toISOString(),
+        schedulingEventId: row.scheduling_event_id,
+        capacityOverride: input.capacityOverride ?? null,
+      },
+      correlationId,
+    });
+    return toOfferingSession(row);
+  }
+
+  /**
+   * SPK-CAT-002, SPK-AT-009, §4.9: staff change a scheduled session that has not started. A booked
+   * space moves with it through scheduling, which refuses a conflict, updates the calendar and
+   * tells the families the old and new details; the session takes the event's new times in the
+   * same transaction, so `catalog.follow_scheduling_event` later finds nothing left to do. Without
+   * a booked space only the session moves (`catalog.session_retimed` with no scheduling event:
+   * enrollment tells the families). `resourceIds` books the space of a session that has none. A
+   * time owned by a game or a rental booking is changed there, never here.
+   */
+  async update(
+    principal: Principal,
+    id: string,
+    body: UpdateOfferingSessionInput,
+    correlationId: string | null,
+  ): Promise<OfferingSession> {
+    const organizationId = organizationOf(principal);
+    return this.uow.run(async ({ trx }) => {
+      const { current, offering } = await this.lockSession(trx, principal, id);
+      assertExpectedRevision(body.expectedRevision, current.revision);
+      if (current.status !== 'scheduled') {
+        throw errors.invalidTransition('OfferingSession', current.status, 'change');
+      }
+      const now = this.clock.now();
+      const previousStart = new Date(current.scheduled_start);
+      const previousEnd = new Date(current.scheduled_end);
+      const start = body.scheduledStart ? new Date(body.scheduledStart) : previousStart;
+      const end = body.scheduledEnd ? new Date(body.scheduledEnd) : previousEnd;
+      const retimed =
+        start.getTime() !== previousStart.getTime() || end.getTime() !== previousEnd.getTime();
+      if (!(start < end)) {
+        throw errors.validation('The session must start before it ends.', { path: 'scheduledEnd' });
+      }
+      if ((retimed || body.resourceIds) && previousStart <= now) {
+        throw errors.validation('The session has started; its time and space no longer change.', {
+          path: 'scheduledStart',
+        });
+      }
+      if (retimed && start <= now) {
+        throw errors.validation('The new start is in the past.', { path: 'scheduledStart' });
+      }
+      const title = body.title === undefined ? current.title : body.title;
+      const times = { scheduledStart: start.toISOString(), scheduledEnd: end.toISOString() };
+      let eventId = current.scheduling_event_id;
+      if (eventId && (retimed || body.resourceIds)) {
+        await this.moveLinkedEvent(principal, organizationId, eventId, {
+          ...times,
+          ...(body.resourceIds ? { resourceIds: [...new Set(body.resourceIds)] } : {}),
+          correlationId,
+        });
+      } else if (!eventId && body.resourceIds) {
+        const [event] = await this.bookSpace(
+          principal,
+          offering,
+          body.resourceIds,
+          [{ title, ...times }],
+          correlationId,
+        );
+        eventId = event?.id ?? null;
+      }
+      const updated = await trx
+        .updateTable('offering_sessions')
+        .set({
+          title,
+          scheduled_start: start,
+          scheduled_end: end,
+          scheduling_event_id: eventId,
+          revision: current.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .where('revision', '=', current.revision)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const moved = {
+        previousStart: previousStart.toISOString(),
+        previousEnd: previousEnd.toISOString(),
+        ...times,
+      };
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
-        action: 'catalog.session_created',
+        action: retimed ? 'catalog.session_retimed' : 'catalog.session_updated',
         targetType: 'offering_session',
         targetId: id,
-        afterRevision: row.revision,
+        beforeRevision: current.revision,
+        afterRevision: updated.revision,
         reason: body.reason ?? null,
         correlationId,
         details: {
-          offeringId,
-          sequence,
-          ...(overrideStaffing
-            ? { capacityOverride: body.capacityOverride, ...overrideStaffing }
-            : {}),
-          ...(body.location ? { location: normalizedLocation(body.location) } : {}),
+          ...(retimed ? moved : {}),
+          ...(title !== current.title ? { title: { before: current.title, after: title } } : {}),
+          ...(body.resourceIds ? { resourceIds: body.resourceIds } : {}),
+          schedulingEventId: eventId,
         },
       });
-      await this.outbox.enqueue(trx, CatalogEvents.sessionCreated, {
-        organizationId,
-        aggregateType: 'offering',
-        aggregateId: offeringId,
-        payload: {
-          sessionId: id,
-          offeringId,
-          sequence,
-          scheduledStart: new Date(row.scheduled_start).toISOString(),
-          scheduledEnd: new Date(row.scheduled_end).toISOString(),
-          schedulingEventId: row.scheduling_event_id,
-          capacityOverride: body.capacityOverride ?? null,
-        },
-        correlationId,
-      });
-      return toOfferingSession(row);
+      if (retimed) {
+        await this.outbox.enqueue(trx, CatalogEvents.sessionRetimed, {
+          organizationId,
+          aggregateType: 'offering',
+          aggregateId: current.offering_id,
+          payload: {
+            sessionId: id,
+            offeringId: current.offering_id,
+            sequence: current.sequence,
+            schedulingEventId: eventId,
+            ...moved,
+            revision: updated.revision,
+            // The staff's own words stay in the audit record; families read the times (§4.14).
+            reason: null,
+          },
+          correlationId,
+        });
+      }
+      return toOfferingSession(updated);
     });
+  }
+
+  private async moveLinkedEvent(
+    principal: Principal,
+    organizationId: string,
+    eventId: string,
+    input: MoveEventInput,
+  ): Promise<void> {
+    const event = await this.currentEvent(organizationId, eventId);
+    if (event?.sourceType && EVENT_SOURCES_WITH_OWN_LIFECYCLE.has(event.sourceType)) {
+      throw errors.validation(
+        'This session takes its time and space from a game or a booking; change it there.',
+        { path: 'scheduledStart', sourceType: event.sourceType },
+      );
+    }
+    await this.events.moveEvent(principal, eventId, input);
+  }
+
+  /**
+   * A session locked for a staff change, with its offering, after the caller's authority was
+   * checked at the offering's facility. The per-event lock comes before the session row lock
+   * (`lockSessionEvent`). A session gains a scheduling event at most once (`update` books its
+   * space) and never changes it; when that happened between the two reads, the caller saw an older
+   * session and is asked to read it again.
+   */
+  private async lockSession(trx: Trx, principal: Principal, id: string) {
+    const organizationId = organizationOf(principal);
+    const link = await trx
+      .selectFrom('offering_sessions')
+      .select('scheduling_event_id')
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (!link) throw errors.notFound('session', id);
+    if (link.scheduling_event_id) {
+      await this.lockSessionEvent(trx, organizationId, link.scheduling_event_id);
+    }
+    const current = await trx
+      .selectFrom('offering_sessions')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!current) throw errors.notFound('session', id);
+    const offering = await this.offerings.loadOffering(trx, organizationId, current.offering_id);
+    if (!offering) throw errors.notFound('offering', current.offering_id);
+    await this.authorization.require(principal, CatalogActions.manageSessions, {
+      type: 'offering_session',
+      id,
+      organizationId,
+      facilityId: offering.facility_id,
+    });
+    if (current.scheduling_event_id !== link.scheduling_event_id) {
+      throw errors.staleRevision(current.revision - 1, current.revision);
+    }
+    return { current, offering };
   }
 
   /**
@@ -518,34 +813,7 @@ export class SessionsService {
   ): Promise<OfferingSession> {
     const organizationId = organizationOf(principal);
     return this.uow.run(async ({ trx }) => {
-      // The per-event lock comes before the session row lock (lockSessionEvent); a session's
-      // scheduling event never changes, so reading it unlocked first is safe.
-      const link = await trx
-        .selectFrom('offering_sessions')
-        .select('scheduling_event_id')
-        .where('organization_id', '=', organizationId)
-        .where('id', '=', id)
-        .executeTakeFirst();
-      if (!link) throw errors.notFound('session', id);
-      if (link.scheduling_event_id) {
-        await this.lockSessionEvent(trx, organizationId, link.scheduling_event_id);
-      }
-      const current = await trx
-        .selectFrom('offering_sessions')
-        .selectAll()
-        .where('organization_id', '=', organizationId)
-        .where('id', '=', id)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!current) throw errors.notFound('session', id);
-      const offering = await this.offerings.loadOffering(trx, organizationId, current.offering_id);
-      if (!offering) throw errors.notFound('offering', current.offering_id);
-      await this.authorization.require(principal, CatalogActions.manageSessions, {
-        type: 'offering_session',
-        id,
-        organizationId,
-        facilityId: offering.facility_id,
-      });
+      const { current } = await this.lockSession(trx, principal, id);
       assertExpectedRevision(body.expectedRevision, current.revision);
       const next = OfferingSessionMachine.next(current.status, 'cancel');
       const updated = await trx
@@ -646,6 +914,45 @@ export class SessionsService {
       scheduledStart: new Date(r.scheduled_start).toISOString(),
       scheduledEnd: new Date(r.scheduled_end).toISOString(),
     }));
+  }
+
+  /**
+   * One session as it is now (any status), read through the caller's transaction: what a follow-up
+   * applies instead of an event payload, which can be delivered late and out of order (§4.12).
+   * Null when it is not the organization's.
+   */
+  async sessionNow(
+    db: Db | Trx,
+    organizationId: string,
+    sessionId: string,
+  ): Promise<{
+    id: string;
+    offeringId: string;
+    schedulingEventId: string | null;
+    title: string | null;
+    status: string;
+    scheduledStart: string;
+    scheduledEnd: string;
+    revision: number;
+  } | null> {
+    const row = await db
+      .selectFrom('offering_sessions')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', sessionId)
+      .executeTakeFirst();
+    return row
+      ? {
+          id: row.id,
+          offeringId: row.offering_id,
+          schedulingEventId: row.scheduling_event_id,
+          title: row.title,
+          status: row.status,
+          scheduledStart: new Date(row.scheduled_start).toISOString(),
+          scheduledEnd: new Date(row.scheduled_end).toISOString(),
+          revision: row.revision,
+        }
+      : null;
   }
 
   /**
@@ -1005,6 +1312,11 @@ export class SessionsService {
       scheduledStart: new Date(row.scheduled_start).toISOString(),
     }));
   }
+}
+
+/** What the calendar and a conflict message call the session: the program, then its own name. */
+function sessionEventTitle(offeringName: string, title?: string | null): string {
+  return (title ? `${offeringName}: ${title}` : offeringName).slice(0, 200);
 }
 
 /** A session location as stored: a trimmed label when given, distinct resource ids when given. */

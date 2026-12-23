@@ -207,7 +207,10 @@ function DefinitionForm({
           </Button>
         </div>
         <OfflineCaption action="saving" />
-        <CommandError error={command.error} onRetry={() => command.resend()} />
+        <CommandError
+          error={command.error}
+          onRetry={() => void command.resend().catch(() => undefined)}
+        />
       </form>
     </section>
   );
@@ -239,7 +242,10 @@ function DefinitionRow({
           {KIND_LABEL[definition.kind]} · {SCOPE_LABEL[definition.equivalenceScope]}
         </span>
         {definition.description ? <span>{definition.description}</span> : null}
-        <CommandError error={update.error} onRetry={() => update.resend()} />
+        <CommandError
+          error={update.error}
+          onRetry={() => void update.resend().catch(() => undefined)}
+        />
       </div>
       {mayManage ? (
         <div className="rf-actions">

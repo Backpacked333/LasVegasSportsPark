@@ -81,6 +81,11 @@ including references into identity, catalog and competition tables; editable rec
   refuses an inactive/expired/foreign redemption and a reversal that does not correct a redemption
   of the same entitlement and booking, and moves the counter; `check (redeemed_count <=
 redemption_limit)` is the final guarantee.
+- **SPK-YOUTH-004, one makeup per missed session:** issuing a makeup for a session the person already
+  holds a makeup for is refused (409 `DUPLICATE_ENTITLEMENT`, `details.code = makeup_already_given`), so
+  "a makeup for everyone" can be pressed again after a partial failure. An advisory lock on person and
+  session decides two concurrent issues; a revoked makeup may be given again. This is a service rule,
+  not a database index. **Verified**, `__tests__/youth.spec.ts`.
 - **SPK-YOUTH-004 / R3-TRACE-B-02:** `makeup_entitlements_origin_referenced` (0520) refuses a
   `session_canceled` or `absence` makeup without its originating session and a `policy_event` one
   without a non-blank reference (`manual` may name neither); the issue command answers 400 for the
@@ -237,6 +242,14 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   whichever follow-up commits first (ASYNC-01 for session bookings), never one the family canceled
   itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
   `session-canceled.spec.ts` "stage-6 R2-JOURNEYS-01 …" and the waiter test.
+- `enrollment.notify_session_canceled` on `catalog.session_canceled` and
+  `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session holds no
+  space (no scheduling event, so communications hears of no change): one notice with the local date
+  and time to everyone the offering's live registrations put in that session. **Verified**,
+  `catalog/__tests__/session-commands.spec.ts`.
+- `enrollment.notify_makeup_issued` on `enrollment.makeup_issued` (SPK-YOUTH-004): one
+  `registration_outcome` notice, "You have a makeup session", with what it can be used for and until
+  when; never the staff reason. **Verified**, `__tests__/youth.spec.ts`.
 - `enrollment.notify_waitlist_retired` on `enrollment.waitlist_left`: for an entry offer generation
   removed with one of the three reasons above, or one removed because its session was canceled
   (`session_canceled`), composes a `registration_outcome` notice saying why the family no longer

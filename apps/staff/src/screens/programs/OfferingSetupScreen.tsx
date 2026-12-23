@@ -1,6 +1,6 @@
 /**
  * SCR-S-14 offering setup: the offering's configuration (`PATCH /v1/offerings/{id}` with
- * `expectedRevision`, §4.9), its sessions (add, cancel with a reason), its price rule versions
+ * `expectedRevision`, §4.9), its sessions and their spaces (`OfferingSessions.tsx`), its price rule versions
  * (SPK-PAY-001: an effective rule is never edited, a change is a new version; amounts are integer
  * minor units with a currency), and "copy as draft" (SPK-CAT-003: payments, attendance,
  * enrollments, results and permissions are never copied). Publication is SCR-S-15.
@@ -33,7 +33,6 @@ import {
   CheckboxField,
   Facts,
   SelectField,
-  TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
 import {
@@ -48,7 +47,6 @@ import {
   EDITABLE_PUBLICATION_STATES,
   OFFERING_KIND,
   PUBLICATION_STATE,
-  SESSION_STATUS,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
 import { PENDING } from '../../features/registration-finance/pending';
@@ -56,6 +54,7 @@ import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
+import { OfferingSessions } from './OfferingSessions';
 import { MessageScheduleLink } from '../communications/sequences/MessageScheduleLink';
 import {
   EMPTY_TIER,
@@ -123,177 +122,6 @@ function EditOffering({ offering }: { offering: Offering }) {
       ) : null}
       <CommandError error={update.error} onReload={reload} />
       {editable ? <RequiredWaivers offeringId={offering.id} disabled={!online} /> : null}
-    </section>
-  );
-}
-
-function SessionRow({
-  session,
-  zone,
-}: {
-  session: Schema<'OfferingSession'>;
-  zone: string | null;
-}) {
-  const online = useOnline();
-  const [reason, setReason] = useState('');
-  const [open, setOpen] = useState(false);
-  const cancel = useApiCommand('post', '/sessions/{id}/cancel', {
-    invalidate: [['api', '/offerings/{id}/sessions']],
-  });
-  const title = session.title ?? `Session ${session.sequence}`;
-  return (
-    <li>
-      <div className="row-text">
-        <span className="row-title">{title}</span>
-        <span className="caption">
-          {formatInstant(session.scheduledStart, zone)} to{' '}
-          {formatInstant(session.scheduledEnd, zone)}
-        </span>
-        {session.cancelReason ? (
-          <span className="caption">Canceled: {session.cancelReason}</span>
-        ) : null}
-        <StatusBadge {...SESSION_STATUS[session.status]} />
-      </div>
-      {session.status === 'scheduled' ? (
-        open ? (
-          <form
-            noValidate
-            aria-label={`Cancel ${title}`}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (reason.trim() === '') return;
-              cancel
-                .submit({
-                  path: { id: session.id },
-                  body: { reason: reason.trim(), expectedRevision: session.revision },
-                })
-                .catch(() => undefined);
-            }}
-          >
-            <TextArea
-              label={`Reason for canceling ${title}`}
-              required
-              value={reason}
-              onChange={setReason}
-              error={fieldErrorsOf(cancel.error).reason}
-            />
-            <div className="rf-actions">
-              <Button
-                type="submit"
-                busy={cancel.isProcessing}
-                disabled={!online || reason.trim() === ''}
-              >
-                Cancel the session
-              </Button>
-              <Button variant="secondary" onClick={() => setOpen(false)}>
-                Keep the session
-              </Button>
-            </div>
-            <CommandError error={cancel.error} />
-          </form>
-        ) : (
-          <Button variant="secondary" aria-label={`Cancel ${title}`} onClick={() => setOpen(true)}>
-            Cancel…
-          </Button>
-        )
-      ) : null}
-    </li>
-  );
-}
-
-function Sessions({ offering, zone }: { offering: Offering; zone: string | null }) {
-  const online = useOnline();
-  const sessions = useApiQuery({
-    path: '/offerings/{id}/sessions',
-    request: { path: { id: offering.id } },
-  });
-  const add = useApiCommand('post', '/offerings/{id}/sessions', {
-    invalidate: [['api', '/offerings/{id}/sessions']],
-  });
-  const [title, setTitle] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [local, setLocal] = useState<Record<string, string>>({});
-  const server = fieldErrorsOf(add.error);
-  const zoneLabel = zone
-    ? `facility time, ${zone}`
-    : 'UTC: the facility time zone is not available';
-  return (
-    <section className="rf-panel" aria-labelledby="sessions-title">
-      <h3 id="sessions-title">Sessions</h3>
-      <QueryBoundary
-        query={sessions}
-        label="sessions"
-        isEmpty={(list) => list.length === 0}
-        empty={{ title: 'No sessions', description: 'Add the sessions of this offering below.' }}
-      >
-        {(list) => (
-          <ul className="list" aria-label="Sessions">
-            {list.map((session) => (
-              <SessionRow key={session.id} session={session} zone={zone} />
-            ))}
-          </ul>
-        )}
-      </QueryBoundary>
-      <form
-        noValidate
-        aria-label="Add a session"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const errors: Record<string, string> = {};
-          const scheduledStart = localToInstant(start, zone);
-          const scheduledEnd = localToInstant(end, zone);
-          if (!scheduledStart) errors.scheduledStart = 'Enter the start date and time.';
-          if (!scheduledEnd) errors.scheduledEnd = 'Enter the end date and time.';
-          if (scheduledStart && scheduledEnd && scheduledStart >= scheduledEnd) {
-            errors.scheduledEnd = 'The session must end after it starts.';
-          }
-          setLocal(errors);
-          if (!scheduledStart || !scheduledEnd || Object.keys(errors).length > 0) return;
-          add
-            .submit({
-              path: { id: offering.id },
-              body: {
-                scheduledStart,
-                scheduledEnd,
-                ...(title.trim() ? { title: title.trim() } : {}),
-              },
-            })
-            .then(() => {
-              setTitle('');
-              setStart('');
-              setEnd('');
-            })
-            .catch(() => undefined);
-        }}
-      >
-        <div className="rf-grid">
-          <TextField label="Session title" value={title} onChange={setTitle} error={server.title} />
-          <TextField
-            label={`Session starts (${zoneLabel})`}
-            type="datetime-local"
-            required
-            value={start}
-            onChange={setStart}
-            error={local.scheduledStart ?? server.scheduledStart}
-          />
-          <TextField
-            label={`Session ends (${zoneLabel})`}
-            type="datetime-local"
-            required
-            value={end}
-            onChange={setEnd}
-            error={local.scheduledEnd ?? server.scheduledEnd}
-          />
-        </div>
-        <div className="rf-actions">
-          <Button type="submit" busy={add.isProcessing} disabled={!online}>
-            Add session
-          </Button>
-        </div>
-        <OfflineCaption action="adding a session" />
-        <CommandError error={add.error} />
-      </form>
     </section>
   );
 }
@@ -822,6 +650,7 @@ export function OfferingSetupScreen() {
                 <Link to={`/programs/offerings/${data.id}/publication`}>
                   Publication and registration
                 </Link>
+                <Link to={`/staff?offering=${data.id}`}>Assign a coach</Link>
                 <Link to={`/registrations/waitlists/${data.id}`}>Waitlist</Link>
                 <MessageScheduleLink subject="offering" id={data.id} />
                 <Link to={`/registrations/enrollments?offering=${data.id}`}>Enrollments</Link>
@@ -858,7 +687,7 @@ export function OfferingSetupScreen() {
                 ]}
               />
               <EditOffering offering={data} />
-              <Sessions offering={data} zone={timeZoneOf(data.facilityId)} />
+              <OfferingSessions offering={data} zone={timeZoneOf(data.facilityId)} />
               <PriceRules offering={data} zone={timeZoneOf(data.facilityId)} />
               <OfferingExtrasSections offering={data} />
               <CopyOffering offering={data} />

@@ -377,6 +377,14 @@ export const PACKAGE_STATUS: Labels<Schema<'PackageEntitlementStatus'>> = {
   revoked: { tone: 'neutral', label: 'Package revoked' },
 };
 
+/** Makeup state (SPK-YOUTH-004). */
+export const MAKEUP_STATUS: Labels<Schema<'MakeupEntitlementStatus'>> = {
+  active: { tone: 'success', label: 'Ready to use' },
+  exhausted: { tone: 'neutral', label: 'Used' },
+  expired: { tone: 'neutral', label: 'Expired' },
+  revoked: { tone: 'neutral', label: 'Taken back' },
+};
+
 /** Membership suspension state (ENR-12, SPK-COND-001). */
 export const SUSPENSION_STATUS: Labels<Schema<'MembershipSuspension'>['status']> = {
   active: { tone: 'warning', label: 'Suspension active' },

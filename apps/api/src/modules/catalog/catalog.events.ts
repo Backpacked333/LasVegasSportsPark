@@ -108,7 +108,7 @@ export const CatalogEvents = {
    * R2-JOURNEYS-03 (SPK-AT-009 consistent publication, SPK-COMMS-005, SPK-YOUTH-007): the
    * published times of the scheduling event behind the session changed (moved, resized, or a draft
    * published at times that changed while it was a draft) and the session now carries them. Deliveries are not ordered per session, so a consumer copies the session's
-   * CURRENT times (`SessionsService.sessionsOfSchedulingEvents` through its own transaction) or
+   * CURRENT times (`SessionsService.sessionNow` through its own transaction) or
    * compares `revision`, never applying an older delivery over a newer one (§4.12, §4.6).
    */
   sessionRetimed: defineEvent(
@@ -117,7 +117,8 @@ export const CatalogEvents = {
       sessionId: z.uuid(),
       offeringId: z.uuid(),
       sequence: z.number().int(),
-      schedulingEventId: z.uuid(),
+      /** Null when the session holds no space: staff changed its time in the catalog. */
+      schedulingEventId: z.uuid().nullable(),
       previousStart: z.string(),
       previousEnd: z.string(),
       scheduledStart: z.string(),

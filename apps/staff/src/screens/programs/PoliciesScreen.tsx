@@ -213,7 +213,10 @@ function PolicyForm({
             </Button>
           </div>
           <OfflineCaption action="saving a policy" />
-          <CommandError error={create.error} onRetry={() => create.resend()} />
+          <CommandError
+            error={create.error}
+            onRetry={() => void create.resend().catch(() => undefined)}
+          />
         </form>
       ) : null}
       {kind === '' || waiversOff ? (
@@ -362,7 +365,7 @@ function PolicyRow({
             </div>
             <CommandError
               error={command.error}
-              onRetry={() => command.resend()}
+              onRetry={() => void command.resend().catch(() => undefined)}
               onReload={() => {
                 command.reset();
                 onChanged('');
@@ -421,9 +424,15 @@ function ReadyToPublish({ onWrite }: { onWrite: (kind: PolicyKind) => void }) {
     path: '/policy-versions',
     request: { query: { approvalStatus: 'approved', limit: 200 } },
   });
+  const drafts = useApiQuery({
+    path: '/policy-versions',
+    request: { query: { approvalStatus: 'draft', limit: 200 } },
+  });
   const waiversOn = permissions.isCapabilityEnabled('liability_waivers') === true;
-  if (!approved.data) return null;
+  if (!approved.data || !drafts.data) return null;
   const has = (kind: PolicyKind) => approved.data?.items.some((p) => p.kind === kind) === true;
+  const waiting = (kind: PolicyKind) =>
+    !has(kind) && drafts.data?.items.some((p) => p.kind === kind) === true;
   const needs: { kind: PolicyKind; label: string; optional?: true }[] = [
     { kind: 'eligibility', label: 'Who may register' },
     { kind: 'cancellation', label: 'Cancellation terms' },
@@ -443,10 +452,16 @@ function ReadyToPublish({ onWrite }: { onWrite: (kind: PolicyKind) => void }) {
             <StatusBadge
               tone={has(need.kind) ? 'success' : need.optional ? 'neutral' : 'warning'}
               label={
-                has(need.kind) ? 'Approved' : need.optional ? 'None approved yet' : 'Needs one'
+                has(need.kind)
+                  ? 'Approved'
+                  : waiting(need.kind)
+                    ? 'Written, waiting for approval below'
+                    : need.optional
+                      ? 'None approved yet'
+                      : 'Needs one'
               }
             />
-            {!has(need.kind) && mayDraft ? (
+            {!has(need.kind) && !waiting(need.kind) && mayDraft ? (
               <Button
                 variant="secondary"
                 aria-label={`Write: ${need.label}`}

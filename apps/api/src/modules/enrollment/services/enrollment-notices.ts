@@ -2,12 +2,18 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { DomainEvent, EventPayload, Principal } from '@sportspark/contracts';
 import type { RegistrationIntent } from '@sportspark/db';
 import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel';
-import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
+import {
+  OFFERING_LOOKUP_PORT,
+  SessionsService,
+  type CatalogEvents,
+  type OfferingLookupPort,
+} from '../../catalog';
 import { NotificationsService, type ComposeInput } from '../../communications';
 import { TEAM_ENTRY_QUERY_PORT, type TeamEntryQueryPort } from '../../competition';
 import type { EnrollmentEvents } from '../enrollment.events';
 import { BOOKING_INTENTS } from '../enrollment.policy';
 import { enrollmentSystem } from '../enrollment.shared';
+import { SessionParticipants } from './session-participants';
 
 /** A local date and time in the facility's zone, for notice copy (SPK-SCHED-008). */
 export function localDateTime(instant: Date, timezone: string): string {
@@ -35,6 +41,8 @@ export class EnrollmentNotices {
     @Inject(TEAM_ENTRY_QUERY_PORT) private readonly teamEntries: TeamEntryQueryPort,
     private readonly facilities: FacilityDirectory,
     private readonly notifications: NotificationsService,
+    private readonly sessions: SessionsService,
+    private readonly participants: SessionParticipants,
   ) {}
 
   private async offeringFacts(trx: Trx, organizationId: string, offeringId: string | null) {
@@ -278,6 +286,154 @@ export class EnrollmentNotices {
         protected: true,
         title: 'Session canceled',
         body: `The ${offering?.name ?? 'booked'} session on ${when} was canceled by the facility, so the booking is canceled.${outcome ? ` ${outcome}` : ''}`,
+      },
+    );
+  }
+
+  /**
+   * SPK-AT-009, SPK-COMMS-002, SPK-COMMS-005: staff canceled or moved a session that holds no
+   * space. A session with a booked space is announced by its scheduling change (communications);
+   * one without has none, so its families would hear nothing. Each is told once per change:
+   *
+   * - canceled: the participants registered for the program (a family that booked the single
+   *   session hears it from its booking, `sessionBookingCanceled`);
+   * - moved: the registered participants and the session's live bookings, with the old and the new
+   *   time. A delivery overtaken by a newer change says nothing; the newer one does.
+   */
+  async sessionWithoutSpaceCanceled(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof CatalogEvents.sessionCanceled>>,
+  ): Promise<void> {
+    if (event.payload.schedulingEventId) return;
+    await this.announceSession(trx, event, async (session, offering) => ({
+      kind: 'cancellation',
+      audience: await this.participants.enrolledIn(trx, event.organizationId, session),
+      title: 'Session canceled',
+      body: `The ${offering.name} session on ${offering.at(session.scheduledStart)} is canceled.`,
+    }));
+  }
+
+  async sessionWithoutSpaceRetimed(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof CatalogEvents.sessionRetimed>>,
+  ): Promise<void> {
+    if (event.payload.schedulingEventId) return;
+    const organizationId = event.organizationId;
+    await this.announceSession(trx, event, async (session, offering) => {
+      if (session.status !== 'scheduled' || session.revision !== event.payload.revision)
+        return null;
+      const booked = await trx
+        .selectFrom('session_bookings')
+        .select('participant_person_id')
+        .where('organization_id', '=', organizationId)
+        .where('session_id', '=', session.id)
+        .where('status', 'in', ['pending', 'confirmed'])
+        .execute();
+      return {
+        kind: 'schedule_changed',
+        audience: [
+          ...(await this.participants.enrolledIn(trx, organizationId, session)),
+          ...booked.map((b) => b.participant_person_id),
+        ],
+        title: `Schedule changed: ${offering.name}`.slice(0, 200),
+        body: `Was: ${offering.at(event.payload.previousStart)}. Now: ${offering.at(session.scheduledStart)}.`,
+      };
+    });
+  }
+
+  private async announceSession(
+    trx: Trx,
+    event: DomainEvent<{ sessionId: string }>,
+    describe: (
+      session: NonNullable<Awaited<ReturnType<SessionsService['sessionNow']>>>,
+      offering: { name: string; at: (instant: string) => string },
+    ) => Promise<{
+      kind: ComposeInput['kind'];
+      audience: string[];
+      title: string;
+      body: string;
+    } | null>,
+  ): Promise<void> {
+    const organizationId = event.organizationId;
+    const session = await this.sessions.sessionNow(trx, organizationId, event.payload.sessionId);
+    if (!session) return;
+    const offering = await this.offeringFacts(trx, organizationId, session.offeringId);
+    if (!offering) return;
+    const { timezone } = offering;
+    const notice = await describe(session, {
+      name: offering.name,
+      at: (instant) =>
+        timezone ? `${localDateTime(new Date(instant), timezone)} (${timezone})` : instant,
+    });
+    if (!notice || notice.audience.length === 0) return;
+    await this.compose(
+      trx,
+      enrollmentSystem(organizationId, 'enrollment.notify_session_change'),
+      event,
+      {
+        kind: notice.kind,
+        facilityId: offering.facilityId,
+        subject: { type: 'offering_session', id: session.id },
+        audience: { subjectPersonIds: [...new Set(notice.audience)] },
+        protected: true,
+        title: notice.title,
+        body: notice.body,
+      },
+    );
+  }
+
+  /**
+   * SPK-YOUTH-004, SPK-COMMS-002: enrollment.makeup_issued → `registration_outcome`: the family
+   * hears that it has a makeup, which session it replaces and until when it can be used. The staff
+   * member's reason stays with staff.
+   */
+  async makeupIssued(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof EnrollmentEvents.makeupIssued>>,
+  ): Promise<void> {
+    const organizationId = event.organizationId;
+    const makeup = await trx
+      .selectFrom('makeup_entitlements')
+      .select([
+        'id',
+        'participant_person_id',
+        'originating_session_id',
+        'eligible_offering_ids',
+        'expires_at',
+        'status',
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', event.payload.makeupEntitlementId)
+      .executeTakeFirst();
+    if (!makeup || makeup.status !== 'active') return;
+    const missed = makeup.originating_session_id
+      ? await this.sessions.sessionNow(trx, organizationId, makeup.originating_session_id)
+      : undefined;
+    const usable = (makeup.eligible_offering_ids as string[])[0] ?? null;
+    const offering = await this.offeringFacts(
+      trx,
+      organizationId,
+      missed ? missed.offeringId : usable,
+    );
+    const at = (instant: Date) =>
+      offering?.timezone
+        ? `${localDateTime(instant, offering.timezone)} (${offering.timezone})`
+        : instant.toISOString();
+    await this.compose(
+      trx,
+      enrollmentSystem(organizationId, 'enrollment.notify_makeup_issued'),
+      event,
+      {
+        kind: 'registration_outcome',
+        facilityId: offering?.facilityId,
+        subject: { type: 'makeup_entitlement', id: makeup.id },
+        audience: { subjectPersonIds: [makeup.participant_person_id] },
+        protected: true,
+        title: 'You have a makeup session',
+        body:
+          (missed && offering
+            ? `It replaces the ${offering.name} session on ${at(new Date(missed.scheduledStart))}. `
+            : '') + `Choose another session to use it for by ${at(new Date(makeup.expires_at))}.`,
       },
     );
   }

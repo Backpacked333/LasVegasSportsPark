@@ -10,8 +10,8 @@ type SessionRetimed = EventPayload<typeof CatalogEvents.sessionRetimed>;
  * R2-JOURNEYS-03 (SPK-AT-009, SPK-COMMS-005, SPK-YOUTH-007): handler
  * `enrollment.follow_session_retimed` on catalog.session_retimed. A session booking keeps a copy
  * of its session's times (the family calendar, the customer notice window and the session's
- * check-in all read it), so when the catalog moves a session to its scheduling event's new times
- * the session's live bookings (pending, confirmed) move with it.
+ * check-in all read it), so when a session moves, with the scheduling event that reserves its
+ * space or on its own when it holds none, its live bookings (pending, confirmed) move with it.
  *
  * The times come from the session as it is now, read in the handler's transaction, never from the
  * payload: a replayed or late delivery of an older move copies the current times, and a session
@@ -32,9 +32,7 @@ export class SessionRetimedFollowUp {
   async onSessionRetimed(trx: Trx, event: DomainEvent<SessionRetimed>): Promise<number> {
     const organizationId = event.organizationId;
     const { sessionId, schedulingEventId } = event.payload;
-    const session = (
-      await this.sessions.sessionsOfSchedulingEvents(trx, organizationId, [schedulingEventId])
-    ).find((s) => s.id === sessionId);
+    const session = await this.sessions.sessionNow(trx, organizationId, sessionId);
     if (!session || session.status !== 'scheduled') return 0;
     const start = new Date(session.scheduledStart);
     const end = new Date(session.scheduledEnd);

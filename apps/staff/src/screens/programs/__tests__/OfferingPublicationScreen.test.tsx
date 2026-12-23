@@ -28,6 +28,7 @@ function check(
   overrides: Partial<{
     publishable: boolean;
     problems: { code: string; field: string; message: string }[];
+    warnings: { code: string; field: string; message: string }[];
     publicationState: 'draft' | 'published' | 'registration_open';
   }> = {},
 ) {
@@ -37,6 +38,7 @@ function check(
     revision: 4,
     publishable: false,
     problems: [CANCELLATION_MISSING],
+    warnings: [],
     ...overrides,
   });
 }
@@ -70,6 +72,32 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     expect(screen.getByRole('button', { name: 'Validate and publish' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open registration' })).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/offerings/{id}/price-rules')).toBe(false);
+  });
+
+  it('SPK-CAT-002: sessions without a space are pointed out before publishing and do not stop it', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/publication-check': check({
+          publishable: true,
+          problems: [],
+          warnings: [
+            {
+              code: 'sessions_without_space',
+              field: 'sessions',
+              message: '3 upcoming sessions have no space booked.',
+            },
+          ],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    const list = await screen.findByRole('list', { name: 'Worth checking before publishing' });
+    expect(within(list).getByText('3 upcoming sessions have no space booked.')).toBeInTheDocument();
+    expect(within(list).getByRole('link', { name: 'Open the sessions' })).toHaveAttribute(
+      'href',
+      `/programs/offerings/${OFFERING_ID}`,
+    );
+    expect(screen.getByText('Ready to publish')).toBeInTheDocument();
   });
 
   it('SPK-CAT-004: says the offering is ready only when the API reports it publishable', async () => {

@@ -18,7 +18,7 @@ import {
   type Db,
   type MakeupEntitlementsTable,
 } from '@sportspark/db';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -221,6 +221,9 @@ export class MakeupsService {
           throw errors.notFound('offering', offeringId);
         }
       }
+      if (input.originatingSessionId) {
+        await this.requireNotGivenYet(trx, organizationId, person.id, input.originatingSessionId);
+      }
       const id = newId();
       try {
         await trx
@@ -293,6 +296,36 @@ export class MakeupsService {
       });
       return this.view(trx, organizationId, (await this.load(trx, organizationId, id))!);
     });
+  }
+
+  /**
+   * SPK-YOUTH-004: one missed session is made up once. A second makeup for the same participant and
+   * session is refused while the first stands (a revoked one may be given again). Commands for the
+   * same pair run one after the other, so two staff members giving it at once give it once.
+   */
+  private async requireNotGivenYet(
+    trx: Trx,
+    organizationId: string,
+    participantPersonId: string,
+    sessionId: string,
+  ): Promise<void> {
+    const lockKey = `enrollment.makeup_of:${organizationId}:${participantPersonId}:${sessionId}`;
+    await sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`.execute(trx);
+    const given = await trx
+      .selectFrom('makeup_entitlements')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('participant_person_id', '=', participantPersonId)
+      .where('originating_session_id', '=', sessionId)
+      .where('status', '!=', 'revoked')
+      .limit(1)
+      .executeTakeFirst();
+    if (given) {
+      throw errors.duplicateEntitlement('A makeup was already given for this session.', {
+        code: 'makeup_already_given',
+        makeupEntitlementId: given.id,
+      });
+    }
   }
 
   /**

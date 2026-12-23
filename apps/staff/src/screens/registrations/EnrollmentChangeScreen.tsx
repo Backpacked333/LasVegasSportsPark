@@ -19,6 +19,7 @@
  * - Package G: a membership enrollment offers suspensions (ENR-12, `memberships`), a package
  *   purchase lists its session package with redemption reversal (ENR-11, `session_packages`);
  *   neither is turned off by the API, so both show the switch as a notice (DEC-016).
+ * - The child's makeups are listed with "Give a makeup" and "Take back" (SPK-YOUTH-004).
  * - Times are in the offering facility's zone the enrollment names (SPK-SCHED-008).
  */
 import type { Schema } from '@sportspark/api-client';
@@ -44,6 +45,7 @@ import {
   ENROLLMENT_STATUS,
   REGISTRATION_INTENT,
 } from '../../features/registration-finance/labels';
+import { MakeupsPanel } from '../../features/registration-finance/Makeups';
 import { MembershipSuspensionPanel } from '../../features/registration-finance/MembershipSuspensions';
 import { PackageEntitlementList } from '../../features/registration-finance/PackageEntitlements';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
@@ -460,6 +462,7 @@ function EnrollmentView({ enrollment }: { enrollment: Enrollment }) {
           zone={zone}
         />
       ) : null}
+      {zone ? <MakeupsPanel enrollment={enrollment} zone={zone} /> : null}
       {cancelable ? <CancelSection enrollment={enrollment} /> : null}
       {enrollment.status === 'confirmed' ? <TransferSection enrollment={enrollment} /> : null}
       {!cancelable ? (

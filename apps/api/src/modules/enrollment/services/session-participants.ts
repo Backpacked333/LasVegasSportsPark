@@ -136,6 +136,32 @@ export class SessionParticipants {
   }
 
   /**
+   * SPK-AT-009: who the offering's live registrations put in one session, for a session that holds
+   * no space: no scheduling change tells its families, so enrollment does (`EnrollmentNotices`).
+   */
+  async enrolledIn(
+    db: Db | Trx,
+    organizationId: string,
+    session: { id: string; offeringId: string },
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('enrollments')
+      .select(['participant_person_id', 'selected_session_ids'])
+      .where('organization_id', '=', organizationId)
+      .where('offering_id', '=', session.offeringId)
+      .where('status', 'in', ['pending', 'confirmed'])
+      .orderBy('id')
+      .execute();
+    return [
+      ...new Set(
+        rows
+          .filter((e) => attendsSession(e.selected_session_ids, session.id))
+          .map((e) => e.participant_person_id),
+      ),
+    ];
+  }
+
+  /**
    * ASYNC-01 (ENR-13, SPK-SCHED-009): a rental or party event commits no person, so its booker is
    * found through the booking that reserves it, with the order a paid booking went through.
    */

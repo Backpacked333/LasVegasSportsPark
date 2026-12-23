@@ -105,6 +105,133 @@ describe('EVENT_SCHEDULING_PORT series, cancellation and authority (SCH-02, SCH-
       .execute(),
   });
 
+  it('SPK-CAT-002 / SPK-SCHED-001: dated events reserve one space together; a conflict writes nothing and names every date and what holds the space', async () => {
+    const half = pitch.southHalfId;
+    const taken = await createScheduledEvent(events, {
+      organizationId: org,
+      facilityId: facility,
+      resourceIds: [half],
+      start: at('2026-12-08', '17:30'),
+      end: at('2026-12-08', '18:30'),
+      title: 'Coaches meeting',
+    });
+    const manager = staffPrincipal(org, ['program_manager']);
+    const sourceId = newId();
+    const input = (days: string[]) => ({
+      facilityId: facility,
+      kind: 'session' as const,
+      resourceIds: [half],
+      occurrences: days.map((day) => ({
+        title: `Winter clinic ${day}`,
+        scheduledStart: at(day, '17:00'),
+        scheduledEnd: at(day, '18:00'),
+      })),
+      sourceType: 'offering',
+      sourceId,
+    });
+    const refused = await caught(
+      port.createEvents(manager, input(['2026-12-01', '2026-12-08', '2026-12-15'])),
+    );
+    expect(refused.code).toBe('RESOURCE_CONFLICT');
+    expect(refused.details).toMatchObject({
+      conflicts: [
+        {
+          occurrenceIndex: 1,
+          occurrenceStart: at('2026-12-08', '17:00'),
+          conflictingEventIds: [taken.id],
+        },
+      ],
+      conflictingEvents: [
+        {
+          eventId: taken.id,
+          title: 'Coaches meeting',
+          scheduledStart: at('2026-12-08', '17:30'),
+          scheduledEnd: at('2026-12-08', '18:30'),
+        },
+      ],
+    });
+    expect(await rowsOf(sourceId)).toEqual({ series: [], events: [] });
+
+    // two of the dates overlap each other: the command could never hold both
+    const overlapping = input(['2026-12-01', '2026-12-01']);
+    expect((await caught(port.createEvents(manager, overlapping))).code).toBe('RESOURCE_CONFLICT');
+    expect(await rowsOf(sourceId)).toEqual({ series: [], events: [] });
+
+    const created = await port.createEvents(manager, input(['2026-12-01', '2026-12-15']));
+    expect(created.map((e) => [e.title, e.status, e.scheduledStart, e.resourceIds])).toEqual([
+      ['Winter clinic 2026-12-01', 'published', at('2026-12-01', '17:00'), [half]],
+      ['Winter clinic 2026-12-15', 'published', at('2026-12-15', '17:00'), [half]],
+    ]);
+    const reservations = await t.db
+      .selectFrom('reservations')
+      .select(['event_id', 'status'])
+      .where(
+        'event_id',
+        'in',
+        created.map((e) => e.id),
+      )
+      .execute();
+    expect(new Set(reservations.map((r) => r.event_id)).size).toBe(2);
+    expect(reservations.every((r) => r.status === 'active')).toBe(true);
+    // the same space again is refused, whoever asks
+    expect((await caught(port.createEvents(manager, input(['2026-12-15'])))).code).toBe(
+      'RESOURCE_CONFLICT',
+    );
+    // a role without schedule authority reserves nothing, and an empty or oversized list is refused
+    expect(
+      (await caught(port.createEvents(staffPrincipal(org, ['front_desk']), input(['2026-12-22']))))
+        .code,
+    ).toBe('ACCESS_DENIED');
+    expect((await caught(port.createEvents(manager, input([])))).code).toBe('VALIDATION_FAILED');
+    expect(
+      (
+        await caught(
+          port.createEvents(manager, input(Array.from({ length: 61 }, () => '2026-12-22'))),
+        )
+      ).code,
+    ).toBe('VALIDATION_FAILED');
+  });
+
+  it('SPK-SCHED-001 / SPK-UX-008: an event moved onto a taken space is refused and told what holds it', async () => {
+    const half = pitch.southHalfId;
+    const manager = staffPrincipal(org, ['program_manager']);
+    const [moving] = await port.createEvents(manager, {
+      facilityId: facility,
+      kind: 'session',
+      resourceIds: [half],
+      occurrences: [
+        {
+          title: 'Movable session',
+          scheduledStart: at('2027-01-05', '17:00'),
+          scheduledEnd: at('2027-01-05', '18:00'),
+        },
+      ],
+      sourceType: 'offering',
+      sourceId: newId(),
+    });
+    const taken = await createScheduledEvent(events, {
+      organizationId: org,
+      facilityId: facility,
+      resourceIds: [half],
+      start: at('2027-01-05', '19:00'),
+      end: at('2027-01-05', '20:00'),
+      title: 'Adult pickup',
+    });
+    const refused = await caught(
+      port.moveEvent(manager, moving!.id, {
+        scheduledStart: at('2027-01-05', '19:30'),
+        scheduledEnd: at('2027-01-05', '20:30'),
+      }),
+    );
+    expect(refused.code).toBe('RESOURCE_CONFLICT');
+    expect(refused.details).toMatchObject({
+      conflictingEvents: [{ eventId: taken.id, title: 'Adult pickup' }],
+    });
+    expect((await port.getEvent(manager, moving!.id)).scheduledStart).toBe(
+      at('2027-01-05', '17:00'),
+    );
+  });
+
   it('SPK-COND-003: a series with one conflicting occurrence writes nothing and lists that occurrence', async () => {
     // the third Tuesday is already taken on the whole pitch (it covers the north half)
     const taken = await createScheduledEvent(events, {

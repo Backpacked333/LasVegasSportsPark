@@ -98,6 +98,17 @@ describe('policies and waivers', () => {
     expect(await screen.findByText(/version 1, is saved as a draft/)).toBeInTheDocument();
   });
 
+  it('SPK-CAT-004: a policy already written says it waits for approval, and is not asked for again', async () => {
+    const { app } = setup([draftRule]);
+    render(app.at('/programs/policies'));
+    const needs = await screen.findByRole('list', { name: 'What publishing needs' });
+    expect(within(needs).getByText('Written, waiting for approval below')).toBeInTheDocument();
+    expect(within(needs).queryByRole('button', { name: 'Write: Who may register' })).toBeNull();
+    expect(
+      within(needs).getByRole('button', { name: 'Write: Cancellation terms' }),
+    ).toBeInTheDocument();
+  });
+
   it('§6.6: approving shows the wording, sends the revision and says who approved an earlier one', async () => {
     const user = userEvent.setup();
     const { app, sent } = setup([draftRule, terms], {
