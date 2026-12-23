@@ -18,11 +18,45 @@ import {
   SOLVER_STOPPED_BY,
   humanizeCode,
 } from '../../features/competition/labels';
+import { useApiQuery } from '../../api/useApiQuery';
 import { EntryName, RuleSetLabel } from '../../features/competition/names';
 import { OperationStatus } from '../../features/competition/OperationStatus';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 type SolverRun = Schema<'SolverRun'>;
+
+/**
+ * SPK-FIX-005: what became of the schedule draft the run made, read from the draft itself, since a
+ * run is opened again long after its draft was published or discarded.
+ */
+function RunDraft({ draftId }: { draftId: string }) {
+  const draft = useApiQuery({ path: '/schedule-drafts/{id}', request: { path: { id: draftId } } });
+  const status = draft.data?.status;
+  const link = (text: string) => <Link to={`/schedule/drafts/${draftId}`}>{text}</Link>;
+  if (status === 'published') {
+    return (
+      <p>
+        <StatusBadge tone="success" label="Published" /> The games were published from{' '}
+        {link('this schedule draft')}.
+      </p>
+    );
+  }
+  if (status === 'discarded') {
+    return (
+      <p>
+        <StatusBadge tone="neutral" label="Draft discarded" /> {link('The schedule draft')} of this
+        run was discarded; its games were not published from it.
+      </p>
+    );
+  }
+  return (
+    <p>
+      {status ? <StatusBadge tone="pending" label="Draft, not published" /> : null} The games are in
+      a schedule draft. {link('Review and publish the draft')}; current conflicts are checked again
+      there.
+    </p>
+  );
+}
 
 export function SolverRunView({
   run,
@@ -258,15 +292,12 @@ export function SolverRunView({
         <p>No proposal: nothing was created.</p>
       )}
 
-      {run.scheduleDraftId ? (
-        <p>
-          <StatusBadge tone="pending" label="Draft, not published" /> The proposal is open as
-          schedule draft {shortRef(run.scheduleDraftId)}. Review and publish it from{' '}
-          <Link to="/schedule">Schedule</Link>, where current conflicts are checked again.
-        </p>
-      ) : null}
+      {run.scheduleDraftId ? <RunDraft draftId={run.scheduleDraftId} /> : null}
       {run.fixtureIds.length > 0 ? (
-        <p>{run.fixtureIds.length} fixtures were created as obligations of this season.</p>
+        <p>
+          {run.fixtureIds.length === 1 ? '1 game was' : `${run.fixtureIds.length} games were`} added
+          to the season.
+        </p>
       ) : null}
       <OperationStatus operationId={run.operationId} />
     </section>

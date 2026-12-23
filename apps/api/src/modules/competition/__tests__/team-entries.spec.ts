@@ -1,3 +1,4 @@
+import { newId } from '@sportspark/contracts';
 import { json, seedOrganization } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthorizationService } from '../../../kernel';
@@ -306,6 +307,120 @@ describe('team entries (SPK-COMP-004, SPK-CAP-001, SPK-CAP-005, SPK-AT-002, SPK-
       expectedRevision: 1,
     });
     expect(placedLater.status).toBe(200);
+  });
+
+  it('SPK-COMP-004: an approved entry is placed later, moves with a reason, and stays where its games are', async () => {
+    const enter = async (name: string) => {
+      const owner = await adultCustomer(t);
+      const created = await post('/team-entries', owner, {
+        seasonId: season.seasonId,
+        team: { name },
+      });
+      return { id: created.body.entry.id as string, owner };
+    };
+    const [first, second] = [
+      await createDivisionFixture(t, {
+        seasonId: season.seasonId,
+        name: 'Placed later',
+        capacityTeamEntries: 1,
+      }),
+      await createDivisionFixture(t, { seasonId: season.seasonId, name: 'Moved to' }),
+    ];
+    const { id, owner } = await enter('Placed late');
+    const place = (entryId: string, actor: Actor, body: object) =>
+      post(`/team-entries/${entryId}/division`, actor, body);
+    // an application is decided with approve, not placed around the decision
+    const applied = await place(id, leagueManager, { divisionId: first, expectedRevision: 1 });
+    expect(applied.status).toBe(409);
+    expect(applied.body.code).toBe('INVALID_TRANSITION');
+    await post(`/team-entries/${id}/approve`, leagueManager, { expectedRevision: 1 });
+    for (const actor of [frontDesk, owner]) {
+      const refused = await place(id, actor, { divisionId: first, expectedRevision: 2 });
+      expect(refused.status).toBe(403);
+    }
+    const stale = await place(id, leagueManager, { divisionId: first, expectedRevision: 1 });
+    expect(stale.body.code).toBe('STALE_REVISION');
+    const placed = await place(id, leagueManager, { divisionId: first, expectedRevision: 2 });
+    expect(placed.status, JSON.stringify(placed.body)).toBe(200);
+    expect(placed.body).toMatchObject({ status: 'approved', divisionId: first, revision: 3 });
+
+    // the division holds one team: the next one is refused and keeps its record
+    const other = await enter('No place left');
+    await post(`/team-entries/${other.id}/approve`, leagueManager, { expectedRevision: 1 });
+    const full = await place(other.id, leagueManager, { divisionId: first, expectedRevision: 2 });
+    expect(full.status).toBe(409);
+    expect(full.body.code).toBe('CAPACITY_UNAVAILABLE');
+
+    // a move says why, and to where the team is not already
+    const same = await place(id, leagueManager, { divisionId: first, expectedRevision: 3 });
+    expect(same.body).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { code: 'ALREADY_IN_DIVISION' },
+    });
+    const silent = await place(id, leagueManager, { divisionId: second, expectedRevision: 3 });
+    expect(silent.body).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { code: 'REASON_REQUIRED' },
+    });
+    const move = { divisionId: second, expectedRevision: 3, reason: 'Plays at the other level' };
+    // a game in the division keeps the team there until it is called off
+    const awayTeam = await createTeamEntryFixture(t, {
+      seasonId: season.seasonId,
+      captainPersonId: owner.personId,
+      teamName: 'Opponent of the placed team',
+      status: 'approved',
+    });
+    const fixtureId = newId();
+    await t.db
+      .insertInto('fixtures')
+      .values({
+        id: fixtureId,
+        organization_id: t.organizationId,
+        season_id: season.seasonId,
+        division_id: first,
+        home_entry_id: id,
+        away_entry_id: awayTeam.teamEntryId,
+        status: 'unscheduled',
+        created_by: json({ kind: 'system' }),
+      })
+      .execute();
+    const withGames = await place(id, leagueManager, move);
+    expect(withGames.status).toBe(409);
+    expect(withGames.body).toMatchObject({
+      code: 'INVALID_TRANSITION',
+      details: { code: 'ENTRY_HAS_GAMES', games: 1 },
+    });
+    await t.db
+      .updateTable('fixtures')
+      .set({ status: 'canceled' })
+      .where('id', '=', fixtureId)
+      .execute();
+    const moved = await place(id, leagueManager, move);
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(moved.body).toMatchObject({ divisionId: second, revision: 4 });
+    // the place it left is free again
+    const now = await place(other.id, leagueManager, { divisionId: first, expectedRevision: 2 });
+    expect(now.status, JSON.stringify(now.body)).toBe(200);
+    // each change is recorded and announced once
+    const events = await t.db
+      .selectFrom('outbox_events')
+      .select('payload')
+      .where('aggregate_id', '=', id)
+      .where('event_type', '=', 'competition.team_entry_placed')
+      .orderBy('occurred_at')
+      .orderBy('id')
+      .execute();
+    expect(events.map((e) => e.payload)).toEqual([
+      expect.objectContaining({ divisionId: first, previousDivisionId: null }),
+      expect.objectContaining({ divisionId: second, previousDivisionId: first }),
+    ]);
+    const audits = await t.db
+      .selectFrom('audit_records')
+      .select(['reason', 'after_revision'])
+      .where('target_id', '=', id)
+      .where('after_revision', '=', 4)
+      .execute();
+    expect(audits).toEqual([{ reason: 'Plays at the other level', after_revision: 4 }]);
   });
 
   it('withdraw and reject: the captain withdraws by team role, a stranger is told not-found (§4.10), staff reject with a reason', async () => {

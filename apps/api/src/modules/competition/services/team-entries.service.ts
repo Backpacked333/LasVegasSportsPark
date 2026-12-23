@@ -14,6 +14,7 @@ import {
   type ListTeamEntriesQuery,
   type Page,
   type Principal,
+  type PlaceTeamEntryInput,
   type RejectTeamEntryInput,
   type RosterMember,
   type RuleSetContent,
@@ -594,21 +595,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       const next = TeamEntryMachine.next(entry.status, 'approve');
       const divisionId = input.divisionId ?? entry.division_id;
       if (input.divisionId && input.divisionId !== entry.division_id) {
-        // CMP-15: a pooled entry belongs to its division's pool (composite key of migration 0459);
-        // it leaves the pool before it changes division, never through a raw key violation.
-        const pooled = await trx
-          .selectFrom('pool_entries')
-          .select('pool_id')
-          .where('organization_id', '=', organizationId)
-          .where('team_entry_id', '=', id)
-          .executeTakeFirst();
-        if (pooled) {
-          throw new DomainError(
-            'INVALID_TRANSITION',
-            'The entry is in a pool of its division; remove it from the pool before moving it.',
-            { details: { code: 'ENTRY_IN_POOL', teamEntryId: id, poolId: pooled.pool_id } },
-          );
-        }
+        await this.assertNotPooled(trx, organizationId, id);
         const places = await this.lockedDivisionPlaces(
           trx,
           organizationId,
@@ -670,6 +657,139 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       );
       return this.entryViewById(trx, organizationId, id, now);
     });
+  }
+
+  /**
+   * SPK-COMP-004: an approved entry gets its division after the approval (it was accepted without
+   * one), or moves to another division of its season. The place is taken under the division's lock,
+   * like at approval. A team with games in its division stays there until they are called off or
+   * replaced: moving it would leave those games, and the table, with a team of another division.
+   */
+  async place(
+    principal: Principal,
+    id: string,
+    input: PlaceTeamEntryInput,
+    correlationId: string | null,
+  ): Promise<TeamEntry> {
+    const organizationId = organizationOf(principal);
+    const now = this.clock.now();
+    return this.uow.run(async ({ trx }) => {
+      const context = await loadEntryContext(trx, organizationId, id, { forUpdate: true });
+      if (!context) throw errors.protectedNotFound('team_entry');
+      const { entry } = context;
+      await this.authorization.require(principal, CompetitionActions.approveTeamEntry, {
+        type: 'team_entry',
+        id,
+        organizationId,
+      });
+      assertExpectedRevision(input.expectedRevision, entry.revision);
+      if (entry.status !== 'approved') {
+        throw errors.invalidTransition('TeamEntry', entry.status, 'place');
+      }
+      const from = entry.division_id;
+      if (from === input.divisionId) {
+        throw errors.validation('The team is already in this division.', {
+          code: 'ALREADY_IN_DIVISION',
+          divisionId: from,
+        });
+      }
+      if (from) {
+        if (!input.reason) {
+          throw errors.validation('Moving a team to another division requires a reason.', {
+            code: 'REASON_REQUIRED',
+            divisionId: from,
+          });
+        }
+        await this.assertNotPooled(trx, organizationId, id);
+        await this.assertNoGames(trx, organizationId, id, from);
+      }
+      const places = await this.lockedDivisionPlaces(trx, organizationId, entry, input.divisionId);
+      if (isFull(places)) throw divisionFull(places);
+      try {
+        await trx
+          .updateTable('team_entries')
+          .set({ division_id: input.divisionId, revision: entry.revision + 1 })
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', id)
+          .where('revision', '=', entry.revision)
+          .execute();
+      } catch (error) {
+        if (isCheckViolation(error) && pgConstraintName(error) === CAPACITY_CONSTRAINT) {
+          throw errors.capacityUnavailable('The division is full.', {
+            divisionId: input.divisionId,
+          });
+        }
+        throw error;
+      }
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: CompetitionActions.approveTeamEntry.id,
+        targetType: 'team_entry',
+        targetId: id,
+        beforeRevision: entry.revision,
+        afterRevision: entry.revision + 1,
+        reason: input.reason ?? null,
+        correlationId,
+        details: { divisionId: input.divisionId, previousDivisionId: from },
+      });
+      await this.outbox.enqueue(trx, CompetitionEvents.teamEntryPlaced, {
+        organizationId,
+        aggregateType: 'team_entry',
+        aggregateId: id,
+        payload: {
+          teamEntryId: id,
+          seasonId: entry.season_id,
+          teamId: entry.team_id,
+          divisionId: input.divisionId,
+          previousDivisionId: from,
+        },
+        correlationId,
+      });
+      return this.entryViewById(trx, organizationId, id, now);
+    });
+  }
+
+  /**
+   * CMP-15: a pooled entry belongs to its division's pool (composite key of migration 0459); it
+   * leaves the pool before it changes division, never through a raw key violation.
+   */
+  private async assertNotPooled(trx: Trx, organizationId: string, id: string): Promise<void> {
+    const pooled = await trx
+      .selectFrom('pool_entries')
+      .select('pool_id')
+      .where('organization_id', '=', organizationId)
+      .where('team_entry_id', '=', id)
+      .executeTakeFirst();
+    if (!pooled) return;
+    throw new DomainError(
+      'INVALID_TRANSITION',
+      'The entry is in a pool of its division; remove it from the pool before moving it.',
+      { details: { code: 'ENTRY_IN_POOL', teamEntryId: id, poolId: pooled.pool_id } },
+    );
+  }
+
+  /** SPK-COMP-004, SPK-FIX-001: the entry has no game of `divisionId` that is not called off. */
+  private async assertNoGames(
+    trx: Trx,
+    organizationId: string,
+    id: string,
+    divisionId: string,
+  ): Promise<void> {
+    const { games } = await trx
+      .selectFrom('fixtures')
+      .select((eb) => eb.fn.countAll().as('games'))
+      .where('organization_id', '=', organizationId)
+      .where('division_id', '=', divisionId)
+      .where('status', '<>', 'canceled')
+      .where((eb) => eb.or([eb('home_entry_id', '=', id), eb('away_entry_id', '=', id)]))
+      .executeTakeFirstOrThrow();
+    if (Number(games) === 0) return;
+    throw new DomainError(
+      'INVALID_TRANSITION',
+      'The team has games in its division, so it stays there. Games that are not played yet can be called off or replaced first.',
+      { details: { code: 'ENTRY_HAS_GAMES', teamEntryId: id, divisionId, games: Number(games) } },
+    );
   }
 
   async reject(

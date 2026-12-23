@@ -11,7 +11,8 @@
  * is never shown as if it were a status.
  *
  * Staff enter a team for a captain who did not apply in the app (`AddTeamForm.tsx`) and correct a
- * team's name (`RenameTeam.tsx`).
+ * team's name (`RenameTeam.tsx`). An accepted team gets its division, or moves to another one
+ * (`PlaceInDivision.tsx`).
  *
  * Team waiting list (SPK-COMP-006, proposed amendment PA-10; capability `team_waitlist`): with the
  * switch on, an applied entry can be made to wait for a full division, a placement that meets a
@@ -40,6 +41,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Toolbar } from '../../ui/glass/GlassCard';
 import { AddTeamForm, CREATE_ENTRY_ACTION, ENTRY_KEYS } from './AddTeamForm';
+import { PlaceInDivision, placesUsed } from './PlaceInDivision';
 import { MANAGE_TEAM_ACTION, RenameTeam } from './RenameTeam';
 
 type TeamEntry = Schema<'TeamEntry'>;
@@ -199,6 +201,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
           Withdraw
         </Button>
       </div>
+      <PlaceInDivision entry={entry} divisions={divisions} />
       {mode === 'approve' ? (
         <form
           className="form"
@@ -213,13 +216,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
             label="Place in division"
             value={divisionId}
             onChange={setDivisionId}
-            options={divisions.map((d) => ({
-              value: d.id,
-              label:
-                d.capacityTeamEntries !== null
-                  ? `${d.name} (${d.entryCount} of ${d.capacityTeamEntries} places used)`
-                  : d.name,
-            }))}
+            options={divisions.map((d) => ({ value: d.id, label: placesUsed(d) }))}
             placeholder="Do not place yet"
             hint="Division capacity is checked when the entry is placed."
           />
@@ -243,13 +240,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
             label="Wait for division"
             value={waitDivisionId}
             onChange={setWaitDivisionId}
-            options={divisions.map((d) => ({
-              value: d.id,
-              label:
-                d.capacityTeamEntries !== null
-                  ? `${d.name} (${d.entryCount} of ${d.capacityTeamEntries} places used)`
-                  : d.name,
-            }))}
+            options={divisions.map((d) => ({ value: d.id, label: placesUsed(d) }))}
             placeholder="Any division of the season"
             hint="A team waits only where no place is free. It keeps its order, holds no place and owes nothing."
           />

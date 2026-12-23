@@ -298,48 +298,52 @@ export const RuleSetContentSchema = z
   })
   .superRefine((c, ctx) => {
     if (c.rosterMin > c.rosterMax) {
-      ctx.addIssue({ code: 'custom', path: ['rosterMin'], message: 'rosterMin exceeds rosterMax' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rosterMin'],
+        message: 'The roster minimum cannot be more than the roster maximum',
+      });
     }
     if (c.minimumPlayers > c.playersOnField) {
       ctx.addIssue({
         code: 'custom',
         path: ['minimumPlayers'],
-        message: 'minimumPlayers cannot exceed playersOnField',
+        message: 'The minimum to play cannot be more than the players on the field',
       });
     }
     if (c.rosterMin < c.minimumPlayers) {
       ctx.addIssue({
         code: 'custom',
         path: ['rosterMin'],
-        message: 'rosterMin cannot be below minimumPlayers',
+        message: 'The roster minimum cannot be less than the minimum players to play',
       });
     }
     if (c.forfeit.minimumPlayersToStart > c.playersOnField) {
       ctx.addIssue({
         code: 'custom',
         path: ['forfeit', 'minimumPlayersToStart'],
-        message: 'minimumPlayersToStart cannot exceed playersOnField',
+        message: 'The players needed to start cannot be more than the players on the field',
       });
     }
     if (!c.drawsAllowed && !c.overtime.enabled && !c.shootout.enabled) {
       ctx.addIssue({
         code: 'custom',
         path: ['drawsAllowed'],
-        message: 'when draws are not allowed, overtime or a shootout must decide the match',
+        message: 'When draws are not allowed, overtime or a shootout must decide the match',
       });
     }
     if (c.tiebreak?.playoff === 'shootout' && !c.shootout.enabled) {
       ctx.addIssue({
         code: 'custom',
         path: ['tiebreak', 'playoff'],
-        message: 'a shootout decides drawn playoff games only when shootouts are enabled',
+        message: 'A shootout decides drawn playoff games only when shootouts are allowed',
       });
     }
     if (new Set(c.tiebreakers).size !== c.tiebreakers.length) {
       ctx.addIssue({
         code: 'custom',
         path: ['tiebreakers'],
-        message: 'tiebreakers must be unique',
+        message: 'Each tiebreaker can be used once',
       });
     }
   })
@@ -798,6 +802,15 @@ export const ApproveTeamEntryBody = withCommandMeta({
   .extend({ expectedRevision: Revision })
   .openapi('ApproveTeamEntryRequest');
 export type ApproveTeamEntryInput = z.infer<typeof ApproveTeamEntryBody>;
+
+/**
+ * `POST /v1/team-entries/{id}/division`: an approved team gets its division, or moves to another
+ * one (SPK-COMP-004). A move says why.
+ */
+export const PlaceTeamEntryBody = withCommandMeta({ divisionId: z.uuid() })
+  .extend({ expectedRevision: Revision })
+  .openapi('PlaceTeamEntryRequest');
+export type PlaceTeamEntryInput = z.infer<typeof PlaceTeamEntryBody>;
 
 export const RejectTeamEntryBody = withCommandMeta({})
   .extend({ expectedRevision: Revision, reason: Reason })
@@ -1622,6 +1635,14 @@ command(
   '/team-entries/{id}/approve',
   'Approve an entry and place it (SPK-COMP-004)',
   ApproveTeamEntryBody,
+  TeamEntrySchema,
+  200,
+);
+command(
+  'post',
+  '/team-entries/{id}/division',
+  'Place an approved entry in a division, or move it to another one (SPK-COMP-004)',
+  PlaceTeamEntryBody,
   TeamEntrySchema,
   200,
 );

@@ -143,7 +143,12 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
         'GET /rule-sets': ok([ruleSet()]),
         'POST /rule-sets': fail(400, 'VALIDATION_FAILED', 'correct_input', {
           message: 'Request validation failed.',
-          details: [{ path: 'content.rosterMin', message: 'rosterMin exceeds rosterMax' }],
+          details: [
+            {
+              path: 'content.rosterMin',
+              message: 'The roster minimum cannot be more than the roster maximum',
+            },
+          ],
         }),
       },
     });
@@ -152,7 +157,10 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
     const form = screen.getByRole('form', { name: 'New version of Indoor 6v6' });
     await user.click(within(form).getByRole('button', { name: 'Save version 2' }));
     await waitFor(() =>
-      expect(within(form).getAllByText('rosterMin exceeds rosterMax').length).toBeGreaterThan(0),
+      expect(
+        within(form).getAllByText('The roster minimum cannot be more than the roster maximum')
+          .length,
+      ).toBeGreaterThan(0),
     );
     expect(within(form).getByLabelText(/^Roster minimum/)).toHaveAttribute('aria-invalid', 'true');
     expect(getErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();

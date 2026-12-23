@@ -33,6 +33,7 @@ const specRoutes = {
   ...TEAM_ROUTES,
   'GET /fixture-specifications/{id}': ok(specification()),
   'GET /team-entries': ok(entries),
+  'GET /schedule-drafts/{id}': ok({ id: ID.draft, status: 'editing' }),
 };
 
 describe('SCR-S-09 FixtureGenerationScreen (SPK-FIX-001, SPK-FIX-003)', () => {
@@ -270,11 +271,11 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
       solverRun({ dryRun: false, scheduleDraftId: ID.draft, fixtureIds: [ID.fixture] }),
       false,
     );
-    expect(screen.getByText('Draft, not published')).toBeInTheDocument();
+    expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
     const run = screen.getByRole('region', { name: /^Solver run/ });
-    expect(within(run).getByRole('link', { name: 'Schedule' })).toHaveAttribute(
+    expect(within(run).getByRole('link', { name: 'Review and publish the draft' })).toHaveAttribute(
       'href',
-      '/schedule',
+      `/schedule/drafts/${ID.draft}`,
     );
     const post = app.fake.requests.find((r) => r.method === 'POST');
     expect(post?.body).toEqual({ dryRun: false });
@@ -401,6 +402,9 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     expect(
       await screen.findByText(/The 6 generated games of this division were never published/),
     ).toBeInTheDocument();
+    // one explanation, not a general failure above it
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(getErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Replace the unpublished schedule' }));
     expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
     const posts = app.fake.requests.filter((r) => r.method === 'POST');
@@ -477,6 +481,23 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     // The run keeps the rule-set version it ran under (SPK-FIX-004 input snapshot).
     expect(await screen.findByText('Indoor 6v6, version 1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to the specification' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['published', 'Published'],
+    ['discarded', 'Draft discarded'],
+  ])('SPK-FIX-005: an old run says its draft was %s', async (status, label) => {
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'GET /schedule-drafts/{id}': ok({ id: ID.draft, status }),
+        'GET /solver-runs/{id}': ok(solverRun({ dryRun: false, scheduleDraftId: ID.draft })),
+        'GET /rule-sets/{id}': ok(ruleSet()),
+      },
+    });
+    render(app.at(`/leagues/solver-runs/${ID.run}`));
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('Draft, not published')).not.toBeInTheDocument();
   });
 });
 
@@ -681,6 +702,10 @@ describe('SCR-S-09 changing a saved specification (CMP-12, SPK-FIX-001)', () => 
     await user.click(within(form).getByRole('button', { name: 'Save the changes' }));
     expect(await within(form).findByTestId('specification-in-use')).toHaveTextContent(
       /Publish or discard that draft/,
+    );
+    expect(within(form).getByRole('link', { name: 'that draft' })).toHaveAttribute(
+      'href',
+      `/schedule/drafts/${ID.draft}`,
     );
     expect(within(form).queryByText('This record changed')).toBeNull();
   });

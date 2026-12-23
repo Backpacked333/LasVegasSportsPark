@@ -148,6 +148,12 @@ function isInUse(error: ApiError | null): boolean {
   );
 }
 
+/** The open draft the refusal names. */
+function draftOf(error: ApiError | null): string | null {
+  const id = (error?.details as { scheduleDraftId?: unknown } | undefined)?.scheduleDraftId;
+  return typeof id === 'string' ? id : null;
+}
+
 function parseStartTimes(value: StartTimeDraft[]): { weekday: number; time: string }[] | null {
   const out: { weekday: number; time: string }[] = [];
   for (const slot of value) {
@@ -670,8 +676,13 @@ export function SpecificationForm({
         <section className="state" aria-live="polite" data-testid="specification-in-use">
           <StatusBadge tone="warning" label="Specification in use" />
           <p>
-            A schedule draft generated from this specification is still open. Publish or discard
-            that draft in Schedule first, or save these values as a new specification.
+            A schedule draft generated from this specification is still open. Publish or discard{' '}
+            {draftOf(command.error) ? (
+              <Link to={`/schedule/drafts/${draftOf(command.error)}`}>that draft</Link>
+            ) : (
+              'that draft in Schedule'
+            )}{' '}
+            first, or save these values as a new specification.
           </p>
           <ErrorReference error={{ code: 'INVALID_TRANSITION' }} detail="SPECIFICATION_IN_USE" />
         </section>

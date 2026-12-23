@@ -40,6 +40,7 @@ import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ErrorReference } from '../../ui/ErrorReference';
 import { SpecificationForm } from './FixtureGenerationScreen';
 import { SolverRunView } from './SolverRunView';
 
@@ -234,6 +235,11 @@ function MatchTheTeams({
   );
 }
 
+/** The refusal that says the division has games; it is explained by `DivisionHasGames` alone. */
+function hasGames(error: ApiError | null): boolean {
+  return (error?.details as { code?: unknown } | undefined)?.code === 'DIVISION_HAS_FIXTURES';
+}
+
 /**
  * SPK-FIX-002, SPK-FIX-005: the division already has games. Generated games that were never
  * published can give way to a new schedule, on the person's word; games that were published,
@@ -256,20 +262,23 @@ function DivisionHasGames({
     unpublishedCount?: unknown;
     scheduledCount?: unknown;
   };
-  if (details.code !== 'DIVISION_HAS_FIXTURES') return null;
+  if (!error || !hasGames(error)) return null;
   if (details.replaceable !== true) {
     return (
-      <div className="actions" data-code="DIVISION_HAS_FIXTURES">
+      <div className="actions" data-code="DIVISION_HAS_FIXTURES" aria-live="polite">
+        <StatusBadge tone="warning" label="This division has games" />
         <p className="caption">
           {String(details.scheduledCount)} games of this division were published, played or added by
           hand. A new schedule never replaces them. Move or cancel them one by one in{' '}
           <Link to={`/leagues/seasons/${spec.seasonId}/fixtures`}>the season&apos;s games</Link>.
         </p>
+        <ErrorReference error={error} />
       </div>
     );
   }
   return (
-    <div className="actions" data-code="DIVISION_HAS_FIXTURES">
+    <div className="actions" data-code="DIVISION_HAS_FIXTURES" aria-live="polite">
+      <StatusBadge tone="warning" label="This division has games" />
       <p className="caption">
         The {String(details.unpublishedCount)} generated games of this division were never
         published, so no team was told about them. If a new schedule is found, it replaces them and
@@ -278,6 +287,7 @@ function DivisionHasGames({
       <CommandButton busy={busy} onClick={onReplace}>
         Replace the unpublished schedule
       </CommandButton>
+      <ErrorReference error={error} />
     </div>
   );
 }
@@ -393,7 +403,9 @@ function GenerateForm({
             Searching for a proposal: up to {limitText}.
           </p>
         ) : null}
-        <CommandError error={generate.error} onRetry={() => submit()} />
+        {hasGames(generate.error) ? null : (
+          <CommandError error={generate.error} onRetry={() => submit()} />
+        )}
         <DivisionHasGames
           spec={spec}
           error={generate.error}
