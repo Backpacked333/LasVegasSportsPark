@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { createPgDatabase, type PgDatabaseOptions } from '../client';
+import { createPgDatabase } from '../client';
+import { readDatabaseConnection } from '../connection-options';
 import { migrateToLatest, migrationStatus } from '../migrate';
+import { failCommand } from './fail';
 
 /**
  * Applies the repository's migrations to DATABASE_URL (§4.1 versioned migrations).
@@ -10,27 +11,12 @@ import { migrateToLatest, migrationStatus } from '../migrate';
  *   pnpm db:migrate --dry-run    list what would be applied; apply nothing
  *
  * DATABASE_SSL (disable | require | verify-full) and DATABASE_SSL_CA_PATH configure transport
- * encryption when the connection string does not (§4.14).
+ * encryption (§4.14); a database on another host is refused without it (exit 2, nothing connects).
  */
 async function main(): Promise<void> {
-  const url = process.env['DATABASE_URL'];
-  if (!url) {
-    console.error('DATABASE_URL is required');
-    process.exit(2);
-  }
+  const connection = readDatabaseConnection(process.env);
   const args = new Set(process.argv.slice(2));
-  const ssl = process.env['DATABASE_SSL'] as PgDatabaseOptions['ssl'] | undefined;
-  if (ssl && !['disable', 'require', 'verify-full'].includes(ssl)) {
-    console.error('DATABASE_SSL must be disable, require or verify-full');
-    process.exit(2);
-  }
-  const caPath = process.env['DATABASE_SSL_CA_PATH'];
-  const { db, close } = createPgDatabase({
-    connectionString: url,
-    max: 2,
-    ...(ssl ? { ssl } : {}),
-    ...(caPath ? { sslCa: readFileSync(caPath, 'utf8') } : {}),
-  });
+  const { db, close } = createPgDatabase({ ...connection, max: 2 });
   try {
     if (args.has('--status')) {
       const status = await migrationStatus(db);
@@ -62,7 +48,4 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+main().catch(failCommand);

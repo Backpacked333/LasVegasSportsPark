@@ -1,19 +1,28 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
   recordRestore,
+  restoreBackup,
   RestoreRecordUnavailableError,
   verifyRestore,
   type BackupManifest,
 } from '../backup';
+import { parseBackupKey } from '../backup-crypto';
 import { createPgDatabase } from '../client';
+import { readDatabaseConnection } from '../connection-options';
+import { failCommand } from './fail';
 
 /**
  * Restores a backup taken by `db:backup` into TARGET_DATABASE_URL, verifies it against its
  * manifest and records the restore in the restored database (§5.8 recovery, SPK-AT-028; recovery
  * runbook §5.3).
  *
- *   TARGET_DATABASE_URL=... pnpm db:restore --in sportspark-2026-11-09.dump --operator <name>
+ *   TARGET_DATABASE_URL=... TARGET_DATABASE_SSL=require \\
+ *     pnpm db:restore --in sportspark-2026-11-09.dump --operator <name>
+ *
+ * TARGET_DATABASE_SSL and TARGET_DATABASE_SSL_CA_PATH default to DATABASE_SSL and
+ * DATABASE_SSL_CA_PATH; an encrypted file (`.enc`) needs the BACKUP_ENCRYPTION_KEY it was written
+ * with. The target is an empty database, or a managed one that holds only its provider's schemas:
+ * the application's tables must not be there yet.
  *
  * Restores in one transaction (pg_restore --single-transaction), then compares the applied
  * migrations and every table's row count with the manifest and the schema with this build's
@@ -27,39 +36,39 @@ import { createPgDatabase } from '../client';
  * resumes operation (POST /v1/recovery/resume).
  */
 async function main(): Promise<void> {
-  const url = process.env['TARGET_DATABASE_URL'];
   const inIndex = process.argv.indexOf('--in');
   const file = inIndex > 0 ? process.argv[inIndex + 1] : undefined;
   const operatorIndex = process.argv.indexOf('--operator');
   const operator =
     (operatorIndex > 0 ? process.argv[operatorIndex + 1] : undefined) ??
     process.env['RESTORE_OPERATOR'];
-  if (!url || !file || !operator?.trim()) {
+  if (!process.env['TARGET_DATABASE_URL'] || !file || !operator?.trim()) {
     console.error(
-      'usage: TARGET_DATABASE_URL=... db:restore --in <file.dump> --operator <name> (or RESTORE_OPERATOR=<name>)',
+      'usage: TARGET_DATABASE_URL=... TARGET_DATABASE_SSL=... db:restore --in <file.dump> --operator <name> (or RESTORE_OPERATOR=<name>)',
     );
     process.exit(2);
   }
   const manifest = JSON.parse(readFileSync(`${file}.manifest.json`, 'utf8')) as BackupManifest;
-  const restore = spawnSync(
-    'pg_restore',
-    [
-      '--single-transaction',
-      '--exit-on-error',
-      '--no-owner',
-      '--no-privileges',
-      '--dbname',
-      url,
-      file,
-    ],
-    { stdio: 'inherit' },
+  const env = process.env;
+  const connection = readDatabaseConnection(
+    {
+      ...env,
+      TARGET_DATABASE_SSL: env['TARGET_DATABASE_SSL'] || env['DATABASE_SSL'],
+      TARGET_DATABASE_SSL_CA_PATH:
+        env['TARGET_DATABASE_SSL_CA_PATH'] || env['DATABASE_SSL_CA_PATH'],
+    },
+    {
+      urlVariable: 'TARGET_DATABASE_URL',
+      sslVariable: 'TARGET_DATABASE_SSL',
+      caVariable: 'TARGET_DATABASE_SSL_CA_PATH',
+    },
   );
-  if (restore.status !== 0) {
-    console.error(`pg_restore failed (${restore.error?.message ?? `exit ${restore.status}`})`);
-    process.exit(1);
-  }
-  const { db, close } = createPgDatabase({ connectionString: url, max: 1 });
+  const key = env['BACKUP_ENCRYPTION_KEY']
+    ? parseBackupKey(env['BACKUP_ENCRYPTION_KEY'])
+    : undefined;
+  const { db, close } = createPgDatabase({ ...connection, max: 1 });
   try {
+    await restoreBackup(db, connection, { file, manifest, ...(key ? { key } : {}) });
     const result = await verifyRestore(db, manifest);
     console.warn(JSON.stringify(result, null, 2));
     if (result.faithful) {
@@ -96,7 +105,4 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+main().catch(failCommand);
