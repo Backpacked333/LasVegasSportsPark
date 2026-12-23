@@ -132,6 +132,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     'GET /me/permissions': mePermissions(),
     'GET /facilities': facilityDirectoryOf(),
     'GET /today': todayFeed(),
+    'GET /me/inbox/unread-count': { status: 200, body: { unread: 0, capped: false, cap: 99 } },
     ...options.routes,
   });
   onlineManager.setOnline(options.online !== false);
