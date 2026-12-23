@@ -83,7 +83,7 @@ function describe(result: BootstrapResult): string {
     '',
     result.dryRun
       ? 'Dry run: nothing was changed.'
-      : 'Done. Sign in to the staff dashboard as the administrator, then continue under Admin.',
+      : 'Done. Sign in to the staff dashboard as the administrator, then continue under Administration.',
   );
   return lines.join('\n');
 }

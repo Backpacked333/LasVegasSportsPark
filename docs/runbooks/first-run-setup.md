@@ -1,9 +1,10 @@
 # First-run setup
 
-**Status (§6.7):** the command and every step below it are **Verified** in tests on an empty
-migrated database with `NODE_ENV=production` and managed identity
-(`apps/api/src/cli/__tests__/bootstrap.spec.ts`). It has not run on a real deployment, because the
-host is not chosen yet.
+**Status (§6.7):** the command, and the path from it to a published program and league, are
+**Verified** in tests on an empty migrated database with `NODE_ENV=production` and managed identity
+(`apps/api/src/cli/__tests__/bootstrap.spec.ts`,
+`apps/api/src/__tests__/journeys/first-run-to-published.spec.ts`). Neither has run on a real
+deployment, because the host is not chosen yet.
 
 An empty production database has no organization, no facility and nobody who may sign in. This
 command creates all three. Run it once, after the first migration and before anyone uses the
@@ -57,14 +58,23 @@ general manager, program manager, league manager and finance operator.
 
 Sign in to the staff dashboard as the administrator, then in this order:
 
-1. **Admin, Accounts and roles:** add the rest of the staff.
-2. **Schedule, Spaces:** add the fields, their halves if you rent them separately, and the opening
-   hours.
-3. **Admin, Capabilities:** turn on what the pilot uses. Liability waivers must be on before a waiver
-   can be written.
-4. **Programs, Policies:** write and approve who may register, the cancellation terms and the
-   waiver. The waiver wording must be the text your lawyer or insurer approved.
-5. **Programs:** create the program, its offering, its price and its sessions, then publish it and
-   open registration.
-6. **Leagues:** create the competition and season, and choose the registration offering whose
-   waivers its players sign.
+1. **Administration, Accounts and roles:** give the rest of the staff their roles. A role is given to
+   a person who already has an account, so each of them signs in and registers first.
+2. **Schedule, Resource inventory:** add the fields, their halves if you use them separately, and the
+   operating hours.
+3. **Administration, Capability switches:** turn on what the pilot uses. Liability waivers must be on
+   before a waiver can be written.
+4. **Programs, Policies and waivers:** approve the ready-made rule about who may register or write
+   your own, then write and approve the cancellation terms and the waiver. The waiver wording must be
+   the text your lawyer or insurer approved.
+5. **Programs:** create the program and its offering, then its price, the waivers it requires and its
+   sessions. A session holds its field as soon as it is added. "Publication and registration" says
+   what is missing, publishes the offering and opens registration. "Assign a coach" gives one person
+   every upcoming session.
+6. **Leagues:** enter the rule set, create the competition and the season, then choose the offering
+   its teams register through. That offering has the kind "Season participation" and counts team
+   entries.
+
+**Programs, What a registration gives** lists the two ready-made choices an offering uses: a place in
+a class or camp, and a team place in a league. The facility's name and address are corrected under
+**Administration, Integrations and settings**.

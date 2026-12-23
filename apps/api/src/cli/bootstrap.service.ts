@@ -432,7 +432,7 @@ class BootstrapRun {
 
     if (administrators.length > 0 && !this.options.addAdmin) {
       throw new BootstrapRefused(
-        `The organization already has ${administrators.length === 1 ? 'an administrator' : `${administrators.length} administrators`}. They add more people under Admin, Accounts and roles; pass --add-admin only if none of them can sign in.`,
+        `The organization already has ${administrators.length === 1 ? 'an administrator' : `${administrators.length} administrators`}. They add more people under Administration, Accounts and roles; pass --add-admin only if none of them can sign in.`,
       );
     }
 
