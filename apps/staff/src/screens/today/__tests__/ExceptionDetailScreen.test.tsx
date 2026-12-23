@@ -20,6 +20,7 @@ import {
   operationalException,
   paymentAttempt,
 } from './fixtures';
+import { cashTender } from '../../../features/registration-finance/__tests__/fixtures';
 import { findErrorCode, queryErrorCode } from '../../../testing/error-code';
 
 const BOOKING_ID = '0192f1a0-0000-7000-8000-0000000000f1';
@@ -649,5 +650,167 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     const audit = await screen.findByRole('region', { name: 'Audit history' });
     await user.click(within(audit).getByRole('button', { name: 'Show audit history' }));
     expect(await within(audit).findByText('Not available')).toBeInTheDocument();
+  });
+
+  describe('settling a canceled or changed place (SPK-REG-010)', () => {
+    const FROM = '0192f1a0-0000-7000-8000-00000000fc01';
+    const TO = '0192f1a0-0000-7000-8000-00000000fc02';
+    const ORDER = '0192f1a0-0000-7000-8000-00000000fc03';
+    const PAYER = '0192f1a0-0000-7000-8000-00000000fc04';
+    const people = {
+      status: 200,
+      body: { id: PAYER, kind: 'adult', givenName: 'Dana', familyName: 'Ortiz' },
+    };
+    const transfer = {
+      category: 'enrollment.transfer_consequence_pending',
+      title: 'Transfer accepted with a charge of USD 30.00 to settle',
+      affected: { type: 'enrollment', id: FROM },
+      details: {
+        consequence: { kind: 'charge', amountMinor: 3000, currency: 'USD' },
+        fromEnrollmentId: FROM,
+        toEnrollmentId: TO,
+        orderRef: ORDER,
+        payerPersonId: PAYER,
+      },
+    };
+
+    it('SPK-PAY-004: charges the price difference to the payer, filled in, and resolves the follow-up', async () => {
+      const user = userEvent.setup();
+      let resolved = false;
+      const app = createTestApp({
+        routes: {
+          'GET /me/permissions': mePermissions({ actions: ['finance.manage_obligations'] }),
+          'GET /exceptions/{id}': () =>
+            fakeResponse(
+              200,
+              operationalException({
+                ...transfer,
+                ...(resolved ? { status: 'resolved', revision: 5, nextActions: [] } : {}),
+              }),
+            ),
+          'GET /people/{id}': people,
+          'GET /enrollments/{id}': {
+            status: 200,
+            body: { id: TO, offering: { id: ORDER, name: 'Kickers plus' } },
+          },
+          'POST /obligations': {
+            status: 201,
+            body: {
+              id: '0192f1a0-0000-7000-8000-00000000fc05',
+              totals: { amountMinor: 3000, currency: 'USD' },
+            },
+          },
+          'POST /exceptions/{id}/resolve': () => {
+            resolved = true;
+            return fakeResponse(200, operationalException({ status: 'resolved', revision: 5 }));
+          },
+        },
+      });
+      render(app.at(PATH));
+      const form = await screen.findByRole('form', { name: 'Add a charge' });
+      const f = within(form);
+      expect(f.getByLabelText(/^Amount/)).toHaveValue('30.00');
+      expect(f.getByLabelText(/^What it is for/)).toHaveValue(
+        'Price difference: change to Kickers plus',
+      );
+      await user.type(f.getByLabelText(/^Last day to pay/), '2026-11-02');
+      await user.click(f.getByRole('button', { name: 'Add the charge' }));
+      expect(await screen.findByText('This follow-up is resolved')).toBeInTheDocument();
+      expect(screen.getByText('Charged $30.00')).toBeInTheDocument();
+      expect(app.fake.requests.find((r) => r.route === '/obligations')?.body).toEqual({
+        debtor: { kind: 'person', personId: PAYER },
+        mode: 'individual',
+        responsiblePayerPersonId: PAYER,
+        amountMinor: 3000,
+        currency: 'USD',
+        dueAt: '2026-11-03T07:59:00.000Z',
+        description: 'Price difference: change to Kickers plus',
+        // One charge for one change: the API refuses a second one for the same new place.
+        source: { kind: 'manual', id: TO },
+      });
+      expect(app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve')?.body).toEqual({
+        expectedRevision: 4,
+        reason: expect.stringMatching(/^Charged \$30\.00 to the family/),
+      });
+    });
+
+    it('a change already charged says so and charges nothing again; without the permission no form is shown', async () => {
+      const user = userEvent.setup();
+      const shared = {
+        'GET /exceptions/{id}': { status: 200, body: operationalException(transfer) },
+        'GET /people/{id}': people,
+        'GET /enrollments/{id}': { status: 200, body: { id: TO, offering: null } },
+      };
+      const app = createTestApp({
+        routes: {
+          ...shared,
+          'GET /me/permissions': mePermissions({ actions: ['finance.manage_obligations'] }),
+          'POST /obligations': () =>
+            fakeResponse(
+              409,
+              apiErrorBody('RESOURCE_CONFLICT', { details: { code: 'DUPLICATE_OBLIGATION' } }),
+            ),
+        },
+      });
+      const { unmount } = render(app.at(PATH));
+      const f = within(await screen.findByRole('form', { name: 'Add a charge' }));
+      await user.type(f.getByLabelText(/^Last day to pay/), '2026-11-02');
+      await user.click(f.getByRole('button', { name: 'Add the charge' }));
+      expect(await screen.findByText('This is already charged')).toBeInTheDocument();
+      expect(app.fake.requests.some((r) => r.route === '/exceptions/{id}/resolve')).toBe(false);
+      unmount();
+      const other = createTestApp({ routes: shared });
+      render(other.at(PATH));
+      await screen.findByRole('button', { name: 'Acknowledge' });
+      expect(screen.queryByRole('form', { name: 'Add a charge' })).toBeNull();
+    });
+
+    it('SPK-PAY-008: money for a canceled place goes back from the payment taken at the desk', async () => {
+      const user = userEvent.setup();
+      const app = createTestApp({
+        routes: {
+          'GET /me/permissions': mePermissions({
+            actions: ['finance.read_tenders', 'finance.refund'],
+          }),
+          'GET /exceptions/{id}': {
+            status: 200,
+            body: operationalException({
+              category: 'enrollment.cancellation_consequence_pending',
+              affected: { type: 'enrollment', id: FROM },
+              details: {
+                consequence: { kind: 'refund', amountMinor: 9000, currency: 'USD' },
+                enrollmentId: FROM,
+                orderRef: ORDER,
+                payerPersonId: PAYER,
+              },
+            }),
+          },
+          'GET /people/{id}': people,
+          'GET /cash-tenders': {
+            status: 200,
+            body: {
+              items: [
+                cashTender({ amountMinor: 12000, refundableMinor: 12000, obligationId: null }),
+              ],
+              nextCursor: null,
+            },
+          },
+          'POST /cash-tenders/{id}/refunds': { status: 201, body: cashTender() },
+        },
+      });
+      render(app.at(PATH));
+      expect(await screen.findByText(/\$90\.00 goes back to the family/)).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Return money' }));
+      const f = within(screen.getByRole('form', { name: 'Return money' }));
+      expect(f.getByLabelText(/^Amount to return/)).toHaveValue('90.00');
+      await user.type(f.getByLabelText(/^Reason/), 'Canceled in time');
+      await user.click(f.getByRole('button', { name: 'Record the money returned' }));
+      expect(await screen.findByText('$90.00 recorded as handed back.')).toBeInTheDocument();
+      const post = app.fake.requests.find((r) => r.route === '/cash-tenders/{id}/refunds');
+      expect(post?.body).toMatchObject({ amountMinor: 9000, settlesEnrollmentId: FROM });
+      expect(app.fake.requests.find((r) => r.route === '/cash-tenders')?.query).toMatchObject({
+        orderId: ORDER,
+      });
+    });
   });
 });

@@ -143,10 +143,8 @@ describe('SCR-S-35 ObligationsScreen', () => {
       screen.getByText(/Participation consequences are evaluated separately/),
     ).toBeInTheDocument();
     expect(screen.getByText('3 attempts, every 24 hours')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Record a cash or external tender/ })).toHaveAttribute(
-      'href',
-      `/finance/reconciliation?obligation=${OBLIGATION_ID}`,
-    );
+    // Without the permission to record money, no payment form is offered (SPK-PAY-012).
+    expect(screen.queryByRole('form', { name: 'Take a payment' })).toBeNull();
   });
 
   it('lists team contributions without copying the debt, and a recovery-required order with its owner', async () => {

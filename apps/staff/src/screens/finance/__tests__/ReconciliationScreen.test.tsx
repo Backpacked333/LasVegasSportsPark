@@ -1,17 +1,19 @@
 /**
  * SCR-S-38 reconciliation (SPK-PAY-010, SPK-PAY-011, SPK-PAY-012, SPK-REPORT-002, DEC-009,
  * DEC-022): categories kept apart and never netted, payment volume not shown as revenue, the
- * append-only subledger, a settlement discrepancy raised to its owner, a cash tender with
- * evidence, an empty period, and the permission restriction.
+ * append-only subledger, a settlement discrepancy raised to its owner, the desk count by kind of
+ * payment with a recount and an accepted difference, an empty period, and the permission
+ * restriction.
  */
-import type { FakeHandler } from '@sportspark/api-client/testing';
+import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import {
-  OBLIGATION_ID,
   apiError,
+  cashTender,
+  nameRoutes,
   ok,
   reconciliationReport,
 } from '../../../features/registration-finance/__tests__/fixtures';
@@ -37,7 +39,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       'Credits',
       'Processor fees',
       'Disputes',
-      'Cash',
+      'Taken at the desk',
     ]) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
@@ -47,6 +49,12 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     const settlements = screen.getByRole('list', { name: 'Settlements' });
     expect(within(settlements).getByText('discrepancy')).toBeInTheDocument();
     expect(within(settlements).getByText(/difference -\$5\.00/)).toBeInTheDocument();
+    // SPK-PAY-011: each kind of payment on its own line, in the report and in a stored count.
+    const kinds = screen.getByRole('list', { name: 'Desk payments by payment method' });
+    expect(kinds).toHaveTextContent('Cashtaken $60.00 · back $10.00 · not counted $50.00');
+    expect(
+      within(settlements).getByRole('table', { name: 'Count by payment method' }),
+    ).toHaveTextContent('$5.00 missing');
     const ledger = screen.getByRole('table', { name: 'Subledger balances' });
     expect(within(ledger).getByText('Deferred revenue')).toBeInTheDocument();
     expect(within(ledger).getByText('-$375.00')).toBeInTheDocument();
@@ -94,7 +102,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     expect(await screen.findByRole('heading', { name: 'No movements' })).toBeInTheDocument();
   });
 
-  it('records a cash drawer count; a discrepancy goes to the finance operator queue without netting', async () => {
+  it('SPK-PAY-011: counts cash, checks and the card terminal each on its own line, for the facility day', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
@@ -102,30 +110,81 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       }),
     });
     render(app.at('/finance/reconciliation'));
-    await user.click(await screen.findByText('Record a settlement or cash drawer count'));
-    const form = screen.getByRole('form', { name: 'Record a settlement or cash drawer count' });
+    const form = await screen.findByRole('form', { name: 'Count the desk' });
     const f = within(form);
-    await user.selectOptions(f.getByLabelText(/^What is reconciled/), 'cash_drawer');
     await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    // The day at the facility is filled in; one day is the usual count.
+    expect(f.getByLabelText(/^First day/)).toHaveValue('2026-10-24');
+    expect(f.getByLabelText(/^Last day/)).toHaveValue('2026-10-24');
+    await user.clear(f.getByLabelText(/^First day/));
     await user.type(f.getByLabelText(/^First day/), '2026-10-23');
-    await user.type(f.getByLabelText(/^Last day/), '2026-10-23');
-    await user.type(f.getByLabelText(/^Settlement currency/), 'USD');
-    await user.type(f.getByLabelText(/^Reported total/), '120.00');
-    await user.click(f.getByRole('button', { name: 'Reconcile' }));
-    expect(await f.findByText(/never netted against other differences/)).toBeInTheDocument();
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    expect(f.getAllByText('Enter what you counted; 0 when there is none.')).toHaveLength(3);
+    expect(app.fake.requests.some((r) => r.route === '/settlement-reconciliations')).toBe(false);
+    await user.type(f.getByLabelText(/^Cash in the drawer/), '45');
+    await user.type(f.getByLabelText(/^Checks/), '0');
+    await user.type(f.getByLabelText(/^Card terminal total/), '75.00');
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    const table = await f.findByRole('table', { name: 'Count by payment method' });
+    const [, cash, check, terminal] = within(table).getAllByRole('row');
+    expect(cash).toHaveTextContent(/Cash.*2.*\$50\.00.*\$45\.00.*\$5\.00 missing/);
+    expect(cash).toHaveTextContent('after $10.00 taken off or handed back');
+    expect(check).toHaveTextContent(/Matches/);
+    expect(terminal).toHaveTextContent(/Card on our own terminal.*\$75\.00.*Matches/);
+    expect(f.getByText('The count does not match')).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/settlement-reconciliations')?.body).toEqual({
       kind: 'cash_drawer',
+      facilityId: FACILITY_A,
       // SPK-SCHED-008: the facility's local day (America/Los_Angeles, PDT), not a UTC day.
       periodStart: '2026-10-23T07:00:00.000Z',
       periodEnd: '2026-10-24T07:00:00.000Z',
       currency: 'USD',
-      reportedMinor: 12000,
-      facilityId: FACILITY_A,
+      counted: { cash: 4500, check: 0, external_terminal: 7500 },
     });
-    expect(f.getByLabelText(/^First day \(facility time, America\/Los_Angeles\)/)).toBeVisible();
   });
 
-  it('SPK-SCHED-008: a cash drawer day across the daylight-saving change is the facility day (25 hours)', async () => {
+  it('SPK-PAY-011: a count that does not match is counted again, or accepted with a reason', async () => {
+    const user = userEvent.setup();
+    const first = reconciliationReport().settlements[0]!;
+    let sent = 0;
+    const app = createTestApp({
+      routes: routes({
+        'POST /settlement-reconciliations': (request) => {
+          sent += 1;
+          const body = request.body as { acceptDifference?: boolean; reason?: string };
+          return fakeResponse(201, {
+            ...first,
+            supersedesId: sent > 1 ? first.id : null,
+            acceptedReason: body.acceptDifference ? body.reason : null,
+          });
+        },
+      }),
+    });
+    render(app.at('/finance/reconciliation'));
+    const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
+    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await user.type(f.getByLabelText(/^Cash in the drawer/), '45');
+    await user.type(f.getByLabelText(/^Checks/), '0');
+    await user.type(f.getByLabelText(/^Card terminal total/), '75');
+    expect(f.queryByRole('button', { name: 'Accept the difference' })).toBeNull();
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    await user.click(await f.findByRole('button', { name: 'Send the new count' }));
+    expect(await f.findByText('This count replaces the one before it.')).toBeInTheDocument();
+    await user.click(f.getByRole('button', { name: 'Accept the difference' }));
+    await user.click(f.getByRole('button', { name: 'Accept the difference' }));
+    expect(f.getByText('Say why the difference is accepted.')).toBeInTheDocument();
+    await user.type(f.getByLabelText(/^Why the difference is accepted/), 'Wrong change given');
+    await user.click(f.getByRole('button', { name: 'Accept the difference' }));
+    expect(await f.findByText('Difference accepted')).toBeInTheDocument();
+    expect(f.queryByRole('button', { name: 'Accept the difference' })).toBeNull();
+    const bodies = app.fake.requests
+      .filter((r) => r.route === '/settlement-reconciliations')
+      .map((r) => r.body as Record<string, unknown>);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).toMatchObject({ acceptDifference: true, reason: 'Wrong change given' });
+  });
+
+  it('SPK-SCHED-008: a desk day across the daylight-saving change is the facility day (25 hours)', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
@@ -133,16 +192,13 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       }),
     });
     render(app.at('/finance/reconciliation'));
-    await user.click(await screen.findByText('Record a settlement or cash drawer count'));
-    const form = screen.getByRole('form', { name: 'Record a settlement or cash drawer count' });
-    const f = within(form);
-    await user.selectOptions(f.getByLabelText(/^What is reconciled/), 'cash_drawer');
+    const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
     await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await user.clear(f.getByLabelText(/^First day/));
     await user.type(f.getByLabelText(/^First day/), '2026-11-01');
-    await user.type(f.getByLabelText(/^Last day/), '2026-11-01');
-    await user.type(f.getByLabelText(/^Settlement currency/), 'USD');
-    await user.type(f.getByLabelText(/^Reported total/), '120.00');
-    await user.click(f.getByRole('button', { name: 'Reconcile' }));
+    for (const label of [/^Cash in the drawer/, /^Checks/, /^Card terminal total/])
+      await user.type(f.getByLabelText(label), '0');
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
     await waitFor(() =>
       expect(
         app.fake.requests.find((r) => r.route === '/settlement-reconciliations')?.body,
@@ -153,55 +209,63 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     );
   });
 
-  it('SPK-PAY-012: records a cash tender with evidence against the obligation it came from', async () => {
+  it('SPK-PAY-012: lists the payments of the days being counted, to find a wrong entry', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
-        'POST /cash-tenders': ok(
-          {
-            id: '0192f1a0-0000-7000-8000-000000001401',
-            facilityId: FACILITY_A,
-            tenderKind: 'cash',
-            payerPersonId: '0192f1a0-0000-7000-8000-000000000302',
-            amountMinor: 7500,
-            currency: 'USD',
-            obligationId: OBLIGATION_ID,
-            checkoutId: null,
-            evidence: { reference: 'R-77' },
-            recordedByPersonId: '0192f1a0-0000-7000-8000-000000000303',
-            recordedAt: '2026-10-24T12:00:00.000Z',
-            status: 'recorded',
-            reconciliationId: null,
-            receipt: null,
-            overpaymentCreditId: null,
-          },
-          201,
-        ),
+        ...nameRoutes(),
+        'GET /me/permissions': mePermissions({
+          actions: ['finance.reconcile', 'finance.read_tenders', 'finance.void_tender'],
+        }),
+        'GET /cash-tenders': ok({
+          items: [cashTender({ tenderKind: 'check', evidence: { reference: '1043' } })],
+          nextCursor: null,
+        }),
       }),
     });
-    render(app.at(`/finance/reconciliation?obligation=${OBLIGATION_ID}`));
-    const form = await screen.findByRole('form', { name: 'Record a cash or external tender' });
-    const f = within(form);
-    expect(f.getByLabelText(/^Obligation reference/)).toHaveValue(OBLIGATION_ID);
-    expectDecisions(document.body, 'DEC-009');
-    await user.click(f.getByRole('button', { name: 'Record the tender' }));
-    expect(f.getByText('Enter the evidence reference.')).toBeInTheDocument();
-    await user.selectOptions(await f.findByLabelText(/^Tender facility/), FACILITY_A);
-    await user.type(f.getByLabelText(/^Tender amount/), '75');
-    await user.type(f.getByLabelText(/^Tender currency/), 'USD');
-    await user.type(f.getByLabelText(/^Evidence reference/), 'R-77');
-    await user.click(f.getByRole('button', { name: 'Record the tender' }));
-    expect(await f.findByText(/Tender recorded: \$75\.00/)).toBeInTheDocument();
-    await waitFor(() =>
-      expect(app.fake.requests.find((r) => r.route === '/cash-tenders')?.body).toEqual({
-        obligationId: OBLIGATION_ID,
-        facilityId: FACILITY_A,
-        tenderKind: 'cash',
-        amountMinor: 7500,
-        currency: 'USD',
-        evidence: { reference: 'R-77' },
-      }),
-    );
+    render(app.at('/finance/reconciliation'));
+    const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
+    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    const list = await screen.findByRole('list', { name: 'Payments taken in these days' });
+    expect(list).toHaveTextContent('$75.00 · Check, number 1043');
+    expect(within(list).getByRole('button', { name: 'Entered by mistake' })).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/cash-tenders')?.query).toMatchObject({
+      facilityId: FACILITY_A,
+      from: '2026-10-24T07:00:00.000Z',
+      to: '2026-10-25T07:00:00.000Z',
+    });
+  });
+
+  it('records a card processor settlement in UTC days', async () => {
+    const user = userEvent.setup();
+    const settled = {
+      ...reconciliationReport().settlements[0]!,
+      kind: 'processor_settlement',
+      provider: 'fake',
+      facilityId: null,
+      kinds: null,
+    };
+    const app = createTestApp({
+      routes: routes({ 'POST /settlement-reconciliations': ok(settled, 201) }),
+    });
+    render(app.at('/finance/reconciliation'));
+    await user.click(await screen.findByText('Record a card processor settlement'));
+    const f = within(screen.getByRole('form', { name: 'Record a card processor settlement' }));
+    await user.type(f.getByLabelText(/^Processor/), 'fake');
+    await user.type(f.getByLabelText(/^First day \(UTC\)/), '2026-10-23');
+    await user.type(f.getByLabelText(/^Last day \(UTC\)/), '2026-10-23');
+    await user.type(f.getByLabelText(/^Settlement currency/), 'USD');
+    await user.type(f.getByLabelText(/^Reported total/), '120.00');
+    await user.click(f.getByRole('button', { name: 'Reconcile' }));
+    expect(await f.findByText(/never netted against other differences/)).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/settlement-reconciliations')?.body).toEqual({
+      kind: 'processor_settlement',
+      periodStart: '2026-10-23T00:00:00.000Z',
+      periodEnd: '2026-10-24T00:00:00.000Z',
+      currency: 'USD',
+      reportedMinor: 12000,
+      provider: 'fake',
+    });
   });
 
   it('shows a report the viewer may not read as not available', async () => {

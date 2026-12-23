@@ -19,7 +19,7 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError, fieldErrorsOf } from './CommandError';
 import { SelectField, TextField } from './fields';
-import { formatMoney, localToInstant, minorDigits, parseMoneyInput } from './format';
+import { amountText, formatMoney, localToInstant, parseMoneyInput } from './format';
 import { OfflineCaption, useOnline } from './offline';
 import { PERSON_REFERENCE, PersonReferenceField } from './PersonSearch';
 import { LockedNote, outcomePending, useSameRequest } from './sameRequest';
@@ -47,12 +47,6 @@ export interface ChargeFormProps {
 /** Whether the signed-in person may charge at all (a button that cannot work is absent). */
 export function useMayCharge(): boolean {
   return usePermissions().isPermitted('finance.manage_obligations') === true;
-}
-
-/** "125.00" for a prefilled amount. */
-function amountText(minor: number, currency: string): string {
-  const digits = minorDigits(currency);
-  return (minor / 10 ** digits).toFixed(digits);
 }
 
 export function isDuplicateCharge(error: ApiError | null | undefined): boolean {

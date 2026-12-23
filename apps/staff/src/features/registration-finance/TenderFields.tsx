@@ -8,7 +8,7 @@
  * cash may name a paper receipt.
  */
 import type { Schema } from '@sportspark/api-client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useOperatingFacility } from '../operations/context';
 import { useFacilities } from './facilities';
 import { SelectField, TextArea, TextField } from './fields';
@@ -106,21 +106,57 @@ export function useTender(preferredFacilityId?: string | null) {
 
 export type Tender = ReturnType<typeof useTender>;
 
-export function TenderFields({ tender }: { tender: Tender }) {
+/** The three ways to pay as one row of large buttons, for the front desk tablet. */
+function TenderKindButtons({ tender }: { tender: Tender }) {
+  const name = useId();
+  const { errors } = tender;
+  return (
+    <fieldset
+      className="rf-tender-kinds"
+      aria-describedby={errors.kind ? `${name}-error` : undefined}
+    >
+      <legend>Payment method</legend>
+      <div className="rf-tender-row">
+        {Object.entries(TENDER_KIND).map(([value, label]) => (
+          <label key={value} data-chosen={tender.kind === value || undefined}>
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              checked={tender.kind === value}
+              onChange={() => tender.setKind(value as TenderKind)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {errors.kind ? (
+        <span className="rf-error" id={`${name}-error`}>
+          {errors.kind}
+        </span>
+      ) : null}
+    </fieldset>
+  );
+}
+
+export function TenderFields({ tender, buttons = false }: { tender: Tender; buttons?: boolean }) {
   const { kind, facilities, errors } = tender;
   const number = kind ? NUMBER[kind] : null;
   return (
     <>
+      {buttons ? <TenderKindButtons tender={tender} /> : null}
       <div className="rf-grid">
-        <SelectField
-          label="Payment method"
-          required
-          value={kind}
-          placeholder="Choose how it was paid"
-          onChange={(v) => tender.setKind(v as TenderKind | '')}
-          options={Object.entries(TENDER_KIND).map(([value, label]) => ({ value, label }))}
-          error={errors.kind}
-        />
+        {buttons ? null : (
+          <SelectField
+            label="Payment method"
+            required
+            value={kind}
+            placeholder="Choose how it was paid"
+            onChange={(v) => tender.setKind(v as TenderKind | '')}
+            options={Object.entries(TENDER_KIND).map(([value, label]) => ({ value, label }))}
+            error={errors.kind}
+          />
+        )}
         {facilities.length > 1 ? (
           <SelectField
             label="Facility"

@@ -16,6 +16,10 @@
  *   (`GET /v1/waitlist-settings`, PA-19, SPK-REG-013): where the queue offers a freed place by
  *   itself the screen says so and sends nothing; where that is off, or the rule cannot be read,
  *   ticking the box sends the staff offer (`POST /v1/waitlist-entries/{id}/offer`).
+ * - Paid at the desk: the request then names no card payment, so the desk payment of the place's
+ *   order is found (`GET /v1/cash-tenders?orderId=`) and the money goes back the way it came:
+ *   cash, a check from the complex, or the card on the terminal, recorded with its number
+ *   (`POST /v1/cash-tenders/{id}/refunds`), which also settles the cancellation's follow-up.
  * - Family credit: cancels the place and issues a credit for the amount (`POST /v1/credits`). The
  *   "+10%" bonus has no policy behind it: shown as proposed and not added.
  * - Change amount requires a note (the reason sent with the refund). Decline requires a note too.
@@ -33,6 +37,7 @@ import { nameOf, usePersonNames } from '../../../features/operations/context';
 import { CommandError } from '../../../features/operations/feedback';
 import { formatMoney, parseMinor } from '../../../features/operations/format';
 import { useOperatingFacility } from '../../../features/operations/context';
+import { HAND_BACK } from '../../../features/registration-finance/DeskPayments';
 import { Icon } from '../../../ui/Icon';
 import { StateView } from '../../../ui/StateView';
 import { DeskAvatar } from '../../arrival/desk/DeskAvatar';
@@ -46,6 +51,16 @@ export const MANAGER_REFUND_THRESHOLD_MINOR = 20_000;
 /** Proposed: the bonus a family credit would carry (not applied; no policy decides it). */
 export const CREDIT_BONUS_BASIS_POINTS = 1_000;
 const MANAGER_ROLES = ['general_manager', 'system_administrator'];
+
+/** Where money taken at the desk goes back to: the way it came (until DEC-009 says otherwise). */
+const DESK_TARGET: Record<Schema<'CashTenderKind'>, { choice: string; done: string }> = {
+  cash: { choice: 'In cash', done: 'in cash' },
+  check: { choice: 'With a check from us', done: 'with a check' },
+  external_terminal: {
+    choice: 'To the card, on our terminal',
+    done: 'to the card, on our terminal',
+  },
+};
 
 function relatedId(c: CaseDetail, type: string): string | null {
   return c.relatedRecords.find((r) => r.type === type)?.id ?? null;
@@ -106,6 +121,24 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     request: { path: { id: paymentId ?? '' } },
     enabled: paymentId !== null,
   });
+  // SPK-PAY-008, SPK-PAY-012: a place paid at the desk has no card payment; its order does have the
+  // payment taken there.
+  const orderId = enrollment.data?.orderRef ?? null;
+  const deskPayments = useApiQuery({
+    path: '/cash-tenders',
+    request: { query: { orderId: orderId ?? '', limit: 20 } },
+    enabled:
+      paymentId === null &&
+      orderId !== null &&
+      permissions.isPermitted('finance.read_tenders') === true,
+  });
+  const desk =
+    [...(deskPayments.data?.items ?? [])]
+      .filter((t) => (t.refundableMinor ?? 0) > 0)
+      .sort((a, b) => (b.refundableMinor ?? 0) - (a.refundableMinor ?? 0))[0] ?? null;
+  const looking =
+    paymentId === null &&
+    (enrollment.data === undefined ? enrollment.error === null : deskPayments.isFetching);
   const offeringId = preview.data?.existing.offeringId;
   const waitlist = useApiQuery({
     path: '/waitlist-entries',
@@ -136,6 +169,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
   const [changing, setChanging] = useState(false);
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
+  const [slip, setSlip] = useState('');
   const [declining, setDeclining] = useState(false);
   const [offerNext, setOfferNext] = useState(true);
   const [done, setDone] = useState<string | null>(null);
@@ -144,6 +178,8 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       ['api', '/cases/{id}'],
       ['api', '/credits'],
       ['api', '/refunds'],
+      ['api', '/cash-tenders'],
+      ['api', '/exceptions'],
     ],
   });
 
@@ -167,7 +203,11 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
   const resolved = request.status === 'resolved' || request.status === 'closed';
   const noteMissing = (changing || declining) && note.trim().length === 0;
   // The provider keeps the card's details; the payment says only that a card paid.
-  const card = 'the card';
+  const target = desk
+    ? DESK_TARGET[desk.tenderKind]
+    : { choice: 'To the card', done: 'to the card' };
+  const handBack = desk ? HAND_BACK[desk.tenderKind] : null;
+  const slipMissing = giveBack === 'refund' && handBack?.missing && !slip.trim();
   const blockedReason = resolved
     ? 'This request is already settled.'
     : !preview.data
@@ -180,11 +220,18 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             ? 'Credits are a finance command: ask a manager.'
             : overThreshold && !isManager
               ? 'Over $200 needs a manager (proposed rule).'
-              : giveBack === 'refund' && !paymentId
-                ? 'The request names no payment to refund.'
-                : giveBack === 'refund' && payment.data && payment.data.status !== 'succeeded'
-                  ? 'The payment it names has not succeeded, so there is nothing to refund.'
-                  : null;
+              : giveBack === 'refund' && !paymentId && !desk
+                ? looking
+                  ? null
+                  : 'No payment was found for this place, so there is nothing to refund.'
+                : giveBack === 'refund' &&
+                    desk &&
+                    amount !== null &&
+                    amount > (desk.refundableMinor ?? 0)
+                  ? `Only ${formatMoney(desk.refundableMinor ?? 0, currency)} of the payment is left to return.`
+                  : giveBack === 'refund' && payment.data && payment.data.status !== 'succeeded'
+                    ? 'The payment it names has not succeeded, so there is nothing to refund.'
+                    : null;
 
   const reason = (fallback: string) => (note.trim() ? note.trim() : fallback);
   const name = nameOf(names, requester ?? '', 'Family member');
@@ -215,6 +262,19 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         },
       });
       if (!refunded) return;
+    } else if (giveBack === 'refund' && desk && handBack) {
+      const returned = await commands.run('return', 'post', '/cash-tenders/{id}/refunds', {
+        path: { id: desk.id },
+        body: {
+          amountMinor: amount,
+          from: 'payment',
+          facilityId: desk.facilityId,
+          evidence: { reference: slip.trim() || handBack.fallback },
+          settlesEnrollmentId: preview.data.enrollmentId,
+          reason: reason('Refund as the cancellation policy allows'),
+        },
+      });
+      if (!returned) return;
     } else if (giveBack === 'credit' && enrollment.data.payerPersonId) {
       const credited = await commands.run('credit', 'post', '/credits', {
         body: {
@@ -243,14 +303,18 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           kind: giveBack === 'refund' ? 'action_taken' : 'information_provided',
           summary:
             giveBack === 'refund'
-              ? `Refund of ${formatMoney(amount, currency)} requested to the card.`
+              ? desk
+                ? `${formatMoney(amount, currency)} was given back ${target.done}.`
+                : `Refund of ${formatMoney(amount, currency)} requested to the card.`
               : `Family credit of ${formatMoney(amount, currency)} issued.`,
         },
       },
     });
     setDone(
       giveBack === 'refund'
-        ? `Refund of ${formatMoney(amount, currency)} sent to ${card}. The family has been told.`
+        ? desk
+          ? `${formatMoney(amount, currency)} recorded as given back ${target.done}. The family sees it on their request.`
+          : `Refund of ${formatMoney(amount, currency)} sent to the card. The family has been told.`
         : `Family credit of ${formatMoney(amount, currency)} issued. The family has been told.`,
     );
     onChanged();
@@ -272,7 +336,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     }
   };
 
-  const errors = (['cancel', 'refund', 'credit', 'offer', 'resolve', 'decline'] as const)
+  const errors = (['cancel', 'refund', 'return', 'credit', 'offer', 'resolve', 'decline'] as const)
     .map((k) => ({ key: k, error: commands.outcome(k).error }))
     .filter((e): e is { key: (typeof e)['key']; error: ApiError } => e.error !== undefined);
   const busy = commands.anyPending;
@@ -356,7 +420,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             onClick={() => setGiveBack('refund')}
             disabled={busy || resolved}
           >
-            To {card} · {amount !== null ? formatMoney(amount, currency) : '—'}
+            {target.choice} · {amount !== null ? formatMoney(amount, currency) : '—'}
           </button>
           <button
             type="button"
@@ -371,6 +435,18 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             </span>
           </button>
         </div>
+        {giveBack === 'refund' && handBack && !resolved && !done ? (
+          <div className="rr-change">
+            <p className="caption">{handBack.how}</p>
+            <label>
+              <span className="caption">
+                {handBack.number}
+                {handBack.missing ? ' (required)' : ' (if you wrote a paper receipt)'}
+              </span>
+              <input value={slip} onChange={(e) => setSlip(e.target.value)} disabled={busy} />
+            </label>
+          </div>
+        ) : null}
         {next && offersByItself ? (
           <p className="caption rr-waitlist">
             <Icon name="event_available" size={18} /> The place goes to the next family by itself (
@@ -478,6 +554,8 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
                 busy ||
                 blockedReason !== null ||
                 noteMissing ||
+                Boolean(slipMissing) ||
+                (giveBack === 'refund' && looking) ||
                 amount === null ||
                 amount <= 0 ||
                 done !== null
@@ -486,7 +564,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               onClick={() => void approve()}
             >
               {busy ? <span className="button-spinner" aria-hidden="true" /> : null}
-              {giveBack === 'refund' ? 'Refund' : 'Credit'}{' '}
+              {giveBack === 'refund' ? (desk ? 'Give back' : 'Refund') : 'Credit'}{' '}
               {amount !== null ? formatMoney(amount, currency) : ''}
             </button>
           </>
