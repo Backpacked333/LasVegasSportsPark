@@ -10,7 +10,8 @@
  *   creation period; `recovery_required` (money received, fulfillment incomplete) is listed with
  *   its owner queue and opens the order (`/finance/orders/:orderId`).
  *
- * Read-only: nothing here changes money. Team liability models and balance consequences are
+ * Charging (`POST /v1/obligations`, SPK-PAY-004) starts here for a customer, and from the team's
+ * entry for a team fee; it is offered to the roles that may charge. Team liability models and balance consequences are
  * pending DEC-008/DEC-073; the figures shown are the API's. Money records carry no facility, so
  * the period is entered and shown in UTC and the labels say so.
  */
@@ -18,6 +19,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
+import { ChargeForm, useMayCharge } from '../../features/registration-finance/ChargeForm';
 import { SelectField, TextField } from '../../features/registration-finance/fields';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
 import { dateToInstant, formatMoney } from '../../features/registration-finance/format';
@@ -51,6 +53,57 @@ export function Debtor({ obligation }: { obligation: Schema<'Obligation'> }) {
 }
 
 type Order = Schema<'Order'>;
+
+/** A charge for one customer (a price difference, a fee agreed with them), outside any order. */
+function AddCharge() {
+  const mayCharge = useMayCharge();
+  const [open, setOpen] = useState(false);
+  const [personId, setPersonId] = useState('');
+  if (!mayCharge) return null;
+  if (!open) {
+    return (
+      <div className="rf-actions">
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Add a charge
+        </Button>
+      </div>
+    );
+  }
+  const chosen = UUID.test(personId.trim());
+  return (
+    <section className="rf-panel" aria-labelledby="add-charge-title">
+      <h3 id="add-charge-title">Add a charge</h3>
+      <p className="caption">
+        For a customer. A team fee is charged from the team&apos;s entry, under Teams.
+      </p>
+      <PersonReferenceField
+        label="Who is charged"
+        person="Customer to charge"
+        required
+        value={personId}
+        onChange={setPersonId}
+      />
+      {chosen ? (
+        <ChargeForm
+          key={personId.trim()}
+          debtor={{ kind: 'person', personId: personId.trim() }}
+          source={{ kind: 'manual' }}
+        />
+      ) : null}
+      <div className="rf-actions">
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOpen(false);
+            setPersonId('');
+          }}
+        >
+          Close
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 function ObligationList() {
   const instant = useInstant();
@@ -96,6 +149,7 @@ function ObligationList() {
           hint="A team entry reference narrows to one team."
         />
       </div>
+      <AddCharge />
       <p className="caption">
         Team liability and balance consequences are pending a decision (owner:{' '}
         {PENDING.teamLiability.owner}).

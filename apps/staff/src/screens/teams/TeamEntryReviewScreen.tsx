@@ -10,6 +10,10 @@
  * (`financial_status_unknown`), or settled when neither is present. The bare obligation reference
  * is never shown as if it were a status.
  *
+ * Team fee (SPK-PAY-004): an approved entry shows what the team was charged and what is left, with
+ * a way to take the payment, or a form to charge it. Nothing is charged by approving a team, and no
+ * amount is suggested; the form is there for the roles that may charge.
+ *
  * Team waiting list (SPK-COMP-006, proposed amendment PA-10; capability `team_waitlist`): with the
  * switch on, an applied entry can be made to wait for a full division, a placement that meets a
  * full division makes the entry wait, and the season's waiting list shows the order, the free
@@ -32,6 +36,8 @@ import { SeasonLinks } from '../../features/competition/nav';
 import { CompeteHeader } from '../../features/competition/page';
 import { WAITING_KEYS, WaitingListPanel } from '../../features/competition/WaitingListPanel';
 import { SeasonEyebrow } from '../../features/competition/season-context';
+import { ChargeForm, useMayCharge } from '../../features/registration-finance/ChargeForm';
+import { formatMoney } from '../../features/registration-finance/format';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
@@ -79,6 +85,71 @@ function FinancialFacet({ entryId }: { entryId: string }) {
         {issue.requiredAction}
       </span>
     </>
+  );
+}
+
+/**
+ * The money of an approved team (SPK-PAY-004, SPK-PAY-005): its charges as finance reports them,
+ * or the form that charges the season's fee. Absent for staff who may not read team money (§4.10).
+ */
+function TeamFee({ entry }: { entry: TeamEntry }) {
+  const permissions = usePermissions();
+  const mayCharge = useMayCharge();
+  const mayTake = permissions.isPermitted('finance.record_tender') === true;
+  const reads = permissions.isPermitted('finance.read_obligation') === true;
+  const [charging, setCharging] = useState(false);
+  const workspace = useApiQuery({
+    path: '/team-entries/{id}',
+    request: { path: { id: entry.id } },
+    enabled: reads,
+  });
+  const charges = useApiQuery({
+    path: '/obligations',
+    request: { query: { teamEntryId: entry.id, limit: 20 } },
+    enabled: reads,
+  });
+  if (!reads || charges.data === undefined) return null;
+  const items = charges.data.items.filter((o) => o.status !== 'canceled');
+  const captain = workspace.data?.roles?.find((r) => r.role === 'captain' && !r.effectiveTo);
+  if (items.length > 0) {
+    return (
+      <ul className="list" aria-label={`Charges of ${entry.teamName}`}>
+        {items.map((o) => (
+          <li key={o.id}>
+            <span>
+              {o.description}: {formatMoney(o.totals.amountMinor, o.totals.currency)}
+              <span className="caption">
+                {' '}
+                {o.status === 'open'
+                  ? `${formatMoney(o.totals.remainingMinor, o.totals.currency)} left to pay`
+                  : plainWords(o.status)}
+              </span>
+            </span>
+            <Link to={`/finance/obligations/${o.id}`}>
+              {o.status === 'open' && mayTake ? 'Take a payment' : 'Open the charge'}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (!mayCharge) return null;
+  if (!charging) {
+    return (
+      <Button variant="secondary" onClick={() => setCharging(true)}>
+        Charge the team fee
+      </Button>
+    );
+  }
+  // The captain is prefilled, so the form waits until the entry's roles were read (or could not be).
+  if (workspace.data === undefined && !workspace.isError) return null;
+  return (
+    <ChargeForm
+      debtor={{ kind: 'team_entry', teamEntryId: entry.id, teamName: entry.teamName }}
+      source={{ kind: 'team_fee', id: entry.seasonId }}
+      payerPersonId={captain?.personId ?? null}
+      description={`${entry.teamName}: ${workspace.data?.season?.name ?? 'season'} team fee`}
+    />
   );
 }
 
@@ -399,6 +470,7 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
         ) : null}
         {entry.rejectionReason ? <span>Declined: {entry.rejectionReason}</span> : null}
         {entry.withdrawalReason ? <span>Withdrawn: {entry.withdrawalReason}</span> : null}
+        {entry.status === 'approved' ? <TeamFee entry={entry} /> : null}
         <Link to={`/teams/entries/${entry.id}/roster`}>Roster</Link>
       </div>
       <EntryActions entry={entry} divisions={divisions} />

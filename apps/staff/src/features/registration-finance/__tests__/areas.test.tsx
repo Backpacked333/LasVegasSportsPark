@@ -53,6 +53,7 @@ describe('registration and finance areas', () => {
         .getAllByRole('link')
         .map((a) => a.textContent?.trim()),
     ).toEqual([
+      'Waiting to pay',
       'Register someone at the desk',
       'Waitlists by activity',
       'Cancellation and transfer',

@@ -11,7 +11,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
   OBLIGATION_ID,
@@ -384,5 +384,48 @@ describe('SCR-S-35 ObligationsScreen', () => {
         payerPersonId: ADULT_ID,
       }),
     );
+  });
+
+  it('SPK-PAY-004: a customer is charged from the list, only by staff who may charge', async () => {
+    const user = userEvent.setup();
+    const reader = createTestApp({ routes: routes() });
+    const { unmount } = render(reader.at('/finance/obligations'));
+    expect(await screen.findByRole('list', { name: 'Obligations' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a charge' })).toBeNull();
+    unmount();
+
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['finance.manage_obligations'] }),
+        'GET /people': peopleSearch([personMatch(ADULT_ID, 'Sam', 'Rivera')]),
+        'POST /obligations': ok(obligation({ source: { kind: 'manual', id: null } }), 201),
+      }),
+    });
+    render(app.at('/finance/obligations'));
+    await user.click(await screen.findByRole('button', { name: 'Add a charge' }));
+    const finder = screen.getByRole('group', { name: 'Find the customer to charge' });
+    await user.type(within(finder).getByLabelText(/^Find the customer to charge/), 'Rivera{Enter}');
+    await user.click(
+      await within(finder).findByRole('button', {
+        name: 'Use Sam Rivera as the customer to charge',
+      }),
+    );
+    const form = within(await screen.findByRole('form', { name: 'Add a charge' }));
+    await user.type(form.getByLabelText(/^Amount/), '40');
+    await user.type(form.getByLabelText(/^Last day to pay/), '2026-11-20');
+    await user.type(form.getByLabelText(/^What it is for/), 'Class change');
+    await user.click(form.getByRole('button', { name: 'Add the charge' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+        debtor: { kind: 'person', personId: ADULT_ID },
+        mode: 'individual',
+        amountMinor: 4000,
+        currency: 'USD',
+        dueAt: '2026-11-21T07:59:00.000Z',
+        description: 'Class change',
+        source: { kind: 'manual' },
+      }),
+    );
+    expect(await screen.findByText('Charged $125.00')).toBeInTheDocument();
   });
 });
