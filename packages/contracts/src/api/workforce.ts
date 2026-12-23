@@ -323,9 +323,55 @@ export const UncoveredNoticeSchema = z
   })
   .openapi('UncoveredAssignmentNotice');
 
+export const SafeguardingStatusSchema = z
+  .enum(['held', 'missing', 'unverified', 'expired'])
+  .openapi('SafeguardingStatus');
+export type SafeguardingStatus = z.infer<typeof SafeguardingStatusSchema>;
+
+/** SPK-STAFF-001: what an assignment would say about the person's background check. */
+export const SafeguardingCheckQuery = z
+  .object({
+    personId: z.uuid(),
+    kind: AssignmentKindSchema,
+    targetType: AssignmentTargetTypeSchema,
+    targetId: z.uuid(),
+    offeringId: z.uuid().optional(),
+  })
+  .refine(targetRefinement, targetRefinementMessage);
+export type SafeguardingCheckQuery = z.infer<typeof SafeguardingCheckQuery>;
+
+export const SafeguardingCheckSchema = z
+  .object({
+    /** Whether the work is with children, so the check is asked about at all. */
+    required: z.boolean(),
+    /** `block`: the organization refuses such an assignment instead of warning. */
+    enforcement: z.enum(['warn', 'block']),
+    status: SafeguardingStatusSchema.nullable(),
+    validTo: Instant.nullable(),
+    message: z.string().nullable(),
+  })
+  .openapi('SafeguardingCheck');
+export type SafeguardingCheck = z.infer<typeof SafeguardingCheckSchema>;
+
+/** Something staff should know about an assignment that was made all the same. */
+export const AssignmentWarningSchema = z
+  .object({
+    /** `safeguarding_missing`, `safeguarding_unverified` or `safeguarding_expired`. */
+    code: z.string(),
+    message: z.string(),
+    qualificationKind: z.string(),
+  })
+  .openapi('AssignmentWarning');
+export type AssignmentWarning = z.infer<typeof AssignmentWarningSchema>;
+
 export const AssignmentOutcomeSchema = z
   .object({
     assignment: AssignmentSchema,
+    /**
+     * SPK-STAFF-001: what the proposal or offer should not hide, for example a coach of children
+     * without a verified background check. Empty on the assignee's own commands.
+     */
+    warnings: z.array(AssignmentWarningSchema),
     /** Multi-step commands (time-bounded access, replacement) expose their outcome at GET /operations/{id}. */
     operationId: z.uuid().nullable(),
     /** Present when the command left a required slot uncovered inside the escalation window. */
@@ -348,6 +394,13 @@ export type AssignmentEventValue = z.infer<typeof AssignmentEventSchema>;
  */
 export const StaffAssignmentSchema = AssignmentSchema.extend({
   availableActions: z.array(AssignmentEventSchema),
+  /**
+   * SPK-STAFF-001: the coach's background check on the day of a children's session; null for other
+   * work and in a person's own list.
+   */
+  safeguarding: z
+    .object({ status: SafeguardingStatusSchema, validTo: Instant.nullable() })
+    .nullable(),
 }).openapi('StaffAssignment');
 export type StaffAssignment = z.infer<typeof StaffAssignmentSchema>;
 
@@ -876,6 +929,12 @@ query(
   'List assignments with the machine events the caller may perform on each now (WRK-01)',
   ListAssignmentsQuery,
   pageSchema(StaffAssignmentSchema),
+);
+query(
+  '/assignment-safeguarding',
+  "Whether a proposed coach of children has a verified background check on the session's day (SPK-STAFF-001)",
+  SafeguardingCheckQuery,
+  SafeguardingCheckSchema,
 );
 query('/assignments/{id}', 'Read an assignment (staff or the assignee)', null, AssignmentSchema);
 command(

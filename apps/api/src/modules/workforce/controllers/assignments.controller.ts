@@ -5,6 +5,7 @@ import {
   CreateReplacementBody,
   DeclineAssignmentBody,
   ListAssignmentsQuery,
+  SafeguardingCheckQuery,
   WithdrawAssignmentBody,
   z,
   type Assignment,
@@ -13,11 +14,13 @@ import {
   type Principal,
   type ReplacementList,
   type ReplacementOutcome,
+  type SafeguardingCheck,
   type StaffAssignment,
 } from '@sportspark/contracts';
 import { CurrentPrincipal, Idempotent, ZodBody, ZodParams, ZodQuery } from '../../../kernel';
 import { AssignmentsService } from '../services/assignments.service';
 import { ReplacementsService } from '../services/replacements.service';
+import { SafeguardingService } from '../services/safeguarding.service';
 import { CorrelationId } from './correlation.decorator';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -137,5 +140,19 @@ export class AssignmentsController {
     @CorrelationId() correlationId: string,
   ): Promise<ReplacementOutcome> {
     return this.replacements.replace(principal, params.id, body, correlationId);
+  }
+}
+
+/** SPK-STAFF-001: what a proposal would say about the person's background check. */
+@Controller('assignment-safeguarding')
+export class AssignmentSafeguardingController {
+  constructor(private readonly safeguarding: SafeguardingService) {}
+
+  @Get()
+  check(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(SafeguardingCheckQuery) query: SafeguardingCheckQuery,
+  ): Promise<SafeguardingCheck> {
+    return this.safeguarding.check(principal, query);
   }
 }

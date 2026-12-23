@@ -315,7 +315,8 @@ module registers on its own and identity's events: `workforce.assignment_offer_n
 ## Policy settings (WRK-06; values pending DEC-011 / POL-033, DEC-052)
 
 The mechanisms are **verified**; every value is **pending** operator decision DEC-011 / POL-033
-and has **no default** (rule K-00 (i)). Each is a module setting (`workforce.settings.ts`, IF-43),
+and has **no default** (rule K-00 (i)), except the safeguarding check of coaches of children, whose
+default warns. Each is a module setting (`workforce.settings.ts`, IF-43),
 read from the environment and validated at boot (a malformed value refuses boot); an absent value
 applies the conservative behaviour below (`__tests__/policy-settings.spec.ts`,
 `workforce.shared.spec.ts`). A facility may override the turnaround per kind and the escalation
@@ -329,6 +330,16 @@ window through `facilities.settings.workforce` (`turnaroundMinutes.<kind>`,
 | `WORKFORCE_UNCOVERED_ESCALATION_HOURS`       | a required slot left uncovered by a decline or withdrawal raises `workforce.uncovered_assignment` at once, however far away the start is                      | it is raised only when the activity starts within that many hours                                                                                                                        |
 | `WORKFORCE_ACCESS_TRAILING_HOURS`            | time-bounded access (temporary/substitute work) ends with the activity                                                                                        | access ends that many hours after the activity                                                                                                                                           |
 | `WORKFORCE_OFFICIAL_MAX_ASSIGNMENTS_PER_DAY` | unchecked                                                                                                                                                     | a further acceptance of an official assignment starting on the same facility-local day answers `VALIDATION_FAILED` with `details.code = OFFICIAL_DAILY_LIMIT`                            |
+| `WORKFORCE_SAFEGUARDING_QUALIFICATION_KIND`  | a coach of children is checked for `background_check`                                                                                                         | that qualification kind instead                                                                                                                                                          |
+| `WORKFORCE_SAFEGUARDING_ENFORCEMENT`         | `warn`: the assignment is made and says what is missing                                                                                                       | `block`: it is refused (`ELIGIBILITY_FAILED`)                                                                                                                                            |
+
+**Coaches of children** (SPK-READY-004, SPK-STAFF-001; **Verified** `__tests__/safeguarding.spec.ts`). A
+`coach` on a session (or an event behind one) whose program is not for adults only is asked for the
+safeguarding qualification above, held, verified and valid at the start. `GET /v1/assignment-safeguarding`
+answers before assigning; the assignment's `warnings` and audit record say it when it is made; the
+list carries `safeguarding` per assignment, so a gap stays visible afterwards. Officials, supervisors,
+fixtures and adult programs are not asked. Whether an unchecked coach is refused is the owner's
+decision; until then the default warns.
 
 Supervisors and organizers have no turnaround setting (none is required). Still **proposed**
 (permission matrix C.8 proposal, pending POL-033): who approves fees (finance operator, general
@@ -505,7 +516,8 @@ Verified in `__tests__/open-slot-candidates.spec.ts`:
   `safeguarding_missing|unverified|expired` (warning; a requirement that names the kind still
   blocks), from the qualification kinds named by the settings
   `WORKFORCE_OFFICIAL_GRADE_QUALIFICATION_KIND` and `WORKFORCE_SAFEGUARDING_QUALIFICATION_KIND`.
-  Unset (the default, DEC-011 pending), candidates name neither.
+  Unset (DEC-011 pending), candidates name no grade, and safeguarding only for a coach of children
+  (see "Policy settings").
 - `GET /v1/assigned-staff?targetType=&targetIds=` (`workforce.view_assignments`) and the exported
   `AssignedStaffService.assignedTo`: accepted or completed assignments per activity with display
   names (the arrival screen's session coach); facilities the viewer may not see are left out.

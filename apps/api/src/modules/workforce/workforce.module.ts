@@ -20,7 +20,10 @@ import {
   SchedulingModule,
 } from '../scheduling';
 import { AssignedStaffController } from './controllers/assigned-staff.controller';
-import { AssignmentsController } from './controllers/assignments.controller';
+import {
+  AssignmentSafeguardingController,
+  AssignmentsController,
+} from './controllers/assignments.controller';
 import { AvailabilityController } from './controllers/availability.controller';
 import { FeesController } from './controllers/fees.controller';
 import { OfferingCoachesController } from './controllers/offering-coaches.controller';
@@ -45,6 +48,7 @@ import { MergedPersons } from './services/merged-persons';
 import { OfferingCoachesService } from './services/offering-coaches.service';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
 import { QualificationsService } from './services/qualifications.service';
+import { SafeguardingService } from './services/safeguarding.service';
 import { ReplacementsService } from './services/replacements.service';
 import { RequirementsService } from './services/requirements.service';
 import { StaffingService } from './services/staffing.service';
@@ -75,6 +79,7 @@ const providers: Provider[] = [
   CommitmentChecker,
   AvailabilityService,
   QualificationsService,
+  SafeguardingService,
   CoverageService,
   RequirementsService,
   TemporaryAccessService,
@@ -135,6 +140,7 @@ const providers: Provider[] = [
     QualificationsController,
     RequirementsController,
     AssignmentsController,
+    AssignmentSafeguardingController,
     FeesController,
     WorkspaceController,
     AssignedStaffController,
