@@ -1,0 +1,29 @@
+# Secret scanning configuration (spec §4.14 "dependency and secret scanning").
+#
+# The default gitleaks rules apply everywhere. The one exception below is for made-up values in
+# tests that the generic "looks like a key" rule cannot tell from a real one. It is narrow on
+# purpose: the rule, the kind of file and the shape of the value must all match, so a real
+# credential pasted into a test is still found (every provider-specific rule stays on for tests).
+title = "sportspark"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Synthetic identifiers in tests: counting or alphabet tokens, legacy import keys, policy keys, idempotency keys"
+condition = "AND"
+paths = [
+  '''(^|/)__tests__/.+\.(ts|tsx)$''',
+  '''\.(spec|test)\.(ts|tsx)$''',
+]
+regexTarget = "match"
+regexes = [
+  '''tok_(0123456789abcdefghijklmnop|1234567890abcdef)''',
+  '''AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd''',
+  '''legacy-(fixture|person)-\d+''',
+  '''pol-\d{3}-[a-z]+''',
+  '''vault-direct-\d{4}''',
+]
