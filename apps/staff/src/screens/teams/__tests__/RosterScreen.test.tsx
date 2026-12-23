@@ -101,6 +101,8 @@ const roster = (members: unknown[]) => ({
 });
 
 const routes = {
+  // Reads the roster; the person search is the separate read of the tests that name it (ID-02).
+  'GET /me/permissions': mePermissions({ actions: ['competition.list_team_entries'] }),
   'GET /team-entries/{id}': ok(workspace),
   'GET /rule-sets/{id}': ok(ruleSet()),
   'GET /team-entries/{id}/roster': ok(

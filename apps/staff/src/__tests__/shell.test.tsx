@@ -3,7 +3,7 @@
  * the operating home, the coach and referee workspace (SPK-UX-007), keyboard access (SPK-UX-009),
  * session handling (§4.13) and the facility switcher limited to the API's facility scope.
  */
-import { apiErrorBody, fakePermissions, fakeResponse } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
@@ -302,7 +302,12 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
 
   it('lists only the areas the API marks visible, in specification order, then the workspace', async () => {
     const app = createTestApp({
-      routes: { 'GET /me/permissions': mePermissions({ areas: ['finance', 'today', 'arrival'] }) },
+      routes: {
+        'GET /me/permissions': mePermissions({
+          areas: ['finance', 'today', 'arrival'],
+          actions: ['support.read_today', 'entry.read_attendance', 'finance.reconcile'],
+        }),
+      },
     });
     render(app.at('/today'));
     const nav = await mainLinks();
@@ -360,7 +365,7 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
       routes: {
         'GET /me/permissions': mePermissions({
           staffRoles: ['system_administrator'],
-          actions: ['support.manage_queues'],
+          actions: ['support.manage_queues', 'core.view_audit', 'core.view_integrations'],
           areas: ['today', 'admin'],
         }),
       },
@@ -450,7 +455,7 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
           calls += 1;
           return calls === 1
             ? fakeResponse(500, apiErrorBody('INTERNAL_ERROR', { correlationId: 'corr-nav' }))
-            : fakeResponse(200, fakePermissions());
+            : fakeResponse(200, mePermissions().body);
         },
       },
     });
@@ -471,7 +476,9 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
   });
 
   it('says when no area is available to the account', async () => {
-    const app = createTestApp({ routes: { 'GET /me/permissions': mePermissions({ areas: [] }) } });
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ areas: [], actions: [] }) },
+    });
     render(app.at('/workspace'));
     expect(await screen.findByTestId('nav-none')).toHaveTextContent(
       'No dashboard areas are available to your account.',
