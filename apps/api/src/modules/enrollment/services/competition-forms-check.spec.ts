@@ -93,7 +93,11 @@ describe('CompetitionFormsCheck (R3-PERFORMANCE-01)', () => {
     ]);
     const policies = { waiverFindings } as unknown as PolicyPort;
     const at = new Date('2026-11-02T15:00:00Z');
-    const findings = await new CompetitionFormsCheck(offerings, policies, capabilities).requiredForms('org', {
+    const findings = await new CompetitionFormsCheck(
+      offerings,
+      policies,
+      capabilities,
+    ).requiredForms('org', {
       fixtureId: 'f1',
       seasonId: 's1',
       teamEntryIds: [],

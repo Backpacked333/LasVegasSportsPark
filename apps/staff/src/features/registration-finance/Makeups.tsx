@@ -10,7 +10,7 @@
  * until the end of the last day at the facility. The API refuses a second makeup for the same
  * child and missed session and tells the family of each one; nothing here involves money.
  */
-import { ApiError, type Schema } from '@sportspark/api-client';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
