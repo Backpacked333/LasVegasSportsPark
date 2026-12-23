@@ -1,5 +1,5 @@
 import type { FamilyCalendar, InboxItem, SessionCancelPreview } from '@sportspark/contracts';
-import { newId } from '@sportspark/contracts';
+import { newId, systemPrincipal } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   drain,
@@ -24,7 +24,7 @@ import {
   createPersonFixture,
   createRelationshipFixture,
 } from '../../identity';
-import { at, seedPitchWithHalves } from '../../scheduling';
+import { at, createScheduledEvent, EventsService, seedPitchWithHalves } from '../../scheduling';
 import { createEnrollmentFixture } from '../testing/enrollment-fixtures';
 
 const DAY = '2027-01-16';
@@ -187,6 +187,42 @@ describe('a canceled session is announced to its families (SPK-AT-009, SPK-COMMS
     await cancel(off, scheduler);
     const notices = await canceledNotices(f.header!);
     expect(notices.map((n) => n.subject)).toEqual([{ type: 'event', id: eventId }]);
+  });
+
+  it('SPK-SCHED-005 / SPK-AT-009: a session canceled right after its draft event is announced on its own: nobody heard of the draft', async () => {
+    const pitch = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch draft',
+    });
+    const events = t.app.get(EventsService);
+    const outcomes: number[] = [];
+    for (const [day, status] of [
+      ['2027-02-06', 'draft'],
+      ['2027-02-13', 'published'],
+    ] as const) {
+      const { offeringId } = await youthOffering(`Clinic ${status}`);
+      const event = await createScheduledEvent(events, {
+        organizationId: t.organizationId,
+        facilityId: t.facilityId,
+        kind: 'session',
+        resourceIds: [pitch.pitchId],
+        start: at(day, '10:00'),
+        end: at(day, '11:00'),
+        status,
+      });
+      const off = await session(offeringId, day, event.id);
+      const f = await family(offeringId);
+      await drain(t);
+      // Both cancellations happen before the first one is followed (one outbox run).
+      await events.cancelEvent(systemPrincipal(t.organizationId, 'test'), event.id, {
+        reason: 'test',
+        correlationId: null,
+      });
+      await cancel(off);
+      outcomes.push((await canceledNotices(f.header!)).length);
+    }
+    expect(outcomes).toEqual([1, 1]);
   });
 
   it('SPK-AT-009: a session that shares its event with another one is announced on its own; the event and the other session stay', async () => {

@@ -709,8 +709,11 @@ export class SessionsService {
   ): Promise<LinkedEventRelease> {
     const event = await this.currentEvent(organizationId, eventId);
     if (!event) return { outcome: 'not_found', announced: false };
-    // Its cancellation was announced to the audience of the session, which was still scheduled.
-    if (event.status === 'canceled') return { outcome: 'already_canceled', announced: true };
+    // Canceled just before, and this module has not followed it yet: the notice about it reached
+    // the session's families only if the event was ever published (SPK-SCHED-005).
+    if (event.status === 'canceled') {
+      return { outcome: 'already_canceled', announced: event.publishedRevision !== null };
+    }
     if (event.sourceType && EVENT_SOURCES_WITH_OWN_LIFECYCLE.has(event.sourceType)) {
       return { outcome: 'kept_owned_elsewhere', announced: false };
     }
