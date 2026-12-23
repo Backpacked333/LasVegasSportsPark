@@ -110,7 +110,10 @@ export function useSessionRun() {
 
   const start = async (
     sessions: readonly OfferingSession[],
-    body: Omit<CommandRequest<'post', '/assignments'>['body'], 'targetType' | 'targetId'>,
+    body: Omit<
+      NonNullable<CommandRequest<'post', '/assignments'>['body']>,
+      'targetType' | 'targetId'
+    >,
   ) => {
     // One person's run in one role: another person or role starts over.
     const keyOf = (s: OfferingSession) => `${body.personId}:${body.role}:${s.id}`;

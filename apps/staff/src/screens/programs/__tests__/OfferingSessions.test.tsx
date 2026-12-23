@@ -37,6 +37,7 @@ function session(over: Partial<Schema<'OfferingSession'>> = {}): Schema<'Offerin
     status: 'scheduled',
     canceledAt: null,
     cancelReason: null,
+    location: null,
     revision: 2,
     createdAt: NOW,
     ...over,
@@ -325,7 +326,7 @@ describe('SCR-S-14 OfferingSessions', () => {
     const { user } = open(
       {
         'GET /me/permissions': mePermissions({ actions: ['enrollment.issue_makeup'] }),
-        'GET /enrollments': fakeResponse(200, { items: [], nextCursor: null }),
+        'GET /enrollments': ok({ items: [], nextCursor: null }),
       },
       [session({ status: 'canceled', cancelReason: 'Field closed' })],
     );

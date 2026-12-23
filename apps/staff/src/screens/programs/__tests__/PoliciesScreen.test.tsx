@@ -21,6 +21,7 @@ import {
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 
 type Version = Schema<'PolicyVersion'>;
+type Enabled = NonNullable<NonNullable<Parameters<typeof mePermissions>[0]>['enabled']>;
 
 const ALL = [
   'catalog.create_policy_version',
@@ -41,7 +42,7 @@ const terms: Version = {
 
 function setup(
   versions: Version[],
-  { actions = ALL, enabled = [] as string[], extra = {} as Record<string, FakeHandler> } = {},
+  { actions = ALL, enabled = [] as Enabled, extra = {} as Record<string, FakeHandler> } = {},
 ) {
   const app = createTestApp({
     routes: {

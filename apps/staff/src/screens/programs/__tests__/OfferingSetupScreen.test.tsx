@@ -133,7 +133,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     await user.click(f.getByRole('button', { name: 'Create price rule version' }));
     await waitFor(() =>
       expect(
-        app.fake.requests.find((r) => r.method === 'POST' && r.route.endsWith('/price-rules'))
+        app.fake.requests.find((r) => r.method === 'POST' && r.route?.endsWith('/price-rules'))
           ?.body,
       ).toMatchObject({ basePriceMinor: 9000, currency: 'CAD' }),
     );
