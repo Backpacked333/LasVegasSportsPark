@@ -112,6 +112,14 @@ export const DEFAULT_RATE_LIMITS = {
    * behind one address.
    */
   public_views: { limit: 120, windowSeconds: 60 },
+  /**
+   * The program list, a program and its sessions, which anyone may read without signing in
+   * (SPK-CAT-004). Every reader inside the building shares one address (the guest Wi-Fi), so the
+   * limit leaves room for several hundred people browsing at once and still stops a scraper.
+   */
+  public_catalog: { limit: 1200, windowSeconds: 60 },
+  /** Private calendar feeds, whose address is the credential: against token guessing. */
+  calendar_feeds: { limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitRule>;
 export type RateLimitName = keyof typeof DEFAULT_RATE_LIMITS;
 

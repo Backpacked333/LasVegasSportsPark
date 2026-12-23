@@ -6,7 +6,13 @@ import {
   type FactoryProvider,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { createPgDatabase, createPgliteDatabase, migrateToLatest, type Db } from '@sportspark/db';
+import {
+  createPgDatabase,
+  createPgliteDatabase,
+  migrateToLatest,
+  pgErrorCode,
+  type Db,
+} from '@sportspark/db';
 import type { Clock } from '../clock';
 import type { AppConfig } from '../config';
 import { APP_CONFIG, CLOCK, DATABASE } from '../tokens';
@@ -19,9 +25,22 @@ export interface DatabaseHandle {
 
 const handles = new WeakMap<Db, () => Promise<void>>();
 
+/** Connections the server or the network closed under this process, by database handle. */
+const lostConnections = new WeakMap<Db, { count: number }>();
+
+/**
+ * How many database connections this process lost since it started (§5.11): a restart or failover
+ * of the database, or a pooler that recycles connections. The process keeps running and opens new
+ * ones; the count is a signal in the metrics snapshot.
+ */
+export function lostDatabaseConnections(db: Db): number {
+  return lostConnections.get(db)?.count ?? 0;
+}
+
 export async function openDatabase(config: AppConfig): Promise<DatabaseHandle> {
   const logger = new Logger('Database');
   if (config.DATABASE_URL) {
+    const lost = { count: 0 };
     const handle = createPgDatabase({
       connectionString: config.DATABASE_URL,
       max: config.DATABASE_POOL_MAX,
@@ -34,7 +53,15 @@ export async function openDatabase(config: AppConfig): Promise<DatabaseHandle> {
         : {}),
       idleTimeoutMs: config.DATABASE_IDLE_TIMEOUT_MS,
       connectionTimeoutMs: config.DATABASE_CONNECTION_TIMEOUT_MS,
+      onConnectionError: (error) => {
+        lost.count += 1;
+        const code = pgErrorCode(error);
+        logger.warn(
+          `database connection lost${code ? ` (${code})` : ''}: ${error.message}; the next query opens a new one`,
+        );
+      },
     });
+    lostConnections.set(handle.db, lost);
     if (config.DB_AUTO_MIGRATE && config.NODE_ENV !== 'production') {
       const result = await migrateToLatest(handle.db, { log: (m) => logger.log(m) });
       logger.log(
@@ -76,6 +103,8 @@ export async function withDemoClock(db: Db, config: AppConfig, clock: Clock): Pr
   const stamped = db.withPlugin(new ClockStampPlugin(await clockStampedTables(db), clock));
   const close = handles.get(db);
   if (close) handles.set(stamped, close);
+  const lost = lostConnections.get(db);
+  if (lost) lostConnections.set(stamped, lost);
   return stamped;
 }
 

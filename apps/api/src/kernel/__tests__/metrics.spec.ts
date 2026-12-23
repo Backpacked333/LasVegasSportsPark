@@ -59,6 +59,8 @@ describe('operational signal snapshot (§5.11)', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/^text\/plain/);
     expect(res.text).toContain('sportspark_queue_dead_events{queue="outbox"} 1');
+    expect(res.text).toContain('sportspark_critical_exceptions_unacknowledged 0');
+    expect(res.text).toContain('sportspark_database_connections_lost_total 0');
     expect(res.text).toContain(
       'sportspark_open_operational_exceptions{category="finance.payment_outcome_unknown",severity="high",owner_queue="finance_operator"} 1',
     );

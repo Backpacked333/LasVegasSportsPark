@@ -52,8 +52,10 @@ const QueueReadinessSchema = z.object({
 export const ReadyResponse = z
   .object({
     /**
-     * `ready`: serve traffic. `degraded`: serve traffic, but background work is behind (an
-     * operator signal, not a reason to stop routing). `not_ready`: do not route traffic here.
+     * `ready`: serve traffic. `degraded`: serve traffic, but something needs an operator: the
+     * background work is behind, a backup is missing, or a newer release already added migrations
+     * (this build serves on, as migrations keep working with the release before them).
+     * `not_ready`: do not route traffic here.
      */
     status: z.enum(['ready', 'degraded', 'not_ready']),
     version: z.string(),
@@ -61,15 +63,29 @@ export const ReadyResponse = z
     /** The database schema against this build's migrations (§4.1, §5.8); null when unreadable. */
     migrations: z
       .object({
+        /** This build and the database have exactly the same migrations. */
         current: z.boolean(),
         applied: z.number().int().min(0),
         pending: z.number().int().min(0),
         mismatched: z.number().int().min(0),
+        /** Applied by a newer release: reported as `degraded`, never a reason to stop serving. */
         missingOnDisk: z.number().int().min(0),
       })
       .nullable(),
     outbox: QueueReadinessSchema.nullable(),
     inbox: QueueReadinessSchema.nullable(),
+    /**
+     * How the database is backed up (§5.8): `scheduled` by the deployment's own backup service,
+     * `managed` by the database provider, or `none`. Ages are known for `scheduled` only; null
+     * when the database is unavailable.
+     */
+    backups: z
+      .object({
+        arrangement: z.enum(['scheduled', 'managed', 'none']),
+        lastSucceededAt: z.iso.datetime().nullable(),
+        secondsSinceSuccess: z.number().int().min(0).nullable(),
+      })
+      .nullable(),
     /** The last periodic job any worker finished successfully (§4.12); null when none ran yet. */
     worker: z
       .object({
@@ -89,17 +105,18 @@ openApiRegistry.registerPath({
   method: 'get',
   path: '/ready',
   summary:
-    'Deployment readiness: database, schema against this build, queue backlog, worker activity (§5.11)',
+    'Deployment readiness: database, schema against this build, queue backlog, worker activity, backups (§5.11)',
   tags: ['Operations'],
   security: [],
   responses: {
     200: {
-      description: 'Ready (or degraded: serving, background work behind)',
+      description:
+        'Ready, or degraded: serving while an operator looks (background work behind, no recent backup, or migrations of a newer release already applied)',
       content: { 'application/json': { schema: ReadyResponse } },
     },
     503: {
       description:
-        'Not ready: database unavailable, schema not current for this build, or draining',
+        'Not ready: database unavailable, migrations of this build pending or changed, or draining',
       content: { 'application/json': { schema: ReadyResponse } },
     },
   },
@@ -140,6 +157,10 @@ export const MetricsSnapshotSchema = z
         count: z.number().int().min(1),
       }),
     ),
+    /** Critical exceptions nobody has acknowledged yet: each needs a person now. */
+    criticalExceptionsUnacknowledged: z.number().int().min(0),
+    /** Database connections this process lost since it started (a restart or failover, §5.11). */
+    databaseConnectionsLost: z.number().int().min(0),
   })
   .openapi('MetricsSnapshot');
 export type MetricsSnapshot = z.infer<typeof MetricsSnapshotSchema>;
