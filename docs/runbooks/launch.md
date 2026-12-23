@@ -1,9 +1,11 @@
 # Launch: from nothing to open, in order
 
-**Status (§6.7).** The software steps are **Verified** on a local machine (`deploy/rehearse.sh`, first on
-2026-12-23). The list itself is **Proposed**: nobody has followed it on a real server yet. The decisions in
-section 1 are **Pending decision**. Do every step on staging first ([../deploy/staging.md](../deploy/staging.md)),
-then again for production.
+**Status (§6.7).** **Verified** on one local machine with `deploy/rehearse.sh` (2026-12-23): the release, going
+back, the alert, the backup and the restore (steps 7, 9, 13 and 14), with a stand-in for the server, the
+provider and the web address. Everything else is **Proposed**: nobody has followed this list on a real server.
+The command of step 8 belongs to the first-run set-up and is not part of that rehearsal. The decisions in
+section 1 are **Pending decision**. Do every step on staging first
+([../deploy/staging.md](../deploy/staging.md)), then again for production.
 
 Tick a box only when its check passed. Commands with `./` run on the server in `/opt/sportspark`; the others
 run in a checkout of this repository.
