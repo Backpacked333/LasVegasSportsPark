@@ -19,6 +19,8 @@ import { RefundsScreen } from '../../screens/finance/RefundsScreen';
 import { OfferingPublicationScreen } from '../../screens/programs/OfferingPublicationScreen';
 import { OfferingSetupScreen } from '../../screens/programs/OfferingSetupScreen';
 import { OfferingUniformsScreen } from '../../screens/programs/OfferingUniformsScreen';
+import { EntitlementsScreen } from '../../screens/programs/EntitlementsScreen';
+import { PoliciesScreen } from '../../screens/programs/PoliciesScreen';
 import { ProgramScreen } from '../../screens/programs/ProgramScreen';
 import { ProgramsScreen } from '../../screens/programs/ProgramsScreen';
 import { AssistedRegistrationScreen } from '../../screens/registrations/AssistedRegistrationScreen';
@@ -34,6 +36,8 @@ import './registration-finance.css';
 
 const ROUTES: readonly [path: string, element: ReactElement][] = [
   ['/programs', <ProgramsScreen />],
+  ['/programs/policies', <PoliciesScreen />],
+  ['/programs/entitlements', <EntitlementsScreen />],
   ['/programs/:programId', <ProgramScreen />],
   ['/programs/offerings/:offeringId', <OfferingSetupScreen />],
   ['/programs/offerings/:offeringId/publication', <OfferingPublicationScreen />],

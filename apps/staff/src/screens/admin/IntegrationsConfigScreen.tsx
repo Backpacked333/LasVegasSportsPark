@@ -412,6 +412,10 @@ function PolicyVersions() {
   return (
     <section className="ia-section" aria-labelledby="policies-title">
       <h3 id="policies-title">Policy versions and effective dates</h3>
+      <p className="caption">
+        Write, approve and retire them under{' '}
+        <Link to="/programs/policies">Policies and waivers</Link>.
+      </p>
       <div className="ia-filters">
         <SelectField
           label="Kind"
