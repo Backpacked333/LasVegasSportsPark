@@ -722,7 +722,10 @@ describe('SCR-C-38 SupportCaseScreen (GET /v1/me/cases/{id})', () => {
     it('SCR-C-38: a reply to a request waiting for the person is sent once, announced, and listed', async () => {
       const app = renderCase('waiting_customer');
       const section = await screen.findByTestId('support-replies');
-      expect(within(section).getByText('You have not replied on this request.')).toBeOnTheScreen();
+      // The replies are a read of their own, which may answer after the request itself.
+      expect(
+        await within(section).findByText('You have not replied on this request.'),
+      ).toBeOnTheScreen();
       fireEvent.changeText(
         within(section).getByLabelText('Reply to the team'),
         '  Sam can do 11 instead.  ',
