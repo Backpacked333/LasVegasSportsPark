@@ -44,12 +44,16 @@ const SAME_PROGRAM = 'program';
 const ANOTHER = 'another';
 
 /** Which activities and until when: the same questions for one child and for a whole session. */
-function useMakeupTerms(offering: Pick<Offering, 'id' | 'programId'>, zone: string) {
+function useMakeupTerms(
+  offering: Pick<Offering, 'id' | 'programId'>,
+  zone: string,
+  knownReason = '',
+) {
   const now = useNow(60_000);
   const [where, setWhere] = useState(SAME_PROGRAM);
   const [other, setOther] = useState('');
   const [day, setDay] = useState(() => addDaysToLocalDate(localDateOf(now, zone), USUAL_DAYS));
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(knownReason);
   const [missing, setMissing] = useState<Record<string, string>>({});
 
   /** The part of the request the terms decide, or null after saying what is missing. */
@@ -349,7 +353,8 @@ export function MakeupForEveryone({
   const online = useOnline();
   const { isPermitted } = usePermissions();
   const { send, refresh } = useIntentSend([MAKEUPS_KEY]);
-  const terms = useMakeupTerms(offering, zone);
+  // The reason given when the session was canceled is the usual reason for the makeup.
+  const terms = useMakeupTerms(offering, zone, session.cancelReason ?? '');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);

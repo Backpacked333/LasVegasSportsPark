@@ -319,4 +319,17 @@ describe('SCR-S-14 OfferingSessions', () => {
     );
     expect(new Set(posts.map((r) => r.headers['idempotency-key'])).size).toBe(2);
   });
+
+  it('SPK-YOUTH-004: the makeup starts from the reason the session was canceled for', async () => {
+    const { user } = open(
+      {
+        'GET /me/permissions': mePermissions({ actions: ['enrollment.issue_makeup'] }),
+        'GET /enrollments': fakeResponse(200, { items: [], nextCursor: null }),
+      },
+      [session({ status: 'canceled', cancelReason: 'Field closed' })],
+    );
+    const list = within(await screen.findByRole('list', { name: 'Sessions' }));
+    await user.click(list.getByRole('button', { name: 'Give everyone a makeup' }));
+    expect(list.getByLabelText(/^Reason/)).toHaveValue('Field closed');
+  });
 });
