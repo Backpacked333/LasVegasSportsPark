@@ -67,7 +67,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
       routes: {
         'GET /me': () => fakeResponse(200, me({ person: linked ? SELF_PERSON : null })),
         'GET /people/{id}': ok(personDetail(SELF_PERSON)),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           linked = true;
           return fakeResponse(200, claimAccepted());
         },
@@ -84,8 +84,10 @@ describe('SCR-C-01 OnboardingScreen', () => {
 
     expect(await screen.findByLabelText('Step 2 of 3, Your record, Linked')).toBeOnTheScreen();
     const claim = app.fake.requests.find((r) => r.method === 'POST');
-    expect(claim?.route).toBe('/claims/{token}/accept');
-    expect(claim?.params.token).toBe(TOKEN);
+    // §4.14: the code is a secret, so it travels in the body and never in the address.
+    expect(claim?.route).toBe('/claims/accept');
+    expect(claim?.body).toEqual({ token: TOKEN });
+    expect(claim?.path).not.toContain(TOKEN);
     expect(claim?.headers['idempotency-key']).toBe('key-00000001');
     expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
     // The code that linked the account is used up: it is not offered again as a guardian claim.
@@ -110,8 +112,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () =>
-          apiError(404, 'NOT_FOUND', { nextAction: 'verify_reference' }),
+        'POST /claims/accept': () => apiError(404, 'NOT_FOUND', { nextAction: 'verify_reference' }),
       },
     });
     render(<OnboardingScreen claimToken={TOKEN} />, { wrapper: app.wrapper });
@@ -125,7 +126,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () =>
+        'POST /claims/accept': () =>
           apiError(409, 'INVALID_TRANSITION', {
             nextAction: 'reload_current_state',
             details: { machine: 'Claim', from: 'accepted', event: 'accept' },
@@ -143,7 +144,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           calls += 1;
           return apiError(503, 'INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' });
         },
@@ -311,7 +312,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () =>
+        'POST /claims/accept': () =>
           apiError(409, 'INVALID_TRANSITION', {
             nextAction: 'reload_current_state',
             details: { machine: 'claim', from: 'expired', event: 'accept' },

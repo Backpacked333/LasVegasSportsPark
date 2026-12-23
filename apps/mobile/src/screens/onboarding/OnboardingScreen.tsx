@@ -11,7 +11,7 @@
  * 1. Sign in. Managed sign-in is DEC-018 (pending); development builds use the development
  *    sign-in behind the same entry.
  * 2. Your record: `GET /v1/me` `person`. Not linked yet: claim the record the front desk
- *    created (`POST /v1/claims/{token}/accept`). Creating one's own adult record is not offered by
+ *    created (`POST /v1/claims/accept`). Creating one's own adult record is not offered by
  *    the API (customers may create only child records), so the desk does it.
  * 3. Email or phone: added, made primary or removed here (ContactPointStep); verified by the
  *    identity provider (DEC-018, pending).

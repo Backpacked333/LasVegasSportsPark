@@ -613,7 +613,7 @@ describe('SCR-C-31 FamilyScreen', () => {
         'GET /me/access-grants': grantsRoute([]),
         'GET /me/households': ok({ items: [] }),
         'GET /me/invitations': page([]),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           claimed = true;
           return fakeResponse(200, {
             claim: {

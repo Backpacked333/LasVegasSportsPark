@@ -1,7 +1,8 @@
 /**
  * Claim a participant record entered at the front desk (SCR-C-01 "create or claim the Person",
  * SCR-C-31; SPK-IAM-002: a staff-entered registration is claimable by the correct verified
- * customer without creating another participant). `POST /v1/claims/{token}/accept`:
+ * customer without creating another participant). `POST /v1/claims/accept`, with the code in the body
+ * and never in the address, which servers on the way may log (§4.14):
  *
  * - a self claim links this login account to the person the desk created;
  * - a guardian claim records guardianship with exactly the permissions the claim carried.
@@ -51,7 +52,7 @@ export function ClaimForm({
   const [token, setToken] = useState(initialToken ?? '');
   const [attempted, setAttempted] = useState(false);
   const queryClient = useQueryClient();
-  const claim = useApiCommand('post', '/claims/{token}/accept');
+  const claim = useApiCommand('post', '/claims/accept');
 
   const trimmed = token.trim();
   const formatError =
@@ -65,7 +66,7 @@ export function ClaimForm({
     setAttempted(true);
     if (formatError) return;
     try {
-      await claim.submit({ path: { token: trimmed } });
+      await claim.submit({ body: { token: trimmed } });
     } catch (error) {
       // Shown below from claim.error; the code stays in the field (SPK-UX-008). A code the API
       // says is used, expired, withdrawn or unknown is dead: forget the one from the link so no
