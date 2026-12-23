@@ -14098,6 +14098,11 @@
           },
           "colour": {
             "$ref": "#/components/schemas/PersonColour"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
           }
         },
         "required": [
@@ -14184,6 +14189,11 @@
           "verified": {
             "type": "boolean",
             "default": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
           }
         },
         "required": [
@@ -15021,6 +15031,57 @@
           "reason"
         ]
       },
+      "EmailDelivery": {
+        "type": "string",
+        "enum": [
+          "not_sent",
+          "queued",
+          "sent",
+          "failed",
+          "unknown"
+        ]
+      },
+      "SendCodeEmailRequest": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "CodeEmail": {
+        "type": "object",
+        "properties": {
+          "emailDelivery": {
+            "$ref": "#/components/schemas/EmailDelivery"
+          },
+          "emailedTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "emailDelivery",
+          "emailedTo"
+        ]
+      },
       "Invitation": {
         "type": "object",
         "properties": {
@@ -15308,10 +15369,21 @@
             "properties": {
               "token": {
                 "type": "string"
+              },
+              "emailDelivery": {
+                "$ref": "#/components/schemas/EmailDelivery"
+              },
+              "emailedTo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
-              "token"
+              "token",
+              "emailDelivery",
+              "emailedTo"
             ]
           }
         ]
@@ -15508,6 +15580,9 @@
               "value"
             ]
           },
+          "emailCode": {
+            "type": "boolean"
+          },
           "expiresInHours": {
             "type": "integer",
             "minimum": 1,
@@ -15547,10 +15622,21 @@
             "properties": {
               "token": {
                 "type": "string"
+              },
+              "emailDelivery": {
+                "$ref": "#/components/schemas/EmailDelivery"
+              },
+              "emailedTo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
-              "token"
+              "token",
+              "emailDelivery",
+              "emailedTo"
             ]
           }
         ]
@@ -16943,6 +17029,44 @@
               "string",
               "null"
             ]
+          },
+          "requestedPermissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrantPermission"
+            }
+          },
+          "issuedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "personId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "displayName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "personId",
+              "displayName"
+            ]
+          },
+          "emailDelivery": {
+            "$ref": "#/components/schemas/EmailDelivery"
+          },
+          "emailedTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -16952,7 +17076,12 @@
           "effectiveStatus",
           "expiresAt",
           "createdAt",
-          "recipientHint"
+          "recipientHint",
+          "requestedPermissions",
+          "issuedBy",
+          "emailDelivery",
+          "emailedTo",
+          "revision"
         ]
       },
       "HouseholdSummary": {
@@ -20206,6 +20335,15 @@
               "token": {
                 "type": "string"
               },
+              "emailDelivery": {
+                "$ref": "#/components/schemas/EmailDelivery"
+              },
+              "emailedTo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "eligibilityPreview": {
                 "anyOf": [
                   {
@@ -20219,6 +20357,8 @@
             },
             "required": [
               "token",
+              "emailDelivery",
+              "emailedTo",
               "eligibilityPreview"
             ]
           }
@@ -35811,6 +35951,9 @@
               "null"
             ]
           },
+          "emailDelivery": {
+            "$ref": "#/components/schemas/EmailDelivery"
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -35860,6 +36003,7 @@
           "status",
           "invitedByPersonId",
           "invitedByDisplayName",
+          "emailDelivery",
           "expiresAt",
           "acceptedAt",
           "acceptedByPersonId",
@@ -41798,10 +41942,21 @@
             "properties": {
               "token": {
                 "type": "string"
+              },
+              "emailDelivery": {
+                "$ref": "#/components/schemas/EmailDelivery"
+              },
+              "emailedTo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
-              "token"
+              "token",
+              "emailDelivery",
+              "emailedTo"
             ]
           }
         ]
@@ -76492,6 +76647,121 @@
         }
       }
     },
+    "/claims/{id}/email": {
+      "post": {
+        "summary": "Email a pending claim a new code (again); the code of an earlier email stops working, the one handed over does not",
+        "description": "Implements SPK-IAM-002, §4.11, §4.14. Requires an Idempotency-Key header (§4.9).",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCodeEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeEmail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied or participant authority required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (stale revision, invalid transition, idempotency)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/claims/{id}/revoke": {
       "post": {
         "summary": "Revoke a pending claim (a leaked or misdelivered token can no longer be accepted)",
@@ -102222,6 +102492,121 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StaffInvitationAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (stale revision, invalid transition, idempotency)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff-invitations/{id}/email": {
+      "post": {
+        "summary": "Email a pending staff invitation a new link (again); the link of an earlier email stops working, the one handed over does not",
+        "description": "Implements §2.1, §4.11, §4.14, SPK-IAM-004. Requires an Idempotency-Key header (§4.9).",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCodeEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeEmail"
                 }
               }
             }
