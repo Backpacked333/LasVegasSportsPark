@@ -74,6 +74,22 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/offerings/{id}/price-rules')).toBe(false);
   });
 
+  it('SPK-CAT-004: once published, the check reports nothing missing instead of a problem', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/publication-check': check({
+          publicationState: 'registration_open',
+          publishable: false,
+          problems: [],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    expect(await screen.findByText('Nothing is missing')).toBeInTheDocument();
+    expect(screen.getByText(/past publication/)).toBeInTheDocument();
+    expect(screen.queryByText('Not ready to publish')).toBeNull();
+  });
+
   it('SPK-CAT-002: sessions without a space are pointed out before publishing and do not stop it', async () => {
     const app = createTestApp({
       routes: routes({

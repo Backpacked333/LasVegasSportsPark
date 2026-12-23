@@ -118,6 +118,27 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     });
   });
 
+  it('SPK-PAY-001: the first price starts in the organization currency', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /organization': ok({ id: 'org', name: 'Park', defaultCurrency: 'CAD', revision: 1 }),
+        'POST /offerings/{id}/price-rules': ok({}, 201),
+      }),
+    });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    const f = within(await screen.findByRole('form', { name: 'New price rule version' }));
+    await waitFor(() => expect(f.getByLabelText(/^Currency/)).toHaveValue('CAD'));
+    await user.type(f.getByLabelText(/^Base price/), '90');
+    await user.click(f.getByRole('button', { name: 'Create price rule version' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.method === 'POST' && r.route.endsWith('/price-rules'))
+          ?.body,
+      ).toMatchObject({ basePriceMinor: 9000, currency: 'CAD' }),
+    );
+  });
+
   it('SPK-PAY-001: creates a price rule version in minor units with its taxes', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

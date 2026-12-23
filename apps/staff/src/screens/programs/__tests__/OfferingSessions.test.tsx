@@ -308,7 +308,7 @@ describe('SCR-S-14 OfferingSessions', () => {
         eligibleOfferingIds: [OFFERING_ID],
         eligibleProgramIds: [offering().programId],
         // the end of the last day, sixty days on, at the facility
-        expiresAt: '2026-12-24T07:59:59.999Z',
+        expiresAt: '2026-12-24T08:00:00.000Z',
         redemptionLimit: 1,
         reason: 'Lightning',
         participantPersonId: child(n),

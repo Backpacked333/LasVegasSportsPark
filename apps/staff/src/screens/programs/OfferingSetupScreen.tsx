@@ -27,6 +27,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useCurrencyField } from '../../features/registration-finance/currency';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { useFacilities } from '../../features/registration-finance/facilities';
 import {
@@ -150,7 +151,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState('');
+  const [currency, setCurrency] = useCurrencyField();
   const [charges, setCharges] = useState<ChargeRow[]>([]);
   const [local, setLocal] = useState<Record<string, string>>({});
   // SPK-PAY-013 (PA-02) and SPK-PAY-015 (PA-04): the inputs exist only while the organization

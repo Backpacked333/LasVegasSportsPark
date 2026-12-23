@@ -621,9 +621,11 @@ export function OfferingForm({
       <fieldset className="rf-fieldset">
         <legend>Capacity units</legend>
         <p className="caption">
-          Capacity counts active holds and accepted commitments. Group size and the staffing ratio
-          limit what commercial capacity can sell. Approved youth values are pending a decision
-          (owner: {PENDING.youthStaffing.owner}); nothing is preset.
+          How many can register: choose Offering seats for a class or term program, Camp-group
+          places for a camp and Team entries for a league. Registrations and places held in a
+          checkout both count. Group size and the staffing ratio limit what commercial capacity can
+          sell. Approved youth values are pending a decision (owner: {PENDING.youthStaffing.owner});
+          nothing is preset.
         </p>
         {err('capacityUnits') ? <p className="rf-error">{err('capacityUnits')}</p> : null}
         <ul className="list" aria-label="Capacity units">

@@ -1,5 +1,6 @@
 /** The fields of a policy draft, by kind (`content.ts`). Presentational: the screen owns the draft. */
 import { STAFF_ROLES, roleLabel } from '../insight-admin/labels';
+import { useDefaultCurrency } from '../registration-finance/currency';
 import {
   CheckboxField,
   CheckboxGroup,
@@ -26,6 +27,7 @@ export function PolicyFields({
   errors: Record<string, string>;
   onChange: (patch: Partial<PolicyDraft>) => void;
 }) {
+  const defaultCurrency = useDefaultCurrency();
   const err = (key: string, path?: string) =>
     errors[key] ?? (path ? errors[`content.${path}`] : undefined) ?? null;
   const name = (
@@ -220,7 +222,12 @@ export function PolicyFields({
             <SelectField
               label="Charged as"
               value={draft.chargeBasis}
-              onChange={(v) => onChange({ chargeBasis: v as PolicyDraft['chargeBasis'] })}
+              onChange={(v) =>
+                onChange({
+                  chargeBasis: v as PolicyDraft['chargeBasis'],
+                  currency: draft.currency || defaultCurrency,
+                })
+              }
               options={[
                 { value: 'rate', label: 'A percentage' },
                 { value: 'amount', label: 'A fixed amount' },

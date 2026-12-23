@@ -105,12 +105,20 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
           const missing = data.problems.filter((p) => p.code !== 'capability_disabled');
           const capability = KIND_CAPABILITY[offering.kind];
           const presentation = capability ? CAPABILITY_PRESENTATION[capability] : null;
+          // Nothing is missing and there is nothing left to publish: not a problem to solve.
+          const past = !data.publishable && data.problems.length === 0;
           return (
             <>
               <p>
                 <StatusBadge
-                  tone={data.publishable ? 'success' : 'warning'}
-                  label={data.publishable ? 'Ready to publish' : 'Not ready to publish'}
+                  tone={data.publishable ? 'success' : past ? 'neutral' : 'warning'}
+                  label={
+                    data.publishable
+                      ? 'Ready to publish'
+                      : past
+                        ? 'Nothing is missing'
+                        : 'Not ready to publish'
+                  }
                 />{' '}
                 <span className="caption">
                   Checked against revision {data.revision} in state{' '}
@@ -154,10 +162,11 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                   ))}
                 </ul>
               ) : null}
-              {!data.publishable && data.problems.length === 0 ? (
+              {past ? (
                 <p>
-                  The configuration is complete, but an offering in state{' '}
-                  {PUBLICATION_STATE[data.publicationState].label} cannot be published again.
+                  This offering is past publication (
+                  {PUBLICATION_STATE[data.publicationState].label}
+                  ). Copy it to publish another one like it.
                 </p>
               ) : null}
               {data.publishable ? (
@@ -318,7 +327,8 @@ export function OfferingPublicationScreen() {
                   <li>
                     <span>Schedule</span>
                     <span>
-                      Published separately in <Link to="/schedule">Schedule</Link>
+                      Sessions that hold a space are in the <Link to="/schedule">Schedule</Link>{' '}
+                      already
                     </span>
                   </li>
                 </ul>
