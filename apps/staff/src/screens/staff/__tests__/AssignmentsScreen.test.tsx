@@ -119,7 +119,10 @@ describe('SCR-S-33 AssignmentsScreen', () => {
   it('SPK-STAFF-004 (walkthrough issue 8): fee claims are read only with workforce.read_fees; the league manager gets no card and no refused read', async () => {
     const league = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ staffRoles: ['league_manager'] }),
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['league_manager'],
+          actions: ['workforce.view_assignments', 'workforce.trigger_replacement'],
+        }),
       }),
     });
     const { unmount } = render(league.at('/staff'));

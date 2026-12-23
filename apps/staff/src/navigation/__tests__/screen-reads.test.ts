@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARRIVAL_TABS, COMMUNICATIONS_TABS, STAFF_TABS } from '../../features/operations/AreaTabs';
 import { FINANCE_LINKS, REGISTRATION_LINKS } from '../../features/registration-finance/SectionNav';
+import { OVERSIGHT_ROLES } from '../../api/permissions';
 import { STAFF_AREAS } from '../areas';
 import { DESTINATIONS } from '../destinations';
 import { AREA_READS, SCREEN_READS, landingOf, mayOpen, menuAreas } from '../screen-reads';
@@ -44,6 +45,7 @@ const HOLDERS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
 
 const viewer = (role: Role) => ({
   isPermitted: (id: string) => HOLDERS.get(id)?.has(role) ?? false,
+  readsQueue: (queue: string) => role === queue || OVERSIGHT_ROLES.includes(role),
   isAreaVisible: () => true,
 });
 
@@ -97,6 +99,23 @@ describe('what each role finds in the menu (SPK-UX-005)', () => {
     }
   });
 
+  it('the league review tasks are the league managers’ queue (SPK-UX-006), as the API scopes it', () => {
+    const readers = STAFF_ROLES.filter((role) => mayOpen(viewer(role), '/leagues/results-review'));
+    expect(readers).toEqual([
+      'league_manager',
+      'general_manager',
+      'system_administrator',
+      'support_operator',
+    ]);
+    // The rule is the API's: the roles its support policy lets oversee every queue.
+    const policy = readFileSync(
+      resolve(__dirname, '../../../../api/src/modules/support/support.policy.ts'),
+      'utf8',
+    );
+    const oversight = /oversightRoles: \[([^\]]+)\]/.exec(policy)?.[1] ?? '';
+    expect(OVERSIGHT_ROLES).toEqual([...oversight.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]));
+  });
+
   it('a general manager finds every area; Reports opens on the week', () => {
     const menu = menuOf('general_manager');
     expect(Object.keys(menu).sort()).toEqual(STAFF_AREAS.map((a) => a.id).sort());
@@ -114,9 +133,18 @@ describe('what each role finds in the menu (SPK-UX-005)', () => {
   });
 
   it('an area the API does not list stays out, and nothing is decided before permissions load', () => {
-    const hidden = { isPermitted: () => true, isAreaVisible: () => false };
+    const hidden = {
+      isPermitted: () => true,
+      isAreaVisible: () => false,
+      readsQueue: () => true,
+    };
     expect(landingOf(hidden, 'finance')).toBeNull();
-    const loading = { isPermitted: () => undefined, isAreaVisible: () => undefined };
+    const loading = {
+      isPermitted: () => undefined,
+      isAreaVisible: () => undefined,
+      readsQueue: () => undefined,
+    };
+    expect(mayOpen(loading, '/leagues/results-review')).toBeUndefined();
     expect(mayOpen(loading, '/finance')).toBeUndefined();
     expect(menuAreas(loading)).toEqual([]);
   });

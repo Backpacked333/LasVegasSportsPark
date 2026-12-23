@@ -14,6 +14,7 @@ import type { Schema } from '@sportspark/api-client';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
@@ -337,9 +338,11 @@ function Bracket({
   });
   // No status filter: the API returns open and acknowledged tasks, and an acknowledged correction
   // review is still undecided (SCR-S-13 recovery state "under review").
+  const mayReadReviews = usePermissions().mayReadQueue('league_manager');
   const reviews = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', limit: 100 } },
+    enabled: mayReadReviews,
   });
   const reviewUnknown = reviews.data === undefined;
   const underReview = new Set<string>();

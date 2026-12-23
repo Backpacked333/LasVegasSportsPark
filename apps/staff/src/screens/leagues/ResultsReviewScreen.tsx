@@ -19,6 +19,7 @@ import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
@@ -155,13 +156,16 @@ function scoreLine(revision: Revision, fixture: Fixture): string {
 
 /** Open management review tasks raised for a revision (exceptions of the league manager queue). */
 function useReviewTasks() {
+  const enabled = usePermissions().mayReadQueue('league_manager');
   const open = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', status: 'open', limit: 100 } },
+    enabled,
   });
   const acknowledged = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', status: 'acknowledged', limit: 100 } },
+    enabled,
   });
   const items = [...(open.data?.items ?? []), ...(acknowledged.data?.items ?? [])].filter(
     (e) => e.category === RESULT_REVIEW_CATEGORY,

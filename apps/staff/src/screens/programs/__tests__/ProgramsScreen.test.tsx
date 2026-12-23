@@ -7,7 +7,7 @@ import { fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   OFFERING_B_ID,
   OFFERING_ID,
@@ -167,6 +167,29 @@ describe('SCR-S-14 ProgramsScreen', () => {
     expect(
       await within(list).findAllByText(/Capacity not shown: offerings or pools are not available/),
     ).toHaveLength(2);
+  });
+
+  it('SPK-UX-005: a role that reads programs without their enrollment is told nothing of capacity, and nothing refused is asked for', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['facilities_operator'],
+          actions: ['catalog.read_catalog'],
+        }),
+        'GET /programs': LIST,
+        'GET /offerings': ok({ items: [offering()], nextCursor: null }),
+      },
+    });
+    render(app.at('/programs'));
+    const rail = await screen.findByRole('region', { name: 'Readiness: Spring academy' });
+    expect(within(rail).getByText('Prices set')).toBeInTheDocument();
+    // "No pool" would be a guess: the pools were not read.
+    expect(screen.queryByText(/capacity/i)).toBeNull();
+    expect(within(rail).queryByText(/Staff ratio/)).toBeNull();
+    expect(within(rail).queryByRole('link', { name: /^Waitlist of/ })).toBeNull();
+    const asked = app.fake.requests.map((r) => r.route);
+    expect(asked).not.toContain('/capacity-pools');
+    expect(asked).not.toContain('/offering-enrollment-summaries');
   });
 
   it('says so when there are no programs', async () => {

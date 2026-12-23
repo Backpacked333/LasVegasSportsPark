@@ -1,5 +1,5 @@
 /**
- * The four KPI tiles of S 1a (S 1d shows the first two), each with a second line that answers
+ * The KPI tiles of S 1a (S 1d shows the first two), each with a second line that answers
  * "is that bad?":
  *
  * - Checked in: arrivals recorded today (`GET /v1/facilities/{id}/occupancy`) of those expected
@@ -11,10 +11,10 @@
  * - Taken today: sales of the facility day by source (`GET /v1/reports/sales-by-product-line`,
  *   point of sale and online), with payment outcomes still unknown from the Today feed.
  *
- * A figure the viewer may not read shows "Not available to you" (never zero, §4.10); a changed
- * figure flashes for 1 s (`Flash`). Sales are a financial report
- * (`reporting.view_financial_reports`): for a role without it (the front desk) the read is never
- * made, so the screen causes no refusal, and the tile says so (tour issue 15).
+ * A figure the viewer's role does not read has no tile, and its read is never made, so the screen
+ * causes no refusal (SPK-UX-005; tour issue 15: the front desk and the sales, a financial report).
+ * A read the API refuses all the same shows "Not available to you", never zero (§4.10). A changed
+ * figure flashes for 1 s (`Flash`).
  */
 import type { Schema } from '@sportspark/api-client';
 import { usePermissions } from '../../api/permissions';
@@ -28,6 +28,8 @@ import { localClock, type IssueCard, type TodayFacility } from './today-model';
 type Report = Schema<'ReportResponse'>;
 
 const SALES_VIEW_ACTION = 'reporting.view_financial_reports';
+const OCCUPANCY_VIEW_ACTION = 'entry.read_occupancy';
+const ARRIVALS_VIEW_ACTION = 'reporting.view_operations_reports';
 
 /** A tile amount from minor units with the currency's own exponent (SPK-PAY-001). */
 function money(minor: number, currency: string): string {
@@ -70,6 +72,7 @@ export function salesOf(report: Report | undefined): {
 export function TodayKpis({
   facility,
   cards,
+  showsSpaces,
   space,
   peak,
   unknownOutcomes,
@@ -77,22 +80,29 @@ export function TodayKpis({
 }: {
   facility: TodayFacility;
   cards: readonly IssueCard[];
+  /** Whether the viewer may read which spaces are in use. */
+  showsSpaces: boolean;
   space: { inUse: number; total: number; closed: number } | null;
   peak: { start: number; booked: number; total: number } | null;
   unknownOutcomes: number;
   phone?: boolean;
 }) {
+  const permissions = usePermissions();
+  // A figure the viewer's role may not read has no tile, and is not asked for (SPK-UX-005).
+  const showsArrivals =
+    permissions.isPermitted(OCCUPANCY_VIEW_ACTION, facility.facilityId) !== false;
   const occupancy = useApiQuery({
     path: '/facilities/{id}/occupancy',
     request: { path: { id: facility.facilityId } },
+    enabled: permissions.mayRead(OCCUPANCY_VIEW_ACTION, facility.facilityId),
     refetchInterval: 60_000,
   });
   const expected = useApiQuery({
     path: '/reports/expected-arrivals',
     request: { query: { facilityId: facility.facilityId, date: facility.localDate } },
+    enabled: showsArrivals && permissions.mayRead(ARRIVALS_VIEW_ACTION, facility.facilityId),
     staleTime: 5 * 60_000,
   });
-  const permissions = usePermissions();
   const maySeeSales = permissions.isPermitted(SALES_VIEW_ACTION, facility.facilityId);
   const sales = useApiQuery({
     path: '/reports/sales-by-product-line',
@@ -122,75 +132,79 @@ export function TodayKpis({
 
   return (
     <KpiRow label="Today at a glance">
-      <Kpi
-        icon="how_to_reg"
-        tone="success"
-        label="Checked in"
-        value={
-          pending(occupancy) ? (
-            <Skeleton width={56} height={28} />
-          ) : arrived === null ? (
-            '—'
-          ) : (
-            <Flash value={arrived}>{arrived}</Flash>
-          )
-        }
-        sub={
-          occupancy.error
-            ? 'Not available to you'
-            : expectedCount !== null
+      {showsArrivals ? (
+        <Kpi
+          icon="how_to_reg"
+          tone="success"
+          label="Checked in"
+          value={
+            pending(occupancy) ? (
+              <Skeleton width={56} height={28} />
+            ) : arrived === null ? (
+              '—'
+            ) : (
+              <Flash value={arrived}>{arrived}</Flash>
+            )
+          }
+          sub={
+            occupancy.error
+              ? 'Not available to you'
+              : expectedCount !== null
+                ? phone
+                  ? `/ ${expectedCount}`
+                  : `of ${expectedCount} expected today`
+                : phone
+                  ? null
+                  : 'expected count not available'
+          }
+          footer={
+            phone || expectedCount === null || arrived === null ? null : (
+              <span
+                className="kpi-bar"
+                role="progressbar"
+                aria-label="Checked in of expected"
+                aria-valuenow={pct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <span style={{ width: `${pct}%` }} />
+              </span>
+            )
+          }
+        />
+      ) : null}
+      {showsSpaces ? (
+        <Kpi
+          icon="stadium"
+          tone="info"
+          label="Spaces in use"
+          value={
+            space ? (
+              <Flash value={space.inUse}>{space.inUse}</Flash>
+            ) : (
+              <Skeleton width={40} height={28} />
+            )
+          }
+          sub={
+            space
               ? phone
-                ? `/ ${expectedCount}`
-                : `of ${expectedCount} expected today`
-              : phone
-                ? null
-                : 'expected count not available'
-        }
-        footer={
-          phone || expectedCount === null || arrived === null ? null : (
-            <span
-              className="kpi-bar"
-              role="progressbar"
-              aria-label="Checked in of expected"
-              aria-valuenow={pct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <span style={{ width: `${pct}%` }} />
-            </span>
-          )
-        }
-      />
-      <Kpi
-        icon="stadium"
-        tone="info"
-        label="Spaces in use"
-        value={
-          space ? (
-            <Flash value={space.inUse}>{space.inUse}</Flash>
-          ) : (
-            <Skeleton width={40} height={28} />
-          )
-        }
-        sub={
-          space
-            ? phone
-              ? `/ ${space.total}`
-              : `of ${space.total}${space.closed > 0 ? ` · ${space.closed} closed` : ''}`
-            : null
-        }
-        footer={
-          phone || !peak ? null : (
-            <span className="kpi-foot">
-              Peak {hourWord(peak.start, facility.timezone, false)}–
-              {hourWord(peak.start + 2 * 3_600_000, facility.timezone, true)}:{' '}
-              {peak.booked === peak.total
-                ? `all ${peak.total} booked`
-                : `${peak.booked} of ${peak.total} booked`}
-            </span>
-          )
-        }
-      />
+                ? `/ ${space.total}`
+                : `of ${space.total}${space.closed > 0 ? ` · ${space.closed} closed` : ''}`
+              : null
+          }
+          footer={
+            phone || !peak ? null : (
+              <span className="kpi-foot">
+                Peak {hourWord(peak.start, facility.timezone, false)}–
+                {hourWord(peak.start + 2 * 3_600_000, facility.timezone, true)}:{' '}
+                {peak.booked === peak.total
+                  ? `all ${peak.total} booked`
+                  : `${peak.booked} of ${peak.total} booked`}
+              </span>
+            )
+          }
+        />
+      ) : null}
       {phone ? null : (
         <Kpi
           icon="report"
@@ -222,15 +236,13 @@ export function TodayKpis({
           }
         />
       )}
-      {phone ? null : (
+      {phone || maySeeSales === false ? null : (
         <Kpi
           icon="payments"
           tone="warning"
           label="Taken today"
           value={
-            maySeeSales === false ? (
-              '—'
-            ) : maySeeSales === undefined || pending(sales) ? (
+            maySeeSales === undefined || pending(sales) ? (
               <Skeleton width={90} height={28} />
             ) : taken ? (
               <Flash value={taken.total}>{money(taken.total, taken.currency)}</Flash>
@@ -239,7 +251,7 @@ export function TodayKpis({
             )
           }
           sub={
-            maySeeSales === false || sales.error ? (
+            sales.error ? (
               'Not available to you'
             ) : unknownOutcomes > 0 ? (
               <span>

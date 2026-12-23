@@ -10,7 +10,7 @@
  * each request, and a screen opened by its address renders what it answers.
  */
 import type { NavigationAreaId } from '@sportspark/api-client';
-import { usePermissions, type PermissionsState } from '../api/permissions';
+import { usePermissions, type ExceptionQueueRole, type PermissionsState } from '../api/permissions';
 import { STAFF_AREAS, type StaffArea } from './areas';
 
 /** The actions that open a screen: any one of them is enough. */
@@ -57,7 +57,7 @@ export const AREA_READS: Readonly<
   leagues: [
     ['/leagues', ['competition.read_competitions']],
     ['/leagues/rule-sets', ['competition.read_competitions']],
-    ['/leagues/results-review', ['exceptions.read']],
+    ['/leagues/results-review', ['exceptions.read']], // and the queue below
     ['/leagues/disputes', ['competition.read_dispute']],
     ['/leagues/discipline', ['competition.read_discipline']],
   ],
@@ -138,7 +138,12 @@ export const SCREEN_READS: ReadonlyMap<string, Reads> = new Map([
   ['/support/cases', ['support.read_case']],
 ]);
 
-type Viewer = Pick<PermissionsState, 'isPermitted' | 'isAreaVisible'>;
+/** Screens that are the list of one exception queue: they also need that queue. */
+export const SCREEN_QUEUES: ReadonlyMap<string, ExceptionQueueRole> = new Map([
+  ['/leagues/results-review', 'league_manager'],
+]);
+
+type Viewer = Pick<PermissionsState, 'isPermitted' | 'isAreaVisible' | 'readsQueue'>;
 
 /**
  * Whether the viewer may open the screen: undefined while their permissions have not loaded, true
@@ -147,6 +152,8 @@ type Viewer = Pick<PermissionsState, 'isPermitted' | 'isAreaVisible'>;
 export function mayOpen(viewer: Viewer, path: string): boolean | undefined {
   const reads = SCREEN_READS.get(path);
   if (!reads) return true;
+  const queue = SCREEN_QUEUES.get(path);
+  if (queue && viewer.readsQueue(queue) !== true) return viewer.readsQueue(queue);
   const answers = reads.map((id) => viewer.isPermitted(id));
   if (answers.includes(true)) return true;
   return answers.includes(undefined) ? undefined : false;

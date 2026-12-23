@@ -88,7 +88,7 @@ function NoticeRow({
           {unread ? (
             <Button
               variant="secondary"
-              busy={read.isPending}
+              busy={read.isProcessing}
               disabled={!online}
               onClick={() => {
                 // The button goes once the notice is read; the keyboard stays on the notice.

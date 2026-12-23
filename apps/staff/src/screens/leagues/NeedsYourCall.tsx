@@ -35,6 +35,7 @@ import { useQueries } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
@@ -382,9 +383,13 @@ export function NeedsYourCall({
   seasonIds?: readonly string[];
 }) {
   const now = useNow();
+  // The review tasks are the league managers' queue: others see the results, not the tasks.
+  const permissions = usePermissions();
+  const readsTasks = permissions.readsQueue('league_manager') !== false;
   const tasks = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', limit: 100 } },
+    enabled: permissions.mayReadQueue('league_manager'),
   });
   const submitted = useSubmittedOf(seasonId ? [seasonId] : (seasonIds ?? []));
   const readsResults = !!seasonId || (seasonIds?.length ?? 0) > 0;
@@ -397,7 +402,7 @@ export function NeedsYourCall({
   const results = submitted.data?.items ?? [];
   const waiting = (awaiting.data?.items ?? []).slice(0, CALL_LIMIT);
   const loading =
-    (!tasks.data && !tasks.error) ||
+    (readsTasks && !tasks.data && !tasks.error) ||
     (readsResults && !submitted.data && !submitted.error) ||
     (!!seasonId && !awaiting.data && !awaiting.error);
   const total = open.length + results.length + waiting.length;
@@ -441,22 +446,24 @@ export function NeedsYourCall({
           <li>
             <StatusBadge tone="success" label="Nothing waiting" />
             <span className="caption">
-              No submitted results or open review tasks
+              No submitted results{readsTasks ? ' or open review tasks' : ''}
               {seasonId ? ' for this season' : ''} right now.
             </span>
           </li>
         ) : null}
       </ul>
-      <p className="card-note">
-        <Link to="/leagues/results-review">
-          All result review tasks{open.length > CALL_LIMIT ? ` (${open.length} open)` : ''}
-        </Link>
-        {submitted.data?.nextCursor
-          ? seasonId
-            ? ' · more submitted results are on the season’s revisions'
-            : ' · more submitted results are on the seasons’ revisions'
-          : ''}
-      </p>
+      {readsTasks ? (
+        <p className="card-note">
+          <Link to="/leagues/results-review">
+            All result review tasks{open.length > CALL_LIMIT ? ` (${open.length} open)` : ''}
+          </Link>
+          {submitted.data?.nextCursor
+            ? seasonId
+              ? ' · more submitted results are on the season’s revisions'
+              : ' · more submitted results are on the seasons’ revisions'
+            : ''}
+        </p>
+      ) : null}
     </section>
   );
 }

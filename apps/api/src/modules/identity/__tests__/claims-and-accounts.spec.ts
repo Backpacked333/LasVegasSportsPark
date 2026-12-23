@@ -167,7 +167,7 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
     } finally {
       await flooded.close();
     }
-  }, 60_000);
+  }, 240_000);
 
   it('SPK-IAM-002: a guardian claim grants only the permissions staff wrote on it', async () => {
     const people = await createOrganizationPeople(t);

@@ -41,6 +41,7 @@ const STAFF_ACTIONS = [
   'enrollment.read_booking',
   'enrollment.request_booking',
   'enrollment.decide_booking',
+  'finance.read_quote',
 ];
 
 function permissions(enabled = true, actions: string[] = STAFF_ACTIONS) {
@@ -422,6 +423,22 @@ describe('SCR-S-51 Rentals', () => {
     const denied = await screen.findByText(/Approving rentals is not available to you/);
     expect(denied).toHaveTextContent('permission to decide booking');
     expect(screen.queryByRole('button', { name: 'Decline the request…' })).toBeNull();
+  });
+
+  it('SPK-UX-005: "New rental" and the price are only for a role that books, or that reads prices', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': permissions(true, ['enrollment.read_booking']),
+        'GET /bookings': page([booking({ basketId: '0192f1a0-0000-7000-8000-00000000bb01' })]),
+      }),
+    });
+    render(app.at('/schedule/rentals'));
+    expect(await screen.findByRole('list', { name: 'Rental bookings' })).toBeInTheDocument();
+    // Nor is a price asked for that the role may not read (§4.10): the card shows no amount.
+    expect(app.fake.requests.some((r) => r.route === '/basket-prices/{id}')).toBe(false);
+    const tabs = screen.getByRole('navigation', { name: 'Rental sections' });
+    expect(within(tabs).getByRole('link', { name: 'Offerings and terms' })).toBeInTheDocument();
+    expect(within(tabs).queryByRole('link', { name: 'New rental' })).toBeNull();
   });
 
   it('§4.10: a booking the API does not show is "not available", never implying it exists', async () => {

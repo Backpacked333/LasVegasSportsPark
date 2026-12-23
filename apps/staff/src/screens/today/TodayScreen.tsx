@@ -21,9 +21,11 @@
 import type { Schema } from '@sportspark/api-client';
 import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { overlaps } from '../../features/schedule-facilities/time';
 import { PHONE_QUERY, useMediaQuery } from '../../layout/useMediaQuery';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -64,6 +66,10 @@ export const SEVERITY_BADGE: Record<TodayItem['severity'], { tone: StatusTone; l
   warning: { tone: 'warning', label: 'Severity: warning' },
   info: { tone: 'info', label: 'Severity: info' },
 };
+
+/** What the API asks for of the spaces' status and the field preparations, and of an event. */
+const OPERATING_STATUS_ACTION = 'facilities.view_maintenance';
+const EVENT_DETAIL_ACTION = 'scheduling.read_event_detail';
 
 /** Every read of Today refreshes this often, and on focus (S 1a "Screen states"). */
 export const TODAY_REFRESH_MS = 60_000;
@@ -108,6 +114,14 @@ function FacilityToday({
   phone: boolean;
 }) {
   const timeZone = facility.timezone;
+  // Finance reads Today for its issues: the spaces and the starts of the hour are not its reads, so
+  // neither is shown or asked for (SPK-UX-005).
+  const permissions = usePermissions();
+  const reads = (actionId: string) => permissions.mayRead(actionId, facility.facilityId);
+  const shows = (actionId: string) =>
+    permissions.isPermitted(actionId, facility.facilityId) !== false;
+  const showsSpaces = shows(OPERATING_STATUS_ACTION);
+  const showsStarts = shows(EVENT_DETAIL_ACTION);
   const events = useApiQuery({
     path: '/events',
     request: {
@@ -125,6 +139,7 @@ function FacilityToday({
   const status = useApiQuery({
     path: '/facilities/{id}/operating-status',
     request: { path: { id: facility.facilityId } },
+    enabled: reads(OPERATING_STATUS_ACTION),
     refetchInterval: TODAY_REFRESH_MS,
     refetchOnWindowFocus: 'always',
   });
@@ -152,6 +167,7 @@ function FacilityToday({
   const preparations = useApiQuery({
     path: '/field-preparations',
     request: { query: { facilityId: facility.facilityId } },
+    enabled: reads(OPERATING_STATUS_ACTION),
     refetchInterval: TODAY_REFRESH_MS,
     refetchOnWindowFocus: 'always',
   });
@@ -299,13 +315,14 @@ function FacilityToday({
     <TodayKpis
       facility={facility}
       cards={cards}
+      showsSpaces={showsSpaces}
       space={space}
       peak={peak}
       unknownOutcomes={unknownOutcomes}
       phone={phone}
     />
   );
-  const strip = facility.activities.visible ? (
+  const strip = !showsStarts ? null : facility.activities.visible ? (
     <NextHourStrip
       starts={starts}
       context={stripContext}
@@ -320,7 +337,7 @@ function FacilityToday({
       <p className="next-hour-empty">The schedule of this facility is not available to you.</p>
     </section>
   );
-  const board = (
+  const board = !showsSpaces ? null : (
     <FieldBoard
       resources={resources}
       events={dayEvents}
@@ -362,10 +379,12 @@ function FacilityToday({
         <>
           {kpis}
           <div className="today-grid">
-            <div className="today-main">
-              {strip}
-              {board}
-            </div>
+            {strip || board ? (
+              <div className="today-main">
+                {strip}
+                {board}
+              </div>
+            ) : null}
             <div className="today-side">
               {issues}
               <ResolvedToday facilityId={facility.facilityId} window={facility.window} />
@@ -416,6 +435,7 @@ export function TodayScreen() {
   const now = useNow(15_000);
   const phone = useMediaQuery(PHONE_QUERY);
   const [showAssistant, setShowAssistant] = useState(false);
+  const mayOpen = useMayOpen();
   // §4.5: the only Today read in the dashboard; scoped to the facility chosen in the header.
   const today = useApiQuery({
     path: '/today',
@@ -453,14 +473,18 @@ export function TodayScreen() {
                 </span>
                 {showAssistant ? 'Hide assistant' : 'Assistant (optional)'}
               </Button>
-              <Link className="button button-secondary" to="/schedule">
-                <Icon name="add" size={18} />
-                New booking
-              </Link>
-              <Link className="button button-primary" to="/arrival">
-                <Icon name="qr_code_scanner" size={18} />
-                Open arrival desk
-              </Link>
+              {mayOpen('/schedule') ? (
+                <Link className="button button-secondary" to="/schedule">
+                  <Icon name="add" size={18} />
+                  New booking
+                </Link>
+              ) : null}
+              {mayOpen('/arrival') ? (
+                <Link className="button button-primary" to="/arrival">
+                  <Icon name="qr_code_scanner" size={18} />
+                  Open arrival desk
+                </Link>
+              ) : null}
             </div>
           )}
         </div>

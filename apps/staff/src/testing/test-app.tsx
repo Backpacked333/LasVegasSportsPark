@@ -104,6 +104,20 @@ export function facilityDirectoryOf(
 /** The reads that put every screen in the menu (`navigation/screen-reads.ts`), as a manager holds. */
 export const MENU_READS: readonly string[] = [...new Set([...SCREEN_READS.values()].flat())];
 
+/** The reads of the parts of Today that not every role on it holds. */
+export const TODAY_READS: readonly string[] = [
+  'entry.read_occupancy',
+  'scheduling.read_event_detail',
+];
+
+/** Every read a part of a menu screen needs beside the one that opens the screen. */
+const PART_READS: readonly string[] = [
+  ...TODAY_READS,
+  'enrollment.read_enrollment_summary',
+  'finance.read_quote',
+  'workforce.trigger_replacement',
+];
+
 /**
  * `GET /v1/me/permissions` (K-05, K-12): by default every navigation area is visible with every
  * screen in it, and every capability switch is off, as the API starts (DEC-016). `actions` replaces
@@ -111,7 +125,10 @@ export const MENU_READS: readonly string[] = [...new Set([...SCREEN_READS.values
  * `routes: { 'GET /me/permissions': mePermissions({ enabled: ['rentals'] }) }`.
  */
 export function mePermissions(options: FakePermissionsOptions = {}) {
-  return { status: 200, body: fakePermissions({ actions: MENU_READS, ...options }) };
+  return {
+    status: 200,
+    body: fakePermissions({ actions: [...MENU_READS, ...PART_READS], ...options }),
+  };
 }
 
 export interface TestAppOptions {

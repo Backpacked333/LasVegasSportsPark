@@ -34,6 +34,7 @@ import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 const BASE = '/finance/accounting-exports';
 const BATCH_PATH = `${BASE}/batches/${BATCH_ID}`;
 const ACCOUNTING = [
+  'finance.read_accounting',
   'finance.manage_accounting_mappings',
   'finance.approve_accounting_mapping',
   'finance.export_accounting',

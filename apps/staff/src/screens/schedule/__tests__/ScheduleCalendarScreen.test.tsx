@@ -599,6 +599,21 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(screen.getByTestId('calendar-event-e-game')).toBeInTheDocument();
   });
 
+  it('SPK-UX-005: an official, who reads the schedule and not the programs, has no sessions section and none is asked for', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['official'],
+          actions: ['scheduling.read_schedule'],
+        }),
+      }),
+    });
+    render(app.at('/schedule/calendar'));
+    await screen.findByTestId('calendar-event-e-game');
+    expect(screen.queryByTestId('facility-sessions')).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/sessions')).toBe(false);
+  });
+
   it('sessions error: the code with a retry; an empty window says so', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

@@ -20,6 +20,7 @@ import type { Schema } from '@sportspark/api-client';
 import { formatAge } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { SelectField, TextField } from '../../features/registration-finance/fields';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
@@ -152,10 +153,12 @@ function ExceptionsView() {
   // '' asks for the API's active set (open and acknowledged): an acknowledged unknown outcome is
   // still unresolved and must stay visible (SCR-S-36).
   const [status, setStatus] = useState<ExceptionStatus | ''>('');
+  const { mayReadQueue } = usePermissions();
   // K-10 (§4.5): the queue is the API's keyset pages, newest first, with "Load more".
   const exceptions = useApiPages({
     path: '/exceptions',
     request: { query: { queue: 'finance_operator', limit: 50, ...(status ? { status } : {}) } },
+    enabled: mayReadQueue('finance_operator'),
   });
   const more = exceptions.hasNextPage;
   return (
@@ -330,6 +333,7 @@ type EventStatus = Schema<'ProviderEventStatus'>;
 
 function EventsView({ initialProvider }: { initialProvider: string }) {
   const instant = useInstant();
+  const { mayRead } = usePermissions();
   const [status, setStatus] = useState<EventStatus | ''>('');
   const [provider, setProvider] = useState(initialProvider);
   const [eventType, setEventType] = useState('');
@@ -343,6 +347,7 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
         ...(eventType.trim() ? { eventType: eventType.trim() } : {}),
       },
     },
+    enabled: mayRead('core.view_provider_events'),
   });
   return (
     <>
@@ -415,8 +420,17 @@ type View = (typeof VIEWS)[number]['id'];
 
 export function PaymentExceptionsScreen() {
   const [params, setParams] = useSearchParams();
+  const { readsQueue, isPermitted } = usePermissions();
+  // The unknown outcomes are the finance queue, and the provider events a read of their own: the
+  // front desk, which looks up a payment here, is offered the attempts only (SPK-UX-005).
+  const offered: Record<View, boolean | undefined> = {
+    exceptions: readsQueue('finance_operator'),
+    attempts: true,
+    events: isPermitted('core.view_provider_events'),
+  };
+  const views = VIEWS.filter((v) => offered[v.id] !== false);
   const requested = params.get('view');
-  const view: View = VIEWS.some((v) => v.id === requested) ? (requested as View) : 'exceptions';
+  const view: View = views.find((v) => v.id === requested)?.id ?? views[0]?.id ?? 'attempts';
   return (
     <section aria-labelledby="payments-title">
       <PageHeader
@@ -429,18 +443,20 @@ export function PaymentExceptionsScreen() {
         A timeout is not proof of failure. Reconcile an unknown outcome from the provider&apos;s
         evidence before anything else risks charging the customer again.
       </p>
-      <div className="rf-actions" role="group" aria-label="Show">
-        {VIEWS.map((v) => (
-          <Button
-            key={v.id}
-            variant={view === v.id ? 'primary' : 'secondary'}
-            aria-pressed={view === v.id}
-            onClick={() => setParams(v.id === 'exceptions' ? {} : { view: v.id })}
-          >
-            {v.label}
-          </Button>
-        ))}
-      </div>
+      {views.length > 1 ? (
+        <div className="rf-actions" role="group" aria-label="Show">
+          {views.map((v) => (
+            <Button
+              key={v.id}
+              variant={view === v.id ? 'primary' : 'secondary'}
+              aria-pressed={view === v.id}
+              onClick={() => setParams(v.id === 'exceptions' ? {} : { view: v.id })}
+            >
+              {v.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {view === 'exceptions' ? <ExceptionsView /> : null}
       {view === 'attempts' ? <AttemptsView /> : null}
       {view === 'events' ? <EventsView initialProvider={params.get('provider') ?? ''} /> : null}
