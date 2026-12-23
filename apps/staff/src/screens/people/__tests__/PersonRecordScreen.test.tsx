@@ -699,11 +699,11 @@ describe('SCR-S-20 account and claims', () => {
     render(app.at(`/people/${PERSON_ID}`));
     const section = await screen.findByRole('region', { name: 'Account and claims' });
     expect(await within(section).findByText('Account: none')).toBeInTheDocument();
-    expect(within(section).getByText(/a staff-entered record can be claimed/)).toBeInTheDocument();
+    expect(within(section).getByText(/Give them a claim code to link theirs/)).toBeInTheDocument();
     const claims = within(section).getByRole('list', { name: 'Claims' });
     // The API's effective status (past expiry) is shown, not the stored one.
     expect(within(claims).getByText('Claim status: expired')).toBeInTheDocument();
-    expect(within(claims).getByText(/sent to a\*\*\*@example\.test/)).toBeInTheDocument();
+    expect(within(claims).getByText(/works for a\*\*\*@example\.test/)).toBeInTheDocument();
   });
 
   it('says the account is not available to roles without the read, without asking', async () => {

@@ -310,3 +310,36 @@ export function Facts({ label, items }: { label?: string; items: [string, ReactN
     </dl>
   );
 }
+
+/** One yes-or-no choice with its own label. */
+export function CheckboxField({
+  label,
+  checked,
+  onChange,
+  hint,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const ids = useFieldIds(hint, null);
+  return (
+    <div className="field">
+      <label className="choice" htmlFor={ids.id}>
+        <input
+          id={ids.id}
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={ids.describedBy}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        {label}
+      </label>
+      <FieldMessages hint={hint} hintId={ids.hintId} />
+    </div>
+  );
+}

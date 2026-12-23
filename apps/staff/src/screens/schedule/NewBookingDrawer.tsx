@@ -32,9 +32,12 @@ import { useQueries } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { usePersonNameRecords } from '../../api/person-names';
+import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { asApiError, useIntentSend } from '../../api/useIntentSend';
+import { FamilyForm } from '../../features/people/FamilyForm';
+import { CREATE_PERSON_ACTION, draftFromSearch } from '../../features/people/new-person';
 import type { FacilityContext } from '../../features/schedule-facilities/facility-scope';
 import {
   formatLocalDate,
@@ -153,6 +156,9 @@ export function NewBookingDrawer({
     enabled: searched.length >= 2,
   });
   const [customer, setCustomer] = useState<Customer | null>(null);
+  // Adding a customer who has no record yet, in place of the booking form (SPK-IAM-002).
+  const [adding, setAdding] = useState(false);
+  const mayAddCustomer = usePermissions().isPermitted(CREATE_PERSON_ACTION) === true;
   // The search runs once typing pauses (at least two letters, the API's minimum).
   useEffect(() => {
     const value = term.trim();
@@ -466,6 +472,21 @@ export function NewBookingDrawer({
             Open the booking →
           </Link>
         </div>
+      ) : adding ? (
+        <div className="nb-form" data-testid="nb-new-customer">
+          <h3>New customer</h3>
+          <p className="caption">The time stays on this form while you add them.</p>
+          <FamilyForm
+            adultOnly
+            initial={draftFromSearch(term)}
+            onSaved={({ adult }) => {
+              setCustomer({ personId: adult.id, name: adult.name, habit: null });
+              setErrors((held) => ({ ...held, customer: '' }));
+              setAdding(false);
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        </div>
       ) : (
         <form
           className="nb-form"
@@ -542,14 +563,14 @@ export function NewBookingDrawer({
                         </button>
                       </li>
                     ))}
-                    {term.trim().length >= 2 ? (
+                    {term.trim().length >= 2 && mayAddCustomer ? (
                       <li>
-                        <Link className="nb-new" to="/people">
+                        <button type="button" className="nb-new" onClick={() => setAdding(true)}>
                           <span className="nb-new-icon" aria-hidden="true">
                             <Icon name="person_add" size={18} />
                           </span>
-                          New customer “{term.trim()}…”
-                        </Link>
+                          New customer “{term.trim()}”
+                        </button>
                       </li>
                     ) : null}
                   </ul>

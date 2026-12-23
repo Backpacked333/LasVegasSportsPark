@@ -23,6 +23,11 @@
   word-break: break-all;
   user-select: all;
 }
+.one-time-code .qr-code {
+  width: 168px;
+  height: 168px;
+  border-radius: 8px;
+}
 .one-time-code > p:empty {
   display: none;
 }

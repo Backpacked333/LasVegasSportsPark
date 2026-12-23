@@ -24,6 +24,7 @@ import { AccessReviewsScreen } from './screens/people/AccessReviewsScreen';
 import { DuplicateCandidateScreen } from './screens/people/DuplicateCandidateScreen';
 import { DuplicateReviewScreen } from './screens/people/DuplicateReviewScreen';
 import { InvitationsScreen } from './screens/people/InvitationsScreen';
+import { NewPersonScreen } from './screens/people/NewPersonScreen';
 import { OpenAccessReviewScreen } from './screens/people/OpenAccessReviewScreen';
 import { PeopleScreen } from './screens/people/PeopleScreen';
 import {
@@ -85,6 +86,7 @@ export function AppRoutes() {
         ) : null}
         <Route path="/today/exceptions/:exceptionId" element={<ExceptionDetailScreen />} />
         <Route path="/people" element={<PeopleScreen />} />
+        <Route path="/people/new" element={<NewPersonScreen />} />
         <Route path="/people/access-reviews" element={<AccessReviewsScreen />} />
         <Route path="/people/access-reviews/new" element={<OpenAccessReviewScreen />} />
         <Route path="/people/access-reviews/:reviewId" element={<AccessReviewScreen />} />

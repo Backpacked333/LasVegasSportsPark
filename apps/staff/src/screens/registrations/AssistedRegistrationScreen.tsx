@@ -37,6 +37,10 @@
  *   basket line shows the estimate the API worked out, never the price of one session.
  */
 import { ActorName } from '../../features/operations/ActorName';
+import type { SavedFamily } from '../../features/people/FamilyForm';
+import { usePeopleNames } from '../../features/people/names';
+import { NewFamilyInline } from '../../features/people/NewFamilyInline';
+import { displayName } from '../../features/people/people';
 import {
   CAPABILITY_PRESENTATION,
   turnedOffLabel,
@@ -45,7 +49,7 @@ import {
 } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -143,6 +147,7 @@ function StartBasket() {
   const online = useOnline();
   const [owner, setOwner] = useState('');
   const [payer, setPayer] = useState('');
+  const [added, setAdded] = useState<SavedFamily | null>(null);
   const [local, setLocal] = useState<Record<string, string>>({});
   const create = useApiCommand('post', '/baskets');
   const server = fieldErrorsOf(create.error);
@@ -154,6 +159,24 @@ function StartBasket() {
         signer stay distinct from you, the staff actor, who is recorded separately. Search by name
         or contact, or find people in <Link to="/people">People and families</Link>.
       </p>
+      <NewFamilyInline
+        label="New customer or family"
+        title="New customer or family"
+        onSaved={(family) => {
+          setOwner(family.adult.id);
+          setPayer('');
+          setLocal({});
+          setAdded(family);
+        }}
+      />
+      {added ? (
+        <p role="status">
+          {added.adult.name} has a record and is chosen as the household adult.
+          {added.children.length > 0
+            ? ` ${added.children.map((c) => c.name).join(' and ')} can be registered next.`
+            : ''}
+        </p>
+      ) : null}
       <form
         noValidate
         aria-label="Start a household basket"
@@ -175,7 +198,17 @@ function StartBasket() {
                 acceptPartialFulfillment: false,
               },
             })
-            .then((basket) => navigate(`/registrations/assisted/${basket.id}`))
+            .then((basket) => {
+              // A child added a moment ago is the likely participant (kept in memory, not in the
+              // address); an adult who came alone registers themselves.
+              const participant =
+                added?.adult.id === owner.trim()
+                  ? (added.children[0]?.id ?? added.adult.id)
+                  : undefined;
+              return navigate(`/registrations/assisted/${basket.id}`, {
+                state: participant ? { participantPersonId: participant } : undefined,
+              });
+            })
             .catch(() => undefined);
         }}
       >
@@ -296,7 +329,10 @@ function LineItem({ basket, line }: { basket: Basket; line: Basket['lines'][numb
 
 function AddLine({ basket }: { basket: Basket }) {
   const online = useOnline();
-  const [participant, setParticipant] = useState('');
+  const suggested = (useLocation().state as { participantPersonId?: unknown } | null)
+    ?.participantPersonId;
+  const [participant, setParticipant] = useState(typeof suggested === 'string' ? suggested : '');
+  const ownerName = usePeopleNames([basket.ownerPersonId]).get(basket.ownerPersonId);
   const [offeringId, setOfferingId] = useState('');
   const [intent, setIntent] = useState<Intent | ''>('');
   const [local, setLocal] = useState<Record<string, string>>({});
@@ -365,110 +401,124 @@ function AddLine({ basket }: { basket: Basket }) {
           ?.intents.find((i) => i.intent === intent)?.eligibility
       : undefined;
   return (
-    <form
-      noValidate
-      aria-label="Add a participant and offering"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const errors: Record<string, string> = {};
-        if (!UUID.test(participant.trim()))
-          errors.participantPersonId = 'Enter the participant’s person reference.';
-        if (!offeringId) errors.offeringId = 'Choose an offering.';
-        if (!intent) errors.intent = 'Choose the registration intent.';
-        else if (intentError) errors.intent = intentError;
-        Object.assign(errors, purchaseSelectionErrors(choices, purchase.data));
-        setLocal(errors);
-        if (Object.keys(errors).length > 0 || !intent) return;
-        add
-          .submit({
-            path: { id: basket.id },
-            body: {
-              participantPersonId: participant.trim(),
-              offeringId,
-              intent,
-              quantity: 1,
-              expectedRevision: basket.revision,
-              ...purchaseLineFields(choices, purchase.data),
-            },
-          })
-          .then(() => {
-            setParticipant('');
-            setOfferingId('');
+    <>
+      {ownerName ? (
+        <NewFamilyInline
+          label="New child in this household"
+          title="New child"
+          existingAdult={{ id: basket.ownerPersonId, name: displayName(ownerName) }}
+          onSaved={(family) => {
+            const child = family.children[0];
+            if (child) setParticipant(child.id);
+          }}
+        />
+      ) : null}
+      <form
+        noValidate
+        aria-label="Add a participant and offering"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const errors: Record<string, string> = {};
+          if (!UUID.test(participant.trim()))
+            errors.participantPersonId = 'Enter the participant’s person reference.';
+          if (!offeringId) errors.offeringId = 'Choose an offering.';
+          if (!intent) errors.intent = 'Choose the registration intent.';
+          else if (intentError) errors.intent = intentError;
+          Object.assign(errors, purchaseSelectionErrors(choices, purchase.data));
+          setLocal(errors);
+          if (Object.keys(errors).length > 0 || !intent) return;
+          add
+            .submit({
+              path: { id: basket.id },
+              body: {
+                participantPersonId: participant.trim(),
+                offeringId,
+                intent,
+                quantity: 1,
+                expectedRevision: basket.revision,
+                ...purchaseLineFields(choices, purchase.data),
+              },
+            })
+            .then(() => {
+              setParticipant('');
+              setOfferingId('');
+              setChoices(EMPTY_SELECTION);
+            })
+            .catch(() => undefined);
+        }}
+      >
+        <h4>Add a participant and offering</h4>
+        <div className="rf-grid">
+          <PersonReferenceField
+            label="Participant"
+            required
+            value={participant}
+            onChange={setParticipant}
+            error={local.participantPersonId ?? server.participantPersonId}
+          />
+          <SelectField
+            label="Registration intent"
+            required
+            value={intent}
+            placeholder="Choose an intent"
+            onChange={(v) => setIntent(v as Intent | '')}
+            options={intentChoices}
+            error={local.intent ?? server.intent ?? intentError}
+          />
+        </div>
+        <OfferingPicker
+          label="Offering"
+          value={offeringId}
+          onChange={(id) => {
+            setOfferingId(id);
             setChoices(EMPTY_SELECTION);
-          })
-          .catch(() => undefined);
-      }}
-    >
-      <h4>Add a participant and offering</h4>
-      <div className="rf-grid">
-        <PersonReferenceField
-          label="Participant"
-          required
-          value={participant}
-          onChange={setParticipant}
-          error={local.participantPersonId ?? server.participantPersonId}
+          }}
         />
-        <SelectField
-          label="Registration intent"
-          required
-          value={intent}
-          placeholder="Choose an intent"
-          onChange={(v) => setIntent(v as Intent | '')}
-          options={intentChoices}
-          error={local.intent ?? server.intent ?? intentError}
+        {local.offeringId ? <p className="rf-error">{local.offeringId}</p> : null}
+        <PurchaseChoices
+          offeringId={offeringId}
+          options={purchase.data}
+          value={choices}
+          onChange={setChoices}
+          errors={{
+            priceTierId: local.priceTierId ?? server.priceTierId,
+            selectedSessionIds: local.selectedSessionIds ?? server.selectedSessionIds,
+            addons: server.addons,
+            uniform: local.uniform ?? server.uniform,
+          }}
         />
-      </div>
-      <OfferingPicker
-        label="Offering"
-        value={offeringId}
-        onChange={(id) => {
-          setOfferingId(id);
-          setChoices(EMPTY_SELECTION);
-        }}
-      />
-      {local.offeringId ? <p className="rf-error">{local.offeringId}</p> : null}
-      <PurchaseChoices
-        offeringId={offeringId}
-        options={purchase.data}
-        value={choices}
-        onChange={setChoices}
-        errors={{
-          priceTierId: local.priceTierId ?? server.priceTierId,
-          selectedSessionIds: local.selectedSessionIds ?? server.selectedSessionIds,
-          addons: server.addons,
-          uniform: local.uniform ?? server.uniform,
-        }}
-      />
-      {offeringId && options.error ? (
-        <p className="caption">
-          The intents this offering accepts could not be read ({options.error.code}); the system
-          checks the intent when the line is added.
-        </p>
-      ) : null}
-      {available ? (
-        <p className="caption">
-          {available.length > 0
-            ? `This offering accepts: ${available.map((i) => REGISTRATION_INTENT[i]).join(', ')}.`
-            : 'This offering takes no intent that can be added now.'}
-        </p>
-      ) : null}
-      {offeredOff.length > 0 ? (
-        <p className="caption" data-testid="intents-turned-off">
-          Turned off, not offered:{' '}
-          {offeredOff.map(([value, capability]) => turnedOffIntent(value, capability)).join('; ')}.
-        </p>
-      ) : null}
-      {preview ? (
-        <EligibilityView result={preview} label="Eligibility before adding (read only)" />
-      ) : null}
-      <div className="rf-actions">
-        <Button type="submit" busy={add.isProcessing} disabled={!online}>
-          Add to basket
-        </Button>
-      </div>
-      <OfflineCaption action="adding a line" />
-      <CommandError error={add.error} onReload={reloadAfterAdd} />
-    </form>
+        {offeringId && options.error ? (
+          <p className="caption">
+            The intents this offering accepts could not be read ({options.error.code}); the system
+            checks the intent when the line is added.
+          </p>
+        ) : null}
+        {available ? (
+          <p className="caption">
+            {available.length > 0
+              ? `This offering accepts: ${available.map((i) => REGISTRATION_INTENT[i]).join(', ')}.`
+              : 'This offering takes no intent that can be added now.'}
+          </p>
+        ) : null}
+        {offeredOff.length > 0 ? (
+          <p className="caption" data-testid="intents-turned-off">
+            Turned off, not offered:{' '}
+            {offeredOff.map(([value, capability]) => turnedOffIntent(value, capability)).join('; ')}
+            .
+          </p>
+        ) : null}
+        {preview ? (
+          <EligibilityView result={preview} label="Eligibility before adding (read only)" />
+        ) : null}
+        <div className="rf-actions">
+          <Button type="submit" busy={add.isProcessing} disabled={!online}>
+            Add to basket
+          </Button>
+        </div>
+        <OfflineCaption action="adding a line" />
+        <CommandError error={add.error} onReload={reloadAfterAdd} />
+      </form>
+    </>
   );
 }
 
@@ -574,7 +624,13 @@ function QuoteView({ quote }: { quote: Quote }) {
   );
 }
 
-function CheckoutResult({ checkout }: { checkout: Checkout }) {
+function CheckoutResult({
+  checkout,
+  ownerPersonId,
+}: {
+  checkout: Checkout;
+  ownerPersonId: string;
+}) {
   return (
     <section className="rf-panel" aria-labelledby="checkout-result-title" aria-live="polite">
       <h4 id="checkout-result-title">Checkout</h4>
@@ -590,9 +646,10 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
       {checkout.status === 'completed' ? (
         <>
           <p>
-            Registered. The enrollments are linked to the household; if a participant was created by
-            staff, issue a claim from <Link to="/people">People and families</Link> so the customer
-            can claim it in the app.
+            Registered. The enrollments are linked to the household. A customer who has no account
+            yet sees them in the app with a claim code:{' '}
+            <Link to={`/people/${ownerPersonId}`}>open their record</Link> and choose “Give a claim
+            code”.
           </p>
           <ul aria-label="Enrollments created">
             {checkout.enrollmentIds.map((id) => (
@@ -636,14 +693,20 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
   );
 }
 
-function CheckoutById({ checkoutId }: { checkoutId: string }) {
+function CheckoutById({
+  checkoutId,
+  ownerPersonId,
+}: {
+  checkoutId: string;
+  ownerPersonId: string;
+}) {
   const checkout = useApiQuery({
     path: '/registration-checkouts/{id}',
     request: { path: { id: checkoutId } },
   });
   return (
     <QueryBoundary query={checkout} label="the checkout" empty={{ title: '', description: '' }}>
-      {(data) => <CheckoutResult checkout={data} />}
+      {(data) => <CheckoutResult checkout={data} ownerPersonId={ownerPersonId} />}
     </QueryBoundary>
   );
 }
@@ -707,7 +770,9 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           </span>
         </p>
       ) : null}
-      {checkoutId ? <CheckoutById checkoutId={checkoutId} /> : null}
+      {checkoutId ? (
+        <CheckoutById checkoutId={checkoutId} ownerPersonId={basket.ownerPersonId} />
+      ) : null}
       {orderId ? (
         <PaymentAttemptList
           filter={{ orderId }}
@@ -946,7 +1011,9 @@ function PriceAndPay({ basket }: { basket: Basket }) {
         currency={current?.currency}
         onRetry={same.retry}
       />
-      {checkout.data ? <CheckoutResult checkout={checkout.data} /> : null}
+      {checkout.data ? (
+        <CheckoutResult checkout={checkout.data} ownerPersonId={basket.ownerPersonId} />
+      ) : null}
     </section>
   );
 }

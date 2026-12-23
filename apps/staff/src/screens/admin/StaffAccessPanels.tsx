@@ -34,6 +34,7 @@ import { useApp, useNow } from '../../providers/AppProviders';
 import { staffInvitationLink } from '../../session/pending-invitation';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
+import { EmailAgain, EmailOutcome, emailWords } from '../../features/people/CodeEmail';
 import { OneTimeCode } from '../../ui/OneTimeCode';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import './admin.css';
@@ -221,10 +222,10 @@ function IssuedInvitation({ issued }: { issued: StaffInvitationIssued }) {
   return (
     <div className="ia-issued" role="status" data-invitation-id={issued.id}>
       <StatusBadge tone="pending" label={`Invitation pending for ${issued.recipientEmail}`} />
-      <p className="caption" data-decisions="DEC-012 DEC-062">
-        Nothing is sent automatically: give this link to {issued.recipientEmail}. It is shown only
-        now. They open it, sign in with that address and accept, until{' '}
-        {formatInstant(issued.expiresAt)}.
+      <EmailOutcome delivery={issued.emailDelivery} to={issued.recipientEmail} what="link" />
+      <p className="caption">
+        It is shown only now. {issued.recipientEmail} opens it, signs in with that address and
+        accepts, until {formatInstant(issued.expiresAt)}.
       </p>
       <OneTimeCode
         label="Invitation link"
@@ -393,9 +394,21 @@ export function StaffInvitationsList({ canManage }: { canManage: boolean }) {
                         : i.facilityIds.map(facility).join(', ')}{' '}
                       · invited by {i.invitedByDisplayName ?? 'an administrator'} · expires{' '}
                       {formatInstant(i.expiresAt)}
+                      {i.status === 'pending'
+                        ? ` · ${emailWords(i.emailDelivery, i.recipientEmail)}`
+                        : ''}
                     </span>
                   </span>
                   <StatusBadge tone={badge.tone} label={badge.label} />
+                  {canManage && i.status === 'pending' && i.emailDelivery !== 'not_sent' ? (
+                    <EmailAgain
+                      path="/staff-invitations/{id}/email"
+                      id={i.id}
+                      revision={i.revision}
+                      to={i.recipientEmail}
+                      invalidate={[INVITATIONS_KEY]}
+                    />
+                  ) : null}
                   {canManage && i.status === 'pending' ? <RevokeInvitation invitation={i} /> : null}
                 </li>
               );

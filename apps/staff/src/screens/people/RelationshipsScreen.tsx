@@ -36,6 +36,7 @@ import {
   revokedMessage,
   type Invitation,
 } from '../../features/people/InvitationCard';
+import { EmailOutcome } from '../../features/people/CodeEmail';
 import { PersonName, usePeopleNames, type PeopleNames } from '../../features/people/names';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { PersonReferenceField, referenceError } from '../../features/people/PersonReferenceField';
@@ -622,9 +623,11 @@ function InvitationSection({ personId }: { personId: string }) {
   const [kind, setKind] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [issued, setIssued] = useState<{ invitation: Invitation; token: string | null } | null>(
-    null,
-  );
+  const [issued, setIssued] = useState<{
+    invitation: Invitation;
+    token: string | null;
+    email: Schema<'CodeEmail'> | null;
+  } | null>(null);
   const [issuedOutcome, setIssuedOutcome] = useState<string | null>(null);
   const invite = useApiCommand('post', '/invitations', { invalidate: INVITATION_LIST_KEYS });
   // §4.14: a retry found the invitation already made; its code was only in the lost answer.
@@ -659,8 +662,8 @@ function InvitationSection({ personId }: { personId: string }) {
         }),
       })
       .then((result) => {
-        const { token, ...invitation } = result;
-        setIssued({ invitation, token });
+        const { token, emailDelivery, emailedTo, ...invitation } = result;
+        setIssued({ invitation, token, email: { emailDelivery, emailedTo } });
       })
       .catch(() => undefined);
   };
@@ -753,13 +756,20 @@ function InvitationSection({ personId }: { personId: string }) {
         <CommandError error={invite.error} onRetry={submit} />
       )}
       <CommandSuccess message={issuedOutcome} />
+      {issued?.token && issued.email ? (
+        <EmailOutcome
+          delivery={issued.email.emailDelivery}
+          to={issued.email.emailedTo}
+          what="code"
+        />
+      ) : null}
       {issued ? (
         <InvitationCard
           invitation={issued.invitation}
           token={issued.token}
           self={personId}
           onRevoked={(invitation) => {
-            setIssued({ invitation, token: null });
+            setIssued({ invitation, token: null, email: null });
             setIssuedOutcome(revokedMessage(invitation));
           }}
         />

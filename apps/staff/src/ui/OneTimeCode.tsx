@@ -6,6 +6,7 @@
  */
 import { useState } from 'react';
 import { Button } from './Button';
+import { QrCode } from './QrCode';
 import './one-time-code.css';
 
 export function OneTimeCode({
@@ -15,6 +16,7 @@ export function OneTimeCode({
   copyLabel,
   copied,
   printTitle,
+  scan,
 }: {
   /** What it is, e.g. "Claim code". */
   label: string;
@@ -26,6 +28,8 @@ export function OneTimeCode({
   copied: string;
   /** Offers printing, with this line above the code on the sheet. */
   printTitle?: string;
+  /** Also shown as a code to scan: what it opens, and what the picture is called. */
+  scan?: { value: string; label: string };
 }) {
   const [outcome, setOutcome] = useState<string | null>(null);
   const copy = () => {
@@ -54,6 +58,7 @@ export function OneTimeCode({
           <code data-testid="one-time-code">{value}</code>
         </dd>
       </dl>
+      {scan ? <QrCode value={scan.value} label={scan.label} /> : null}
       {printTitle ? <p className="one-time-code-print">{printTitle}</p> : null}
       <div className="actions-row">
         <Button variant="secondary" onClick={copy}>
