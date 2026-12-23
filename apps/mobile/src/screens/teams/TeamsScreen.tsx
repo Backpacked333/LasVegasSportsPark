@@ -345,7 +345,7 @@ function InvitationItem({
   // The API's effective status: a pending invitation past its expiry is already "Expired".
   const open = invitation.effectiveStatus === 'pending';
   // The id only (§4.14). SCR-C-17 reads it with the tokenless `GET /v1/team-invitations/{id}`
-  // (team-routes.test.tsx); accepting there needs the link's token.
+  // (team-routes.test.tsx), and the person it was sent to accepts it there without the link.
   const openDetail = () => router.push(teamInvitationRoute(invitation.id) as Href);
   return (
     <View style={styles.item} testID={`team-invitation-${invitation.id}`}>
