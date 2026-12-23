@@ -19,8 +19,9 @@ export interface NoticeWords {
  * screen to whoever holds it, so a text that names a child the notice is about, or that tells of
  * an injury, is replaced by one that says only that there is a notice; the tap opens it in the
  * app. Composed notices name activities and teams, not children: this is mostly for what staff
- * write themselves. Any word equal to a part of a child's given name counts, whatever its case: a
- * child called Will gets the plain text more often than needed, never a text too many.
+ * write themselves (`NotificationsService.pushWords` decides which of those show no words at all).
+ * Any word equal to a part of a child's given name counts, whatever its case: a child called Will
+ * gets the plain text more often than needed, never a text too many.
  */
 export function pushWords(
   notice: NoticeWords & { kind: NotificationKindValue },

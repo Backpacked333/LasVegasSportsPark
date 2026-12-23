@@ -3,7 +3,7 @@ import { isCheckViolation, isUniqueViolation } from '@sportspark/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuditWriter } from '../../../kernel';
-import { createTestApp, type TestApp } from '../../../testing';
+import { createTestApp, staffPrincipal, type TestApp } from '../../../testing';
 import {
   authHeaderForAccount,
   authHeaderForPerson,
@@ -206,6 +206,78 @@ describe('push devices (COM-01: SPK-UX-001, SPK-COMMS-003/004, SPK-AT-025)', () 
       'Practice moves to Field 2.',
       'Practice moves to Field 2.',
     ]);
+  });
+
+  it('§4.14: what staff write to named people, to staff, or as private never reaches a locked screen', async () => {
+    const child = await createPersonFixture(t, { kind: 'child', givenName: 'Marisol' });
+    const parent = await customer();
+    await createRelationshipFixture(t, { actorPersonId: parent.personId, subjectPersonId: child });
+    const coachId = await createPersonFixture(t, { kind: 'adult' });
+    await createStaffMemberFixture(t, { personId: coachId, roles: ['coach'] });
+    const coach = {
+      personId: coachId,
+      header: await authHeaderForPerson(t, coachId),
+    };
+    for (const person of [parent, coach]) {
+      const res = await register(person.header, { platform: 'ios', token: `ios-${newId()}` });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    const desk = staffPrincipal(org, ['general_manager']);
+    const tell = async (audience: object, extra: object = {}) => {
+      fakes.push.reset();
+      const notice = await composeAndDispatch(t.app, desk, {
+        kind: 'staff_broadcast',
+        category: 'operational',
+        audience: audience as never,
+        title: 'Saturday',
+        body: 'Marisol needs a lift home at five.',
+        ...extra,
+      });
+      await deliverQueued(t.app);
+      return { notice, pushed: fakes.push.sent.map((r) => [r.title, r.body]) };
+    };
+    const hidden = [['You have a new notice', 'Open the app to read it.']];
+    // Nothing says which children a message to a named person, or to staff, is about.
+    const named = await tell({ personIds: [parent.personId] });
+    expect(named.pushed).toEqual(hidden);
+    expect((await tell({ staffRoles: ['coach'] })).pushed).toEqual(hidden);
+    // Marked by the writer as holding private information, whether or not it names anybody.
+    expect(
+      (
+        await tell(
+          { subjectPersonIds: [child] },
+          { protected: true, body: 'The allergy form is missing.' },
+        )
+      ).pushed,
+    ).toEqual(hidden);
+    // The whole text is in the app.
+    const inbox = await t.http.get('/v1/me/inbox').set(parent.header);
+    expect(
+      inbox.body.items.find(
+        (i: { notificationId: string }) => i.notificationId === named.notice.id,
+      ),
+    ).toMatchObject({ title: 'Saturday', body: 'Marisol needs a lift home at five.' });
+    // An ordinary message about the participants keeps its words.
+    expect(
+      (await tell({ subjectPersonIds: [child] }, { body: 'Bring shin guards.' })).pushed,
+    ).toEqual([['Saturday', 'Bring shin guards.']]);
+  });
+
+  it('§4.14: a child the notice is addressed about counts even when nobody can be told for them', async () => {
+    // No guardian holds receive_messages for this child, so no recipient carries the child's id.
+    const alone = await createPersonFixture(t, { kind: 'child', givenName: 'Theodora' });
+    const child = await createPersonFixture(t, { kind: 'child', givenName: 'Marisol' });
+    const parent = await customer();
+    await createRelationshipFixture(t, { actorPersonId: parent.personId, subjectPersonId: child });
+    await register(parent.header, { platform: 'ios', token: `ios-${newId()}` });
+    await composeAndDispatch(t.app, system, {
+      kind: 'placement',
+      audience: { subjectPersonIds: [alone, child] },
+      title: 'Saturday',
+      body: 'Theodora starts in goal.',
+    });
+    await deliverQueued(t.app);
+    expect(fakes.push.sent.map((r) => r.body)).toEqual(['Open the app to read it.']);
   });
 
   it('a person with no active device gets a failed push (NO_ADDRESS) and no front-desk exception; the in-app notice is delivered', async () => {

@@ -79,7 +79,7 @@ import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
 import { AudienceResolver, type ResolvedRecipient } from './audience-resolver';
 import { NotificationSettingsService } from './notification-settings.service';
 import { PreferencesService } from './preferences.service';
-import { pushWords, type NoticeWords } from './push-text';
+import { PRIVATE_PUSH_TEXT, pushWords, type NoticeWords } from './push-text';
 
 /**
  * Input for services composing notices (staff controller or another module's handler). The
@@ -902,18 +902,32 @@ export class NotificationsService {
 
   /**
    * What a push notice may say on a locked screen (§4.14, `push-text.ts`): checked against every
-   * child the notice is about, whichever family it goes to. Email, text and the inbox keep the
-   * whole text.
+   * child the notice is about, whichever family it goes to and whether or not anybody could be
+   * told for that child. What staff write to people picked by name or to other staff says nowhere
+   * which children it is about, and what they mark as private is not for a locked screen at all:
+   * neither shows its words there. Email, text and the inbox keep the whole text.
    */
   async pushWords(notification: NotificationRow): Promise<NoticeWords> {
+    const audience = audienceOf(notification);
+    const writtenByStaff = (notification.created_by as { kind?: unknown }).kind === 'staff';
+    if (
+      writtenByStaff &&
+      (notification.protected || audience.personIds.length > 0 || audience.staffRoles.length > 0)
+    ) {
+      return PRIVATE_PUSH_TEXT;
+    }
     const recipients = await this.db
       .selectFrom('notification_recipients')
       .select('subject_person_ids')
       .where('organization_id', '=', notification.organization_id)
       .where('notification_id', '=', notification.id)
       .execute();
+    const subjects = await this.resolver.subjectsOf(notification.organization_id, audience);
     const names = await this.persons.displayNames(notification.organization_id, [
-      ...new Set(recipients.flatMap((r) => r.subject_person_ids)),
+      ...new Set([
+        ...recipients.flatMap((r) => r.subject_person_ids),
+        ...subjects.map((s) => s.personId),
+      ]),
     ]);
     const children = [...names.values()].filter((person) => person.kind === 'child');
     return pushWords(
