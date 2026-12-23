@@ -1,8 +1,8 @@
 /**
  * The outcome of `POST /v1/team-entries/{id}/invitations` (SCR-C-23, SCR-C-27; SPK-IAM-004,
- * SPK-CAP-001). No messaging provider is selected (§5.2, DEC-020), so the API returns the
- * invitation token once to the inviter, who shares the link with the native share sheet. The token
- * is never logged, stored or shown as text.
+ * SPK-CAP-001). The API returns the invitation token once to the inviter, who shares the link with
+ * the native share sheet, and says whether the invitation is also emailed. The token is never
+ * logged, stored or shown as text.
  *
  * The link uses the app's proposed link format for the SCR-C-39 link landing,
  * `sportspark://link?to=team-invitation&id=<id>&token=<token>`; which links count as verified is
@@ -66,8 +66,11 @@ export function InvitationIssued({
       <StatusBadge {...invitationStatus(invitation)} />
       <Text style={styles.body}>{`Invitation for ${recipient}.`}</Text>
       <Text style={styles.caption}>
-        It grants nothing until it is accepted. Share the link with the player: this is the only
-        time the app can show it.
+        {invitation.recipientPersonId
+          ? 'They see it in their app. You can share the link too: this is the only time the app can show it.'
+          : invitation.emailDelivery === 'not_sent'
+            ? 'Not sent. Share this link with the player: this is the only time the app can show it.'
+            : `An email is on its way to ${invitation.emailedTo ?? recipient}. You can share the link too: this is the only time the app can show it.`}
       </Text>
       <Button
         label={`Share the invitation for ${recipient}`}

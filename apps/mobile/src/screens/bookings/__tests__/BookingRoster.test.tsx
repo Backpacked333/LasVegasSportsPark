@@ -198,6 +198,8 @@ describe('rental roster on the booking (SPK-COND-005, proposed)', () => {
               recipientContact: { kind: 'email', value: 'guest@example.test' },
             }),
             token: TOKEN,
+            emailDelivery: 'not_sent',
+            emailedTo: null,
           }),
         'POST /bookings/{id}/roster/members/{memberId}/remove': (req) => {
           members = members.filter((m) => (m as { id: string }).id !== req.params.memberId);

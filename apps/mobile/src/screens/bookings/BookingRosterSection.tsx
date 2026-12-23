@@ -235,8 +235,9 @@ function Invite({ bookingId, onChanged }: { bookingId: string; onChanged: () => 
           <StatusBadge tone="success" label="Invitation created" />
           <Text variant="body">{`Invitation code: ${issued.id}.${issued.token}`}</Text>
           <Text variant="caption" tone="muted">
-            This code is shown only now. Nothing is sent for you: pass the code on, and they enter
-            it in the app under Rentals and parties, Roster invitations, to join.
+            {issued.emailDelivery === 'not_sent'
+              ? 'This code is shown only now. Nothing is sent for you: pass the code on, and they enter it in the app under Rentals and parties, Roster invitations, to join.'
+              : `An email with a code is on its way to ${issued.emailedTo ?? 'them'}. This code is shown only now: you can pass it on too. They enter it in the app under Rentals and parties, Roster invitations, to join.`}
           </Text>
         </View>
       ) : null}

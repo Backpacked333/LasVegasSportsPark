@@ -174,6 +174,8 @@ describe('SCR-C-27 TeamEntryScreen', () => {
             recipientPersonId: IDS.player2,
           }),
           token: 'tok_renewal_abcdefghijklmnop',
+          emailDelivery: 'not_sent',
+          emailedTo: null,
           eligibilityPreview: null,
         },
       },
@@ -245,6 +247,8 @@ describe('SCR-C-27 TeamEntryScreen', () => {
                   recipientPersonId: IDS.player2,
                 }),
                 token: 'tok_renewal_abcdefghijklmnop',
+                emailDelivery: 'not_sent',
+                emailedTo: null,
                 eligibilityPreview: null,
               });
         },
@@ -330,6 +334,8 @@ describe('SCR-C-27 TeamEntryScreen', () => {
                   recipientPersonId: IDS.player2,
                 }),
                 token: 'tok_renewal_abcdefghijklmnop',
+                emailDelivery: 'not_sent',
+                emailedTo: null,
                 eligibilityPreview: null,
               });
         },

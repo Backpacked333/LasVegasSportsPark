@@ -15,12 +15,13 @@
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { detailCodeOf } from '../../../api/error-details';
 import { useApiCommand } from '../../../api/useApiCommand';
 import { forgetLinkSecret } from '../../../links/link-secrets';
-import { isLinkToken } from '../../../links/link-targets';
+import { isLinkToken, pastedInvitationPath } from '../../../links/link-targets';
 import { useConnectivity } from '../../../providers/AppProviders';
 import { Button } from '../../../ui/Button';
 import { StateView } from '../../../ui/StateView';
@@ -74,6 +75,7 @@ export function ClaimForm({
   const [token, setToken] = useState(initialToken ?? '');
   const [attempted, setAttempted] = useState(false);
   const queryClient = useQueryClient();
+  const router = useRouter();
   const claim = useApiCommand('post', '/claims/accept');
 
   // A pasted link holds the code: the code is taken from it, never the whole link.
@@ -86,6 +88,14 @@ export function ClaimForm({
         : 'A claim code has at least 16 letters, numbers, dashes or underscores.';
 
   const submit = async () => {
+    // An invitation's link pasted here opens the invitation; it is not a claim code.
+    const invitation = pastedInvitationPath(token);
+    if (invitation) {
+      setToken('');
+      setAttempted(false);
+      router.push(invitation as Href);
+      return;
+    }
     setAttempted(true);
     if (formatError) return;
     try {
