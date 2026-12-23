@@ -344,8 +344,10 @@ export class EligibilityService implements EligibilityPort {
 
   /**
    * SPK-CAP-003, SPK-AT-013: which of these players a suspension keeps out of the entry's game that
-   * starts at `at`. A suspension of a number of games covers only that many coming games of the
-   * entry (each is served when its result is official), so an answer for a later game still counts.
+   * starts at `at`. A suspension of a number of games covers only that many games of the entry
+   * (each is served when its result is official), so an answer for a later game still counts. A game
+   * that kicked off before the suspension was approved serves none of it (`serveFixture`), however
+   * long its result is missing.
    */
   async suspendedFrom(
     organizationId: string,
@@ -381,22 +383,26 @@ export class EligibilityService implements EligibilityPort {
       trx,
     );
     if ([...suspensions.values()].every((own) => own.length === 0)) return out;
-    const { before } = await db
+    const earlier = await db
       .selectFrom('fixtures')
-      .select((eb) => eb.fn.countAll<string>().as('before'))
+      .select('scheduled_start')
       .where('organization_id', '=', organizationId)
       .where('status', '=', 'scheduled')
       .where('scheduled_start', '<', at)
       .where((eb) =>
         eb.or([eb('home_entry_id', '=', teamEntryId), eb('away_entry_id', '=', teamEntryId)]),
       )
-      .executeTakeFirstOrThrow();
-    for (const [personId, own] of suspensions) {
-      if (
-        own.some((s) => (s.matchesLeft ?? null) === null || Number(before) < (s.matchesLeft ?? 0))
-      )
-        out.add(personId);
-    }
+      .execute();
+    const kickoffs = earlier.flatMap((f) =>
+      f.scheduled_start ? [new Date(f.scheduled_start).getTime()] : [],
+    );
+    const keepsOut = (s: ActiveSuspension): boolean => {
+      const left = s.matchesLeft ?? null;
+      if (left === null) return true;
+      const from = s.servesFrom ? Date.parse(s.servesFrom) : 0;
+      return kickoffs.filter((kickoff) => kickoff >= from).length < left;
+    };
+    for (const [personId, own] of suspensions) if (own.some(keepsOut)) out.add(personId);
     return out;
   }
 

@@ -235,4 +235,22 @@ describe('a suspended player on game day (SPK-AT-013, SPK-CAP-003, SPK-STAFF-002
     expect(second.status).toBe(200);
     expect(second.body).not.toHaveProperty('warning');
   });
+
+  it('SPK-AT-013, SPK-DISC-002: a game played before the suspension was approved serves none of it, although its result is still missing', async () => {
+    // The day after the first game: nobody has sent its result yet, so it still stands as scheduled.
+    t.clock.set(new Date(at('2027-01-17', '09:00')));
+    await suspend(teammate.personId, 1);
+    const detail = (await get(`/fixtures/${secondGame}`, teammate)).body;
+    expect(detail.responses).toEqual([
+      expect.objectContaining({ personId: teammate.personId, suspended: true }),
+    ]);
+    const answer = await post(`/fixtures/${secondGame}/availability`, teammate, {
+      state: 'available',
+    });
+    expect(answer.body).toMatchObject({ warning: 'suspended' });
+    // Said before the first game was played, it may still be served by it (SPK-DISC-002).
+    expect((await get(`/fixtures/${secondGame}`, player)).body.responses[0]).not.toHaveProperty(
+      'suspended',
+    );
+  });
 });

@@ -271,6 +271,8 @@ export interface ActiveSuspension {
   until: string | null;
   /** Games still to serve; null when the suspension is not a number of games. */
   matchesLeft?: number | null;
+  /** The first kickoff that can serve one of them: a game before the approval serves none. */
+  servesFrom?: string | null;
 }
 
 export interface SuspensionScope {

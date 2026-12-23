@@ -2001,7 +2001,16 @@ function toActiveSuspension(row: SuspensionRow): ActiveSuspension {
     scope: row.scope === 'all' ? 'organization' : 'competition',
     until: row.effective_to ? new Date(row.effective_to).toISOString() : null,
     matchesLeft: row.match_count === null ? null : row.match_count - row.matches_served,
+    servesFrom: servesFrom(row),
   };
+}
+
+/** The kickoff from which `serveFixture` counts a game: after the approval and the first day. */
+function servesFrom(row: SuspensionRow): string | null {
+  const starts = [row.approved_at, row.effective_from].flatMap((at) =>
+    at === null ? [] : [new Date(at).getTime()],
+  );
+  return starts.length > 0 ? new Date(Math.max(...starts)).toISOString() : null;
 }
 
 /** What a suspension covers, for the notice about it (`SuspensionChanged`); never its basis. */

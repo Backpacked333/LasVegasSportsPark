@@ -415,8 +415,8 @@ identifiers only.
   why. The player, or their guardian, can still answer for a game; the answer carries
   `warning: 'suspended'`, `FixtureResponse.suspended` marks it for whoever may give it, and it
   counts as not available in every count and on the coach's team sheet
-  (`EligibilityService.suspendedFrom`). A suspension of N games covers the entry's next N scheduled
-  games for these counts. `competition.suspension_changed` carries the terms (games, period,
+  (`EligibilityService.suspendedFrom`). A suspension of N games covers the entry's next N games
+  that kick off once it is in force; a game played before it was approved serves none of it. `competition.suspension_changed` carries the terms (games, period,
   competitions), never the basis, for communications' notice to the player and the captains.
 - **Disputes** (SPK-RESULT-005): the window is the rule set's `protestDeadlineHours` from the
   official publication (else the scheduled end); a dispute never changes a result by itself — a
