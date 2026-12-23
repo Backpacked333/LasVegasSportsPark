@@ -34,6 +34,7 @@ import { PersonRecordScreen } from './screens/people/PersonRecordScreen';
 import { publicRoutes } from './screens/public/routes';
 import { RelationshipsScreen } from './screens/people/RelationshipsScreen';
 import { ScheduleArea } from './screens/schedule/ScheduleArea';
+import { SignInCallbackScreen } from './screens/sign-in/SignInCallbackScreen';
 import { SignInScreen } from './screens/sign-in/SignInScreen';
 import { OpenCaseScreen } from './screens/support/OpenCaseScreen';
 import { SupportCaseScreen } from './screens/support/SupportCaseScreen';
@@ -48,6 +49,7 @@ export function AppRoutes() {
       <Route path="/sign-in" element={<SignInScreen />} />
       {/* SPK-SCHED-010: the lobby display and the public pages need no sign-in. */}
       {publicRoutes()}
+      <Route path="/sign-in/callback" element={<SignInCallbackScreen />} />
       <Route
         element={
           <RequireSession>

@@ -121,6 +121,46 @@ describe('useApiCommand (§4.9)', () => {
     ]);
     expect(app.fake.requests[0]?.body).toEqual({ expectedRevision: 2 });
   });
+
+  it('beforeInvalidate runs after a success only, before the invalidated queries are read again', async () => {
+    const order: string[] = [];
+    let refuse = true;
+    const app = createTestApp({
+      routes: {
+        'GET /me': () => {
+          order.push('read');
+          return fakeResponse(200, {});
+        },
+        'POST /assignments/{id}/accept': () => {
+          order.push('command');
+          return refuse
+            ? fakeResponse(409, apiErrorBody('STALE_REVISION', { nextAction: 'reload' }))
+            : fakeResponse(200, { ok: true });
+        },
+      },
+    });
+    const { result } = renderHook(
+      () => {
+        useApiQuery({ path: '/me' });
+        return useApiCommand('post', '/assignments/{id}/accept', {
+          invalidate: [['api', '/me']],
+          beforeInvalidate: () => order.push('cleanup'),
+        });
+      },
+      { wrapper: app.wrapper },
+    );
+    await waitFor(() => expect(order).toEqual(['read']));
+    const request = { path: { id: ASSIGNMENT }, body: { expectedRevision: 2 } };
+    await act(async () => {
+      await result.current.submit(request).catch(() => undefined);
+    });
+    expect(order).toEqual(['read', 'command']);
+    refuse = false;
+    await act(async () => {
+      await result.current.submit(request);
+    });
+    expect(order).toEqual(['read', 'command', 'command', 'cleanup', 'read']);
+  });
 });
 
 describe('useApiCommand after a definitive refusal (§4.9, the API replays stored 4xx answers)', () => {

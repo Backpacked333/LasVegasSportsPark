@@ -8,7 +8,8 @@ import { Image } from 'expo-image';
 import { onboardingArtwork } from '../../../artwork/manifest';
 import { clearLinkSecrets, holdLinkSecret, readLinkSecret } from '../../../links/link-secrets';
 import { useApp, type AppContextValue } from '../../../providers/AppProviders';
-import { createTestApp, TEST_SESSION } from '../../../testing/test-app';
+import { createTestApp, dropAnswers, TEST_SESSION } from '../../../testing/test-app';
+import { pickDate } from '../../../testing/ui';
 import { holdSecretOf } from '../../link/LinkLandingScreen';
 import {
   apiError,
@@ -516,6 +517,206 @@ describe('SCR-C-01 OnboardingScreen', () => {
   });
 });
 
+/** "I'm new here", then the three facts the record needs. */
+async function fillOwnRecord(given: string, family: string, born: string) {
+  fireEvent.press(await screen.findByRole('tab', { name: "I'm new here" }));
+  fireEvent.changeText(screen.getByLabelText('First name'), given);
+  fireEvent.changeText(screen.getByLabelText('Last name'), family);
+  pickDate(screen, 'Date of birth', born);
+}
+
+const createMyRecord = () =>
+  fireEvent.press(screen.getByRole('button', { name: 'Create my record' }));
+
+describe('SCR-C-01 someone new makes their own record (SPK-IAM-001, SPK-IAM-002, SPK-IAM-007)', () => {
+  /** `POST /me/person` links the account; `GET /me` answers with the person from then on. */
+  function newcomerApp(onCreate: () => void = () => undefined) {
+    let linked = false;
+    return createTestApp({
+      routes: {
+        'GET /me': () => fakeResponse(200, me({ person: linked ? SELF_PERSON : null })),
+        'GET /people/{id}': ok(personDetail(SELF_PERSON)),
+        'POST /me/person': () => {
+          onCreate();
+          linked = true;
+          return fakeResponse(201, personDetail(SELF_PERSON));
+        },
+      },
+    });
+  }
+  const posts = (app: ReturnType<typeof createTestApp>) =>
+    app.fake.requests.filter((r) => r.method === 'POST');
+
+  it('claiming comes first, so a record the desk already made is not made twice; both choices keep what was typed', async () => {
+    const app = createTestApp({ routes: { 'GET /me': ok(me({ person: null })) } });
+    render(<OnboardingScreen />, { wrapper: app.wrapper });
+    fireEvent.changeText(await screen.findByLabelText('Claim code'), 'half-a-code');
+    expect(screen.queryByLabelText('First name')).toBeNull();
+    await fillOwnRecord('Taylor', 'Morgan', '1990-05-12');
+    expect(screen.queryByLabelText('Claim code')).toBeNull();
+    fireEvent.press(screen.getByRole('tab', { name: 'I have a claim code' }));
+    expect(screen.getByLabelText('Claim code')).toHaveProp('value', 'half-a-code');
+    fireEvent.press(screen.getByRole('tab', { name: "I'm new here" }));
+    expect(screen.getByLabelText('First name')).toHaveProp('value', 'Taylor');
+    expect(screen.getByLabelText('Date of birth')).toHaveProp('value', '1990-05-12');
+    expect(posts(app)).toHaveLength(0);
+  });
+
+  it('creates an adult record with one idempotency key, reads the account again and continues to email or phone', async () => {
+    const app = newcomerApp();
+    render(<OnboardingScreen />, { wrapper: app.wrapper });
+    await fillOwnRecord(' Taylor ', ' Morgan ', '1990-05-12');
+    createMyRecord();
+
+    expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Step 2 of 3, Your record, Linked')).toBeOnTheScreen();
+    expect(app.fake.requests.filter((r) => r.route === '/me').length).toBeGreaterThanOrEqual(2);
+    expect(posts(app)).toHaveLength(1);
+    expect(posts(app)[0]?.body).toEqual({
+      givenName: 'Taylor',
+      familyName: 'Morgan',
+      dateOfBirth: '1990-05-12',
+    });
+    expect(posts(app)[0]?.headers['idempotency-key']).toBe('key-00000001');
+  });
+
+  it('forgets the claim link this account no longer needs before the linked step is shown', async () => {
+    holdLinkSecret('claim', TOKEN);
+    const app = newcomerApp();
+    render(<OnboardingRoute />, { wrapper: app.wrapper });
+    await fillOwnRecord('Taylor', 'Morgan', '1990-05-12');
+    createMyRecord();
+
+    expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: 'Claim a record from the front desk' })).toBeNull();
+    expect(readLinkSecret('claim')).toBeNull();
+  });
+
+  it('keeps a newer claim link that arrived while the record was being made', async () => {
+    holdLinkSecret('claim', TOKEN);
+    const nextToken = 'ZyXwVuTsRqPoNmLkJiHgFeDcBa_9876543210-zyxw';
+    const app = newcomerApp(() => holdLinkSecret('claim', nextToken));
+    render(<OnboardingRoute />, { wrapper: app.wrapper });
+    await fillOwnRecord('Taylor', 'Morgan', '1990-05-12');
+    createMyRecord();
+
+    expect(
+      await screen.findByRole('header', { name: 'Claim a record from the front desk' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('Claim code')).toHaveProp('value', nextToken);
+    expect(readLinkSecret('claim')).toBe(nextToken);
+  });
+
+  it("SPK-IAM-005: the code of a child's record waits: make your own record, then claim the child's with the same code", async () => {
+    let linked = false;
+    const app = createTestApp({
+      routes: {
+        'GET /me': () => fakeResponse(200, me({ person: linked ? SELF_PERSON : null })),
+        'GET /people/{id}': ok(personDetail(SELF_PERSON)),
+        'POST /claims/{token}/accept': () =>
+          apiError(403, 'ACCESS_DENIED', { details: { code: 'OWN_RECORD_REQUIRED' } }),
+        'POST /me/person': () => {
+          linked = true;
+          return fakeResponse(201, personDetail(SELF_PERSON));
+        },
+      },
+    });
+    render(<OnboardingRoute />, { wrapper: app.wrapper });
+    // Typed at the desk, not opened from a link: it must survive the next step all the same.
+    fireEvent.changeText(await screen.findByLabelText('Claim code'), TOKEN);
+    fireEvent.press(screen.getByRole('button', { name: 'Claim record' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Make my own record first' }));
+    await fillOwnRecord('Taylor', 'Morgan', '1990-05-12');
+    createMyRecord();
+
+    expect(
+      await screen.findByRole('header', { name: 'Claim a record from the front desk' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('Claim code')).toHaveProp('value', TOKEN);
+  });
+
+  it('shows the API adult-age refusal at the date, and keeps the input and the claim link', async () => {
+    holdLinkSecret('claim', TOKEN);
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({ person: null })),
+        'POST /me/person': () =>
+          apiError(400, 'VALIDATION_FAILED', {
+            details: { derivedKind: 'child', dateOfBirth: '2010-05-12' },
+          }),
+      },
+    });
+    render(<OnboardingRoute />, { wrapper: app.wrapper });
+    await fillOwnRecord('Taylor', 'Morgan', '2010-05-12');
+    createMyRecord();
+
+    expect(await screen.findByText(/This record is for an adult\./)).toBeOnTheScreen();
+    expect(screen.getByLabelText('First name')).toHaveProp('value', 'Taylor');
+    expect(screen.getByLabelText('Last name')).toHaveProp('value', 'Morgan');
+    expect(screen.getByLabelText('Date of birth')).toHaveProp('value', '2010-05-12');
+    expect(readLinkSecret('claim')).toBe(TOKEN);
+  });
+
+  it('§4.9: checks an unknown outcome with the same body and key', async () => {
+    const app = newcomerApp();
+    dropAnswers(app, 'POST', /\/me\/person/, 1);
+    render(<OnboardingScreen />, { wrapper: app.wrapper });
+    await fillOwnRecord('Taylor', 'Morgan', '1990-05-12');
+    createMyRecord();
+
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('First name')).toHaveProp('value', 'Taylor');
+    expect(screen.getByLabelText('Date of birth')).toHaveProp('value', '1990-05-12');
+    fireEvent.press(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
+    expect(posts(app).map((r) => r.headers['idempotency-key'])).toEqual([
+      'key-00000001',
+      'key-00000001',
+    ]);
+    expect(posts(app)[0]?.body).toEqual(posts(app)[1]?.body);
+  });
+
+  it('SPK-IAM-002: a record the desk already keeps leads back to the claim code; nothing new is made', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({ person: null })),
+        'POST /me/person': () =>
+          apiError(409, 'RESOURCE_CONFLICT', {
+            details: { kind: 'email', resolution: 'claim_existing_record' },
+          }),
+      },
+    });
+    render(<OnboardingScreen />, { wrapper: app.wrapper });
+    await fillOwnRecord('Dana', 'Desk', '1985-04-12');
+    createMyRecord();
+    fireEvent.press(await screen.findByRole('button', { name: 'Enter a claim code' }));
+    expect(screen.getByLabelText('Claim code')).toBeOnTheScreen();
+  });
+
+  it('§4.13: an account with no record, or one that cannot be read, can always sign out; a linked one is not asked', async () => {
+    for (const answer of [
+      ok(me({ person: null })),
+      () => apiError(503, 'INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' }),
+    ]) {
+      const app = createTestApp({ routes: { 'GET /me': answer } });
+      const view = render(<OnboardingScreen />, { wrapper: app.wrapper });
+      fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+      expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+      expect(await app.sessionStore.load()).toBeNull();
+      view.unmount();
+    }
+    const linked = createTestApp({
+      routes: {
+        'GET /me': ok(me({ person: SELF_PERSON })),
+        'GET /people/{id}': ok(personDetail(SELF_PERSON)),
+      },
+    });
+    render(<OnboardingScreen />, { wrapper: linked.wrapper });
+    expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  });
+});
+
 describe('SCR-C-01 three illustrated steps (ADR-008, PA-11)', () => {
   function artworkOf(step: number) {
     return within(screen.getByTestId(`onboarding-step-${step}`)).UNSAFE_getByType(Image).props
@@ -539,7 +740,7 @@ describe('SCR-C-01 three illustrated steps (ADR-008, PA-11)', () => {
     expect(screen.getByRole('header', { name: 'Link your record' })).toBeOnTheScreen();
     expect(
       screen.getByText(
-        'No claim code? Ask the front desk to make your record and link it to this account.',
+        'If the front desk already keeps a record for you, link it with the claim code they gave you. New to the park? Make your own record.',
       ),
     ).toBeOnTheScreen();
     expect(artworkOf(2)).toBe(onboardingArtwork.family);

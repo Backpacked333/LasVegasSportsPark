@@ -6,6 +6,7 @@
 import { render, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { ScrollView, StyleSheet, Text, type TextStyle } from 'react-native';
+import { me, ok } from '../../screens/account/__tests__/fixtures';
 import { createTestApp } from '../../testing/test-app';
 import { GlassProvider, type GlassMode } from '../../ui/GlassSurface';
 import { BottomBarInsetContext, Screen } from '../../ui/Screen';
@@ -17,7 +18,7 @@ import { TAB_ROW_HEIGHT } from '../TabsNavigator';
 const EMPTY_INBOX = { status: 200, body: { items: [], nextCursor: null } };
 
 function renderApp(mode?: GlassMode) {
-  const app = createTestApp({ routes: { 'GET /me/inbox': EMPTY_INBOX } });
+  const app = createTestApp({ routes: { 'GET /me': ok(me({})), 'GET /me/inbox': EMPTY_INBOX } });
   const TestRootLayout = () => (
     <app.wrapper>
       {mode ? (

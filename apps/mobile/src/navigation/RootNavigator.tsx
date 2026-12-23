@@ -8,7 +8,9 @@
  * (SPK-UX-009, src/connectivity/ConnectivityBanner.tsx). Headers and the navigation library's
  * own colours follow the theme in use (classic or Legends mode). Screen transitions follow
  * `useMotion()` like every other animation (ADR-008): with reduced motion a pushed screen appears
- * at once (`animation: 'none'`); otherwise the platform's own transition plays.
+ * at once (`animation: 'none'`); otherwise the platform's own transition plays. Every screen is
+ * behind `AccountGate`: an account with no record of its own is taken to account setup before any
+ * screen about a person asks the API for anything (SCR-C-01, §4.13).
  */
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useMemo } from 'react';
@@ -16,6 +18,7 @@ import { ConnectivityAnnouncer } from '../connectivity/ConnectivityBanner';
 import { DemoOverlay } from '../demo';
 import { useMotion } from '../ui/motion';
 import { fonts, useTheme, type Theme } from '../ui/theme';
+import { AccountGate } from './AccountGate';
 import { UpdateGate } from './UpdateGate';
 
 /**
@@ -64,7 +67,12 @@ export function RootNavigator() {
     <ThemeProvider value={navigation}>
       <ConnectivityAnnouncer />
       <UpdateGate>
-        <Stack screenOptions={screenOptions}>
+        <Stack
+          screenOptions={screenOptions}
+          screenLayout={({ route, children }) => (
+            <AccountGate screen={route.name}>{children}</AccountGate>
+          )}
+        >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="pass" options={{ title: 'Facility pass', presentation: 'modal' }} />
           <Stack.Screen name="inbox" options={{ title: 'Inbox' }} />

@@ -83,6 +83,18 @@ with it), and the fake providers' `FINANCE_FAKE_WEBHOOK_SECRET`,
 `COMMUNICATIONS_FAKE_WEBHOOK_SECRET` and `ENTRY_FAKE_WEBHOOK_SECRET` (no fake runs in production, so
 they would be ignored). Every option is documented in `apps/api/src/kernel/config.ts`.
 
+Client builds name the identity provider with public identifiers, not secrets (**Verified**:
+`apps/staff/src/config/config.ts`, `apps/mobile/app.config.ts`): the staff site reads
+`VITE_AUTH_ISSUER`, `VITE_AUTH_CLIENT_ID` and `VITE_ORGANIZATION_SLUG`; the customer app reads
+`SPORTSPARK_AUTH_ISSUER`, `SPORTSPARK_AUTH_CLIENT_ID` and `SPORTSPARK_ORGANIZATION_SLUG`. The
+issuer must equal the API's `AUTH_ISSUER`. The provider needs two return addresses registered,
+`<staff origin>/sign-in/callback` and `sportspark://sign-in`, and must allow the staff origin on
+its token endpoint. Where the provider publishes a sign-out page, `<staff origin>/sign-in` is the
+address it returns staff to and must be registered too. For an email or phone to count as verified
+the bearer token must carry the standard claims `email_verified` or `phone_number_verified` at its
+top level; without them the contact is recorded unverified. A build without these variables says
+that sign-in is not available yet (DEC-018).
+
 ## 4. Observability (§5.11)
 
 - Logs: one JSON object per line on stdout/stderr with `correlationId` (also returned to clients
@@ -130,8 +142,16 @@ decision** DEC-035 to DEC-044.
 - Rate limits on token minting, claim and invitation acceptance and account relink.
 - CI: dependency advisories (`scripts/audit-gate.mjs`), Dependabot, secret scanning (gitleaks).
   Turn on GitHub secret scanning with push protection in the repository settings.
-- Database advisors (Supabase, 2026-11-09): row level security is on for every table with no
-  policies, deliberately (only the API's role connects; the Data API roles have no grants).
+- Row level security is on for every table with no policy, so only the tables' owner (the role the
+  API, the worker and the migration runner connect as) reads or writes; any other role is refused
+  by the database, also through a view it was granted. **Verified**: the migration runner turns it
+  on for the tables each file creates and for any table an earlier build left without it, sets
+  every view to read with the asking role's rights, and `pnpm db:migrate --status` exits 1 while a
+  table lacks it or a view reads around it (`packages/db/src/migrate.ts`,
+  `packages/db/src/migrate.spec.ts`). The application role must therefore own the tables; a
+  separate least-privilege application role needs explicit policies first (**Proposed**, not
+  built).
+- Database advisors (Supabase, 2026-11-09): the Data API roles have no grants.
   Accepted warnings: 120 trigger functions without a fixed `search_path`, and `btree_gist` in the
   `public` schema; both need a role that can create objects in the schema to exploit, and only the
   API's own role connects. 428 foreign keys without a covering index are reported for review

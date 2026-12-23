@@ -6,6 +6,9 @@
  * - a self claim links this login account to the person the desk created;
  * - a guardian claim records guardianship with exactly the permissions the claim carried.
  *
+ * A guardian claim needs a person to record as guardian, so an account with no record of its own
+ * is told to make that first (`onOwnRecordRequired` keeps the code for afterwards).
+ *
  * The code is a secret: it arrives from a link (held in memory, src/links/link-secrets) or is typed;
  * it is never stored or logged. One idempotency key per code (§4.9): "Try again" reuses it.
  */
@@ -13,6 +16,7 @@ import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { detailCodeOf } from '../../../api/error-details';
 import { useApiCommand } from '../../../api/useApiCommand';
 import { forgetLinkSecret } from '../../../links/link-secrets';
 import { isLinkToken } from '../../../links/link-targets';
@@ -29,6 +33,9 @@ import { TextField } from '../../../ui/Field';
 
 type ClaimAccepted = Schema<'ClaimAccepted'>;
 
+const OWN_RECORD_FIRST =
+  "This code is for a child's record. Make your own record first; then you can claim the child's record with the same code.";
+
 /** INVALID_TRANSITION on a claim: the state it is in now (journeys.md section 3 wording). */
 export function claimNoLongerOpen(error: ApiError): string | null {
   if (error.code !== 'INVALID_TRANSITION') return null;
@@ -39,12 +46,20 @@ export function claimNoLongerOpen(error: ApiError): string | null {
   return 'This claim code can no longer be used. Ask the front desk for a new one.';
 }
 
+/** The code is for a child's record and this account has no record of its own yet. */
+export function needsOwnRecordFirst(error: ApiError | null): boolean {
+  return error?.code === 'ACCESS_DENIED' && detailCodeOf(error) === 'OWN_RECORD_REQUIRED';
+}
+
 export function ClaimForm({
   initialToken = null,
   intro,
+  onOwnRecordRequired,
 }: {
   initialToken?: string | null;
   intro: string;
+  /** Goes on to create one's own record, keeping this code to claim after it. */
+  onOwnRecordRequired?: (token: string) => void;
 }) {
   const { reachable } = useConnectivity();
   const offline = reachable === false;
@@ -119,6 +134,21 @@ export function ClaimForm({
           <StatusBadge tone="neutral" label="Claim code no longer open" />
           <Text>{stale}</Text>
         </View>
+      ) : needsOwnRecordFirst(claim.error) ? (
+        <LiveRegion
+          style={styles.result}
+          testID="claim-own-record-first"
+          announcement={sentences(OWN_RECORD_FIRST)}
+        >
+          <Text>{OWN_RECORD_FIRST}</Text>
+          {onOwnRecordRequired ? (
+            <Button
+              label="Make my own record first"
+              variant="secondary"
+              onPress={() => onOwnRecordRequired(trimmed)}
+            />
+          ) : null}
+        </LiveRegion>
       ) : claim.error ? (
         <CommandError
           error={claim.error}

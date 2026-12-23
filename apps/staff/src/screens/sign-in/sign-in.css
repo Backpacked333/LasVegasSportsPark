@@ -230,6 +230,21 @@
   font-size: 15px;
   width: 100%;
 }
+.signin-managed .button-primary,
+.signin-return .button {
+  min-height: 48px;
+  font-size: 15px;
+  width: 100%;
+}
+.signin-managed .error-text {
+  min-height: 1.2em;
+  font-size: 12.5px;
+}
+.signin-return {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .signin-foot.caption {
   display: flex;
   align-items: center;

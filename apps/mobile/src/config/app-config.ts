@@ -48,6 +48,38 @@ export interface AppConfig {
   appMode?: 'real' | 'demo';
   /** Demo mode: seeded demo accounts by seed subject (`dev-parent` -> account UUID). */
   demoAccounts?: Readonly<Record<string, string>>;
+  /** Unset (`null`): no managed sign-in in this build; the sign-in screen says so (DEC-018). */
+  auth?: AuthConfig | null;
+}
+
+/**
+ * Managed sign-in (§4.13, §4.14; DEC-018): the identity provider this build signs in at. Public
+ * identifiers, not secrets. Which provider it is stays a recorded decision.
+ */
+export interface AuthConfig {
+  issuer: string;
+  clientId: string;
+  audience?: string;
+  scope?: string;
+  bearer?: 'access_token' | 'id_token';
+}
+
+/** The configured identity provider, or null when the build names none. */
+export function readAuthConfig(value: unknown): AuthConfig | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  const issuer = text(v.issuer);
+  const clientId = text(v.clientId);
+  if (!issuer || !clientId) return null;
+  const audience = text(v.audience);
+  const scope = text(v.scope);
+  return {
+    issuer,
+    clientId,
+    ...(audience ? { audience } : {}),
+    ...(scope ? { scope } : {}),
+    ...(v.bearer === 'id_token' ? { bearer: 'id_token' as const } : {}),
+  };
 }
 
 export interface SupportContact {
@@ -67,6 +99,7 @@ interface Extra {
   supervisedPickup?: unknown;
   appMode?: unknown;
   demoAccounts?: unknown;
+  auth?: unknown;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -126,5 +159,6 @@ export function readAppConfig(): AppConfig {
     supervisedPickup: typeof extra.supervisedPickup === 'boolean' ? extra.supervisedPickup : null,
     appMode: extra.appMode === 'demo' ? 'demo' : 'real',
     demoAccounts: readDemoAccounts(extra.demoAccounts),
+    auth: readAuthConfig(extra.auth),
   };
 }
