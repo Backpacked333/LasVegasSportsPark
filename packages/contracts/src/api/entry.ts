@@ -491,9 +491,10 @@ export const PersonAttendanceSchema = z
 export type PersonAttendance = z.infer<typeof PersonAttendanceSchema>;
 
 /**
- * A participant a session expects (SPK-PAY-014, proposed amendment PA-03): someone registered for
- * the offering whose selection includes this session (a registration without a day selection
- * attends every session), with the add-ons they bought for this day.
+ * A participant a session expects (SPK-ENTRY-001, SPK-PAY-014, proposed amendment PA-03): someone
+ * registered for the offering whose selection includes this session (a registration without a day
+ * selection attends every session), with the add-ons they bought for this day; or someone with a
+ * booking of this one session (a makeup, a trial, a pickup game).
  */
 export const ExpectedParticipantSchema = z
   .object({
@@ -502,7 +503,10 @@ export const ExpectedParticipantSchema = z
     familyName: z.string().nullable(),
     displayName: z.string().nullable(),
     colour: PersonColourSchema.nullable().optional(),
-    enrollmentId: z.uuid(),
+    /** What brings them: the offering's registration, or a booking of this one session. */
+    via: z.enum(['enrollment', 'booking']),
+    /** The registration; null for a booking of the one session. */
+    enrollmentId: z.uuid().nullable(),
     addons: z.array(z.object({ addonId: z.uuid(), code: z.string(), name: z.string() })),
   })
   .openapi('ExpectedParticipant');
@@ -534,10 +538,10 @@ export const ActivityAttendanceSchema = z
      */
     notComing: z.array(NotComingSchema).nullable(),
     /**
-     * SPK-PAY-014 (PA-03): for a session read by staff (or its assigned coach) while
-     * `price_tiers_addons` is on, the participants the session expects, only those whose
-     * selection includes it, with their add-ons for the day. Null otherwise (an event, a
-     * customer's read of one person, or the capability off).
+     * SPK-ENTRY-001: for a session read by staff or its assigned coach, the participants the
+     * session expects (registered with this day selected, or booked into it), with their add-ons
+     * for the day (SPK-PAY-014, PA-03; empty while `price_tiers_addons` is off). Null otherwise
+     * (an event, or a read of one person).
      */
     expected: z.array(ExpectedParticipantSchema).nullable(),
   })

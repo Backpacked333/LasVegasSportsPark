@@ -186,11 +186,19 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
         query={attendance}
         label="attendance"
         isEmpty={() => people.length === 0 && !(isSession && fallback.loading)}
-        empty={{
-          title: 'No participants to record',
-          description:
-            'Nobody is expected for this activity and nothing has been recorded yet. Expected participants appear here when they are enrolled or booked.',
-        }}
+        empty={
+          isSession && fallback.unavailable
+            ? {
+                title: 'The list is not available',
+                description:
+                  'We could not read who is registered for this session. Ask the front desk for the list, and try again.',
+              }
+            : {
+                title: 'No participants to record',
+                description:
+                  'Nobody is expected for this activity and nothing has been recorded yet. Expected participants appear here when they are enrolled or booked.',
+              }
+        }
         unavailableOffline={['corrections']}
       >
         {() => (

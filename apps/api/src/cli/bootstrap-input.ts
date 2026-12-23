@@ -42,13 +42,9 @@ export const BootstrapInputSchema = z.strictObject({
   facility: z.strictObject({
     slug: Slug,
     name: Name,
-    timezone: z
-      .string()
-      .trim()
-      .min(1)
-      .refine(isTimezone, {
-        message: 'is not an IANA time zone (for example America/Los_Angeles)',
-      }),
+    timezone: z.string().trim().min(1).refine(isTimezone, {
+      message: 'is not an IANA time zone (for example America/Los_Angeles)',
+    }),
     /** Street address, one to three lines, as people should read it. */
     addressLines: z.array(z.string().trim().min(1).max(200)).max(3).default([]),
   }),

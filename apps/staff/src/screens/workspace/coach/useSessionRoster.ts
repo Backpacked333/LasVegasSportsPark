@@ -193,6 +193,8 @@ export function useSessionRoster(activity: ActivityRef | null) {
   return {
     attendance,
     children,
+    /** Nobody could say who is registered: an empty list is then not "no children". */
+    unavailable: fallback.unavailable,
     offeringName: offering.data?.name ?? null,
     location: session?.location?.label ?? null,
     flagsError: flags.error,

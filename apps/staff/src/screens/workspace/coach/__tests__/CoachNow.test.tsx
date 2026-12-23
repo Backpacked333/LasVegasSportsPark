@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '../../../../features/operations/offline/queue';
-import { createTestApp } from '../../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../../testing/test-app';
 import { HOLD_MS } from '../CoachNow';
 import { CORRECTION_REASON } from '../useTileAttendance';
 import { AVA, BEN, DEFAULT_PEOPLE, LEO, NOAH, attendance, coachRoutes } from './coach-fixtures';
@@ -44,6 +44,60 @@ describe('S 2d coach attendance tiles', () => {
       'href',
       expect.stringContaining('/pickup'),
     );
+  });
+
+  it('SPK-ENTRY-001: every child the session expects has a tile before anyone is recorded, a makeup booking included', async () => {
+    const read = attendance([]);
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /attendance': {
+          status: 200,
+          body: {
+            ...read.body,
+            expected: [
+              {
+                personId: BEN,
+                givenName: 'Ben',
+                familyName: 'Tran',
+                displayName: 'Ben Tran',
+                via: 'enrollment',
+                enrollmentId: 'enr-1',
+                addons: [],
+              },
+              {
+                personId: LEO,
+                givenName: 'Leo',
+                familyName: 'Park',
+                displayName: 'Leo Park',
+                via: 'booking',
+                enrollmentId: null,
+                addons: [],
+              },
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at('/workspace'));
+    expect(await tile(/^Ben Tran, Unmarked/)).toBeInTheDocument();
+    expect(await tile(/^Leo Park, Unmarked/)).toBeInTheDocument();
+    expect(screen.getByText(/2 registered/)).toBeInTheDocument();
+  });
+
+  it('SPK-UX-007: when nobody can say who is registered, the coach reads that the list is not available, not "No children yet"', async () => {
+    const read = attendance([]);
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /attendance': { status: 200, body: { ...read.body, expected: null } },
+        'GET /me/permissions': mePermissions(),
+        'GET /enrollments': { status: 403, body: {} },
+        'GET /session-bookings': { status: 403, body: {} },
+      }),
+    });
+    render(app.at('/workspace'));
+    expect(await screen.findByText('The list is not available')).toBeInTheDocument();
+    expect(screen.queryByText('No children yet')).toBeNull();
+    expect(screen.queryByText(/0 registered/)).toBeNull();
   });
 
   it('SPK-ENTRY-009 (PA-19): a child the desk was told is not coming reads "Not coming", never "Absent"; a tap still marks them here', async () => {

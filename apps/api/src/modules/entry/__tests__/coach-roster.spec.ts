@@ -1,6 +1,8 @@
 import type { ActivityAttendance } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
+import { createSessionBookingFixture } from '../../enrollment';
+import { createPersonFixture } from '../../identity';
 import { createAssignmentFixture } from '../../workforce';
 import {
   enroll,
@@ -16,10 +18,11 @@ import {
 } from './support';
 
 /**
- * Tour issue 3-2 (SPK-ENTRY-001, SPK-UX-007, SPK-PAY-014 PA-03, §4.14): the assigned coach records
- * attendance for the children enrolled in the session from `GET /v1/attendance` alone. The read
- * names who the session expects; the whole-offering enrollment list and the session's bookings
- * stay desk reads, refused to the coach as before.
+ * Tour issue 3-2 (SPK-ENTRY-001, SPK-UX-007, §4.14): the assigned coach records attendance for the
+ * children expected in the session from `GET /v1/attendance` alone, with every optional capability
+ * off, as a new organization starts. The read names who the session expects (registered, or booked
+ * into this one session); the whole-offering enrollment list and the session's bookings stay desk
+ * reads, refused to the coach as before.
  */
 describe('the assigned coach’s roster (tour issue 3-2)', () => {
   let t: TestApp;
@@ -27,10 +30,18 @@ describe('the assigned coach’s roster (tour issue 3-2)', () => {
   let coach: Actor;
   let fam: Family;
   let p: Program;
+  let makeupChild: string;
+  let canceledChild: string;
+
+  const readAs = (actor: Actor) =>
+    t.http
+      .get(
+        `/v1/attendance?activityType=session&activityId=${p.sessionId}&offeringId=${p.offering.offeringId}`,
+      )
+      .set(actor.header);
 
   beforeAll(async () => {
     t = await entryTestApp();
-    await t.enableCapability('price_tiers_addons');
     desk = await staffMember(t, ['front_desk']);
     const manager = await staffMember(t, ['program_manager']);
     coach = await staffMember(t, ['coach']);
@@ -38,6 +49,31 @@ describe('the assigned coach’s roster (tour issue 3-2)', () => {
     p = await program(t, manager);
     await enroll(t, p, fam.childA, fam.guardian.personId);
     await enroll(t, p, fam.childB, fam.guardian.personId);
+    makeupChild = await createPersonFixture(t, { kind: 'child', givenName: 'Mia' });
+    canceledChild = await createPersonFixture(t, { kind: 'child', givenName: 'Cal' });
+    const booking = {
+      offeringId: p.offering.offeringId,
+      sessionId: p.sessionId,
+      scheduledStart: new Date(p.start),
+      scheduledEnd: new Date(p.end),
+    };
+    await createSessionBookingFixture(t, {
+      ...booking,
+      participantPersonId: makeupChild,
+      kind: 'makeup',
+    });
+    await createSessionBookingFixture(t, {
+      ...booking,
+      participantPersonId: canceledChild,
+      kind: 'trial',
+      status: 'canceled',
+    });
+    // Registered and booked into the same session: one place on the list, not two.
+    await createSessionBookingFixture(t, {
+      ...booking,
+      participantPersonId: fam.childA,
+      kind: 'pickup',
+    });
     await createAssignmentFixture(t, {
       targetType: 'session',
       targetId: p.sessionId,
@@ -54,16 +90,24 @@ describe('the assigned coach’s roster (tour issue 3-2)', () => {
     await t.close();
   });
 
-  it('SPK-ENTRY-001, SPK-UX-007: the coach’s attendance read names the enrolled children, and the coach records one of them', async () => {
-    const read = await t.http
-      .get(
-        `/v1/attendance?activityType=session&activityId=${p.sessionId}&offeringId=${p.offering.offeringId}`,
-      )
-      .set(coach.header);
+  it('SPK-ENTRY-001, SPK-UX-007: with every optional capability off, the coach’s attendance read names every child expected, and the coach records one of them', async () => {
+    const read = await readAs(coach);
     expect(read.status, JSON.stringify(read.body)).toBe(200);
     const body = read.body as ActivityAttendance;
-    expect(body.expected?.map((e) => e.personId).sort()).toEqual([fam.childA, fam.childB].sort());
+    expect(
+      body.expected
+        ?.map((e) => ({ personId: e.personId, via: e.via, booked: e.enrollmentId === null }))
+        .sort((x, y) => x.personId.localeCompare(y.personId)),
+    ).toEqual(
+      [
+        { personId: fam.childA, via: 'enrollment', booked: false },
+        { personId: fam.childB, via: 'enrollment', booked: false },
+        // A makeup booked into this one session (SPK-YOUTH-003).
+        { personId: makeupChild, via: 'booking', booked: true },
+      ].sort((x, y) => x.personId.localeCompare(y.personId)),
+    );
     expect(body.expected?.every((e) => e.displayName !== null)).toBe(true);
+    expect(body.expected?.every((e) => e.addons.length === 0)).toBe(true);
 
     const recorded = await post(t, '/v1/attendance-observations', coach, {
       personId: fam.childA,
@@ -71,6 +115,46 @@ describe('the assigned coach’s roster (tour issue 3-2)', () => {
       observedState: 'present',
     });
     expect(recorded.status, JSON.stringify(recorded.body)).toBe(201);
+  });
+
+  it('SPK-ENTRY-001: a canceled booking is not expected', async () => {
+    const body = (await readAs(coach)).body as ActivityAttendance;
+    expect(body.expected?.map((e) => e.personId)).not.toContain(canceledChild);
+  });
+
+  it('§4.14: the list carries names only, never a date of birth or a contact', async () => {
+    const body = (await readAs(coach)).body as ActivityAttendance;
+    for (const entry of body.expected ?? []) {
+      expect(Object.keys(entry).sort()).toEqual([
+        'addons',
+        'colour',
+        'displayName',
+        'enrollmentId',
+        'familyName',
+        'givenName',
+        'personId',
+        'via',
+      ]);
+    }
+  });
+
+  it('§4.14: a coach who is not assigned is refused, and a parent reading one child gets no list', async () => {
+    const other = await staffMember(t, ['coach']);
+    expect([403, 404]).toContain((await readAs(other)).status);
+    const parent = await t.http
+      .get(
+        `/v1/attendance?activityType=session&activityId=${p.sessionId}&offeringId=${p.offering.offeringId}&personId=${fam.childA}`,
+      )
+      .set(fam.guardian.header);
+    expect(parent.status, JSON.stringify(parent.body)).toBe(200);
+    expect((parent.body as ActivityAttendance).expected).toBeNull();
+  });
+
+  it('SPK-PAY-014 (PA-03): price tiers and add-ons change nothing about who is on the list', async () => {
+    const before = (await readAs(coach)).body as ActivityAttendance;
+    await t.enableCapability('price_tiers_addons');
+    const after = (await readAs(coach)).body as ActivityAttendance;
+    expect(after.expected).toEqual(before.expected);
   });
 
   it('§4.14: the whole-offering enrollment list and the session’s bookings stay desk reads', async () => {

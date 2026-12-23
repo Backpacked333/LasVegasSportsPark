@@ -1,8 +1,8 @@
 /**
- * Who a session expects, when `GET /v1/attendance` does not say (SPK-ENTRY-001, SPK-PAY-014,
- * §4.14). The attendance read carries `expected` for staff and the assigned coach while the
- * organization has `price_tiers_addons` on; it is the one read a coach is authorized for. Only
- * when it answers `expected: null` does a screen fall back to the whole-session lists, and only for
+ * Who a session expects, when `GET /v1/attendance` does not say (SPK-ENTRY-001, SPK-UX-007,
+ * §4.14). The attendance read carries `expected` for staff and the assigned coach of every
+ * session; it is the one read a coach is authorized for. Only when an answer comes without it (an
+ * API from before that rule) does a screen fall back to the whole-session lists, and only for
  * a role that holds them outright at the facility: confirmed enrollments
  * (`enrollment.read_enrollment`) and session bookings (`enrollment.read_capacity`). A coach holds
  * neither as a role, so for a coach the lists are never asked for and the screen causes no refused
