@@ -120,7 +120,11 @@ export class ResendEmailProvider implements ChannelProviderPort {
         response,
       };
     }
-    const ours = answer.status < 400 || [401, 403, 404, 405].includes(answer.status);
+    // The key is refused with 400 as well as with 401 and 403; that is not the message's fault.
+    const ours =
+      answer.status < 400 ||
+      [401, 403, 404, 405].includes(answer.status) ||
+      /\bAPI key\b/i.test(providerText(body['message']));
     return { outcome: 'failed', error, reason: ours ? 'access' : 'message', response };
   }
 
@@ -185,9 +189,11 @@ function receiptOf(body: Record<string, unknown>): DeliveryReceipt | null {
     case 'email.delivered':
       return { ...facts, status: 'delivered' };
     case 'email.bounced': {
-      // https://resend.com/docs/webhooks/emails/bounced
+      // https://resend.com/docs/webhooks/emails/bounced. Only a permanent one says the address is
+      // dead (https://resend.com/docs/dashboard/emails/email-bounces): a passing one ("Transient" on
+      // one page, "Temporary" on the other) and one without a known cause ("Undetermined") do not.
       const bounce = record(data['bounce']);
-      const permanent = providerText(bounce['type'], 50).toLowerCase() !== 'transient';
+      const permanent = providerText(bounce['type'], 50).toLowerCase() === 'permanent';
       const detail = [providerText(bounce['subType'], 50), providerText(bounce['message'])]
         .filter(Boolean)
         .join(': ');

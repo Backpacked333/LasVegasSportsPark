@@ -155,6 +155,8 @@ describe('Resend email adapter (SPK-COMMS-001, SPK-COMMS-004, §5.2)', () => {
     expect(JSON.stringify(refused)).not.toContain('parent@example.test');
     stub.next({ status: 401, body: { name: 'missing_api_key', message: 'Missing API key.' } });
     expect(await send()).toMatchObject({ outcome: 'failed', reason: 'access' });
+    stub.next({ status: 400, body: { name: 'validation_error', message: 'API key is invalid' } });
+    expect(await send()).toMatchObject({ outcome: 'failed', reason: 'access' });
     // A redirect is not followed: the key and the message go to the configured host only.
     stub.next({ status: 302, headers: { location: `${stub.url}/elsewhere` } });
     stub.requests.length = 0;
@@ -278,10 +280,18 @@ describe('Resend email adapter (SPK-COMMS-001, SPK-COMMS-004, §5.2)', () => {
       });
       expect(bounced).toMatchObject({ status: 'failed', addressProblem: 'bounced' });
       expect(JSON.stringify(bounced)).not.toContain('parent@example.test');
-      // A full mailbox passes: the address stays usable.
-      const full = read('email.bounced', { bounce: { type: 'Transient', subType: 'MailboxFull' } });
-      expect(full).toMatchObject({ status: 'failed' });
-      expect(full).not.toHaveProperty('addressProblem');
+      // A full mailbox passes, and a bounce without a known cause says nothing about the address:
+      // it stays usable. The service's pages name the passing kind in two ways.
+      for (const bounce of [
+        { type: 'Transient', subType: 'MailboxFull' },
+        { type: 'Temporary', subType: 'MailboxFull' },
+        { type: 'Undetermined', subType: 'Undetermined' },
+        undefined,
+      ]) {
+        const passing = read('email.bounced', { bounce });
+        expect(passing).toMatchObject({ status: 'failed' });
+        expect(passing, bounce?.type).not.toHaveProperty('addressProblem');
+      }
       expect(read('email.suppressed', { suppressed: { message: 'On the list' } })).toMatchObject({
         status: 'failed',
         addressProblem: 'suppressed',
