@@ -56,6 +56,12 @@ export interface CommunicationsPolicy {
   >;
   /** The quiet hours offered to a person who has not chosen their own, on the facility's clock. */
   quietHoursDefault: { start: LocalTime; end: LocalTime };
+  /**
+   * Operational notices worth a phone call when they reached nobody (SPK-UX-006, SPK-COMMS-004): the
+   * front desk gets an item when a person has no way to receive one, and the notice's own page
+   * lists who has not seen it. Proposed: what cannot wait until the person next opens the app.
+   */
+  callWorthyKinds: readonly NotificationKindValue[];
   /** Window of entries a calendar feed returns around "now" (SPK-COMMS-008). */
   feedPastDays: number;
   feedFutureDays: number;
@@ -144,6 +150,14 @@ export const DEFAULT_COMMUNICATIONS_POLICY: CommunicationsPolicy = {
   // that is then changed or canceled is obsolete like an unsent schedule notice.
   supersedableKinds: ['schedule_published', 'schedule_changed', 'activity_reminder'],
   supersedingKinds: ['schedule_changed', 'cancellation'],
+  callWorthyKinds: [
+    'cancellation',
+    'schedule_changed',
+    'waitlist_offer',
+    'team_place_offer',
+    'injury_report',
+    'staff_broadcast',
+  ],
   feedPastDays: 30,
   feedFutureDays: 365,
   calendarProductId: '-//Sportspark//Private calendar feed//EN',

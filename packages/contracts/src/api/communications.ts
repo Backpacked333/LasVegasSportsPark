@@ -348,7 +348,8 @@ export type RecipientPreview = z.infer<typeof RecipientPreviewSchema>;
  * is a stored choice to switch the channel off, `offByDefault` is the policy default for people who
  * stored none (pending DEC-012 and DEC-062: an engineering placeholder, not an approved channel
  * policy), `noProvider` counts recipients whose channel is on but has no messaging provider
- * configured (DEC-020). Address availability is checked at delivery, not here.
+ * configured (DEC-020). Somebody counts as reachable on a channel only when it has somewhere to
+ * reach them now: an active account for the app, a usable address or device for the others.
  */
 export const AudienceCountBody = z
   .object({
@@ -369,6 +370,10 @@ export const AudienceChannelCountSchema = z
     optedOut: z.number().int().min(0),
     offByDefault: z.number().int().min(0),
     noProvider: z.number().int().min(0),
+    /** The app: people who have no account. Others: no usable address, phone number or device. */
+    noAddress: z.number().int().min(0),
+    /** Whether messages of this category are sent on the channel at all today (§5.2, DEC-020). */
+    available: z.boolean(),
   })
   .openapi('AudienceChannelCount');
 
@@ -378,14 +383,50 @@ export const AudienceCountSchema = z
     category: NotificationCategorySchema,
     /** Distinct people the audience resolves to from current permissions (SPK-COMMS-003). */
     count: z.number().int().min(0),
-    /** People no channel would reach (every channel off or without a provider). */
+    /** People no channel would reach (every channel off, without a provider or an address). */
     unreachable: z.number().int().min(0),
+    /** People who have no account, so nothing shown in the app reaches them. */
+    noAccount: z.number().int().min(0),
     channels: z.array(AudienceChannelCountSchema),
     /** Channel approval and the essential/promotional split are pending decisions. */
     pendingDecisions: z.array(z.string()),
   })
   .openapi('AudienceCount');
 export type AudienceCount = z.infer<typeof AudienceCountSchema>;
+
+/**
+ * Why a person is on the "not seen yet" list of a notice: they have no account and nothing else
+ * reached them; nothing reached them and they have not opened it in the app; or a message to them
+ * is still on its way.
+ */
+export const NotSeenReasonSchema = z.enum(['no_account', 'not_opened', 'on_its_way']);
+export type NotSeenReason = z.infer<typeof NotSeenReasonSchema>;
+
+export const NotSeenPersonSchema = z
+  .object({
+    recipientId: z.uuid(),
+    personId: z.uuid(),
+    displayName: z.string().nullable(),
+    reason: NotSeenReasonSchema,
+    /** Null when the reader may not open this person's record (SPK-IAM-003): ask someone who may. */
+    phones: z.array(z.string()).nullable(),
+  })
+  .openapi('NotSeenPerson');
+export type NotSeenPerson = z.infer<typeof NotSeenPersonSchema>;
+
+/** Who has not seen a notice that should not wait (SPK-COMMS-004, SPK-UX-006). */
+export const NotSeenListSchema = z
+  .object({
+    notificationId: z.uuid(),
+    /** True for a sent notice of a kind that is worth a phone call and that still holds. */
+    worthACall: z.boolean(),
+    total: z.number().int().min(0),
+    /** People without an account first; at most `NOT_SEEN_MAX`. */
+    people: z.array(NotSeenPersonSchema),
+  })
+  .openapi('NotSeenList');
+export type NotSeenList = z.infer<typeof NotSeenListSchema>;
+export const NOT_SEEN_MAX = 200;
 
 export const NotificationRecipientSchema = z
   .object({
@@ -901,6 +942,16 @@ register({
     'SPK-COMMS-003, SPK-COMMS-006, SPK-COMMS-007 (channel policy pending DEC-012, DEC-062)',
   body: AudienceCountBody,
   response: AudienceCountSchema,
+  status: 200,
+});
+register({
+  method: 'get',
+  path: '/notifications/{id}/not-seen',
+  summary:
+    'People a sent notice has not reached yet, with a phone number for readers who may see it',
+  requirements: 'SPK-COMMS-004, SPK-UX-006, SPK-IAM-003',
+  params: IdParams,
+  response: NotSeenListSchema,
   status: 200,
 });
 register({

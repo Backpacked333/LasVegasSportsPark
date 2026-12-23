@@ -433,8 +433,16 @@ describe('schedule drafts and publication (SPK-SCHED-005/006, SPK-FIX-005, SPK-A
       'scheduling.event_changed',
       'scheduling.event_changed',
       'scheduling.event_changed',
+      'scheduling.events_changed_together',
       'scheduling.schedule_published',
     ]);
+    // SPK-COMMS-002: the group carries all three, so that people are told once.
+    const together = outbox.find((o) => o.event_type === 'scheduling.events_changed_together')
+      ?.payload as { groupId: string; publicationId: string; changes: Array<{ eventId: string }> };
+    expect(together.publicationId).toBe(res.body.id);
+    expect(together.changes.map((c) => c.eventId).sort()).toEqual(
+      [toMove.id, toCancel.id, created.id].sort(),
+    );
     const moveNotice = outbox.find((o) => o.aggregate_id === toMove.id)?.payload as Record<
       string,
       unknown
@@ -442,6 +450,7 @@ describe('schedule drafts and publication (SPK-SCHED-005/006, SPK-FIX-005, SPK-A
     expect(moveNotice).toMatchObject({
       change: 'moved',
       publicationId: res.body.id,
+      groupId: together.groupId,
       before: { scheduledStart: at('2026-11-05', '18:00') },
       after: { scheduledStart: at('2026-11-05', '19:30') },
     });

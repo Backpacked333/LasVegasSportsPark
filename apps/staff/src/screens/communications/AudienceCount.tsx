@@ -7,6 +7,10 @@
  * engineering placeholder until the operator approves channel use (DEC-012, DEC-062), and the rail
  * says so. The count is re-read shortly after the definition stops changing; nothing is counted
  * until the audience names someone and the message's category is known.
+ *
+ * Nobody counts as reached who has no way to receive it (SPK-COMMS-004): a person without an
+ * account is not reached in the app, one without a usable address not by email. While messages go
+ * out only in the app, a plain note says so and to call people about anything urgent.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQuery } from '@tanstack/react-query';
@@ -16,8 +20,10 @@ import { useApi } from '../../providers/AppProviders';
 type Body = Schema<'AudienceCountRequest'>;
 type Count = Schema<'AudienceCount'>;
 
-const CHANNEL: Record<Count['channels'][number]['channel'], string> = {
-  in_app: 'In-app',
+type Channel = Count['channels'][number];
+
+const CHANNEL: Record<Channel['channel'], string> = {
+  in_app: 'In the app',
   push: 'Push',
   email: 'Email',
   sms: 'SMS',
@@ -32,6 +38,13 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(timer);
   }, [value, ms]);
   return current;
+}
+
+/** Why a channel cannot carry the message to some of the people, in words. */
+function missingWords(c: Channel): string {
+  if (c.channel === 'in_app') return `${c.noAddress} without an account`;
+  if (c.channel === 'push') return `${c.noAddress} without a phone set up for it`;
+  return `${c.noAddress} without a confirmed ${c.channel === 'email' ? 'address' : 'number'}`;
 }
 
 export function AudienceCount({ request }: { request: Body | null }) {
@@ -68,6 +81,7 @@ export function AudienceCount({ request }: { request: Body | null }) {
     );
   }
   const count = query.data;
+  const onlyInApp = count.channels.every((c) => c.channel === 'in_app' || !c.available);
   return (
     <div className="cm-count" data-testid="audience-count" aria-live="polite">
       <span className="cm-count-value">
@@ -77,19 +91,32 @@ export function AudienceCount({ request }: { request: Body | null }) {
         {count.channels.map((c) => (
           <li key={c.channel}>
             <span className="cm-count-channel">{CHANNEL[c.channel]}</span>{' '}
-            <span>{c.reachable}</span>
-            {c.optedOut > 0 ? <span className="caption"> · {c.optedOut} opted out</span> : null}
-            {c.offByDefault > 0 ? (
-              <span className="caption"> · {c.offByDefault} off by default</span>
-            ) : null}
-            {c.noProvider > 0 ? (
-              <span className="caption"> · {c.noProvider} without a provider</span>
-            ) : null}
+            {c.available ? (
+              <>
+                <span>{c.reachable}</span>
+                {c.optedOut > 0 ? <span className="caption"> · {c.optedOut} opted out</span> : null}
+                {c.offByDefault > 0 ? (
+                  <span className="caption"> · {c.offByDefault} off by default</span>
+                ) : null}
+                {c.noAddress > 0 ? <span className="caption"> · {missingWords(c)}</span> : null}
+              </>
+            ) : (
+              <span className="caption">Not in use</span>
+            )}
           </li>
         ))}
       </ul>
       {count.unreachable > 0 ? (
-        <p className="caption">{count.unreachable} would not be reached on any channel.</p>
+        <p className="cm-count-warning" data-testid="audience-unreachable">
+          {count.unreachable} {count.unreachable === 1 ? 'person' : 'people'} cannot be reached
+          {count.noAccount > 0 ? ` (${count.noAccount} without an account)` : ''}. Call them.
+        </p>
+      ) : null}
+      {onlyInApp ? (
+        <p className="cm-count-warning" data-testid="only-in-app">
+          Messages are only shown in the app: no email, text or push goes out. Call people about
+          anything urgent.
+        </p>
       ) : null}
       <p className="caption" data-decisions={count.pendingDecisions.join(' ')}>
         Channel defaults are pending the operator&apos;s approval. Names appear in the preview,

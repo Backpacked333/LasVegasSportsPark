@@ -234,7 +234,7 @@ describe('email and push through the selected adapters (SPK-COMMS-004, §5.2, DE
     const n = await notice(personId);
     await deliverQueued(t.app);
     const waiting = await attempt(n.id, 'email');
-    expect(new Date(waiting.ready_at).getTime() - t.clock.now().getTime()).toBe(900_000);
+    expect(new Date(waiting.ready_at ?? 0).getTime() - t.clock.now().getTime()).toBe(900_000);
     for (let i = 0; i < 10; i += 1) {
       t.clock.advance(3_600_000);
       await deliverQueued(t.app);

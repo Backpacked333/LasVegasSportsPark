@@ -123,6 +123,11 @@ Test fixtures for downstream modules: `testing/scheduling-fixtures.ts` (`seedPit
   instants, zone, facility, resources, status), owning record, parties, publication or closure id,
   and the event's `revision` after the change, so consumers order changes exactly (the outbox does
   not order events per aggregate, §4.12).
+- `scheduling.events_changed_together` — when one decision changes several events (a published draft
+  with more than one change, a series made, edited or canceled): the group id, the publication if it
+  was one, and every change with its old and new details. Each change is still its own
+  `scheduling.event_changed`, which then carries the `groupId`; communications tells people once
+  about the group (SPK-COMMS-002).
 - `scheduling.schedule_published` — publication group with event ids, changes and remaining obligations.
 - `scheduling.closure_applied` / `scheduling.closure_lifted`.
 - `scheduling.closure_withdrawn` (IF-12) — closureId, facilityId, resourceId, interval, source,

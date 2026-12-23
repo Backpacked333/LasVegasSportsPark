@@ -114,6 +114,20 @@ export class NextActions {
               },
             ]
           : [];
+      // SPK-UX-006: people a notice that should not wait cannot reach; the list has who and, for a
+      // reader who may see it, their phone number.
+      case 'communications.recipients_not_reachable':
+        return row.affected_type === 'notification' && affectedId
+          ? [
+              {
+                definition: CommunicationsActions.readNotification,
+                label: 'See who to call',
+                method: 'GET',
+                href: `/v1/notifications/${affectedId}/not-seen`,
+                facilityId,
+              },
+            ]
+          : [];
       // R4-COMMS-AUTOMATION-07 / §4.11 / §5.11: an essential notice whose hand-off has an unknown
       // outcome is the front desk's to reconcile with what the provider or family confirmed;
       // the attempts list is where they establish it. Never a blind resend (§4.12).

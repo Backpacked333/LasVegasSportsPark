@@ -4,6 +4,7 @@ import { createTestApp, type TestApp } from '../../../testing';
 import {
   authHeaderForPerson,
   createAccountFixture,
+  createContactPointFixture,
   createOrganizationPeople,
   createPersonFixture,
   createRelationshipFixture,
@@ -61,6 +62,15 @@ describe('composer audience counts and the inbox unread count', () => {
       subjectPersonId: people.child.personId,
     });
     const secondHeader = await authHeaderForPerson(t, second);
+    // SPK-COMMS-004: a person counts as reachable by email only with an address to send to.
+    for (const [i, personId] of [people.adult.personId, second].entries()) {
+      await createContactPointFixture(t, {
+        personId,
+        kind: 'email',
+        value: `guardian${i}@example.com`,
+        verified: true,
+      });
+    }
     const optOut = await t.http
       .patch('/v1/me/communication-preferences')
       .set(secondHeader)

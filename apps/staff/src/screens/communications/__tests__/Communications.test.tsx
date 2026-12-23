@@ -7,6 +7,7 @@
  * by the API (SPK-UX-006), one failed delivery retried with a reason (COM-02), people added to an
  * audience by the staff person search (ID-02).
  */
+import type { Schema } from '@sportspark/api-client';
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -151,6 +152,34 @@ const DELIVERIES = {
     ],
   },
 };
+
+type ChannelCount = Schema<'AudienceCount'>['channels'][number];
+
+function channelCount(
+  channel: ChannelCount['channel'],
+  over: Partial<ChannelCount> = {},
+): ChannelCount {
+  return {
+    channel,
+    available: true,
+    reachable: 0,
+    optedOut: 0,
+    offByDefault: 0,
+    noProvider: 0,
+    noAddress: 0,
+    ...over,
+  };
+}
+
+function notSeen(
+  recipientId: string,
+  personId: string,
+  displayName: string,
+  reason: Schema<'NotSeenPerson'>['reason'],
+  phones: string[] | null,
+): Schema<'NotSeenPerson'> {
+  return { recipientId, personId, displayName, reason, phones };
+}
 
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
@@ -338,11 +367,12 @@ describe('SCR-S-39 MessageComposerScreen', () => {
             category: 'promotional',
             count: 12,
             unreachable: 1,
+            noAccount: 2,
             channels: [
-              { channel: 'in_app', reachable: 12, optedOut: 0, offByDefault: 0, noProvider: 0 },
-              { channel: 'push', reachable: 0, optedOut: 0, offByDefault: 12, noProvider: 0 },
-              { channel: 'email', reachable: 9, optedOut: 3, offByDefault: 0, noProvider: 0 },
-              { channel: 'sms', reachable: 0, optedOut: 0, offByDefault: 12, noProvider: 0 },
+              channelCount('in_app', { reachable: 10, noAddress: 2 }),
+              channelCount('push', { offByDefault: 12 }),
+              channelCount('email', { reachable: 8, optedOut: 3, noAddress: 1 }),
+              channelCount('sms', { available: false, noProvider: 12 }),
             ],
             pendingDecisions: ['DEC-012', 'DEC-062'],
           },
@@ -359,8 +389,16 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     const count = await within(rail).findByTestId('audience-count');
     expect(count).toHaveTextContent('12 recipients now');
     const channels = within(count).getByRole('list', { name: 'Recipients by channel' });
-    expect(channels).toHaveTextContent('Email 9 · 3 opted out');
+    // SPK-COMMS-004: nobody counts as reached who has no way to receive it.
+    expect(channels).toHaveTextContent('In the app 10 · 2 without an account');
+    expect(channels).toHaveTextContent('Email 8 · 3 opted out · 1 without a confirmed address');
     expect(channels).toHaveTextContent('Push 0 · 12 off by default');
+    expect(channels).toHaveTextContent('SMS Not in use');
+    expect(within(count).getByTestId('audience-unreachable')).toHaveTextContent(
+      '1 person cannot be reached (2 without an account). Call them.',
+    );
+    // Email is in use here, so nothing claims the app is the only way out.
+    expect(within(count).queryByTestId('only-in-app')).toBeNull();
     expect(count.querySelector('[data-decisions]')).toHaveAttribute(
       'data-decisions',
       'DEC-012 DEC-062',
@@ -374,6 +412,42 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     // The preview step (names) has not run.
     expect(app.fake.requests.some((r) => r.route === '/notifications/{id}/recipients')).toBe(false);
+  });
+
+  it('SPK-COMMS-004: while messages go out only in the app, the composer says to call about anything urgent', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'POST /notification-audience-counts': {
+          status: 200,
+          body: {
+            resolvedAt: '2026-10-24T12:00:00.000Z',
+            category: 'operational',
+            count: 3,
+            unreachable: 2,
+            noAccount: 2,
+            channels: [
+              channelCount('in_app', { reachable: 1, noAddress: 2 }),
+              ...(['push', 'email', 'sms'] as const).map((channel) =>
+                channelCount(channel, { available: false, noProvider: 3 }),
+              ),
+            ],
+            pendingDecisions: [],
+          },
+        },
+      }),
+    });
+    render(app.at('/communications/compose'));
+    const form = await screen.findByRole('form', { name: 'Compose a message' });
+    await user.click(within(form).getByRole('checkbox', { name: 'Front desk' }));
+    await user.click(within(form).getByRole('radio', { name: /Essential/ }));
+    const count = await screen.findByTestId('audience-count');
+    expect(within(count).getByTestId('only-in-app')).toHaveTextContent(
+      'Messages are only shown in the app: no email, text or push goes out. Call people about anything urgent.',
+    );
+    expect(within(count).getByTestId('audience-unreachable')).toHaveTextContent(
+      '2 people cannot be reached (2 without an account). Call them.',
+    );
   });
 
   it('explains an audience that resolves to nobody', async () => {
@@ -566,6 +640,77 @@ describe('SCR-S-40 Delivery status', () => {
         'A push notification is not proof of delivery: only confirmed deliveries say so.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: names the people who have not seen the notice, why, and the number to call where the reader may see it', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /notifications/{id}': { status: 200, body: notification('dispatched') },
+        'GET /notifications/{id}/deliveries': {
+          status: 200,
+          body: {
+            ...DELIVERIES.body,
+            attempts: [
+              attempt('0192f1a0-0000-7000-8000-0000000003c1', RECIPIENT_A, 'in_app', 'queued'),
+            ],
+          },
+        },
+        'GET /notifications/{id}/not-seen': {
+          status: 200,
+          body: {
+            notificationId: NOTICE,
+            worthACall: true,
+            total: 3,
+            people: [
+              notSeen(RECIPIENT_A, ADULT, 'Sam Rivera', 'no_account', ['+17025550103']),
+              notSeen(RECIPIENT_B, CHILD_1, 'Robin Park', 'not_opened', []),
+              notSeen(NOTICE, CHILD_2, 'Alex Rivera', 'on_its_way', null),
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at(`/communications/notifications/${NOTICE}`));
+    const section = await screen.findByTestId('not-seen');
+    expect(
+      within(section).getByRole('heading', { name: 'Not seen yet: call these people (3)' }),
+    ).toBeInTheDocument();
+    const [sam, robin, alex] = within(section).getAllByRole('listitem');
+    expect(sam).toHaveTextContent('No account, so they cannot see it');
+    expect(within(sam!).getByRole('link', { name: '+17025550103' })).toHaveAttribute(
+      'href',
+      'tel:+17025550103',
+    );
+    expect(within(sam!).getByRole('link', { name: 'Sam Rivera' })).toHaveAttribute(
+      'href',
+      `/people/${ADULT}`,
+    );
+    expect(robin).toHaveTextContent('Has not opened it');
+    expect(robin).toHaveTextContent('No phone number on record');
+    expect(alex).toHaveTextContent('Ask the front desk for their phone number');
+    // SPK-COMMS-004: the copy of somebody who cannot sign in is waiting, not delivered.
+    const deliveries = await screen.findByRole('list', { name: 'Recipients and deliveries' });
+    expect(within(deliveries).getByText('Waiting: no account yet')).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: a notice that can wait has no list of people to call', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /notifications/{id}': { status: 200, body: notification('dispatched') },
+        'GET /notifications/{id}/deliveries': DELIVERIES,
+        'GET /notifications/{id}/not-seen': {
+          status: 200,
+          body: { notificationId: NOTICE, worthACall: false, total: 0, people: [] },
+        },
+      }),
+    });
+    render(app.at(`/communications/notifications/${NOTICE}`));
+    await screen.findByRole('list', { name: 'Deliveries by state' });
+    await waitFor(() =>
+      expect(app.fake.requests.some((x) => x.route === '/notifications/{id}/not-seen')).toBe(true),
+    );
+    expect(screen.queryByTestId('not-seen')).toBeNull();
+    expect(screen.queryByTestId('not-seen-unavailable')).toBeNull();
   });
 
   it('lists messages for the selected facility with their status', async () => {

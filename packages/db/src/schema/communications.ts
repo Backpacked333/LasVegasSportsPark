@@ -9,7 +9,7 @@ import type {
 } from './core';
 
 /**
- * Communications module tables (migrations 1000-1015, specification §3.18 SPK-COMMS-001..008,
+ * Communications module tables (migrations 1000-1016, specification §3.18 SPK-COMMS-001..008,
  * §4.4 Communications, §4.5 "Messages must represent actual delivery states", §4.7 invariant 10).
  */
 
@@ -328,8 +328,20 @@ export interface CommunicationMergeFollowUpsTable {
   created_at: GeneratedTimestamp;
 }
 
+/** Migration 1016: what a notice about several events said of each of them (append-only). */
+export interface NotificationEventsTable {
+  organization_id: string;
+  notification_id: string;
+  event_id: string;
+  kind: 'schedule_published' | 'schedule_changed' | 'cancellation';
+  details_before: Json<JsonObject> | null;
+  details_after: Json<JsonObject> | null;
+  created_at: GeneratedTimestamp;
+}
+
 export interface CommunicationsTables {
   notifications: NotificationsTable;
+  notification_events: NotificationEventsTable;
   notification_recipients: NotificationRecipientsTable;
   delivery_attempts: DeliveryAttemptsTable;
   communication_preferences: CommunicationPreferencesTable;

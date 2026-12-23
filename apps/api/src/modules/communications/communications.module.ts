@@ -31,6 +31,7 @@ import { IdentityEvents, IdentityModule } from '../identity';
 import {
   ClosureImpactContributors,
   EventChanged,
+  EventsChangedTogether,
   SchedulePublished,
   SchedulingModule,
 } from '../scheduling';
@@ -80,6 +81,7 @@ import { DeliveryRetryService } from './services/delivery-retry.service';
 import { DeliveryWorker } from './services/delivery-worker';
 import { InboxService } from './services/inbox.service';
 import { NotificationsService } from './services/notifications.service';
+import { NotSeenService } from './services/not-seen.service';
 import { MergedPersons } from './services/merged-persons';
 import { MessageLinks } from './services/message-links';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
@@ -92,6 +94,7 @@ import { RecipientAddresses } from './services/recipient-addresses';
 import { ScheduleNotices } from './services/schedule-notices';
 import { UndeliverableAddresses } from './services/undeliverable-addresses';
 import { UnsubscribeService } from './services/unsubscribe.service';
+import { WaitingNotices } from './services/waiting-notices';
 import { MessageScheduleService } from './sequences/message-schedule.service';
 import {
   DEFAULT_MESSAGE_SEQUENCE_POLICY,
@@ -142,7 +145,9 @@ const providers: Provider[] = [
   UnsubscribeService,
   PreferencesService,
   NotificationSettingsService,
+  WaitingNotices,
   NotificationsService,
+  NotSeenService,
   DeliveryWorker,
   InboxService,
   CalendarEntriesService,
@@ -245,6 +250,7 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
     private readonly competitionNotices: CompetitionNotices,
     private readonly teamWaitingNotices: TeamWaitingNotices,
     private readonly mergeFollowUp: PersonMergeFollowUp,
+    private readonly waitingNotices: WaitingNotices,
     private readonly reminders: ActivityReminders,
     private readonly pushReceiptCheck: PushReceiptCheck,
     private readonly messageSchedule: MessageScheduleService,
@@ -306,6 +312,13 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       (event, ctx) => this.scheduleNotices.onEventChanged(ctx.trx, event),
       { failureOwner: 'front_desk' },
     );
+    // SPK-COMMS-002: several events changed in one decision are one message per person.
+    this.registry.on<EventPayload<typeof EventsChangedTogether>>(
+      EventsChangedTogether.type,
+      'communications.notify_events_changed_together',
+      (event, ctx) => this.scheduleNotices.onEventsChangedTogether(ctx.trx, event),
+      { failureOwner: 'front_desk' },
+    );
     this.registry.on<EventPayload<typeof SchedulePublished>>(
       SchedulePublished.type,
       'communications.schedule_published_summary',
@@ -363,12 +376,43 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       },
       { failureOwner: 'support_operator' },
     );
+    // SPK-COMMS-004: notices sent before somebody could sign in reach their inbox when an account
+    // is linked to them (an invitation or claim accepted, a recovered account).
+    this.registry.on<EventPayload<typeof IdentityEvents.accountLinked>>(
+      IdentityEvents.accountLinked.type,
+      'communications.deliver_waiting_notices',
+      async (event, ctx) => {
+        await this.waitingNotices.deliverTo(
+          ctx.trx,
+          event.organizationId,
+          event.payload.personId,
+          event.correlationId,
+        );
+      },
+      { failureOwner: 'support_operator' },
+    );
+    this.registry.on<EventPayload<typeof IdentityEvents.accountRelinked>>(
+      IdentityEvents.accountRelinked.type,
+      'communications.deliver_waiting_notices_on_relink',
+      async (event, ctx) => {
+        if (event.payload.personId === null) return;
+        await this.waitingNotices.deliverTo(
+          ctx.trx,
+          event.organizationId,
+          event.payload.personId,
+          event.correlationId,
+        );
+      },
+      { failureOwner: 'support_operator' },
+    );
     // SPK-IAM-007 (COM-05): the survivor reads the merged person's rows; conflicts go to support.
     this.registry.on<EventPayload<typeof IdentityEvents.personsMerged>>(
       IdentityEvents.personsMerged.type,
       'communications.follow_person_merge',
       async (event, ctx) => {
         await this.mergeFollowUp.onPersonsMerged(ctx.trx, event);
+        // What waited for the merged person's account is in the survivor's inbox, if they have one.
+        await this.waitingNotices.onPersonsMerged(ctx.trx, event);
       },
       { failureOwner: 'support_operator' },
     );

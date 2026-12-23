@@ -48,6 +48,11 @@ export const INBOX_UNREAD_CAP = 99;
 /** Rows read per pass while counting (protected ones withheld from the reader are skipped). */
 const UNREAD_SCAN_BATCH = 100;
 const UNREAD_SCAN_PASSES = 5;
+/**
+ * Unread in the inbox: delivered, or still `queued` for somebody who had no account when it was sent
+ * and is reading now, before the follow-up of their sign-up delivered it (WaitingNotices).
+ */
+const UNREAD = ['delivered', 'queued'] as const;
 
 /** An inbox row plus what the protected-notice re-check needs (never part of the response). */
 interface EntitlementRow extends InboxRow {
@@ -95,7 +100,7 @@ export class InboxService {
       .orderBy('a.created_at', 'desc')
       .orderBy('a.id', 'desc')
       .limit(query.limit + 1);
-    if (query.unreadOnly) q = q.where('a.status', '=', 'delivered');
+    if (query.unreadOnly) q = q.where('a.status', 'in', UNREAD);
     if (cursor) q = q.where(afterCursor('a.created_at', 'a.id', cursor));
     const rows = await q.execute();
     const items: InboxItem[] = [];
@@ -128,7 +133,7 @@ export class InboxService {
     for (let pass = 0; pass < UNREAD_SCAN_PASSES; pass += 1) {
       let q = this.inboxQuery(reader, organizationId, personIds)
         .select(cursorInstant('a.created_at').as('cursor_at'))
-        .where('a.status', '=', 'delivered')
+        .where('a.status', 'in', UNREAD)
         .where('r.superseded_by_notification_id', 'is', null)
         .where('n.superseded_by_notification_id', 'is', null)
         .orderBy('a.created_at', 'desc')
@@ -173,7 +178,8 @@ export class InboxService {
       await trx
         .updateTable('delivery_attempts')
         .set({
-          status: DeliveryAttemptMachine.next(attempt.status, 'read'),
+          status: DeliveryAttemptMachine.next(this.arrived(attempt.status), 'read'),
+          ...(attempt.status === 'queued' ? { attempted_at: now, delivered_at: now } : {}),
           read_at: now,
           revision: attempt.revision + 1,
         })
@@ -228,11 +234,12 @@ export class InboxService {
       }
       assertExpectedRevision(input.expectedRevision, attempt.revision);
       const now = this.clock.now();
-      const to = DeliveryAttemptMachine.next(attempt.status, 'acknowledge');
+      const to = DeliveryAttemptMachine.next(this.arrived(attempt.status), 'acknowledge');
       await trx
         .updateTable('delivery_attempts')
         .set({
           status: to,
+          ...(attempt.status === 'queued' ? { attempted_at: now, delivered_at: now } : {}),
           read_at: attempt.read_at ?? now,
           acknowledged_at: now,
           revision: attempt.revision + 1,
@@ -287,6 +294,11 @@ export class InboxService {
   }
 
   // -------------------------------------------------------------------------------------------
+  /** A waiting copy its reader opens has arrived: it is delivered and read in one step. */
+  private arrived(status: AttemptRow['status']): AttemptRow['status'] {
+    return status === 'queued' ? DeliveryAttemptMachine.next(status, 'deliver') : status;
+  }
+
   /**
    * The people whose in-app notices this person reads (COM-05, SPK-IAM-007): themself and, after a
    * merge, everyone merged into them (identity's merge chain, MergedPersons).
