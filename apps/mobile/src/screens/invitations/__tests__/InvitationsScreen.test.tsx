@@ -22,6 +22,7 @@ import {
   page,
   person,
 } from '../../account/__tests__/fixtures';
+import { clearLinkSecrets, readLinkSecret } from '../../../links/link-secrets';
 import { InvitationsScreen } from '../InvitationsScreen';
 import { openSupportDetails, illustrationsOnScreen } from '../../../testing/ui-surfaces';
 
@@ -209,6 +210,56 @@ describe('SCR-C-17 InvitationsScreen', () => {
     act(() => app.sources.setReachable(false));
     expect(screen.getAllByLabelText('You are offline').length).toBeGreaterThan(0);
     expect(screen.getByTestId(`invitation-team-${TEAM_ID}`)).toBeOnTheScreen();
+  });
+});
+
+describe('SCR-C-17 "Have a link?" (SPK-IAM-004, SPK-CAP-001)', () => {
+  const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd';
+  afterEach(clearLinkSecrets);
+
+  function openAt(app: ReturnType<typeof createTestApp>) {
+    const TestRootLayout = () => (
+      <app.wrapper>
+        <RootNavigator />
+      </app.wrapper>
+    );
+    return renderRouter(
+      { appDir: 'app', overrides: { _layout: TestRootLayout } },
+      { initialUrl: '/invitations' },
+    );
+  }
+
+  it('a pasted message opens the invitation, with the code in memory and not in the route (§4.14)', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({})),
+        'GET /me/invitations': page([]),
+        'GET /me/team-invitations': page([]),
+        'GET /team-invitations/{id}': ok(teamView()),
+      },
+    });
+    const router = openAt(app);
+    routerFire.changeText(
+      await routerScreen.findByLabelText('Invitation link'),
+      `You are invited to join Thursday Strikers. Open this link to answer: https://links.example.org/link/?to=team-invitation&id=${TEAM_ID}#token=${TOKEN}\n\nIf it does not open, install the app.`,
+    );
+    routerFire.press(routerScreen.getByRole('button', { name: 'Open invitation' }));
+    await waitFor(() => expect(router.getPathname()).toBe(`/invitations/${TEAM_ID}`));
+    expect(router.getSearchParams()).toEqual({ id: TEAM_ID, type: 'team' });
+    expect(readLinkSecret('team-invitation', TEAM_ID)).toBe(TOKEN);
+    expect(await routerScreen.findByLabelText('Team, Thursday Strikers')).toBeOnTheScreen();
+  });
+
+  it('says what is wrong with anything else and stays where it is', async () => {
+    const app = listApp({ 'GET /me/invitations': page([]), 'GET /me/team-invitations': page([]) });
+    render(<InvitationsScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('invitations-empty')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Open invitation' }));
+    expect(screen.getByText('✕ Paste the link first.')).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText('Invitation link'), TOKEN);
+    fireEvent.press(screen.getByRole('button', { name: 'Open invitation' }));
+    expect(screen.getByText(/There is no Sportspark link in that text/)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Invitation link')).toHaveProp('value', TOKEN);
   });
 });
 

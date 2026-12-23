@@ -278,6 +278,81 @@ describe('invitation reads and decline (ID-03; SPK-IAM-004, §4.6, §4.10)', () 
     expect(declinedList.body.items.map((i: { id: string }) => i.id)).toEqual([invitation.id]);
   });
 
+  it('SPK-IAM-004: the named recipient answers from their own list without the link; nobody else can', async () => {
+    const family = await createOrganizationPeople(t, { guardianPermissions: ['view', 'collect'] });
+    const parent = await authHeaderForPerson(t, family.adult.personId);
+    const sitter = await adultWithAccount();
+    const stranger = await adultWithAccount();
+    const invitation = {
+      recipientPersonId: sitter.personId,
+      scope: { type: 'person', personId: family.child.personId },
+      requestedPermissions: ['view'],
+    };
+    const first = await invite(parent, invitation);
+    const answer = (
+      header: Record<string, string>,
+      verb: 'accept' | 'decline',
+      id: string,
+      body: Record<string, unknown> = {},
+    ) =>
+      t.http
+        .post(`/v1/invitations/${id}/${verb}`)
+        .set(header)
+        .set('Idempotency-Key', key())
+        .send(body);
+
+    // §4.10: a stranger and even the inviter learn nothing by guessing the id.
+    for (const other of [stranger.header, parent]) {
+      for (const verb of ['accept', 'decline'] as const) {
+        const refused = await answer(other, verb, first.id);
+        expect(refused.status).toBe(404);
+        expect(refused.body.code).toBe('NOT_FOUND');
+      }
+    }
+    // A wrong token is still wrong for the recipient: leaving it out is not the same as guessing.
+    expect(
+      (await answer(sitter.header, 'accept', first.id, { token: 'x'.repeat(43) })).status,
+    ).toBe(404);
+    const accepted = await answer(sitter.header, 'accept', first.id);
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    expect(accepted.body.grants).toEqual([
+      expect.objectContaining({ subjectPersonId: family.child.personId, permission: 'view' }),
+    ]);
+
+    const second = await invite(parent, invitation);
+    const declined = await answer(sitter.header, 'decline', second.id, { expectedRevision: 1 });
+    expect(declined.status, JSON.stringify(declined.body)).toBe(200);
+    expect(declined.body.status).toBe('declined');
+  });
+
+  it('SPK-IAM-004: an invitation sent to an address is answered without the link only by the person who verified it', async () => {
+    const people = await createOrganizationPeople(t, { staffRoles: ['front_desk'] });
+    const desk = await authHeaderForPerson(t, people.staff.personId);
+    const sitter = await adultWithAccount();
+    const other = await adultWithAccount();
+    const contact = { kind: 'email' as const, value: 'evening.sitter@example.test' };
+    const { id } = await invite(desk, {
+      recipientContact: contact,
+      relationshipKind: 'caregiver',
+      scope: { type: 'person', personId: people.child.personId },
+      requestedPermissions: ['view'],
+    });
+    const accept = (header: Record<string, string>) =>
+      t.http
+        .post(`/v1/invitations/${id}/accept`)
+        .set(header)
+        .set('Idempotency-Key', key())
+        .send({});
+    // Typed on the account but not verified: anybody could type it, so it proves nothing.
+    await createContactPointFixture(t, { personId: other.personId, ...contact, verified: false });
+    expect((await accept(other.header)).status).toBe(404);
+    expect((await accept(sitter.header)).status).toBe(404);
+    await createContactPointFixture(t, { personId: sitter.personId, ...contact, verified: true });
+    const accepted = await accept(sitter.header);
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    expect(accepted.body.relationships[0]).toMatchObject({ kind: 'caregiver' });
+  });
+
   it('declining an invitation past its expiry records the expiry and answers INVALID_TRANSITION', async () => {
     const family = await createOrganizationPeople(t, { guardianPermissions: ['view'] });
     const parent = await authHeaderForPerson(t, family.adult.personId);

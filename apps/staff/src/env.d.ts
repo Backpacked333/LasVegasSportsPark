@@ -32,4 +32,6 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_BEARER?: string;
   /** The organization a first-time sign-in registers its login account in. */
   readonly VITE_ORGANIZATION_SLUG?: string;
+  /** The web host of the customer app's links, as `SPORTSPARK_LINK_HOST` in the app's build. */
+  readonly VITE_LINK_HOST?: string;
 }

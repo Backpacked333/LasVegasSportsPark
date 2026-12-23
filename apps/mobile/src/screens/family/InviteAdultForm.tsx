@@ -38,6 +38,7 @@ import { Share, View } from 'react-native';
 import { mustNotCreateAgain, tookEffectOutcomeLost } from '../../api/command-outcome';
 import { useApiCommand } from '../../api/useApiCommand';
 import { buildAppLink } from '../../links/link-targets';
+import { invitationMessage } from '../../links/share-text';
 import { useApp, useConnectivity } from '../../providers/AppProviders';
 import { LiveText, sentences } from '../../ui/announce';
 import { pendingMessage, pendingMessageFor } from '../../copy/pending';
@@ -66,8 +67,8 @@ type ContactKind = 'email' | 'phone';
 type CreateInvitation = Schema<'CreateInvitationRequest'>;
 type InvitationIssued = Schema<'InvitationIssued'>;
 
-export const SHARE_MESSAGE =
-  'You have been invited to hold permissions in the Sportspark app. Open this link to review and accept:';
+/** Names nobody: the recipient reads who and what in the app (§4.14). */
+export const SHARE_LEAD = 'You are invited to help look after someone in the Sportspark app.';
 
 /** The audit reason of a revoke after the invitation's one-time link was lost (§4.14). */
 export const WITHHELD_REVOKE_REASON =
@@ -350,7 +351,11 @@ function IssuedInvitation({
   const revoke = useApiCommand('post', '/invitations/{id}/revoke', {
     invalidate: [INVITATION_KEYS.familyList],
   });
-  const link = buildAppLink({ to: 'invitation', id: invitation.id, token: invitation.token });
+  const { linkHost } = useApp().services.config;
+  const link = buildAppLink(
+    { to: 'invitation', id: invitation.id, token: invitation.token },
+    linkHost,
+  );
   // STALE_REVISION or INVALID_TRANSITION on withdrawing: the invitation changed since it was
   // created (most likely accepted, or withdrawn on another device). The screen says it is no
   // longer open; its current state is listed under "Invitations you sent".
@@ -406,7 +411,11 @@ function IssuedInvitation({
           <View style={styles.actions}>
             <Button
               label="Share invitation link"
-              onPress={() => void Share.share({ message: `${SHARE_MESSAGE} ${link}` })}
+              onPress={() =>
+                void Share.share({
+                  message: invitationMessage({ lead: SHARE_LEAD, link, contact }),
+                })
+              }
             />
           </View>
           <TextField

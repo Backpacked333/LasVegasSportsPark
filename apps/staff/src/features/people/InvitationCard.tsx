@@ -7,14 +7,15 @@
  * A pending invitation is revoked with a reason and its expected revision (§4.9) and an
  * idempotency key per intent. STALE_REVISION or INVALID_TRANSITION (accepted or revoked meanwhile)
  * offers "Reload", which re-reads the lists the invitation came from. Offline, revoking is not
- * offered (§4.15). The one-time token is shown only on the record a creation returned.
+ * offered (§4.15). The link with the one-time token is shown only on the record a creation returned,
+ * in the form the customer app opens (SCR-C-39).
  *
  * People are named through `GET /v1/person-names` (`names.tsx`: a child by given name only,
  * §4.14), never with the invitation's own `displayName` strings, which the API composes from given
  * and family name whatever the person's kind. A list names all its cards in one read
  * (`InvitationCardList`).
  */
-import type { Schema } from '@sportspark/api-client';
+import { appLink, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -77,7 +78,7 @@ export function InvitationCard({
    */
   onRevoked?: (invitation: Invitation) => void;
 }) {
-  const { online } = useApp();
+  const { online, services } = useApp();
   const queryClient = useQueryClient();
   const own = usePeopleNames(names ? [] : invitationPersonIds(invitation));
   const shownNames = names ?? own;
@@ -202,8 +203,14 @@ export function InvitationCard({
       />
       {token ? (
         <p>
-          One-time invitation code, shown only now. Give it only to the recipient:{' '}
-          <code>{token}</code>
+          Invitation link, shown only now. Send it only to the recipient. It opens the Sportspark
+          app, or they paste it there under You, Invitations:{' '}
+          <code>
+            {appLink(
+              { to: 'invitation', id: invitation.id, token },
+              services.config.linkHost ?? null,
+            )}
+          </code>
         </p>
       ) : null}
       {revocable && online ? (

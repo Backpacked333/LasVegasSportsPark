@@ -32,6 +32,11 @@ export interface StaffConfig {
    * (`POST /v1/accounts/register`). Unset: only people who already have an account can sign in.
    */
   organizationSlug?: string | null;
+  /**
+   * The web host of the customer app's links (SCR-C-39), as the app's own build names it. Unset:
+   * links staff hand out use the app's scheme, which people paste into the app.
+   */
+  linkHost?: string | null;
 }
 
 export function readConfig(env: ImportMetaEnv = import.meta.env): StaffConfig {
@@ -53,6 +58,7 @@ export function readConfig(env: ImportMetaEnv = import.meta.env): StaffConfig {
           }
         : null,
     organizationSlug: env.VITE_ORGANIZATION_SLUG?.trim() || null,
+    linkHost: env.VITE_LINK_HOST?.trim() || null,
     apiBaseUrl: env.VITE_API_BASE_URL || '/v1',
     appVersion: __APP_VERSION__,
     staleDataThresholdMs: Number.isFinite(minutes) && minutes > 0 ? minutes * 60_000 : null,

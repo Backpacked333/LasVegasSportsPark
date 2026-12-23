@@ -13,7 +13,6 @@ import {
   parseMoneyInput,
   roleWords,
 } from '../format';
-import { teamInvitationLink } from '../InvitationIssued';
 import { totalsLabel } from '../ObligationTotals';
 import { currentLeaders, TEAM_ACTIONS, viewerOf } from '../queries';
 import { handoverCandidates } from '../RoleHandover';
@@ -196,12 +195,6 @@ describe('routes (§4.14)', () => {
       `/team/${IDS.entry}/disputes/${IDS.fixture}`,
     );
     expect(teamRoutes.pool(IDS.entry, IDS.pool)).toBe(`/team/${IDS.entry}/pools/${IDS.pool}`);
-  });
-
-  it('builds the team invitation link for the link landing', () => {
-    expect(teamInvitationLink(IDS.invitation, 'tok_1234567890abcdef')).toBe(
-      `sportspark://link?to=team-invitation&id=${IDS.invitation}&token=tok_1234567890abcdef`,
-    );
   });
 });
 

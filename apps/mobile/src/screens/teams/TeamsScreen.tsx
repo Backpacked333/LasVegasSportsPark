@@ -3,9 +3,9 @@
  * PA-11 SPK-UX-011 **Proposed** customer words; ADR-008 visual system v2).
  *
  * - **Invitations first.** Team invitations still open for the person (`GET /v1/me/team-invitations`,
- *   CMP-03) come before the teams, each with Accept and Decline. Accepting needs the token from the
- *   invitation link, so "Accept" opens the invitation's own detail (SCR-C-17, by id only, §4.14),
- *   where the link's token is used. "Decline" asks once, then sends
+ *   CMP-03) come before the teams, each with Accept and Decline. "Accept" opens the
+ *   invitation's own detail (SCR-C-17, by id only, §4.14), where the person sees what they join
+ *   and chooses who joins. "Decline" asks once, then sends
  *   `POST /v1/team-invitations/{id}/decline` with the revision read under one idempotency key.
  *   With no open invitation the section is not shown.
  * - **Team cards.** The live teams the signed-in person and the people they may view are on
@@ -385,7 +385,7 @@ function InvitationItem({
           <Button
             label="Accept"
             onPress={openDetail}
-            accessibilityHint={`Opens the invitation to join ${invitation.teamName}, where you accept it from the link you received`}
+            accessibilityHint={`Opens the invitation to join ${invitation.teamName}, where you accept it`}
           />
           <Button
             label="Decline"

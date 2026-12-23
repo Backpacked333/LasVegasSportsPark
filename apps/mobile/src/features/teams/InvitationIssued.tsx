@@ -2,15 +2,15 @@
  * The outcome of `POST /v1/team-entries/{id}/invitations` (SCR-C-23, SCR-C-27; SPK-IAM-004,
  * SPK-CAP-001). No messaging provider is selected (§5.2, DEC-020), so the API returns the
  * invitation token once to the inviter, who shares the link with the native share sheet. The token
- * is never logged, stored or shown as text.
- *
- * The link uses the app's proposed link format for the SCR-C-39 link landing,
- * `sportspark://link?to=team-invitation&id=<id>&token=<token>`; which links count as verified is
- * DEC-061 (pending).
+ * is never logged, stored or shown as text. The link opens the SCR-C-39 link landing
+ * (src/links/link-targets.ts); the message also says how to get in without it.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Share, Text, View } from 'react-native';
+import { buildAppLink } from '../../links/link-targets';
+import { invitationMessage } from '../../links/share-text';
+import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { makeStyles, spacing, type } from '../../ui/theme';
@@ -34,28 +34,34 @@ export function answeredTeamInvitationAt(roster: string): (state: string) => str
   return (state) => (state === 'accepted' ? roster : null);
 }
 
-export function teamInvitationLink(invitationId: string, token: string): string {
-  const query = new URLSearchParams({ to: 'team-invitation', id: invitationId, token });
-  return `sportspark://link?${query.toString()}`;
-}
-
 export function InvitationIssued({
   invitation,
   recipient,
+  contact = null,
   teamName,
 }: {
   invitation: Issued;
   /** "ada@example.com" or a roster suggestion's name. */
   recipient: string;
+  /** The email or phone the invitation was sent to, when it names one. */
+  contact?: string | null;
   teamName: string;
 }) {
   const styles = useStyles();
+  const { linkHost } = useApp().services.config;
   const [shareFailed, setShareFailed] = useState(false);
   const share = async () => {
     setShareFailed(false);
     try {
       await Share.share({
-        message: `You are invited to join ${teamName}. Open this link in the Sportspark app: ${teamInvitationLink(invitation.id, invitation.token)}`,
+        message: invitationMessage({
+          lead: `You are invited to join ${teamName}.`,
+          link: buildAppLink(
+            { to: 'team-invitation', id: invitation.id, token: invitation.token },
+            linkHost,
+          ),
+          contact,
+        }),
       });
     } catch {
       setShareFailed(true);

@@ -7,17 +7,17 @@
  * - family access (guardian, caregiver or delegate): read first with `GET /v1/me/invitations/{id}`
  *   (sender, the people it covers, the relationship, each requested permission and the expiry, as
  *   the API states them); accept with `POST /v1/invitations/{id}/accept` and decline with
- *   `POST /v1/invitations/{id}/decline` (the token and the revision read, so a decision made on a
- *   stale view is refused). The API grants only the requested permissions the sender still holds
+ *   `POST /v1/invitations/{id}/decline` (with the revision read, so a decision made on a stale view
+ *   is refused). The API grants only the requested permissions the sender still holds
  *   and reports the rest as `droppedPermissions`; the success state lists both explicitly.
  * - team: read first with `GET /v1/team-invitations/{id}` (team, season, sender, message, expiry);
  *   accept with `POST /v1/team-invitations/{id}/accept`, for the person themself or for a child over
  *   whom they hold `register` (from `GET /v1/me` authorities; the API re-checks); decline with
- *   `POST /v1/team-invitations/{id}/decline` (no token needed, the revision read is sent).
+ *   `POST /v1/team-invitations/{id}/decline` (the revision read is sent).
  *
- * Accepting a family or team invitation, and declining a family one, needs the token from the link:
- * opened from the list without it, the invitation is shown and the screen says to open the link.
- * How long an invitation stays open is POL-044 (pending): the screen shows the API's `expiresAt`.
+ * Opened from the list there is no token, and none is needed: the API lets the person the invitation
+ * names, or the one who verified the address it was sent to, answer it signed in. A held token is
+ * sent along. How long an invitation stays open is POL-044 (pending): the screen shows the API's `expiresAt`.
  *
  * States: loading; empty: not applicable here (the list, SCR-C-17 InvitationsScreen, has it);
  * ready (details before deciding); validation failure: not applicable, "cannot accept for this
@@ -237,7 +237,7 @@ export function InvitationScreen({
           <StateView
             variant="unavailable"
             title="Invitation not available"
-            description="This link is incomplete or damaged. Open the invitation link you received again."
+            description="This link is incomplete or damaged. Open the invitation again from the message you received, or from Invitations."
           />
         )}
       </RequireSession>
@@ -277,7 +277,14 @@ function LinkedPerson({ children }: { children: (me: MeData) => ReactNode }) {
 const ADDRESSED_ELSEWHERE = {
   title: 'Invitation not available',
   description:
-    'Check that you opened the link you received, that you are signed in with the account it was sent to, and that the email or phone it was sent to is verified on this account.',
+    'Check that you are signed in with the account it was sent to, and that the email or phone it was sent to is verified on this account.',
+};
+
+/** A team invitation accepted for a person it was not sent to. */
+const SENT_TO_SOMEONE_ELSE = {
+  title: 'You cannot accept for this participant',
+  description:
+    'The invitation was sent to someone else. If it is for another person in your family, choose them.',
 };
 
 function NotNow() {
@@ -491,7 +498,7 @@ function closedAt(invitation: FamilyView): string | null {
   }
 }
 
-type FamilyDecline = { token: string; reason?: string; expectedRevision: number };
+type FamilyDecline = { token?: string; reason?: string; expectedRevision: number };
 
 function FamilyInvitationBody({
   me,
@@ -530,9 +537,8 @@ function FamilyInvitationBody({
   };
 
   const submitAccept = async () => {
-    if (!token) return;
     try {
-      await accept.submit({ path: { id }, body: { token } });
+      await accept.submit({ path: { id }, body: token ? { token } : {} });
       forgetLinkSecret('invitation', id);
     } catch (error) {
       // accept.error is rendered below; the invitation is kept for "Try again" unless the API says
@@ -587,23 +593,13 @@ function FamilyInvitationBody({
             Accepting gives you only the permissions the sender is still allowed to give over the
             people in this invitation. Anything else is left out and listed after you accept.
           </Text>
-          {token === null ? (
-            <>
-              <Text variant="body">
-                To accept or decline, open the invitation link you received. The link shows that the
-                invitation was sent to you.
-              </Text>
-              <View style={styles.actions}>
-                <NotNow />
-              </View>
-            </>
-          ) : declining ? (
+          {declining ? (
             <DeclineConfirm
               busy={decline.isProcessing}
               disabled={offline || accept.isProcessing}
               onConfirm={(reason) =>
                 void sendDecline({
-                  token,
+                  ...(token ? { token } : {}),
                   expectedRevision: invitation.revision,
                   ...(reason === undefined ? {} : { reason }),
                 })
@@ -633,7 +629,7 @@ function FamilyInvitationBody({
               <NotNow />
             </View>
           )}
-          <OfflineNotice offline={offline && token !== null} />
+          <OfflineNotice offline={offline} />
         </Card>
       ) : null}
       {/* Once the read shows the invitation closed, a failed answer has nothing left to retry. */}
@@ -912,11 +908,14 @@ function TeamInvitationBody({
     accept.reset();
   };
   const submitAccept = async () => {
-    if (!participant || !token) return;
+    if (!participant) return;
     try {
       await accept.submit({
         path: { id },
-        body: participant === self ? { token } : { token, personId: participant },
+        body: {
+          ...(token ? { token } : {}),
+          ...(participant === self ? {} : { personId: participant }),
+        },
       });
       forgetLinkSecret('team-invitation', id);
     } catch (error) {
@@ -961,7 +960,7 @@ function TeamInvitationBody({
             Accepting adds the participant you choose to the team roster. Only the person the
             invitation was sent to, or their guardian, can accept it.
           </Text>
-          {token !== null && children.length > 0 && self ? (
+          {children.length > 0 && self ? (
             <AcceptFor>
               <ChoiceCard
                 option={{
@@ -984,11 +983,6 @@ function TeamInvitationBody({
               ))}
             </AcceptFor>
           ) : null}
-          {token === null ? (
-            <Text variant="body">
-              To accept, open the invitation link you received. You can decline here.
-            </Text>
-          ) : null}
           {declining ? (
             <DeclineConfirm
               busy={decline.isProcessing}
@@ -1007,15 +1001,13 @@ function TeamInvitationBody({
             />
           ) : (
             <View style={styles.actions}>
-              {token !== null ? (
-                <Button
-                  label="Accept invitation"
-                  onPress={() => void submitAccept()}
-                  busy={accept.isProcessing}
-                  disabled={offline || busy || !participant}
-                  accessibilityHint={offline ? 'Needs a connection' : undefined}
-                />
-              ) : null}
+              <Button
+                label="Accept invitation"
+                onPress={() => void submitAccept()}
+                busy={accept.isProcessing}
+                disabled={offline || busy || !participant}
+                accessibilityHint={offline ? 'Needs a connection' : undefined}
+              />
               <Button
                 label="Decline"
                 variant="secondary"
@@ -1034,7 +1026,7 @@ function TeamInvitationBody({
         <CommandError
           error={accept.error}
           onRetry={() => void submitAccept()}
-          notFound={ADDRESSED_ELSEWHERE}
+          notFound={children.length > 0 ? SENT_TO_SOMEONE_ELSE : ADDRESSED_ELSEWHERE}
           denied={{
             title: 'You cannot accept for this participant',
             description: accept.error.message,

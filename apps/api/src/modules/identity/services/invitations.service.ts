@@ -262,10 +262,11 @@ export class InvitationsService {
     });
   }
 
+  /** Without a token only the recipient may answer (`mayAnswer`), from their own list. */
   async accept(
     principal: Principal,
     id: string,
-    token: string,
+    token: string | undefined,
     correlationId: string | null,
   ): Promise<InvitationAccepted> {
     const organizationId = principal.organizationId;
@@ -275,7 +276,7 @@ export class InvitationsService {
       // one's outcome (an invitation is accepted once, by one person).
       const invitation = await this.load(trx, organizationId, id, { lock: true });
       // Token mismatch and cross-organization ids look identical: not found (§4.10).
-      if (!invitation || invitation.token_hash !== hashToken(token)) {
+      if (!invitation || !(await this.mayAnswer(trx, principal, invitation, token))) {
         throw errors.protectedNotFound('invitation');
       }
       if (!principal.personId) {
@@ -490,8 +491,8 @@ export class InvitationsService {
 
   /**
    * POST /v1/invitations/{id}/decline (ID-03, SPK-IAM-004): the recipient declines with the same
-   * proof acceptance needs (the token, and being the recipient person or holding the verified
-   * contact point it was sent to). The row is locked against a concurrent accept or revoke; an
+   * proof acceptance needs (being the recipient person or holding the verified contact point it was
+   * sent to, and the right token when one is sent). The row is locked against a concurrent accept or revoke; an
    * invitation past its expiry is recorded as expired first and the decline answers
    * INVALID_TRANSITION. A declined invitation can never be accepted (InvitationMachine).
    */
@@ -505,7 +506,7 @@ export class InvitationsService {
     if (!organizationId) throw errors.authenticationRequired();
     const outcome = await runInTransaction(this.uow, async ({ trx }) => {
       const invitation = await this.load(trx, organizationId, id, { lock: true });
-      if (!invitation || invitation.token_hash !== hashToken(input.token)) {
+      if (!invitation || !(await this.mayAnswer(trx, principal, invitation, input.token))) {
         throw errors.protectedNotFound('invitation');
       }
       const me = principal.personId;
@@ -645,19 +646,9 @@ export class InvitationsService {
       .where('id', '=', id)
       .executeTakeFirst();
     if (!row || !me) throw errors.protectedNotFound('invitation');
-    let related = row.recipient_person_id === me || row.invited_by_person_id === me;
-    if (
-      !related &&
-      row.recipient_person_id === null &&
-      row.recipient_contact_kind &&
-      row.recipient_contact_value
-    ) {
-      const contacts = await this.verifiedContacts(this.db, organizationId, me);
-      related = contacts.some(
-        (c) => c.kind === row.recipient_contact_kind && c.value === row.recipient_contact_value,
-      );
+    if (row.invited_by_person_id !== me && !(await this.isRecipient(this.db, row, me))) {
+      throw errors.protectedNotFound('invitation');
     }
-    if (!related) throw errors.protectedNotFound('invitation');
     await this.authorization.require(principal, IdentityActions.acceptInvitation, {
       type: 'invitation',
       id,
@@ -828,6 +819,44 @@ export class InvitationsService {
         .map((s) => ({ personId: s.person_id, displayName: names.get(s.person_id) ?? '' })),
       effectiveStatus: effectiveInvitationStatus(row, now),
     }));
+  }
+
+  /**
+   * Whether the invitation is addressed to this person: it names them, or it names nobody and was
+   * sent to a contact point they verified (the rule of `GET /v1/me/invitations`).
+   */
+  private async isRecipient(
+    db: Db | Trx,
+    invitation: Selectable<InvitationsTable>,
+    personId: string,
+  ): Promise<boolean> {
+    if (invitation.recipient_person_id !== null) {
+      return invitation.recipient_person_id === personId;
+    }
+    const contacts = await this.verifiedContacts(db, invitation.organization_id, personId);
+    return contacts.some(
+      (c) =>
+        c.kind === invitation.recipient_contact_kind &&
+        c.value === invitation.recipient_contact_value,
+    );
+  }
+
+  /**
+   * SPK-IAM-004, SPK-CAP-001: what an answer needs before anything is revealed (§4.10). A token
+   * must be the one issued. Without one, the caller must be the recipient, whose signed-in account
+   * proves what the link proves: the invitation is already in their own list, and a lost or never
+   * delivered link must not keep them from answering it.
+   */
+  private async mayAnswer(
+    trx: Trx,
+    principal: Principal,
+    invitation: Selectable<InvitationsTable>,
+    token: string | undefined,
+  ): Promise<boolean> {
+    if (token !== undefined) return invitation.token_hash === hashToken(token);
+    return (
+      principal.personId !== null && (await this.isRecipient(trx, invitation, principal.personId))
+    );
   }
 
   private async verifiedContacts(
