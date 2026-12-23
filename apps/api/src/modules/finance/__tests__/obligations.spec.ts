@@ -598,6 +598,26 @@ describe('obligations and team billing (SPK-PAY-004/005, SPK-AT-022)', () => {
       expect(closed).toHaveLength(2);
     });
 
+    it('SPK-PAY-009: a credit that pays the rest of the fee ends the requests too; one that pays a part does not', async () => {
+      const { captain, fee, requests } = await sharedFee(2, 45_000);
+      // One credit is applied to one fee once, so each part is a credit of its own.
+      const use = async (amountMinor: number) => {
+        const creditId = await createCreditFixture(t, {
+          ownerPersonId: captain.personId,
+          amountMinor,
+        });
+        const applied = await post(t, `/v1/credits/${creditId}/redeem`, captain.header, {
+          obligationId: fee.id,
+          amountMinor,
+        });
+        expect(applied.status, JSON.stringify(applied.body)).toBe(201);
+      };
+      await use(30_000);
+      expect([...(await shares(fee.id)).values()]).toEqual(requests.map(() => 'requested'));
+      await use(60_000);
+      expect([...(await shares(fee.id)).values()]).toEqual(requests.map(() => 'canceled'));
+    });
+
     it('the desk finds the fee by the captain, the responsible payer or a player with a share; a stranger has none', async () => {
       const desk = await staff(t, ['front_desk']);
       const { captain, fee, roster } = await sharedFee(1, 30_000);

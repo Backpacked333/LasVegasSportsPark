@@ -586,7 +586,7 @@ export class MoneyFacts {
   /**
    * Allocates against a locked open obligation with a conditional UPDATE: the database check
    * (allocated <= amount) is the final guarantee and the deferred trigger keeps the allocated
-   * amount equal to the sum of allocation rows.
+   * amount equal to the sum of allocation rows. Answers whether this settled the obligation.
    */
   private async allocate(
     trx: Trx,
@@ -596,8 +596,8 @@ export class MoneyFacts {
       { kind: 'receipt'; receiptId: string } | { kind: 'credit_redemption'; redemptionId: string },
     at: Date,
     correlationId: string | null,
-  ): Promise<void> {
-    if (amountMinor <= 0) return;
+  ): Promise<boolean> {
+    if (amountMinor <= 0) return false;
     const settles = obligation.allocated_minor + amountMinor === obligation.amount_minor;
     const updated = await trx
       .updateTable('obligations')
@@ -648,6 +648,7 @@ export class MoneyFacts {
         payload: { organizationId: obligation.organization_id, obligationId: obligation.id },
       });
     }
+    return settles;
   }
 
   /** An installment is paid when its obligation settles, whatever paid it (card, cash, credit). */
@@ -1067,7 +1068,7 @@ export class MoneyFacts {
         redeemed_at: now,
       })
       .execute();
-    await this.allocate(
+    const settled = await this.allocate(
       trx,
       obligation,
       input.amountMinor,
@@ -1075,7 +1076,7 @@ export class MoneyFacts {
       now,
       input.correlationId,
     );
-    if (obligation.status === 'settled') {
+    if (settled) {
       await this.closeRequests(
         trx,
         obligation,
