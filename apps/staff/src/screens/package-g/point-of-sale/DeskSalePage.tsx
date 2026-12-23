@@ -207,7 +207,13 @@ export function DeskSalePage() {
   // Amounts typed for a part payment; the amount asked for otherwise.
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [amountErrors, setAmountErrors] = useState<Record<string, string>>({});
+  // The ref is what the running payment adds to; the state is what the cart says meanwhile.
   const recorded = useRef<Recorded>(NOTHING_RECORDED);
+  const [soFar, setSoFar] = useState<Recorded>(NOTHING_RECORDED);
+  const record = (next: Partial<Recorded>) => {
+    recorded.current = { ...recorded.current, ...next };
+    setSoFar(recorded.current);
+  };
   /** A payment being sent, or the part of it that waits for "Try again". */
   const running = useRef(false);
   const waiting = useRef<{ steps: Step[]; how: string } | null>(null);
@@ -264,22 +270,27 @@ export function DeskSalePage() {
 
   /** A fee's payment is in the books: it leaves the cart and is on the receipt. */
   const settled = (fee: OwedFee, taken: CashTender) => {
-    recorded.current = {
-      ...recorded.current,
+    record({
       total: recorded.current.total + taken.amountMinor,
       tenders: [...recorded.current.tenders, taken],
       labels: [...recorded.current.labels, feeLabel(fee)],
-    };
+    });
     setFees((prev) => prev.filter((key) => key !== fee.key));
   };
-  const finish = (how: string) => {
-    setPaid({ kind: 'paid', how, ...recorded.current });
-    recorded.current = NOTHING_RECORDED;
+  /** An empty cart: nothing chosen, nothing recorded, nothing waiting to be sent again. */
+  const startOver = () => {
+    record(NOTHING_RECORDED);
+    waiting.current = null;
     setFees([]);
     setQty({});
     setAmounts({});
+    setAmountErrors({});
     commands.reset();
     tender.clear();
+  };
+  const finish = (how: string) => {
+    setPaid({ kind: 'paid', how, ...recorded.current });
+    startOver();
   };
 
   /** Sends the steps in order; the first without an answer to go on with ends or pauses it. */
@@ -395,11 +406,7 @@ export function DeskSalePage() {
             );
             return false;
           }
-          recorded.current = {
-            ...recorded.current,
-            total: recorded.current.total + productsMinor,
-            saleId: tendered.id,
-          };
+          record({ total: recorded.current.total + productsMinor, saleId: tendered.id });
           return true;
         },
       });
@@ -425,10 +432,7 @@ export function DeskSalePage() {
               body: { obligationId: f.obligation.id, amountMinor: use },
             }),
           done: () => {
-            recorded.current = {
-              ...recorded.current,
-              creditMinor: recorded.current.creditMinor + use,
-            };
+            record({ creditMinor: recorded.current.creditMinor + use });
             // If a later step fails, what is left to take is what the credit did not pay.
             if (due - use === 0) setFees((prev) => prev.filter((key) => key !== f.key));
             else
@@ -492,7 +496,12 @@ export function DeskSalePage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <button type="button" className="ds-scan" onClick={() => setPicking(true)}>
+          <button
+            type="button"
+            className="ds-scan"
+            disabled={busy}
+            onClick={() => setPicking(true)}
+          >
             <Icon name="qr_code_scanner" />
             Scan
           </button>
@@ -687,7 +696,9 @@ export function DeskSalePage() {
                       const h = a.households[0];
                       if (h) {
                         setParams({ household: h.id });
-                        setMembers(null);
+                        if (h.id !== householdId) setMembers(null);
+                        setPaid(null);
+                        startOver();
                         setChip('owed');
                       }
                       setPicking(false);
@@ -710,7 +721,12 @@ export function DeskSalePage() {
                   {creditMinor > 0 ? ` · ${formatMoney(creditMinor, currency)} credit` : ''}
                 </span>
               </span>
-              <button type="button" className="ds-text" onClick={() => setPicking(true)}>
+              <button
+                type="button"
+                className="ds-text"
+                disabled={busy}
+                onClick={() => setPicking(true)}
+              >
                 Change
               </button>
             </>
@@ -903,8 +919,29 @@ export function DeskSalePage() {
                 {cardNeeds ? <p className="caption">{cardNeeds}</p> : null}
               </>
             ) : null}
+            {soFar.total > 0 || soFar.creditMinor > 0 ? (
+              <p role="status">
+                Already recorded, do not take it again:{' '}
+                {[
+                  ...soFar.tenders.map(
+                    (t, n) =>
+                      `${soFar.labels[n] ?? 'Fee'} ${formatMoney(t.amountMinor, t.currency)}`,
+                  ),
+                  ...(soFar.saleId ? ['the items'] : []),
+                  ...(soFar.creditMinor > 0
+                    ? [`family credit ${formatMoney(soFar.creditMinor, currency)}`]
+                    : []),
+                ].join(', ')}
+                .
+              </p>
+            ) : null}
+            {/* A refusal changed nothing: the button above sends the cart as it is now. */}
             {failures.map(([key, error]) => (
-              <CommandError key={key} error={error} onRetry={sendAgain} />
+              <CommandError
+                key={key}
+                error={error}
+                onRetry={error === uncertain ? sendAgain : undefined}
+              />
             ))}
             {uncertain && /^(fee|redeem)\|/.test(failures[0]?.[0] ?? '') ? (
               <LockedNote

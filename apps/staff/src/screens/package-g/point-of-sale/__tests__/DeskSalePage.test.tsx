@@ -363,6 +363,10 @@ describe('S 4a front desk: fees with the point of sale turned off', () => {
     const cart = screen.getByRole('list', { name: 'In the cart' });
     expect(within(cart).queryByLabelText('Amount for Camp (USD)')).toBeNull();
     expect(within(cart).getByLabelText('Amount for Uniform (USD)')).toBeDisabled();
+    expect(
+      screen.getByText('Already recorded, do not take it again: Camp $40.00.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^Record the payment/ })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /Try again/ }));
     expect(await screen.findByText('Paid $65.00 by cash')).toBeInTheDocument();
