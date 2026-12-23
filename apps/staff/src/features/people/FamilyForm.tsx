@@ -177,7 +177,7 @@ export function FamilyForm({
         adult: { id: adultId, name: known?.name ?? adultName },
         children: children.map((child) => ({
           id: steps.idOf(`${child.key}:person`) as string,
-          name: child.givenName.trim(),
+          name: `${child.givenName.trim()} ${child.familyName.trim()}`,
         })),
         adultIsNew: known === null,
       };
