@@ -213,6 +213,12 @@ export interface FixturePort {
     trx?: Trx,
   ): Promise<FixtureSummary[]>;
   /**
+   * SPK-STAFF-002, SPK-FIX-001: how many officials the division's schedule plan asks for on this
+   * game (`officialsPerGame` of the specification whose committed run made it), or null when the
+   * game was added by hand or the plan states no number. Workforce declares the requirement.
+   */
+  officialsRequired(organizationId: string, fixtureId: string, trx?: Trx): Promise<number | null>;
+  /**
    * Results (part 2) move a fixture to played, forfeit or abandoned inside the caller's
    * transaction; the fixture machine guards the source state and an audit record is written.
    */

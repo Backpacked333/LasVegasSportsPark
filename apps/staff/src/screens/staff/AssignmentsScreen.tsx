@@ -568,7 +568,13 @@ function CandidateList({
  * true); the API checks qualification, availability, overlaps and turnaround again and its refusal
  * is shown with its code.
  */
-function OpenSlotCandidatesCard({ seed, onClose }: { seed: OpenSlotSeed; onClose: () => void }) {
+export function OpenSlotCandidatesCard({
+  seed,
+  onClose,
+}: {
+  seed: OpenSlotSeed;
+  onClose: () => void;
+}) {
   const candidates = useApiQuery({
     path: '/assignment-requirements/{id}/candidates',
     request: { path: { id: seed.requirementId } },
@@ -577,6 +583,7 @@ function OpenSlotCandidatesCard({ seed, onClose }: { seed: OpenSlotSeed; onClose
     invalidate: [
       ['api', '/assignments'],
       ['api', '/reports/uncovered-assignments'],
+      ['api', '/assignment-requirements'],
       ['api', '/assignment-requirements/{id}/candidates'],
     ],
   });

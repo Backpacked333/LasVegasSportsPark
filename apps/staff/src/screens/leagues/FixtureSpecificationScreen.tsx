@@ -158,9 +158,9 @@ function SpecificationSummary({
         </dl>
       </div>
       <p data-testid="officials-per-game">
-        Officials each game needs:{' '}
+        Referees each game needs:{' '}
         {spec.officialsPerGame !== null && spec.officialsPerGame !== undefined
-          ? `${spec.officialsPerGame} (reported per day on each run)`
+          ? spec.officialsPerGame
           : 'not stated'}
       </p>
       <div className="constraint-group" data-kind="preference">

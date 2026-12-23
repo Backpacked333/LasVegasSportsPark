@@ -244,6 +244,142 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
   });
 });
 
+describe('SCR-S-10 FixtureScreen: the officials of a game (SPK-STAFF-002, SPK-READY-001)', () => {
+  const REQUIREMENT = '0192f1a0-0000-7000-8000-00000000e201';
+  const REFEREE = '0192f1a0-0000-7000-8000-00000000e301';
+  const requirement = (overrides: Record<string, unknown> = {}) => ({
+    id: REQUIREMENT,
+    facilityId: FACILITY_A,
+    targetType: 'fixture',
+    targetId: ID.fixture,
+    offeringId: null,
+    kind: 'official',
+    role: 'referee',
+    requiredCount: 1,
+    mustBeAccepted: true,
+    requiredQualifications: [],
+    coverage: { accepted: 0, offered: 0, proposed: 0, uncoveredSlots: [1] },
+    revision: 1,
+    createdAt: '2026-10-20T12:00:00.000Z',
+    ...overrides,
+  });
+  const allowed = mePermissions({
+    actions: [
+      'competition.manage_fixtures',
+      'workforce.view_assignments',
+      'workforce.manage_requirements',
+      'workforce.propose_assignment',
+    ],
+  });
+
+  it('SPK-STAFF-002: a game says how many referees are still needed, and one is found and asked here', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(onField),
+        'GET /me/permissions': allowed,
+        'GET /assignment-requirements': ok([requirement()]),
+        'GET /assignments': ok(page([])),
+        'GET /assignment-requirements/{id}/candidates': ok({
+          requirementId: REQUIREMENT,
+          targetType: 'fixture',
+          targetId: ID.fixture,
+          offeringId: null,
+          kind: 'official',
+          role: 'referee',
+          requiredCount: 1,
+          covered: 0,
+          requiredQualifications: [],
+          evaluatedAt: '2026-10-24T11:58:00.000Z',
+          candidates: [
+            { personId: REFEREE, displayName: 'Ana Ortiz', eligible: true, score: 1, reasons: [] },
+          ],
+        }),
+        'POST /assignments': fail(409, 'RESOURCE_CONFLICT', 'choose_another_time', {
+          message: 'Ana Ortiz already holds another game at that time.',
+        }),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    const needed = await screen.findByRole('list', { name: 'Officials needed' });
+    expect(within(needed).getByText('1 still needed')).toBeInTheDocument();
+    expect(within(needed).getByText('0 of 1 accepted')).toBeInTheDocument();
+    expect(await screen.findByText('Nobody has been asked yet.')).toBeInTheDocument();
+    await user.click(within(needed).getByRole('button', { name: 'Find a referee' }));
+    await user.click(await screen.findByRole('button', { name: 'Offer the slot to Ana Ortiz' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.method === 'POST' && r.route === '/assignments')?.body,
+      ).toMatchObject({
+        personId: REFEREE,
+        kind: 'official',
+        role: 'referee',
+        targetType: 'fixture',
+        targetId: ID.fixture,
+        offer: true,
+      }),
+    );
+    expect(await screen.findByText(/already holds another game/)).toBeInTheDocument();
+  });
+
+  it('SPK-STAFF-002: the number is set for a game that has none, and changed with the revision for one that has', async () => {
+    const user = userEvent.setup();
+    let stored: unknown[] = [];
+    const app = createTestApp({
+      routes: {
+        ...routes(onField),
+        'GET /me/permissions': allowed,
+        'GET /assignment-requirements': () => Response.json(stored),
+        'GET /assignments': ok(page([])),
+        'POST /assignment-requirements': () => {
+          stored = [requirement()];
+          return Response.json(stored[0], { status: 201 });
+        },
+        'PATCH /assignment-requirements/{id}': ok(requirement({ requiredCount: 2, revision: 2 })),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    const field = await screen.findByRole('textbox', { name: /^Referees needed/ });
+    expect(screen.getByText(/a missing referee is not flagged/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save the number' }));
+    expect(screen.getByText('Enter 1 to 10 referees.')).toBeInTheDocument();
+    await user.type(field, '1');
+    await user.click(screen.getByRole('button', { name: 'Save the number' }));
+    await screen.findByRole('list', { name: 'Officials needed' });
+    expect(
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/assignment-requirements')
+        ?.body,
+    ).toEqual({
+      targetType: 'fixture',
+      targetId: ID.fixture,
+      kind: 'official',
+      role: 'referee',
+      requiredCount: 1,
+    });
+    expect(await screen.findByTestId('command-success')).toHaveTextContent(
+      'Referees needed: saved',
+    );
+    const again = screen.getByRole('textbox', { name: /^Referees needed/ });
+    await user.clear(again);
+    await user.type(again, '2');
+    await user.click(screen.getByRole('button', { name: 'Save the number' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
+        requiredCount: 2,
+        expectedRevision: 1,
+      }),
+    );
+  });
+
+  it('SPK-UX-005: a role that may not read assignments sees no officials panel and sends no read', async () => {
+    const app = createTestApp({ routes: routes(onField) });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    await screen.findByText('Availability (RSVP)');
+    expect(screen.queryByRole('heading', { name: 'Referees and other officials' })).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/assignment-requirements')).toBe(false);
+  });
+});
+
 describe('SCR-S-10 FixturesScreen: games that need a date (SPK-FIX-002)', () => {
   it('SPK-FIX-002: the follow-up’s link opens the list of games without a date', async () => {
     const app = createTestApp({

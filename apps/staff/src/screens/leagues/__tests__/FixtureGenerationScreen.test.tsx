@@ -515,7 +515,7 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     });
     render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
     expect(await screen.findByLabelText(/^Most games per team on one day/)).toHaveValue('');
-    expect(screen.getByLabelText(/^Officials each game needs/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Referees each game needs/)).toHaveValue('');
     await fillRequired(user);
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     await screen.findByRole('heading', { name: 'Division A round robin' });
@@ -539,17 +539,17 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
     await fillRequired(user);
     await user.type(screen.getByLabelText(/^Most games per team on one day/), '30');
-    await user.type(screen.getByLabelText(/^Officials each game needs/), '0');
+    await user.type(screen.getByLabelText(/^Referees each game needs/), '0');
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     expect(
       screen.getByText('Enter 1 to 20 games, or leave empty for no daily cap.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Enter 1 to 10 officials, or leave empty.')).toBeInTheDocument();
+    expect(screen.getByText('Enter 1 to 10 referees, or leave empty.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
     await user.clear(screen.getByLabelText(/^Most games per team on one day/));
     await user.type(screen.getByLabelText(/^Most games per team on one day/), '2');
-    await user.clear(screen.getByLabelText(/^Officials each game needs/));
-    await user.type(screen.getByLabelText(/^Officials each game needs/), '3');
+    await user.clear(screen.getByLabelText(/^Referees each game needs/));
+    await user.type(screen.getByLabelText(/^Referees each game needs/), '3');
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     await screen.findByRole('heading', { name: 'Division A round robin' });
     expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toMatchObject({
@@ -588,7 +588,7 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     const hard = await screen.findByLabelText('Hard constraints');
     expect(within(hard).getByText('2 (facility-local day)')).toBeInTheDocument();
     expect(screen.getByTestId('officials-per-game')).toHaveTextContent(
-      'Officials each game needs: 3 (reported per day on each run)',
+      'Referees each game needs: 3',
     );
     await user.click(screen.getByRole('button', { name: 'Run a check' }));
     const table = await screen.findByRole('table', { name: 'Demand per facility-local day' });

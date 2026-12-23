@@ -270,7 +270,7 @@ export function SpecificationForm({
       next.maxGamesPerTeamPerDay = 'Enter 1 to 20 games, or leave empty for no daily cap.';
     const officialsCount = officials.trim() ? parseWholeNumber(officials) : null;
     if (officials.trim() && (officialsCount === null || officialsCount < 1 || officialsCount > 10))
-      next.officialsPerGame = 'Enter 1 to 10 officials, or leave empty.';
+      next.officialsPerGame = 'Enter 1 to 10 referees, or leave empty.';
     const prefs: NonNullable<CreateSpecification['fairnessPreferences']> = [];
     preferences.forEach((p, index) => {
       const key = `fairnessPreferences.${index}`;
@@ -554,12 +554,12 @@ export function SpecificationForm({
       </div>
 
       <fieldset>
-        <legend>Officials demand (reported, not a constraint)</legend>
+        <legend>Referees</legend>
         <NumberField
-          label="Officials each game needs"
+          label="Referees each game needs"
           value={officials}
           onChange={setOfficials}
-          hint="Each run then reports, per facility-local day, the official assignments its games need. Officials are assigned in Workforce. Leave empty if not stated."
+          hint="Once the games are published, each one asks for this many referees and is not ready until they accept. Leave empty if you do not track referees."
           error={err('officialsPerGame')}
         />
       </fieldset>

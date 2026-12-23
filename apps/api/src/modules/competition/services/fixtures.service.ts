@@ -1079,6 +1079,27 @@ export class FixturesService implements FixturePort {
     return (await q.execute()).map(toFixtureSummary);
   }
 
+  async officialsRequired(
+    organizationId: string,
+    fixtureId: string,
+    trx?: Trx,
+  ): Promise<number | null> {
+    const row = await (trx ?? executorFor(this.db))
+      .selectFrom('solver_runs as r')
+      .innerJoin('fixture_specifications as s', (j) =>
+        j
+          .onRef('s.organization_id', '=', 'r.organization_id')
+          .onRef('s.id', '=', 'r.specification_id'),
+      )
+      .select('s.officials_per_game')
+      .where('r.organization_id', '=', organizationId)
+      .where('r.dry_run', '=', false)
+      .where(sql<boolean>`${fixtureId}::uuid = any(r.fixture_ids)`)
+      .orderBy('r.created_at', 'desc')
+      .executeTakeFirst();
+    return row?.officials_per_game ?? null;
+  }
+
   async recordOutcome(
     trx: Trx,
     principal: Principal,

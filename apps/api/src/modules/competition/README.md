@@ -208,7 +208,8 @@ state and never relink a canceled event (§4.12, §4.6; **Verified**,
   `apps/api/src/__tests__/journeys/spk-at-002.spec.ts`).
 - Closure impact contributor `competition.rostered_players` (SPK-SCHED-009, SPK-AT-009): rostered
   players of committed teams, effective at the event start, are the preview's customers.
-- `FIXTURE_PORT` → `findFixture`, `listSeasonFixtures`, `fixturesOfEntry`, `recordOutcome`
+- `FIXTURE_PORT` → `findFixture`, `listSeasonFixtures`, `fixturesOfEntry`, `officialsRequired`
+  (the schedule plan's officials per game; workforce declares the requirement), `recordOutcome`
   (results in part 2 move a fixture to played/forfeit/abandoned inside the caller's transaction).
 - `ELIGIBILITY_PORT` → `evaluatePlayer(organizationId, teamEntryId, personId, at, options)`
   (within the module, `EligibilityService.evaluateRoster` answers the same for a whole roster,
@@ -517,7 +518,9 @@ built, waiting on a decision or another module.
 - **CMP-15** Compressed play: `maxGamesPerTeamPerDay` and `officialsPerGame` are optional on
   specifications (existing ones unchanged); when set the generator keeps each team within the
   daily cap and the minimum rest and reports per facility-local day the games, peak concurrent
-  games and the official assignments they need (`explanation.dailyDemand`). Official turnaround and
+  games and the official assignments they need (`explanation.dailyDemand`). Once a game is
+  scheduled, workforce asks for that many referees (`workforce.declare_fixture_officials`).
+  Official turnaround and
   daily limits apply at assignment in workforce (WRK-06).
 
 ### Behind a capability switch
