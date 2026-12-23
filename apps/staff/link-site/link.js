@@ -2,6 +2,7 @@
 // link in the app and never shows this page; everybody else lands here. The one-time code is after
 // the "#", which the browser keeps to itself: this script only hands it on to the app, on this
 // device, and sends nothing anywhere.
+/* global document, location, navigator, URLSearchParams */
 (() => {
   const TITLES = {
     invitation: 'You are invited to help with a family',
