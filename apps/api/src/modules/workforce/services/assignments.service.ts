@@ -466,7 +466,12 @@ export class AssignmentsService {
       );
       return { row: updated, uncovered: notice };
     });
-    return { assignment: toAssignment(row, this.clock.now()), operationId: null, uncovered };
+    return {
+      assignment: toAssignment(row, this.clock.now()),
+      warnings: [],
+      operationId: null,
+      uncovered,
+    };
   }
 
   async withdraw(
