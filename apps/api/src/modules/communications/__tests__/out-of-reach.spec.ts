@@ -201,6 +201,34 @@ describe('people a notice cannot reach (SPK-COMMS-004, SPK-UX-006)', () => {
     expect((items[0]?.details as { recipientIds: string[] }).recipientIds).toHaveLength(2);
   });
 
+  it('SPK-COMMS-004, SPK-UX-006: with push alone, a person without an account is still somebody to call', async () => {
+    const pushOnly = await createTestApp({
+      configure: withDeclaredPortDoubles,
+      imports: [CommunicationsModule],
+      principalResolver: 'module',
+      clockStart: '2026-11-02T18:00:00Z',
+      env: { MESSAGING_EMAIL_PROVIDER: 'none', MESSAGING_SMS_PROVIDER: 'none' },
+    });
+    try {
+      const signedUp = await family({ account: true }, pushOnly);
+      const notSignedUp = await family({ account: false }, pushOnly);
+      const n = await composeAndDispatch(
+        pushOnly.app,
+        systemPrincipal(pushOnly.organizationId, 'test'),
+        canceled([signedUp.child, notSignedUp.child]),
+      );
+      await deliverQueued(pushOnly.app);
+      const { items } = await pushOnly.app
+        .get(OperationalExceptions)
+        .list(pushOnly.organizationId, { category: NOT_REACHABLE_EXCEPTION, affectedId: n.id });
+      expect(items.map((i) => i.title)).toEqual([
+        'Call 1 person: "Canceled: U10 practice" cannot reach them, they have no account',
+      ]);
+    } finally {
+      await pushOnly.close();
+    }
+  }, 60_000);
+
   it('SPK-UX-006: a notice that can wait raises nothing for the front desk', async () => {
     const { child } = await family({ account: false });
     const n = await composeAndDispatch(

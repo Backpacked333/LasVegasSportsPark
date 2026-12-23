@@ -634,7 +634,9 @@ export class NotificationsService {
           // until it can carry a way out and the postal address (SPK-COMMS-007).
           const provider = this.channels.providerFor(channel, row.category);
           if (!provider) continue;
-          sentOutside = true;
+          // A device is registered from the signed-in app only: without an account a push reaches
+          // no one, whatever is configured, so it does not take somebody off the call list.
+          if (channel !== 'push' || canSignIn) sentOutside = true;
           const holdUntil = this.settings.holds(ruling, channel) ? ruling.holdUntil : null;
           await trx
             .insertInto('delivery_attempts')
