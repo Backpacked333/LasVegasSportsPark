@@ -32,6 +32,15 @@ pnpm --filter @sportspark/staff dev      # http://localhost:5173
   `<site origin>/sign-in/callback` registered and allow this origin on its token endpoint. Which
   provider it is remains **Pending decision** DEC-018. Without these variables a release build says
   plainly that staff sign-in is not available yet.
+- The links behind the customer app live on this site unless another host is chosen
+  (`docs/runbooks/app-release.md`): `VITE_LINK_HOST` makes invitation links here
+  `https://<host>/link` (unset: links that only an installed app opens), and `pnpm build` writes that
+  page and the two association files into `dist/` (`scripts/build-link-site.mjs`; the
+  `SPORTSPARK_*` settings of the app). The web server must answer `/link` and `/.well-known/*` from
+  these files, not with the dashboard's page.
+- A release build tells the park's own API when a page fails (`POST /v1/client-reports`,
+  `src/providers/crash-report.ts`): what failed, where and in which version, with ids, addresses and
+  numbers taken out and nobody named. The API counts and logs it and stores nothing.
 - Signing in gives no staff access by itself: a verified person whose account has no staff role is
   told so, nothing is kept in the browser, and they can sign in with another account. An
   administrator gives the role in Accounts, roles and permissions (SCR-S-46).

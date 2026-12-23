@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "export:ios": "expo export --platform ios --output-dir dist && node scripts/check-release-bundle.mjs dist",
     "export:android": "expo export --platform android --output-dir dist && node scripts/check-release-bundle.mjs dist",
+    "check:native": "node scripts/check-native-config.mjs",
     "icons": "node scripts/render-icons.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },

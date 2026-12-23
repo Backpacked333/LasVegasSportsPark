@@ -186,6 +186,14 @@ describe('what the native app declares (§4.13, §6.2)', () => {
     expect(config.plugins).toContainEqual(['expo-secure-store', { faceIDPermission: false }]);
   });
 
+  it('SPK-UX-001: a build for people receives real notices, a development build test ones', () => {
+    const mode = (env: Record<string, string>) =>
+      pluginOptions(build(env), 'expo-notifications').mode;
+    expect(mode({})).toBe('development');
+    expect(mode({ ...COMPLETE, SPORTSPARK_ENV: 'preview' })).toBe('production');
+    expect(mode({ ...COMPLETE, SPORTSPARK_ENV: 'production' })).toBe('production');
+  });
+
   it('§6.2: a build of a decided project takes updates for its own version', () => {
     const { updates, runtimeVersion } = build({ ...COMPLETE, SPORTSPARK_ENV: 'production' });
     expect(updates).toEqual({

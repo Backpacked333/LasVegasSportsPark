@@ -186,6 +186,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           icon: './assets/icon/android-notification.png',
           color: '#0A7040',
           defaultChannel: NOTICES_CHANNEL,
+          // Which of Apple's two notice services a signed build talks to.
+          mode: environment === 'development' ? 'development' : 'production',
         },
       ],
     ],

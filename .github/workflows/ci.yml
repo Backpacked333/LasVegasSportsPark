@@ -43,6 +43,8 @@ jobs:
           CI: 'true'
           EXPO_NO_TELEMETRY: '1'
           EXPO_OFFLINE: '1'
+      - name: Native permissions, links and entitlements of a store build are the expected ones (§4.13)
+        run: pnpm --filter @sportspark/mobile check:native
       - name: Expo export smoke check, Android
         run: pnpm --filter @sportspark/mobile export:android
         env:
