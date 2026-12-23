@@ -380,7 +380,9 @@ finds a reservation for staff and gives no access to anything.
   other household's application blocks while it is under review or has a pending or confirmed
   enrollment; an accepted one whose line was released, removed or abandoned does not (the one
   entitlement is guaranteed by `enrollments_equivalent_active_idx`: the first hold wins). A
-  household reuses its own accepted application (its approval or override). Trial participations
+  household reuses its own accepted application (its approval or override), also when the held
+  place it was for ran out or was released before payment: only an enrollment that was confirmed
+  uses the approval up, and the approval notice then says to register again. Trial participations
   hide a customer registrant the same way (`registeredBy` redacted, `assistedByPersonId` null) on
   `GET /me/trial-participations`, `GET /trial-participations/{id}` and the command responses.
   **Verified**, `__tests__/registration-integrity.spec.ts`, `__tests__/customer-lists.spec.ts`.

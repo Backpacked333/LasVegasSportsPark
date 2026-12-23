@@ -120,7 +120,8 @@ export class ApplicationsService {
    *   whoever made it;
    * - an accepted one of the caller's own `household` (submitted by, or paid by, one of those
    *   adults) whose participation has not ended, so an approval or override is reused by the
-   *   household's next basket line.
+   *   household's next basket line. A place that was only held and then ran out or was released
+   *   was never taken part in: it does not use the approval up (SPK-REG-007).
    * Another household's accepted application that never produced a live enrollment (its line was
    * released, removed or abandoned) no longer blocks: the one equivalent entitlement is guaranteed
    * by `enrollments_equivalent_active_idx`, where the first hold wins (§4.7 invariant 2).
@@ -142,15 +143,18 @@ export class ApplicationsService {
       .where((eb) => {
         const sourced = (
           statuses: Array<'pending' | 'confirmed' | 'canceled' | 'transferred' | 'completed'>,
-        ) =>
-          eb.exists(
-            eb
-              .selectFrom('enrollments')
-              .select('enrollments.id')
-              .whereRef('enrollments.organization_id', '=', 'applications.organization_id')
-              .whereRef('enrollments.source_application_id', '=', 'applications.id')
-              .where('enrollments.status', 'in', statuses),
+          onceConfirmed = false,
+        ) => {
+          const from = eb
+            .selectFrom('enrollments')
+            .select('enrollments.id')
+            .whereRef('enrollments.organization_id', '=', 'applications.organization_id')
+            .whereRef('enrollments.source_application_id', '=', 'applications.id')
+            .where('enrollments.status', 'in', statuses);
+          return eb.exists(
+            onceConfirmed ? from.where('enrollments.confirmed_at', 'is not', null) : from,
           );
+        };
         const branches = [
           eb('status', 'in', ['submitted', 'awaiting_review']),
           eb.and([eb('status', '=', 'accepted'), sourced(['pending', 'confirmed'])]),
@@ -159,7 +163,7 @@ export class ApplicationsService {
           branches.push(
             eb.and([
               eb('status', '=', 'accepted'),
-              eb.not(sourced(['canceled', 'transferred', 'completed'])),
+              eb.not(sourced(['canceled', 'transferred', 'completed'], true)),
               eb.or([eb('submitted_by_person_id', 'in', own), eb('payer_person_id', 'in', own)]),
             ]),
           );

@@ -291,6 +291,9 @@ export class EnrollmentNotices {
     if (event.payload.status !== 'accepted' && event.payload.status !== 'declined') return;
     const offering = await this.offeringFacts(trx, organizationId, event.payload.offeringId);
     const accepted = event.payload.status === 'accepted';
+    const next = accepted
+      ? await this.afterApproval(trx, organizationId, event.payload.applicationId)
+      : '';
     await this.compose(trx, enrollmentSystem(organizationId, 'enrollment.notify_outcome'), event, {
       kind: 'registration_outcome',
       facilityId: offering?.facilityId,
@@ -299,9 +302,44 @@ export class EnrollmentNotices {
       protected: true,
       title: accepted ? 'Registration approved' : 'Registration not approved',
       body: accepted
-        ? `The registration for ${offering?.name ?? 'the activity'} was approved. Complete it in the app to keep the place.`
+        ? `The registration for ${offering?.name ?? 'the activity'} was approved. ${next}`
         : `The registration for ${offering?.name ?? 'the activity'} was not approved. Contact the facility for details.`,
     });
+  }
+
+  /**
+   * SPK-REG-007, SPK-UX-001: what the family does with an approval. The registration it was asked
+   * in can be finished while it is still open or its place is still held; one whose place ran out
+   * cannot, and is started again with the approval kept (ApplicationsService.findCurrent).
+   */
+  private async afterApproval(
+    trx: Trx,
+    organizationId: string,
+    applicationId: string,
+  ): Promise<string> {
+    const basket = await trx
+      .selectFrom('basket_lines')
+      .innerJoin('baskets', (join) =>
+        join
+          .onRef('baskets.organization_id', '=', 'basket_lines.organization_id')
+          .onRef('baskets.id', '=', 'basket_lines.basket_id'),
+      )
+      .select(['baskets.status', 'baskets.hold_expires_at'])
+      .where('basket_lines.organization_id', '=', organizationId)
+      .where('basket_lines.application_id', '=', applicationId)
+      .orderBy('baskets.created_at', 'desc')
+      .orderBy('baskets.id', 'desc')
+      .executeTakeFirst();
+    const ended =
+      basket !== undefined &&
+      (basket.status === 'expired' ||
+        basket.status === 'abandoned' ||
+        (basket.status === 'held' &&
+          basket.hold_expires_at !== null &&
+          new Date(basket.hold_expires_at) <= this.clock.now()));
+    return ended
+      ? 'Register again in the app to pay; the approval is kept.'
+      : 'Complete it in the app to keep the place.';
   }
 
   /**
