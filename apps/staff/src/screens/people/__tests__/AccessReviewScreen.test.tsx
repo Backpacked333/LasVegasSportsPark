@@ -201,7 +201,7 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
     });
     render(app.at('/people/access-reviews'));
     expect(await screen.findByText('No reviews')).toBeInTheDocument();
-    expect(screen.getByText('None escalated')).toBeInTheDocument();
+    expect(await screen.findByText('None escalated')).toBeInTheDocument();
   });
 
   it('shows the queue as not available to roles that do not decide reviews, without asking', async () => {

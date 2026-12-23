@@ -127,7 +127,7 @@ describe('an account known to have a record, when the account cannot be read (SC
       passId: '0192f1a0-0000-7000-8000-00000000aa01',
       reference: REFERENCE,
       issuedAt: '2026-10-22T17:00:00.000Z',
-      revoking: null,
+      revision: 1,
     });
     const TestRootLayout = () => (
       <PassStoreContext.Provider value={passes}>
