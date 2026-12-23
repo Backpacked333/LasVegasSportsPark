@@ -45,7 +45,7 @@ import { SelectField, TextField } from '../../features/registration-finance/fiel
 import { formatInstant, localToInstant } from '../../features/registration-finance/format';
 import { useFacilities } from '../../features/registration-finance/facilities';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { useApp } from '../../providers/AppProviders';
+import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { PageHeader } from '../../ui/Page';
@@ -64,6 +64,22 @@ const KIND_OPTIONS = [...TYPED_KINDS, ...OTHER_KINDS].map((k) => ({
   value: k,
   label: POLICY_KIND_CHOICE[k],
 }));
+/** The approved version in effect that came after an approved one, or null. */
+function newerOf(policy: PolicyVersion, all: readonly PolicyVersion[], now: Date) {
+  if (policy.approvalStatus !== 'approved') return null;
+  return all.reduce<PolicyVersion | null>(
+    (found, p) =>
+      p.kind === policy.kind &&
+      p.key === policy.key &&
+      p.approvalStatus === 'approved' &&
+      new Date(p.effectiveFrom) <= now &&
+      p.version > (found ?? policy).version
+        ? p
+        : found,
+    null,
+  );
+}
+
 const STATUS: Record<Status, { tone: 'warning' | 'success' | 'neutral'; label: string }> = {
   draft: { tone: 'warning', label: 'Waiting for approval' },
   approved: { tone: 'success', label: 'Approved' },
@@ -256,11 +272,14 @@ function Approvals({ policy }: { policy: PolicyVersion }) {
 
 function PolicyRow({
   policy,
+  newer,
   zone,
   onNewVersion,
   onChanged,
 }: {
   policy: PolicyVersion;
+  /** The latest approved version of the same policy, when this one is an earlier one. */
+  newer: PolicyVersion | null;
   zone: string | null;
   onNewVersion: () => void;
   onChanged: (message: string) => void;
@@ -312,6 +331,13 @@ function PolicyRow({
           {formatInstant(policy.effectiveFrom, zone)}
           {policy.effectiveTo ? ` until ${formatInstant(policy.effectiveTo, zone)}` : ''}
         </span>
+        {newer ? (
+          <span className="caption">
+            {policy.kind === 'waiver'
+              ? `Version ${newer.version} replaces this one: people sign that one.`
+              : `Version ${newer.version} is newer. An offering that names this one keeps it until you change the offering.`}
+          </span>
+        ) : null}
         {summaryOf(policy).length > 0 ? <span>{summaryOf(policy).join(' ')}</span> : null}
         {policy.retiredReason ? (
           <span className="caption">Retired: {policy.retiredReason}</span>
@@ -499,6 +525,7 @@ export function PoliciesScreen() {
     },
   });
   const mayDraft = permissions.isPermitted(CREATE) === true;
+  const now = useNow(60_000);
   const ordered = useMemo(
     () =>
       [...(policies.data ?? [])].sort(
@@ -596,6 +623,7 @@ export function PoliciesScreen() {
                 <PolicyRow
                   key={policy.id}
                   policy={policy}
+                  newer={newerOf(policy, ordered, now)}
                   zone={zone}
                   onNewVersion={() => write({ from: policy, kind: policy.kind })}
                   onChanged={(message) => {

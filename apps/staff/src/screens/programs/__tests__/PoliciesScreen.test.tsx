@@ -173,6 +173,37 @@ describe('policies and waivers', () => {
     });
   });
 
+  it('SPK-REG-011: an earlier version says which one counts now', async () => {
+    const waiver = (version: number, over: Partial<Version> = {}): Version => ({
+      ...policy(
+        `0192f1a0-0000-7000-8000-0000000077${String(version).padStart(2, '0')}`,
+        'waiver',
+        'Youth waiver',
+      ),
+      key: 'youth-waiver',
+      version,
+      content: { text: `Wording ${version}` },
+      ...over,
+    });
+    const { app } = setup([
+      terms,
+      { ...terms, id: POLICY_ELIGIBILITY_ID, version: 2 },
+      waiver(1),
+      waiver(2),
+      waiver(3, { approvalStatus: 'draft', approvedAt: null }),
+    ]);
+    render(app.at('/programs/policies'));
+    const row = (name: string) => screen.findByRole('listitem', { name });
+    expect(await row('Youth waiver, version 1')).toHaveTextContent(
+      'Version 2 replaces this one: people sign that one.',
+    );
+    expect(await row('Youth waiver, version 2')).not.toHaveTextContent('replaces this one');
+    expect(await row('Standard terms, version 1')).toHaveTextContent(
+      'Version 2 is newer. An offering that names this one keeps it until you change the offering.',
+    );
+    expect(await row('Standard terms, version 2')).not.toHaveTextContent('is newer');
+  });
+
   it('retiring needs a reason, and a stale revision offers the latest instead of failing silently', async () => {
     const user = userEvent.setup();
     const { app, sent } = setup([terms], {
