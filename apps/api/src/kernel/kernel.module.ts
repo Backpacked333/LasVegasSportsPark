@@ -44,6 +44,7 @@ import {
 import { OrganizationSettingsService } from './core/organization-settings.service';
 import { OperationalExceptions } from './exceptions/operational-exceptions.service';
 import { FacilityDirectory } from './facilities/facility-directory';
+import { FacilitySettingsService } from './facilities/facility-settings.service';
 import { HealthController } from './health/health.controller';
 import { ReadinessState } from './health/readiness-state';
 import { MetricsController } from './metrics/metrics.controller';
@@ -214,6 +215,7 @@ export class KernelModule implements OnModuleInit {
       AuditReader,
       AuditLogService,
       FacilityDirectory,
+      FacilitySettingsService,
       CapabilityService,
       OrganizationSettingsService,
       MePermissionsService,

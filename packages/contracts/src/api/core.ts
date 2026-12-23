@@ -100,6 +100,27 @@ export const AdminFacilitySettingsSchema = z
   })
   .openapi('AdminFacilitySettings');
 
+export type AdminFacilitySettings = z.infer<typeof AdminFacilitySettingsSchema>;
+
+/**
+ * §4.3, §4.9: a facility's name and street address. The time zone is not accepted (`.strict()`):
+ * every stored session, game and booking was placed in it (SPK-SCHED-008). An empty list of lines
+ * removes the address.
+ */
+export const UpdateFacilityBody = withCommandMeta({
+  name: z.string().trim().min(1).max(200).optional(),
+  /** Street address, one to three lines, as people should read it. */
+  addressLines: z.array(z.string().trim().min(1).max(200)).max(3).optional(),
+})
+  .extend({ expectedRevision: Revision, reason: z.string().trim().min(1).max(2000) })
+  .strict()
+  .refine((v) => v.name !== undefined || v.addressLines !== undefined, {
+    message: 'name the facility or its address',
+    path: ['name'],
+  })
+  .openapi('UpdateFacilityRequest');
+export type UpdateFacilityInput = z.infer<typeof UpdateFacilityBody>;
+
 export const AdminSettingsSchema = z
   .object({
     organization: AdminOrganizationSettingsSchema,
@@ -131,6 +152,24 @@ openApiRegistry.registerPath({
     200: ok('Facility', FacilitySummarySchema),
     401: err('Authentication required'),
     404: err('Not found'),
+  },
+});
+openApiRegistry.registerPath({
+  method: 'patch',
+  path: '/facilities/{id}',
+  summary:
+    "Correct a facility's name or street address (core.manage_facility; expected revision; the time zone cannot be changed)",
+  tags: [TAG],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: { content: { 'application/json': { schema: UpdateFacilityBody } } },
+  },
+  responses: {
+    200: ok('Facility settings', AdminFacilitySettingsSchema),
+    400: err('Validation failed'),
+    403: err('Access denied'),
+    404: err('Not found'),
+    409: err('Stale revision (STALE_REVISION) or idempotency conflict'),
   },
 });
 // ---------------------------------------------------------------------------------------------
@@ -188,8 +227,7 @@ openApiRegistry.registerPath({
 openApiRegistry.registerPath({
   method: 'get',
   path: '/admin/settings',
-  summary:
-    'Organization and facility settings with revisions (read only; core.view_settings; changing them is Proposed)',
+  summary: 'Organization and facility settings with revisions (core.view_settings)',
   tags: [TAG],
   responses: {
     200: ok('Settings', AdminSettingsSchema),

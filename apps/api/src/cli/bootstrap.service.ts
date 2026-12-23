@@ -19,6 +19,7 @@ import {
   type Clock,
   type Trx,
 } from '../kernel';
+import { addressOf } from '../kernel/facilities/facility-settings.service';
 import { EntitlementDefinitionsService, PoliciesService } from '../modules/catalog';
 import { AccountsService, PeopleService, StaffMembershipsService } from '../modules/identity';
 import { EventsService } from '../modules/scheduling';
@@ -116,12 +117,6 @@ export async function bootstrapOrganization(
     if (error instanceof DryRunFinished) return error.result;
     throw error;
   }
-}
-
-/** Street address lines as stored: keys that sort in reading order, which jsonb keeps. */
-export function addressOf(lines: readonly string[]): Record<string, string> | null {
-  if (lines.length === 0) return null;
-  return Object.fromEntries(lines.map((line, index) => [`line${index + 1}`, line]));
 }
 
 class BootstrapRun {
