@@ -62,6 +62,16 @@ export function SolverRunView({
           <dt>Candidates tried</dt>
           <dd>{explanation.candidatesTried}</dd>
         </div>
+        {explanation.occupiedStartTimes !== undefined ? (
+          <div>
+            <dt>Start times already taken</dt>
+            <dd>
+              {explanation.occupiedStartTimes === 0
+                ? 'None: the calendar was free'
+                : `${explanation.occupiedStartTimes} left out (other bookings, games or closures)`}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>Rule-set version</dt>
           <dd>

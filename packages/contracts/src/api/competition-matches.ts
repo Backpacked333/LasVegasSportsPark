@@ -660,6 +660,14 @@ export const GenerateFixturesBody = withCommandMeta({
   searchSettings: SearchSettingsSchema.default({ maxCandidates: 40, timeLimitMs: 2_000, seed: 1 }),
   /** Compute and record the run without creating fixtures or a schedule draft. */
   dryRun: z.boolean().default(false),
+  /**
+   * SPK-FIX-002, SPK-FIX-005: replace the division's generated games that were never published.
+   * Their open draft is discarded and the games are canceled in the same transaction that creates
+   * the new ones. Without it a division that has such games is refused with RESOURCE_CONFLICT
+   * `DIVISION_HAS_FIXTURES` and `replaceable: true`; a division with a game that was ever
+   * published, played or added by hand is refused either way (`replaceable: false`).
+   */
+  replaceUnpublished: z.boolean().optional(),
   draftName: z.string().trim().min(1).max(200).optional(),
 }).openapi('GenerateFixturesRequest');
 export type GenerateFixturesInput = z.infer<typeof GenerateFixturesBody>;
@@ -756,6 +764,12 @@ export const SolverExplanationSchema = z
     stoppedBy: z.enum(['exhausted', 'candidate_limit', 'time_limit', 'proof']),
     /** Why the outcome is what it is, in plain words (SPK-AT-011). */
     summary: z.string(),
+    /**
+     * SPK-FIX-001, SPK-SCHED-002: start times left out because the calendar already holds the
+     * space then (other bookings and divisions, slot holds, closures), one per space and start.
+     * Absent on runs recorded before the generator read the calendar.
+     */
+    occupiedStartTimes: z.number().int().optional(),
     /**
      * CMP-15 (compressed play, SPK-FIX-004): per facility-local day, the games proposed, the most
      * games running at once, and the official assignments they need (null when the specification

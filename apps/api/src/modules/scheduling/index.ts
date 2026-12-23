@@ -13,6 +13,7 @@ export * from './services/event-series.service';
 export { EventImportService, IMPORT_SOURCE_TYPE } from './services/event-import.service';
 export * from './services/schedule-drafts.service';
 export { ScheduleInsightsService } from './services/schedule-insights.service';
+export { SpaceOccupancyService, type OccupiedInterval } from './services/space-occupancy.service';
 export { BOOKING_SOURCE_TYPE, EventWriter } from './services/event-writer';
 export {
   ConflictDetector,

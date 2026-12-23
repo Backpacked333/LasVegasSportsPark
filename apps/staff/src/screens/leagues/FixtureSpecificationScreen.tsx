@@ -7,7 +7,8 @@
  * (the input snapshot) so it can be run again. Earlier runs are listed newest first
  * (`GET /v1/fixture-specifications/{id}/solver-runs`, CMP-05) with the outcome in the same honest
  * words: "feasible" never reads as optimal and "none found within the limit" never as impossible.
- * The solver run page shows a recorded run. A saved specification is changed in place
+ * A division whose generated games were never published can be generated again: the refusal offers
+ * to replace them. The solver run page shows a recorded run. A saved specification is changed in place
  * (`PATCH /v1/fixture-specifications/{id}`, CMP-12) with its `expectedRevision`; compressed play
  * (games per team per day, officials per game, CMP-15) is part of the summary.
  */
@@ -233,6 +234,54 @@ function MatchTheTeams({
   );
 }
 
+/**
+ * SPK-FIX-002, SPK-FIX-005: the division already has games. Generated games that were never
+ * published can give way to a new schedule, on the person's word; games that were published,
+ * played or added by hand cannot.
+ */
+function DivisionHasGames({
+  spec,
+  error,
+  busy,
+  onReplace,
+}: {
+  spec: Specification;
+  error: ApiError | null;
+  busy: boolean;
+  onReplace: () => void;
+}) {
+  const details = (error?.details ?? {}) as {
+    code?: unknown;
+    replaceable?: unknown;
+    unpublishedCount?: unknown;
+    scheduledCount?: unknown;
+  };
+  if (details.code !== 'DIVISION_HAS_FIXTURES') return null;
+  if (details.replaceable !== true) {
+    return (
+      <div className="actions" data-code="DIVISION_HAS_FIXTURES">
+        <p className="caption">
+          {String(details.scheduledCount)} games of this division were published, played or added by
+          hand. A new schedule never replaces them. Move or cancel them one by one in{' '}
+          <Link to={`/leagues/seasons/${spec.seasonId}/fixtures`}>the season&apos;s games</Link>.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="actions" data-code="DIVISION_HAS_FIXTURES">
+      <p className="caption">
+        The {String(details.unpublishedCount)} generated games of this division were never
+        published, so no team was told about them. If a new schedule is found, it replaces them and
+        their open schedule draft is discarded.
+      </p>
+      <CommandButton busy={busy} onClick={onReplace}>
+        Replace the unpublished schedule
+      </CommandButton>
+    </div>
+  );
+}
+
 function GenerateForm({
   spec,
   entries,
@@ -257,7 +306,7 @@ function GenerateForm({
     secs !== null ? `${secs} seconds` : 'the default time limit'
   }`;
 
-  const submit = () => {
+  const submit = (replaceUnpublished = false) => {
     const next: Record<string, string> = {};
     if (maxCandidates.trim() && (candidates === null || candidates < 1 || candidates > 500))
       next.maxCandidates = 'Enter 1 to 500, or leave empty for the default.';
@@ -280,6 +329,7 @@ function GenerateForm({
         path: { id: spec.id },
         body: {
           dryRun,
+          ...(replaceUnpublished ? { replaceUnpublished } : {}),
           ...(searchSettings ? { searchSettings } : {}),
           ...(draftName.trim() ? { draftName: draftName.trim() } : {}),
         },
@@ -343,7 +393,13 @@ function GenerateForm({
             Searching for a proposal: up to {limitText}.
           </p>
         ) : null}
-        <CommandError error={generate.error} onRetry={submit} />
+        <CommandError error={generate.error} onRetry={() => submit()} />
+        <DivisionHasGames
+          spec={spec}
+          error={generate.error}
+          busy={generate.isProcessing}
+          onReplace={() => submit(true)}
+        />
         <MatchTheTeams spec={spec} error={generate.error} onFixed={() => generate.reset()} />
       </form>
       {generate.status === 'success' && generate.data ? (

@@ -363,6 +363,95 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     expect(patch?.headers['idempotency-key']).toBeTruthy();
   });
 
+  it('SPK-FIX-002 / SPK-FIX-005: a division with generated, never published games offers to replace them, and the second run says so', async () => {
+    const user = userEvent.setup();
+    const refused = fail(409, 'RESOURCE_CONFLICT', 'choose_another_time', {
+      message:
+        'The division already has 6 generated fixtures that were never published. Replace them, or cancel them first.',
+      details: {
+        code: 'DIVISION_HAS_FIXTURES',
+        divisionId: ID.division,
+        replaceable: true,
+        unpublishedCount: 6,
+        scheduledCount: 0,
+      },
+    });
+    const accepted = created(
+      solverRun({ dryRun: false, scheduleDraftId: ID.draft, fixtureIds: [ID.fixture] }),
+    );
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': (request) => {
+          calls += 1;
+          const handler = calls === 1 ? refused : accepted;
+          return typeof handler === 'function'
+            ? handler(request)
+            : new Response(JSON.stringify(handler.body), {
+                status: handler.status,
+                headers: { 'content-type': 'application/json' },
+              });
+        },
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByLabelText(/^Check only/));
+    await user.click(screen.getByRole('button', { name: 'Generate fixtures and a draft' }));
+    expect(
+      await screen.findByText(/The 6 generated games of this division were never published/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Replace the unpublished schedule' }));
+    expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
+    const posts = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(posts.map((r) => r.body)).toEqual([
+      { dryRun: false },
+      { dryRun: false, replaceUnpublished: true },
+    ]);
+    expect(posts[0]?.headers['idempotency-key']).not.toBe(posts[1]?.headers['idempotency-key']);
+  });
+
+  it('SPK-FIX-005: a division whose games were published offers no replacement, only the way to its games', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': fail(
+          409,
+          'RESOURCE_CONFLICT',
+          'choose_another_time',
+          {
+            message: 'The division already has games that were published.',
+            details: {
+              code: 'DIVISION_HAS_FIXTURES',
+              divisionId: ID.division,
+              replaceable: false,
+              unpublishedCount: 0,
+              scheduledCount: 6,
+            },
+          },
+        ),
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByLabelText(/^Check only/));
+    await user.click(screen.getByRole('button', { name: 'Generate fixtures and a draft' }));
+    expect(await screen.findByText(/6 games of this division were published/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Replace the unpublished schedule' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "the season's games" })).toHaveAttribute(
+      'href',
+      `/leagues/seasons/${ID.season}/fixtures`,
+    );
+  });
+
+  it('SPK-FIX-001 / SPK-SCHED-002: a run says how many start times the calendar already holds', async () => {
+    const run = solverRun();
+    await generate({ ...run, explanation: { ...run.explanation, occupiedStartTimes: 4 } });
+    expect(screen.getByText('4 left out (other bookings, games or closures)')).toBeInTheDocument();
+  });
+
   it('disables generation offline and says it needs a connection (offline state)', async () => {
     const app = createTestApp({ routes: specRoutes });
     render(app.at(`/leagues/fixture-specifications/${ID.spec}`));

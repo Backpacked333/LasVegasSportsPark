@@ -754,6 +754,13 @@ export class FixturesService implements FixturePort {
       .limit(query.limit + 1);
     if (query.divisionId) q = q.where('division_id', '=', query.divisionId);
     if (query.status) q = q.where('status', '=', query.status);
+    else {
+      // SPK-FIX-002: a generated game that was replaced before it ever had a time is no game of
+      // the season; it is listed only when canceled games are asked for.
+      q = q.where((eb) =>
+        eb.or([eb('status', '<>', 'canceled'), eb('first_scheduled_start', 'is not', null)]),
+      );
+    }
     if (query.teamEntryId) {
       const teamEntryId = query.teamEntryId;
       q = q.where((eb) =>
@@ -1113,6 +1120,50 @@ export class FixturesService implements FixturePort {
       });
     }
     return toFixtureSummary(updated);
+  }
+
+  /**
+   * SPK-FIX-002, SPK-FIX-005: cancels generated games nobody was told about, inside the caller's
+   * transaction (a new generation run that replaces them; the caller has authorized it). A fixture
+   * that ever had a time, or whose state changed meanwhile, refuses the whole command.
+   */
+  async cancelNeverScheduled(
+    trx: Trx,
+    principal: Principal,
+    fixtureIds: readonly string[],
+    reason: string,
+    correlationId: string | null,
+    operationId: string | null,
+  ): Promise<void> {
+    const organizationId = organizationOf(principal);
+    for (const id of [...fixtureIds].sort()) {
+      const fixture = await this.loadFixture(trx, organizationId, id, { forUpdate: true });
+      if (!fixture) throw errors.notFound('fixture', id);
+      if (fixture.first_scheduled_start !== null || fixture.scheduling_event_id !== null) {
+        throw errors.invalidTransition('Fixture', fixture.status, 'replace');
+      }
+      const updated = await trx
+        .updateTable('fixtures')
+        .set({
+          status: FixtureMachine.next(fixture.status, 'cancel'),
+          revision: fixture.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .where('revision', '=', fixture.revision)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.recordChange(
+        trx,
+        principal,
+        fixture,
+        updated,
+        'canceled',
+        reason,
+        correlationId,
+        operationId,
+      );
+    }
   }
 
   // -------------------------------------------------------------------------------------------

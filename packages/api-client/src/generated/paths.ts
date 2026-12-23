@@ -70210,6 +70210,7 @@ export type components = {
             expectedRevision?: number;
             policyReferences?: string[];
             reason?: string;
+            replaceUnpublished?: boolean;
             searchSettings?: components["schemas"]["SearchSettings"];
         };
         GenerateMessageScheduleRequest: {
@@ -76497,6 +76498,7 @@ export type components = {
                 peakConcurrentOfficials: number | null;
             }[];
             hardViolations: components["schemas"]["ConstraintViolation"][];
+            occupiedStartTimes?: number;
             preferenceScores: components["schemas"]["PreferenceScore"][];
             /** @enum {string} */
             stoppedBy: "exhausted" | "candidate_limit" | "time_limit" | "proof";

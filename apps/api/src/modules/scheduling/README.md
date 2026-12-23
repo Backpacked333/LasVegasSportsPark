@@ -384,6 +384,11 @@ Verified by `__tests__/timeline-commands.spec.ts`.
   services are never imported. **Not composed here:** fixture readiness, which is
   `ReadinessService` (competition depends on scheduling); the staff UI reads
   `GET /v1/fixtures/{id}/readiness` with the returned fixture id.
+- **Occupied time** (`SpaceOccupancyService.occupiedIntervals`, `scheduling.read_schedule`): what
+  the calendar holds on a set of spaces in a window, by conflict unit: active reservations with
+  their turnover and owning record, live slot holds, active closures. For a module that plans many
+  games at once (the fixture generator); publication still detects every conflict. **Verified**
+  (`__tests__/space-occupancy.spec.ts`).
 - **Window counts** (`ScheduleInsightsService.windowSummary`, `scheduling.read_schedule`):
   activities by status, kind and sport and active/pending closures overlapping a window; used by
   facilities' `GET /v1/facilities/{id}/day-summary`.

@@ -25455,6 +25455,9 @@
             "type": "boolean",
             "default": false
           },
+          "replaceUnpublished": {
+            "type": "boolean"
+          },
           "draftName": {
             "type": "string",
             "minLength": 1,
@@ -25767,6 +25770,9 @@
           },
           "summary": {
             "type": "string"
+          },
+          "occupiedStartTimes": {
+            "type": "integer"
           },
           "dailyDemand": {
             "type": "array",

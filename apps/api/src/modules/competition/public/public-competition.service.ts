@@ -186,6 +186,10 @@ export class PublicCompetitionService {
       .selectAll()
       .where('organization_id', '=', organization.id)
       .where('season_id', '=', season.id)
+      // A generated game that was replaced before it was ever given a time is no canceled game.
+      .where((eb) =>
+        eb.or([eb('status', '<>', 'canceled'), eb('first_scheduled_start', 'is not', null)]),
+      )
       .orderBy('scheduled_start')
       .orderBy('round')
       .orderBy('id')

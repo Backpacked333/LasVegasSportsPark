@@ -282,6 +282,11 @@ export interface FixturesTable {
   scheduling_event_id: string | null;
   scheduled_start: NullableTimestamp;
   scheduled_end: NullableTimestamp;
+  /**
+   * Migration 0468: the first time the fixture was ever given, kept by a trigger; null exactly
+   * while no time was ever set (a generated game nobody was told about).
+   */
+  first_scheduled_start: ColumnType<Date | null, undefined, undefined>;
   status: Generated<FixtureStatus>;
   notes: string | null;
   /** CMP-04 (migration 0455): the venue copied from the scheduling event; null until it changes. */

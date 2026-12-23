@@ -172,7 +172,7 @@ Part 2 (contracts in `packages/contracts/src/api/competition-matches.ts`):
 | POST/GET | `/seasons/{id}/bracket-nodes`, POST `/bracket-nodes/{id}/publish` | manage: league administration; read: staff see all nodes, customers published ones                                                                                                                                                                                                                                                                                                   |
 | POST     | `/divisions/{id}/fixture-specifications`                          | league administration (`competition.manage_fixture_specifications`); 400 for a specification error (dates outside the season, games per team ≠ (teams − 1) × frequency, a team preference without its approved entry or times, an unapproved convenience preference)                                                                                                                 |
 | GET      | `/fixture-specifications/{id}`, `/solver-runs/{id}`               | league administration                                                                                                                                                                                                                                                                                                                                                                |
-| POST     | `/fixture-specifications/{id}/generate`                           | league administration (`competition.generate_fixtures`): records a solver run; unless `dryRun`, creates the fixtures (obligations, byes included) and opens the scheduled games as a scheduling draft (SPK-FIX-005); fixtures, run, draft and `operation` commit in one transaction                                                                                                  |
+| POST     | `/fixture-specifications/{id}/generate`                           | league administration (`competition.generate_fixtures`): records a solver run; unless `dryRun`, creates the fixtures (obligations, byes included) and opens the scheduled games as a scheduling draft (SPK-FIX-005); `replaceUnpublished` lets it replace generated games that were never published; fixtures, run, draft and `operation` commit in one transaction                  |
 | GET      | `/fixtures/{id}/readiness`                                        | whoever may read the fixture (`competition.read_readiness`)                                                                                                                                                                                                                                                                                                                          |
 | POST/GET | `/fixtures/{id}/disputes`, `/disputes/{id}`                       | submit: the captain of a competing entry (team role) or league administration, inside the protest window; read: league administration, support, the submitting captain                                                                                                                                                                                                               |
 | POST     | `/disputes/{id}/decide`                                           | league administration: review, decide (decision, publication consequence, reason) or withdraw (reason required, as on the submitter's `/withdraw`; §4.9)                                                                                                                                                                                                                             |
@@ -387,6 +387,19 @@ identifiers only.
   (R4-REPLAY-IDEMPOTENCY-01, §4.12; **Verified**, `__tests__/fixture-generation.spec.ts`). The
   completeness validator reports missing, duplicate and excess games, unscheduled games, opponent
   frequency, invalid byes and playoff requirements with remaining obligations (SPK-FIX-002).
+  A division that already has live games is refused (`RESOURCE_CONFLICT`, details code
+  `DIVISION_HAS_FIXTURES` with `replaceable`, `unpublishedCount`, `scheduledCount`). When all of
+  them came from earlier runs, never had a time (`fixtures.first_scheduled_start`, migration 0468,
+  kept by a trigger) and are in no published draft, a run with `replaceUnpublished` that found a
+  schedule discards their open draft and cancels them in its own transaction, so the division keeps
+  one live set; a run that finds nothing replaces nothing. A canceled game that never had a time is
+  left out of the season list (unless canceled games are asked for) and of the public page. Start
+  times the calendar already holds are no candidates: before the transaction the run reads
+  scheduling's `SpaceOccupancyService` (events of any kind with their turnover, live slot holds,
+  active closures, by conflict unit; the division's own games left out) and reports the number as
+  `explanation.occupiedStartTimes`. A booking made after that read is caught by the draft's own
+  conflict check. Opening hours are not read: the allowed start times are the manager's
+  (**Verified**, `__tests__/fixture-regeneration.spec.ts`, also on PostgreSQL).
   SPK-AT-010 is verified with five teams in a double round robin: 20 games, 10 bye records (two
   per team, one per cycle), complete.
 - **Readiness** (`services/readiness.service.ts`, SPK-READY-001..004): derived on every read from
