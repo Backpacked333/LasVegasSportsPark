@@ -9,7 +9,8 @@
  *   The API keeps one registration per token, and moves it when another account registers it.
  * - Signing out stops it: the registration is ended while the session still works, and this
  *   install is told to forget its token, which also covers signing out with no connection and a
- *   session that ended by itself. A phone nobody is signed in on shows no notices.
+ *   session that ended by itself. A phone nobody is signed in on shows no notices. Turning
+ *   notices off tells the phone the same way.
  * - A notice that arrives while the app is open refreshes the inbox and its badge.
  */
 import { ApiError, type Schema } from '@sportspark/api-client';
@@ -247,7 +248,11 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const turnOff = useCallback(async () => {
     setBusy(true);
     try {
-      await inTurn(() => end('Turned off in the app'));
+      await inTurn(async () => {
+        await end('Turned off in the app');
+        // Also when this start has no registration to end: an earlier one may still be there.
+        await push?.forget();
+      });
       choose(false);
       setDevice(null);
       setFailure(null);
@@ -255,7 +260,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
     } finally {
       setBusy(false);
     }
-  }, [inTurn, end, choose, queryClient]);
+  }, [push, inTurn, end, choose, queryClient]);
 
   const decline = useCallback(() => choose(false), [choose]);
 

@@ -213,6 +213,44 @@ describe('ending it (SPK-IAM-006, §4.14)', () => {
     expect(sent(registrations)).toHaveLength(0);
   });
 
+  it('turning it off stops the phone too, when this start never got a registration to end', async () => {
+    // An earlier start registered this phone; now the API does not answer, so nothing says which
+    // registration it was. "Off" still has to mean that nothing arrives here any more.
+    const fake = new FakePush('granted');
+    const { app, sent } = mount({
+      push: fake,
+      pushChoice: ON,
+      routes: {
+        'POST /me/push-devices': () =>
+          apiError(500, 'INTERNAL_ERROR', { nextAction: 'retry_later' }),
+      },
+    });
+    await waitFor(() => expect(push.failure?.error).toBeInstanceOf(ApiError));
+    await act(() => push.turnOff());
+    expect(fake.forgotten).toBe(1);
+    expect(sent(revocations)).toHaveLength(0);
+    expect(app.pushChoiceStore.read()).toEqual({ ...ON, on: false });
+  });
+
+  it('turning it off keeps it on, and says so, when the API could not be told', async () => {
+    const fake = new FakePush('granted');
+    const { app } = mount({
+      push: fake,
+      pushChoice: ON,
+      routes: {
+        'POST /me/push-devices/{id}/revoke': () =>
+          apiError(500, 'INTERNAL_ERROR', { nextAction: 'retry_later' }),
+      },
+    });
+    await waitFor(() => expect(push.device?.id).toBe(DEVICE));
+    let refused: unknown;
+    await act(() => push.turnOff().catch((error: unknown) => void (refused = error)));
+    expect(refused).toBeInstanceOf(ApiError);
+    expect(fake.forgotten).toBe(0);
+    expect(app.pushChoiceStore.read()).toEqual(ON);
+    expect(push.device?.id).toBe(DEVICE);
+  });
+
   it('turning it off here ends the registration and is remembered; one changed elsewhere is read again', async () => {
     let calls = 0;
     const { app, sent } = mount({

@@ -107,6 +107,8 @@ export function createExpoPush(
     async forget() {
       try {
         const n = await module();
+        // The notices still showing are somebody's: the next person to hold the phone reads none.
+        await n.dismissAllNotificationsAsync().catch(() => undefined);
         // First, or the library would hand the phone's next token to the push service by itself.
         await n.setAutoServerRegistrationEnabledAsync(false);
         await n.unregisterForNotificationsAsync();

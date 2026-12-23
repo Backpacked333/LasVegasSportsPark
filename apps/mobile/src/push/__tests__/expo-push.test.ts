@@ -30,6 +30,7 @@ function fakeModule(over: Record<string, unknown> = {}) {
       async (on: boolean) => void calls.push(`auto ${on}`),
     ),
     unregisterForNotificationsAsync: jest.fn(async () => void calls.push('unregister')),
+    dismissAllNotificationsAsync: jest.fn(async () => void calls.push('dismiss')),
     addPushTokenListener: listen('token'),
     addNotificationReceivedListener: listen('received'),
     addNotificationResponseReceivedListener: listen('opened'),
@@ -99,10 +100,10 @@ describe('token (§4.14)', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it('is forgotten for good: the library stops renewing it before the phone drops it', async () => {
+  it('is forgotten for good: the notices still showing go, and the library stops renewing it before the phone drops it', async () => {
     const fake = fakeModule();
     await create(fake).forget();
-    expect(fake.calls).toEqual(['auto false', 'unregister']);
+    expect(fake.calls).toEqual(['dismiss', 'auto false', 'unregister']);
   });
 });
 
