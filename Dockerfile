@@ -4,6 +4,8 @@
 #   api     node dist/main.js     (default command; listens on PORT, default 3000)
 #   worker  node dist/worker.js   (outbox, inbox, background workers, periodic jobs)
 #   migrate node /app/packages/db/dist/cli/migrate.js [--status | --dry-run]
+#   setup   node dist/cli/bootstrap.js --help   (once, after the first migrate: the organization,
+#           its facility and the first administrator; docs/runbooks/first-run-setup.md)
 # Hosting is pending DEC-021; the image is host-agnostic and configured only by environment
 # variables (apps/api/src/kernel/config.ts, docs/deploy/production.md).
 # The build it reports (§5.8 rollback evidence, §6.8 item 11): pass --build-arg SOURCE_COMMIT=<sha>

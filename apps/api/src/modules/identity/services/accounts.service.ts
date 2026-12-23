@@ -24,6 +24,7 @@ import {
   type AppConfig,
   type Clock,
   type IdentityProviderPort,
+  type Trx,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -135,6 +136,42 @@ export class AccountsService {
         .executeTakeFirstOrThrow();
       return toAccount(row);
     });
+  }
+
+  /**
+   * The account a provider identity signs in to, in any organization and any status, or null
+   * (SPK-IAM-002; first-run setup reads it before it links an administrator). An in-process
+   * lookup for a caller that authorized itself, not an authorization.
+   */
+  async findByIdentity(
+    trx: Trx,
+    identity: { issuer: string; subject: string },
+  ): Promise<(Account & { organizationId: string }) | null> {
+    const row = await trx
+      .selectFrom('accounts')
+      .selectAll()
+      .where('issuer', '=', identity.issuer)
+      .where('subject', '=', identity.subject)
+      .executeTakeFirst();
+    return row ? { ...toAccount(row), organizationId: row.organization_id } : null;
+  }
+
+  /** The accounts linked to these people (same rules as `findByIdentity`), oldest first. */
+  async listForPeople(
+    trx: Trx,
+    organizationId: string,
+    personIds: readonly string[],
+  ): Promise<Account[]> {
+    if (personIds.length === 0) return [];
+    const rows = await trx
+      .selectFrom('accounts')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('person_id', 'in', [...new Set(personIds)])
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute();
+    return rows.map(toAccount);
   }
 
   /**

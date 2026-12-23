@@ -21,6 +21,7 @@ import {
   AuthorizationService,
   UnitOfWork,
   executorFor,
+  type Trx,
 } from '../../../kernel';
 import { DATABASE } from '../../../kernel/tokens';
 import type {
@@ -345,6 +346,22 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
   /** EventSchedulingPort.importEvent (SCH-04, IF-31, IF-40): `EventImportService.importEvent`. */
   async importEvent(principal: Principal, input: ImportEventInput): Promise<Event> {
     return this.imports.importEvent(principal, input);
+  }
+
+  /**
+   * Whether anything was ever scheduled at the facility, canceled and draft events included
+   * (SPK-SCHED-008: its time zone is fixed from then on). An in-process lookup for a caller that
+   * authorized itself, not an authorization.
+   */
+  async facilityHasEvents(trx: Trx, organizationId: string, facilityId: string): Promise<boolean> {
+    const row = await trx
+      .selectFrom('events')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('facility_id', '=', facilityId)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** Staff in scope, a committed participant (self) or a guardian with view permission; otherwise not found (§4.10). */

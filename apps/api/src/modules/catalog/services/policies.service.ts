@@ -354,7 +354,7 @@ export class PoliciesService implements PolicyPort {
       organizationId,
     });
     const cursor = decodeCursor(query.cursor, Cursor);
-    let q = this.db
+    let q = executorFor(this.db)
       .selectFrom('policy_versions')
       .selectAll()
       .where('organization_id', '=', organizationId)

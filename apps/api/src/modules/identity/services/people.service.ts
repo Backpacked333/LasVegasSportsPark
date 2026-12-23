@@ -386,6 +386,30 @@ export class PeopleService implements PersonDirectoryPort {
   }
 
   /**
+   * Which of these people hold this email address, verified or not, compared without case (first-run
+   * setup recognizes the administrator it created before). An in-process lookup for a caller that
+   * authorized itself, not an authorization.
+   */
+  async peopleWithEmail(
+    trx: Trx,
+    organizationId: string,
+    personIds: readonly string[],
+    email: string,
+  ): Promise<string[]> {
+    if (personIds.length === 0) return [];
+    const rows = await trx
+      .selectFrom('contact_points')
+      .select('person_id')
+      .distinct()
+      .where('organization_id', '=', organizationId)
+      .where('person_id', 'in', [...new Set(personIds)])
+      .where('kind', '=', 'email')
+      .where(sql<boolean>`lower(value) = lower(${email})`)
+      .execute();
+    return rows.map((r) => r.person_id);
+  }
+
+  /**
    * POST /v1/people/{id}/contact-points (SPK-IAM-001). The answer echoes only the contact point the
    * caller sent (its own value, as normalized), so a `register`-only holder learns nothing it may
    * not read (SPK-IAM-003).

@@ -130,6 +130,22 @@ jobs:
         run: |
           docker run --rm --network host -e DATABASE_URL "$IMAGE" node /app/packages/db/dist/cli/migrate.js
           docker run --rm --network host -e DATABASE_URL "$IMAGE" node /app/packages/db/dist/cli/migrate.js --status
+      - name: First-run setup works on the empty production database, twice (spec §2.1, §4.14)
+        run: |
+          setup() {
+            docker run --rm --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
+              -e AUTH_JWKS_URL=https://identity.example.test/jwks.json -e AUTH_ISSUER=https://identity.example.test \
+              -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
+              -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
+              -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
+              "$IMAGE" node dist/cli/bootstrap.js --org-slug example-park --org-name "Example Park" --currency USD \
+              --facility-slug main --facility-name "Example Park" --timezone America/Los_Angeles \
+              --admin-given-name Alex --admin-family-name Rivera --admin-email alex@example.test \
+              --admin-subject ci-admin "$@"
+          }
+          setup --dry-run | tee dry.txt && grep -q 'Dry run: nothing was changed' dry.txt
+          setup | tee first.txt && grep -q '^Created .*Administrator' first.txt
+          setup | tee second.txt && ! grep -q '^Created' second.txt
       - name: The API serves in production mode and drains on SIGTERM (spec §5.11)
         run: |
           docker run -d --name api --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
