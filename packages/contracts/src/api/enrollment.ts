@@ -608,8 +608,9 @@ export const BasketSchema = z
     /**
      * SPK-REG-006, SPK-PAY-012: the latest reservation to pay at the front desk; null when the
      * basket was never reserved that way. While it is `waiting`, `holdExpiresAt` is its `payBy`.
+     * Always sent; optional only so clients built on the earlier contract keep compiling.
      */
-    deskReservation: DeskReservationSchema.nullable(),
+    deskReservation: DeskReservationSchema.nullable().optional(),
     revision: Revision,
     createdAt: Instant,
     updatedAt: Instant,

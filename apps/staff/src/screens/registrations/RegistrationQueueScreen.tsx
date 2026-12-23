@@ -248,6 +248,9 @@ export function RegistrationQueueScreen() {
       </div>
       <nav className="sched-more tri-more" aria-label="Registrations and waitlists">
         <span className="caption">More:</span>
+        <Link to="/registrations/waiting-to-pay">
+          <Icon name="schedule" size={16} /> Waiting to pay
+        </Link>
         <Link to="/registrations/assisted">
           <Icon name="person_add" size={16} /> Register someone at the desk
         </Link>

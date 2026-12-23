@@ -31897,7 +31897,6 @@
           "lastOperationId",
           "lines",
           "holds",
-          "deskReservation",
           "revision",
           "createdAt",
           "updatedAt"

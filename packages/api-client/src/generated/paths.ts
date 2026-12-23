@@ -66017,7 +66017,7 @@ export type components = {
             createdAt: string;
             createdBy: components["schemas"]["RegistrationActorSnapshot"];
             currency: string | null;
-            deskReservation: components["schemas"]["DeskReservation"] | null;
+            deskReservation?: components["schemas"]["DeskReservation"] | null;
             fulfillmentMode: components["schemas"]["FulfillmentMode"];
             /** Format: date-time */
             holdExpiresAt: string | null;

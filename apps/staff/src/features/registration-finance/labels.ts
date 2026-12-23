@@ -341,7 +341,7 @@ export const LEDGER_ACCOUNT: Record<Schema<'LedgerAccount'>, string> = {
 export const TENDER_KIND: Record<Schema<'CashTenderKind'>, string> = {
   cash: 'Cash',
   check: 'Check',
-  external_terminal: 'External terminal',
+  external_terminal: 'Card on our own terminal',
 };
 
 /** Order payment state (SPK-PAY-002); `awaiting_payment` never reads as paid. */

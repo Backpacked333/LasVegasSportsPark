@@ -122,7 +122,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     );
   });
 
-  it('SPK-PAY-002: prices the held basket, records cash with evidence and links the enrollment', async () => {
+  it('SPK-PAY-002: prices the held basket, records a terminal payment with its slip number and links the enrollment', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
@@ -151,15 +151,22 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
 
     const pay = screen.getByRole('form', { name: 'Take payment' });
-    await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'provider');
-    expectDecisions(pay, 'DEC-019');
+    // The kind is never assumed, and a card through a payment provider is not offered.
+    const method = within(pay).getByLabelText(/^Payment method/);
     expect(
-      within(pay).getByRole('button', { name: 'Record payment and check out' }),
-    ).toBeDisabled();
-    await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
-    expectDecisions(pay, 'DEC-009');
+      within(method)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Choose how it was paid', 'Cash', 'Check', 'Card on our own terminal']);
+    await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
+    expect(within(pay).getByText('Choose how the money was taken.')).toBeInTheDocument();
+    await user.selectOptions(method, 'external_terminal');
     await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
-    await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
+    // A terminal payment is found again by its slip number, so it is required.
+    await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
+    expect(within(pay).getByText('Enter the number on the terminal slip.')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/registration-checkouts')).toBe(false);
+    await user.type(within(pay).getByLabelText(/^Terminal slip number/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
     expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
@@ -170,7 +177,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       authorizeFutureInstallments: false,
       payment: {
         method: 'cash',
-        tenderKind: 'cash',
+        tenderKind: 'external_terminal',
         facilityId: FACILITY_A,
         evidence: { reference: 'SLIP-0042' },
       },
@@ -287,7 +294,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     const pay = await screen.findByRole('form', { name: 'Take payment' });
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
     await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
-    await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
+    await user.type(within(pay).getByLabelText(/^Receipt number/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
     expect(await screen.findByText('Quote expired')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Get a new price' }));

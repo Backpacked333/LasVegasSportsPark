@@ -25,6 +25,7 @@ import { AssistedRegistrationScreen } from '../../screens/registrations/Assisted
 import { EnrollmentChangeScreen } from '../../screens/registrations/EnrollmentChangeScreen';
 import { EnrollmentsScreen } from '../../screens/registrations/EnrollmentsScreen';
 import { RegistrationQueueScreen } from '../../screens/registrations/RegistrationQueueScreen';
+import { WaitingToPayScreen } from '../../screens/registrations/WaitingToPayScreen';
 import { WaitlistScreen } from '../../screens/registrations/WaitlistScreen';
 import {
   RefundRequestScreen,
@@ -40,6 +41,7 @@ const ROUTES: readonly [path: string, element: ReactElement][] = [
   ['/programs/offerings/:offeringId/uniforms', <OfferingUniformsScreen />],
   ['/registrations', <RegistrationQueueScreen />],
   ['/registrations/queue', <RegistrationQueueScreen />],
+  ['/registrations/waiting-to-pay', <WaitingToPayScreen />],
   ['/registrations/assisted', <AssistedRegistrationScreen />],
   ['/registrations/assisted/:basketId', <AssistedRegistrationScreen />],
   ['/registrations/waitlists', <WaitlistScreen />],

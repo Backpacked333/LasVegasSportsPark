@@ -110,6 +110,14 @@ export function EnrollmentsScreen() {
                       </span>
                     </div>
                     <StatusBadge {...ENROLLMENT_STATUS[enrollment.status]} />
+                    {enrollment.status === 'pending' && enrollment.basketId ? (
+                      <Link
+                        className="button button-secondary button-sm"
+                        to={`/registrations/assisted/${enrollment.basketId}`}
+                      >
+                        Take payment
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>
