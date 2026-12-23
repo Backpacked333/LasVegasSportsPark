@@ -2,6 +2,7 @@
  * Staff S 4c household record (SPK-IAM-001, SPK-SUPPORT-001, §4.10, §4.14) and S 4a front desk
  * sale with the family chosen (SPK-PAY-009, SPK-PAY-012, money never optimistic).
  */
+import { cashTender } from '../../../../features/registration-finance/__tests__/fixtures';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -92,7 +93,10 @@ function routes() {
   const me = staffMe([FACILITY_A]);
   return {
     'GET /me': me,
-    'GET /me/permissions': mePermissions({ actions: ['identity.read_care_notes'] }),
+    'GET /me/permissions': mePermissions({
+      actions: ['identity.read_care_notes', 'finance.record_tender'],
+      enabled: ['point_of_sale'],
+    }),
     'GET /households/{id}': {
       status: 200,
       body: {
@@ -302,7 +306,10 @@ function routes() {
     'GET /pos-products': { status: 200, body: { items: [], nextCursor: null } },
     'GET /pos-registers': { status: 200, body: { items: [], nextCursor: null } },
     'POST /credits/{id}/redeem': { status: 201, body: { id: CREDIT } },
-    'POST /cash-tenders': { status: 201, body: { id: 't' } },
+    'POST /cash-tenders': {
+      status: 201,
+      body: cashTender({ amountMinor: 1_500, payerPersonId: DANA, tenderKind: 'cash' }),
+    },
   } as NonNullable<Parameters<typeof createTestApp>[0]>['routes'];
 }
 
@@ -355,12 +362,10 @@ describe('S 4a front desk sale', () => {
     expect(within(cart).getByText('Family credit')).toBeInTheDocument();
     expect(within(cart).getByText('−$25.00')).toBeInTheDocument();
     expect(screen.getByText('$15.00')).toBeInTheDocument();
-    // A fee cannot go on a card from the desk.
-    expect(screen.getByRole('button', { name: 'Charge card · $15.00' })).toBeDisabled();
-    expect(
-      screen.getByText('Fees are taken by cash or the card terminal at the desk.'),
-    ).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Cash' }));
+    // A fee cannot go on a card from the desk, so that is not offered.
+    expect(screen.queryByRole('button', { name: /^Charge card/ })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Cash' }));
+    await user.click(screen.getByRole('button', { name: 'Record the payment · $15.00' }));
     expect(await screen.findByText('Paid $15.00 by cash')).toBeInTheDocument();
     const posts = app.fake.requests.filter((r) => r.method === 'POST');
     expect(posts.map((r) => r.route)).toEqual(['/credits/{id}/redeem', '/cash-tenders']);
@@ -409,11 +414,14 @@ describe('S 4a front desk sale', () => {
     const league = await screen.findByRole('button', { name: /Spring league fee/ });
     expect(league).toHaveTextContent('Maya');
     expect(screen.getByRole('button', { name: /instalment 2 of 3/ })).toBeInTheDocument();
+    // SPK-PAY-004: a child by what they owe, an adult by everything they may pay for.
     expect(
       app.fake.requests
         .filter((r) => r.route === '/obligations')
-        .map((r) => r.query['debtorPersonId'])
-        .sort(),
-    ).toEqual([DANA, MAYA].sort());
+        .map((r) => [r.query['debtorPersonId'], r.query['payablePersonId'], r.query['status']]),
+    ).toEqual([
+      [undefined, DANA, 'open'],
+      [MAYA, undefined, 'open'],
+    ]);
   });
 });

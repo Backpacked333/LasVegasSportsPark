@@ -43,21 +43,11 @@ const POS_LINKS = [
 
 export function PointOfSaleScreen() {
   const headingId = `package-g-${POINT_OF_SALE.slug}`;
-  // Staff S 4a: the front desk sale is a tablet screen of its own (no page header or tabs),
-  // behind the same capability switch.
+  // Staff S 4a: the front desk sale is a tablet screen of its own (no page header or tabs). It is
+  // not behind the switch: the desk takes fees whether or not anything is sold (SPK-PAY-012), and
+  // the page leaves out the items and the register while selling is turned off.
   const desk = useMatch(`${POS_PATHS.base}/desk`);
-  if (desk) {
-    return (
-      <CapabilityGate
-        capability={POINT_OF_SALE.capability}
-        subject={POINT_OF_SALE.title}
-        whenOff="notice"
-        stillAvailable="Fees can still be paid by the family in their app."
-      >
-        <DeskSalePage />
-      </CapabilityGate>
-    );
-  }
+  if (desk) return <DeskSalePage />;
   return (
     <section aria-labelledby={headingId} data-testid={headingId} className="pg-screen pos-screen">
       <PageHeader
