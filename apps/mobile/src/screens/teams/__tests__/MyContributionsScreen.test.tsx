@@ -115,8 +115,9 @@ describe('SCR-C-25 MyContributionsScreen', () => {
         name: 'Fall 2026 team fee, Your share: $75.00, Payment outcome being confirmed. Do not pay again.',
       }),
     ).toBeOnTheScreen();
+    // Whose share it is comes from a read of its own.
     expect(
-      screen.getByRole('button', {
+      await screen.findByRole('button', {
         name: "Fall 2026 team fee, Sam's share: $50.00, Paid on Oct 23, 2026",
       }),
     ).toBeOnTheScreen();
