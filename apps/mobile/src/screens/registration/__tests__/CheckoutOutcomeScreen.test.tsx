@@ -278,8 +278,11 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
       }),
     });
     expect((await screen.findAllByLabelText('Payment processing')).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText('Request status: Processing')).toBeOnTheScreen();
-    expect(screen.getAllByLabelText(/Waiting for the payment outcome$/).length).toBeGreaterThan(0);
+    // The request and the lines are reads of their own: they may arrive after the payment's status.
+    expect(await screen.findByLabelText('Request status: Processing')).toBeOnTheScreen();
+    expect(
+      (await screen.findAllByLabelText(/Waiting for the payment outcome$/)).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/Confirmed/)).toBeNull();
 
     current = checkout();
