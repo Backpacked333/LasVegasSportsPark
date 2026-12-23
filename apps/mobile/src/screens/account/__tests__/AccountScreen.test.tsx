@@ -6,8 +6,10 @@
 import type { FakeHandler } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react-native';
 import { fireEvent, renderRouter, screen as routerScreen } from 'expo-router/testing-library';
+import { useEffect } from 'react';
 import { RootNavigator } from '../../../navigation/RootNavigator';
 import { basket, IDS, line } from '../../../features/registration/testing/fixtures';
+import { useApp } from '../../../providers/AppProviders';
 import { createTestApp } from '../../../testing/test-app';
 import { AccountScreen } from '../AccountScreen';
 import { apiError, CHILD, me, namesRoute, ok, page, person } from './fixtures';
@@ -99,6 +101,32 @@ describe('SCR-C-30 AccountScreen', () => {
     expect(screen.queryByLabelText(/Account deletion/)).toBeNull();
     expect(screen.queryByText(/DEC-059/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+  });
+
+  it('SPK-UX-008: signing out says it is under way while the API is still being told', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({})),
+        'GET /me/registration-checkouts': page([]),
+        'GET /me/access-grants': page([]),
+      },
+    });
+    let told = () => undefined as void;
+    function Leaving() {
+      const { beforeSignOut } = useApp();
+      useEffect(
+        () => beforeSignOut(() => new Promise<void>((resolve) => (told = resolve))),
+        [beforeSignOut],
+      );
+      return <AccountScreen />;
+    }
+    render(<Leaving />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeBusy();
+    expect(await app.sessionStore.load()).not.toBeNull();
+    await act(async () => told());
+    await waitFor(async () => expect(await app.sessionStore.load()).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
   it('SPK-IAM-005: the Family row counts a person whose every grant is paused, as Family lists them, never "No family members yet"', async () => {

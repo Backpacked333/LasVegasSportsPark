@@ -47,7 +47,7 @@
  */
 import { presentationForError, type CapabilityId } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -379,7 +379,6 @@ function ProfileHeader({ me }: { me: MeData }) {
 
 function AccountHub({ me }: { me: MeData }) {
   const router = useRouter();
-  const { signOut } = useApp();
   const linked = me.person !== null;
   const held = useApiPages({
     path: '/me/access-grants',
@@ -434,9 +433,26 @@ function AccountHub({ me }: { me: MeData }) {
       </Group>
       <Group title="Help">{HELP_ROWS.map((r) => row(r))}</Group>
       <View style={styles.actions}>
-        <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
+        <SignOut />
       </View>
     </View>
+  );
+}
+
+/** Signing out tells the API first (this phone's notices end), so it can take a few seconds. */
+function SignOut() {
+  const { signOut } = useApp();
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <Button
+      label="Sign out"
+      variant="secondary"
+      busy={leaving}
+      onPress={() => {
+        setLeaving(true);
+        void signOut().finally(() => setLeaving(false));
+      }}
+    />
   );
 }
 
