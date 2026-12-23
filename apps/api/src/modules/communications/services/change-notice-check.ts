@@ -111,7 +111,7 @@ export class ChangeNoticeCheck implements ChangeNoticeCheckPort {
       return finding(
         'unknown',
         'change_notification_unknown',
-        `The fixture changed materially on ${context.changedAt.toISOString()} and has no current scheduling event; delivery of the change notice cannot be confirmed.`,
+        'The game was changed and has no date now; delivery of the change notice cannot be confirmed.',
       );
     }
     const notices = await db

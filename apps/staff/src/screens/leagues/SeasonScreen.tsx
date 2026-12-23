@@ -51,6 +51,33 @@ import { GameReadinessCard, SeasonStandingsCard } from './SeasonHome';
 type Season = Schema<'Season'>;
 type Division = Schema<'Division'>;
 
+const GAME_COUNT_LIMIT = 100;
+
+/**
+ * SPK-FIX-002: what the season still owes when it is completed: games on the calendar without a
+ * result, and games without a date. Null while nothing is owed or the reads did not answer.
+ */
+function useUnplayedGames(seasonId: string, enabled: boolean): string | null {
+  const read = (query: { status: 'scheduled' } | { needsDate: 'true' }) => ({
+    path: '/seasons/{id}/fixtures' as const,
+    request: { path: { id: seasonId }, query: { ...query, limit: GAME_COUNT_LIMIT } },
+    enabled,
+  });
+  const scheduled = useApiQuery(read({ status: 'scheduled' }));
+  const undated = useApiQuery(read({ needsDate: 'true' }));
+  const count = (
+    read: { items: unknown[]; nextCursor: string | null } | undefined,
+    what: string,
+  ) =>
+    read && read.items.length > 0
+      ? `${read.nextCursor ? 'More than ' : ''}${read.items.length} ${
+          read.items.length === 1 ? 'game has' : 'games have'
+        } no ${what}.`
+      : null;
+  const parts = [count(scheduled.data, 'official result'), count(undated.data, 'date')];
+  return parts.filter((part) => part !== null).join(' ') || null;
+}
+
 function SeasonLifecycle({ season }: { season: Season }) {
   const update = useApiCommand('patch', '/seasons/{id}', {
     invalidate: keys('/seasons', '/seasons/{id}'),
@@ -72,6 +99,7 @@ function SeasonLifecycle({ season }: { season: Season }) {
       })
       .catch(() => undefined);
   };
+  const unplayed = useUnplayedGames(season.id, confirming === 'completed');
   const transitions = SEASON_TRANSITIONS[season.status];
   const confirmLabel = transitions.find((t) => t.to === confirming)?.label;
   return (
@@ -89,7 +117,9 @@ function SeasonLifecycle({ season }: { season: Season }) {
       {confirming && confirmLabel ? (
         <ConfirmMove
           label={confirmLabel}
-          consequence={IRREVERSIBLE_MOVES[confirming] ?? ''}
+          consequence={[IRREVERSIBLE_MOVES[confirming], confirming === 'completed' && unplayed]
+            .filter(Boolean)
+            .join(' ')}
           reason={reason}
           onReason={setReason}
           busy={update.isProcessing}
@@ -183,7 +213,7 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
       <div className="card-body">
         <PendingNote decision={PENDING.divisionCombinations} />
         {creating && adds ? <DivisionForm season={season} isPublic={isPublic} /> : null}
-        {saved ? <SuccessNote>{`Division ${saved} saved`}</SuccessNote> : null}
+        {saved ? <SuccessNote>{`${saved} saved`}</SuccessNote> : null}
         <QueryBoundary
           query={divisions}
           label="divisions"

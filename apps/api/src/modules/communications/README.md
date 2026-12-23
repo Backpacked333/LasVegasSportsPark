@@ -364,6 +364,11 @@ with failure owner league manager), inbox handler `communications.delivery_recei
 `fake-messaging`). Periodic job `communications.compose_activity_reminders` (300 s, failure owner
 support). The events, handlers and job of message sequences are listed in their own section below.
 
+A game that lost its calendar event but is still to be played (its fixture is `postponed` or
+`unscheduled`) is announced as "Postponed: ..." and says that a new date will be told; only a game
+that was called off reads "Canceled: ..." (SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind
+`cancellation`.
+
 ## Policy defaults (proposed, pending operator decisions DEC-012, DEC-020, DEC-062)
 
 - Channel use is not yet approved by the operating team (SPK-COMMS-001). The mechanism exists; the

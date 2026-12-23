@@ -115,6 +115,8 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
     const free = await within(form).findByRole('group', { name: /^Free start times on/ });
     await user.click(within(free).getByRole('button', { name: '10:30 AM' }));
     await user.type(within(form).getByLabelText(/^Reason/), 'Rained off');
+    // a first date goes out without the reason
+    expect(within(form).queryByText('Both teams read this in their notice.')).toBeNull();
     await user.click(within(form).getByRole('button', { name: 'Save the date' }));
     expect(await screen.findByTestId('command-success')).toHaveTextContent(/Game set for/);
     expect(patchBody(app)).toEqual({
@@ -211,6 +213,8 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
     });
     render(app.at(`/leagues/fixtures/${ID.fixture}`));
     await user.click(await screen.findByRole('button', { name: 'Call off this game' }));
+    // SPK-COMMS-005: the notice of a published game carries the reason, so staff know who reads it
+    expect(screen.getByText('Both teams read this in their notice.')).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Reason/), 'Team withdrew');
     await user.click(screen.getByRole('button', { name: 'Call off the game' }));
     const reads = app.fake.requests.filter((r) => r.route === '/fixtures/{id}').length;

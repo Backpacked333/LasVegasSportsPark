@@ -14,6 +14,7 @@ import type {
   ImpactedEventRef,
   SchedulePublished,
 } from '../../scheduling';
+import { FIXTURE_PORT, type FixturePort } from '../../competition';
 import { SESSION_AUDIENCE_PORT, type SessionAudiencePort } from '../ports';
 import { noticeTitle, uniqueStrings } from '../communications.shared';
 import { CalendarEntriesService } from './calendar-entries.service';
@@ -36,7 +37,24 @@ export class ScheduleNotices {
     private readonly notifications: NotificationsService,
     private readonly entries: CalendarEntriesService,
     @Inject(SESSION_AUDIENCE_PORT) private readonly sessionAudience: SessionAudiencePort,
+    @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
   ) {}
+
+  /**
+   * SPK-FIX-002: a game that lost its event but is still to be played (postponed by the league, or
+   * its event called off in Schedule) waits for a new date; it is not a canceled game.
+   */
+  private async waitsForDate(
+    trx: Trx,
+    organizationId: string,
+    payload: EventChangedPayload,
+  ): Promise<boolean> {
+    if (payload.change !== 'canceled' || payload.sourceType !== 'fixture' || !payload.sourceId) {
+      return false;
+    }
+    const fixture = await this.fixtures.findFixture(organizationId, payload.sourceId, trx);
+    return fixture?.status === 'postponed' || fixture?.status === 'unscheduled';
+  }
 
   async onEventChanged(trx: Trx, event: DomainEvent<EventChangedPayload>): Promise<void> {
     // SPK-COMMS-005 / §4.12: a newer change of this event was already projected and noticed, and
@@ -61,7 +79,11 @@ export class ScheduleNotices {
       payload.commitments.filter((c) => c.partyType === 'team').map((c) => c.partyId),
     );
     if (subjectPersonIds.length === 0 && teamEntryIds.length === 0) return;
-    const text = describe(kind, payload);
+    const text = describe(
+      kind,
+      payload,
+      await this.waitsForDate(trx, event.organizationId, payload),
+    );
     await this.notifications.composeAndQueueIn(
       trx,
       systemPrincipal(event.organizationId, 'scheduling.notices'),
@@ -159,6 +181,7 @@ export function noticeKindFor(payload: EventChangedPayload): NotificationKindVal
 export function describe(
   kind: NotificationKindValue,
   payload: EventChangedPayload,
+  waitsForDate = false,
 ): { title: string; body: string } {
   const after = payload.after;
   const before = payload.before;
@@ -170,6 +193,12 @@ export function describe(
         body: `Was: ${when(before)} at ${where(before)}. Now: ${when(after)} at ${where(after)}.${answerAgain(payload)}${reasonSuffix(payload.reason)}`,
       };
     case 'cancellation':
+      if (waitsForDate) {
+        return {
+          title: noticeTitle('Postponed: ', name),
+          body: `${name} on ${when(before)} at ${where(before)} is postponed. You will be told when it has a new date.${reasonSuffix(payload.reason)}`,
+        };
+      }
       return {
         title: noticeTitle('Canceled: ', name),
         body: `${name} on ${when(before)} at ${where(before)} has been canceled.${reasonSuffix(payload.reason)}`,

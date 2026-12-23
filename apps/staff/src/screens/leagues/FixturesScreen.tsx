@@ -25,7 +25,12 @@ import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { AddGameForm } from './AddGameForm';
-import { SeasonReadinessStatus, SummaryReadinessBadge, useSeasonReadiness } from './Readiness';
+import {
+  SeasonReadinessStatus,
+  SummaryReadinessBadge,
+  nothingToPrepare,
+  useSeasonReadiness,
+} from './Readiness';
 import { Toolbar } from '../../ui/glass/GlassCard';
 
 type FixtureStatus = Schema<'FixtureStatus'>;
@@ -178,7 +183,9 @@ export function FixturesScreen() {
                           <StatusBadge tone={state.tone} label={state.label} />
                         </td>
                         <td>
-                          {fixture.awayEntryId ? (
+                          {nothingToPrepare(fixture.status) ? (
+                            <span className="caption">{nothingToPrepare(fixture.status)}</span>
+                          ) : fixture.awayEntryId ? (
                             <SummaryReadinessBadge
                               fixtureId={fixture.id}
                               scheduled={fixture.scheduledStart !== null}

@@ -5,7 +5,7 @@
  * allows are offered (the API's machine decides again); a played, forfeited or canceled game has
  * none. A clash is answered with what is in the way, and what was typed stays in the form. Moving,
  * postponing and calling off change a published game, so the teams are told by the schedule's own
- * notices; the reason goes to the audit record.
+ * notices, which carry the reason: the form says that both teams read it.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -58,7 +58,14 @@ export const FIXTURE_READS = keys(
   '/exceptions',
   '/events',
   '/resource-availability',
+  '/assignments',
+  '/assignment-requirements',
+  '/assignment-requirements/{id}/candidates',
+  '/reports/uncovered-assignments',
 );
+
+/** The notice of a published game that moves or leaves the calendar carries the reason. */
+const TEAMS_READ_REASON = 'Both teams read this in their notice.';
 
 /** What stands in the way of the chosen time, from the RESOURCE_CONFLICT answer (SPK-SCHED-002). */
 export function TimeConflicts({ error }: { error: ApiError | null }) {
@@ -159,7 +166,8 @@ function DateForm({
         facilityLocked={move === 'reschedule'}
       />
       <TextAreaField
-        label="Reason (kept in the audit record)"
+        label={move === 'schedule' ? 'Reason (kept in the audit record)' : 'Reason'}
+        hint={move === 'schedule' ? undefined : TEAMS_READ_REASON}
         value={reason}
         onChange={setReason}
       />
@@ -236,6 +244,7 @@ function ReasonForm({
       </p>
       <TextAreaField
         label="Reason"
+        hint={told ? TEAMS_READ_REASON : undefined}
         value={reason}
         onChange={(next) => {
           setReason(next);

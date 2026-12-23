@@ -64,6 +64,7 @@ describe('Compete redesign: derived values', () => {
     expect(seasonProgress(s, '2026-10-30')?.label).toBe('Starts in 2 days');
     expect(seasonProgress(s, '2026-11-15')?.label).toBe('Week 3 of 8');
     expect(seasonProgress(s, '2026-12-21')).toEqual({ pct: 100, label: 'Finished' });
+    expect(seasonProgress({ ...s, status: 'completed' }, '2026-11-15')?.label).toBe('Finished');
     expect(seasonProgress({ startsOn: 'x', endsOn: '2026-12-20' }, '2026-11-15')).toBeNull();
   });
 

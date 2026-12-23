@@ -142,6 +142,21 @@ describe('SCR-S-10 FixturesScreen (SPK-READY-001, SPK-READY-004)', () => {
     expect(screen.queryByRole('button', { name: /mark.*ready/i })).toBeNull();
   });
 
+  it('SPK-READY-001: a game that was played or called off has nothing to prepare, never a blocked state', async () => {
+    const app = createTestApp({
+      routes: {
+        ...listRoutes,
+        'GET /seasons/{id}/fixtures': ok(
+          page([fixture({ status: 'played' }), fixture({ id: ID.fixture2, status: 'canceled' })]),
+        ),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}/fixtures`));
+    expect(await screen.findByText('Over: nothing to prepare')).toBeInTheDocument();
+    expect(screen.getByText('Called off: nothing to prepare')).toBeInTheDocument();
+    expect(screen.queryByText('Blocked')).not.toBeInTheDocument();
+  });
+
   it('never shows ready while any evidence is unknown, and re-evaluates on request', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

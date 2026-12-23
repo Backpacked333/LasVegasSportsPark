@@ -93,6 +93,16 @@ describe('schedule notice composition (SPK-COMMS-002, SPK-COMMS-005)', () => {
     const canceled = describeNotice('cancellation', payload({ change: 'canceled', after: null }));
     expect(canceled.title).toBe('Canceled: U10 game');
     expect(canceled.body).toContain('has been canceled');
+    // SPK-FIX-002: a postponed game is still to be played, so nobody reads that it was canceled
+    const postponed = describeNotice(
+      'cancellation',
+      payload({ change: 'canceled', after: null, reason: 'Rain' }),
+      true,
+    );
+    expect(postponed.title).toBe('Postponed: U10 game');
+    expect(postponed.body).toBe(
+      'U10 game on Sat, Nov 7, 10:00 AM to 11:00 AM at Pitch 1 is postponed. You will be told when it has a new date. Reason: Rain',
+    );
     expect(when(null)).toBe('an unknown time');
     expect(where(details({ resources: [] }))).toBe('an unassigned space');
   });

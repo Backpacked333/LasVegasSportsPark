@@ -15,7 +15,9 @@ import {
   division,
   facilities,
   fail,
+  fixture,
   ok,
+  page,
   ruleSet,
   season,
   teamEntry,
@@ -101,6 +103,28 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     );
   });
 
+  it('SPK-FIX-002: completing the season says which games have no result or no date', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /seasons/{id}': ok(season({ status: 'active' })),
+        'GET /seasons/{id}/fixtures': (req) => {
+          const games = req.query.needsDate
+            ? [fixture()]
+            : [fixture(), fixture({ id: ID.fixture2 })];
+          return new Response(JSON.stringify(page(games)), { status: 200 });
+        },
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    await user.click(await screen.findByRole('button', { name: 'Complete the season' }));
+    const confirm = screen.getByRole('group', { name: 'Confirm: Complete the season' });
+    expect(
+      await within(confirm).findByText(/2 games have no official result\. 1 game has no date\./),
+    ).toBeInTheDocument();
+  });
+
   it('reports STALE_REVISION with "Reload", which fetches the current season', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -163,7 +187,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     await user.clear(within(form).getByLabelText('Maximum age'));
     await user.type(within(form).getByLabelText('Playing level'), 'Recreational');
     await user.click(within(form).getByRole('button', { name: 'Create division' }));
-    expect(await within(form).findByText('Division Division B created')).toBeInTheDocument();
+    expect(await within(form).findByText('Division B created')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/divisions' && r.method === 'POST');
     expect(post?.body).toEqual({
       seasonId: ID.season,
@@ -219,7 +243,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     await user.type(capacity, '6');
     await user.selectOptions(within(form).getByLabelText('Facility'), ID.facility);
     await user.click(within(form).getByRole('button', { name: 'Save the division' }));
-    expect(await screen.findByText('Division Division A saved')).toBeInTheDocument();
+    expect(await screen.findByText('Division A saved')).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Edit Division A' })).toBeNull();
     const last = app.fake.requests.filter((r) => r.method === 'PATCH').at(-1);
     expect(last?.route).toBe('/divisions/{id}');

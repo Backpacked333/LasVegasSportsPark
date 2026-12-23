@@ -25,6 +25,7 @@ import {
   standings,
   venue,
 } from '../../../features/competition/__tests__/fixtures';
+import { RESULT_READS } from '../../../features/competition/feedback';
 import { expectDecisions } from '../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
@@ -272,6 +273,60 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
     expect(within(form).getByText('Choose how the match ended.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('SPK-RESULT-004: publishing the result just entered opens no correction, and every read it changes is asked again', async () => {
+    const user = userEvent.setup();
+    let revisions: unknown[] = [];
+    const entered = resultRevision({ status: 'submitted' });
+    const app = createTestApp({
+      routes: {
+        ...routes([]),
+        'GET /fixtures/{id}/results': () =>
+          new Response(JSON.stringify(revisions), { status: 200 }),
+        'POST /fixtures/{id}/results': () => {
+          revisions = [entered];
+          return new Response(JSON.stringify(entered), { status: 201 });
+        },
+        'POST /results/{id}/publish': () => {
+          revisions = [official];
+          return new Response(
+            JSON.stringify({
+              revision: official,
+              published: true,
+              supersededRevisionId: null,
+              reviewExceptionId: null,
+              standings: standings(),
+              proposedSuspensionIds: [],
+              progressedBracketNodeIds: [],
+              operationId: ID.operation,
+            }),
+            { status: 200 },
+          );
+        },
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}/results`));
+    await user.click(await screen.findByRole('button', { name: 'Enter the result' }));
+    const form = screen.getByRole('form', { name: 'Submit a result' });
+    await user.selectOptions(within(form).getByLabelText(/^Classification/), 'completed');
+    await user.type(within(form).getByLabelText(/^Red score/), '3');
+    await user.type(within(form).getByLabelText(/^Blue score/), '1');
+    await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
+    await user.click(await screen.findByRole('button', { name: 'Publish as official' }));
+    expect(await screen.findByText('Correct the official result')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start a correction' })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: /correction/i })).not.toBeInTheDocument();
+    // the table's recent form and the games waiting for a result are read from these
+    const changed = RESULT_READS.map((key) => key[1]);
+    expect(changed).toEqual(
+      expect.arrayContaining([
+        '/seasons/{id}/standings',
+        '/seasons/{id}/result-revisions',
+        '/seasons/{id}/results-awaiting',
+        '/seasons/{id}/fixtures',
+      ]),
+    );
   });
 
   it('CMP-12 / SPK-RESULT-001: a played result before kickoff is explained, never as a changed record', async () => {

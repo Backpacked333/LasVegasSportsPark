@@ -335,7 +335,7 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
         </span>
         <span className="caption">
           Applied {formatInstant(entry.appliedAt)} ·{' '}
-          {division ? `Division ${division.name}` : 'Not placed in a division'}
+          {division ? division.name : 'Not placed in a division'}
           {entry.renewedFromEntryId
             ? ` · renewal of entry ${shortRef(entry.renewedFromEntryId)}`
             : ''}

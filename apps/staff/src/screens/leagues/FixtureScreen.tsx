@@ -20,7 +20,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { FixtureOfficials } from './FixtureOfficials';
 import { FixtureCommands } from './FixtureScheduleForm';
-import { ReadinessPanel } from './Readiness';
+import { ReadinessPanel, nothingToPrepare } from './Readiness';
 
 type FixtureSide = Schema<'FixtureSide'>;
 type MatchSheet = Schema<'MatchSheet'>;
@@ -164,7 +164,9 @@ export function FixtureScreen() {
                             ? `, ${data.venue.resources.map((r) => r.name).join(', ')}`
                             : ''
                         }`
-                      : 'Not set'}
+                      : data.status === 'scheduled'
+                        ? 'Not recorded yet'
+                        : 'Not set'}
                   </dd>
                 </div>
                 <div>
@@ -187,7 +189,7 @@ export function FixtureScreen() {
               </nav>
               <FixtureCommands fixture={data} />
               <FixtureOfficials fixture={data} title={fixtureTitle(data)} timeZone={zone} />
-              {data.away ? (
+              {nothingToPrepare(data.status) ? null : data.away ? (
                 <ReadinessPanel fixtureId={data.id} timeZone={zone} />
               ) : (
                 <p>This fixture is a bye: there is no match to prepare.</p>

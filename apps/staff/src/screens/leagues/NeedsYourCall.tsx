@@ -41,7 +41,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { AppliedTeamsCall, useAppliedTeams } from '../../features/competition/AppliedTeams';
 import { CommandError } from '../../features/competition/CommandError';
-import { keys } from '../../features/competition/feedback';
+import { RESULT_READS } from '../../features/competition/feedback';
 import { CardHead } from '../../ui/Page';
 import { useApi, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -55,14 +55,6 @@ import { actorWords, queueLabel } from '../../ui/codes';
 type OperationalException = Schema<'OperationalException'>;
 type Revision = Schema<'ResultRevision'>;
 type Awaiting = Schema<'ResultAwaiting'>;
-
-const CALL_KEYS = keys(
-  '/seasons/{id}/result-revisions',
-  '/seasons/{id}/results-awaiting',
-  '/seasons/{id}/standings',
-  '/fixtures/{id}/results',
-  '/exceptions',
-);
 
 const CALL_LIMIT = 5;
 
@@ -166,7 +158,7 @@ function SubmittedCall({ revision }: { revision: Revision }) {
 
 /** Publishes the submitted result as it stands (SPK-RESULT-001: the only path to official). */
 function AcceptReport({ revision, match }: { revision: Revision; match: string }) {
-  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: CALL_KEYS });
+  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: RESULT_READS });
   const send = () =>
     void publish
       .submit({ path: { id: revision.id }, body: { expectedRevision: revision.revision } })
@@ -198,10 +190,10 @@ function AwaitingCall({ item }: { item: Awaiting }) {
   const now = useNow();
   const [home, away] = item.sides;
   const match = `${home?.teamName ?? 'Home'} v ${away?.teamName ?? 'Away'}`;
-  const submit = useApiCommand('post', '/fixtures/{id}/results', { invalidate: CALL_KEYS });
-  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: CALL_KEYS });
+  const submit = useApiCommand('post', '/fixtures/{id}/results', { invalidate: RESULT_READS });
+  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: RESULT_READS });
   const remind = useApiCommand('post', '/fixtures/{id}/result-reminders', {
-    invalidate: CALL_KEYS,
+    invalidate: RESULT_READS,
   });
   const [step, setStep] = useState<'idle' | 'submitted' | 'published'>('idle');
   const forfeit = item.suggestedForfeit;

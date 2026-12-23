@@ -300,7 +300,12 @@ function GenerateForm({
   entries: ReadonlyMap<string, { teamId: string }>;
 }) {
   const generate = useApiCommand('post', '/fixture-specifications/{id}/generate', {
-    invalidate: keys('/seasons/{id}/fixtures', '/fixture-specifications/{id}/solver-runs'),
+    invalidate: keys(
+      '/seasons/{id}/fixtures',
+      '/fixture-specifications/{id}/solver-runs',
+      '/schedule-drafts',
+      '/schedule-drafts/{id}',
+    ),
   });
   const [maxCandidates, setMaxCandidates] = useState('');
   const [seconds, setSeconds] = useState('');

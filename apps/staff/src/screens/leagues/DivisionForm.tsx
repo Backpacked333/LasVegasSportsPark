@@ -292,7 +292,7 @@ export function DivisionForm({
       </div>
       {unchanged ? <p className="caption">Nothing has changed yet.</p> : null}
       {!division && create.status === 'success' && create.data ? (
-        <SuccessNote>{`Division ${create.data.name} created`}</SuccessNote>
+        <SuccessNote>{`${create.data.name} created`}</SuccessNote>
       ) : null}
       <CommandError
         error={command.error}

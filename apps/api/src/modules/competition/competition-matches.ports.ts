@@ -179,7 +179,7 @@ export const changeNoticesUnknown: ChangeNoticeCheckPort = {
     {
       status: 'unknown',
       code: 'change_notification_unknown',
-      message: `The fixture changed materially on ${context.changedAt.toISOString()}; delivery of the change notice is not confirmed.`,
+      message: 'The game was changed; delivery of the change notice is not confirmed.',
       source: { type: 'fixture', id: context.fixtureId },
       responsibleRole: 'league_manager',
       requiredAction: 'Confirm both teams received the change notice.',

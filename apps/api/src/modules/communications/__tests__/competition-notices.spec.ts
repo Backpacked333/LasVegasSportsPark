@@ -14,6 +14,7 @@ import {
   createSeasonFixture,
   createTeamEntryFixture,
 } from '../../competition';
+import { EventChanged } from '../../scheduling';
 import {
   authHeaderForPerson,
   createAccountFixture,
@@ -369,6 +370,61 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       .execute();
     expect(all).toHaveLength(1);
   });
+  it('SPK-FIX-002 / SPK-COMMS-005: a game that waits for a new date is told as postponed, a game called off as canceled', async () => {
+    const home = await team('Rainers');
+    const away = await team('Suns');
+    const loseTheEvent = async (status: 'postponed' | 'canceled') => {
+      const schedulingEventId = newId();
+      const fixtureId = await createFixtureFixture(t, {
+        seasonId,
+        homeEntryId: home.teamEntryId,
+        awayEntryId: away.teamEntryId,
+        status,
+      });
+      const details = {
+        title: 'Rainers v Suns',
+        kind: 'game',
+        status: 'published',
+        facilityId: t.facilityId,
+        timezone: 'America/Los_Angeles',
+        scheduledStart: '2026-11-07T18:00:00.000Z',
+        scheduledEnd: '2026-11-07T19:00:00.000Z',
+        resources: [{ id: newId(), name: 'Field 2' }],
+      };
+      const sourceEventId = await announce(EventChanged, schedulingEventId, {
+        eventId: schedulingEventId,
+        facilityId: t.facilityId,
+        change: 'canceled',
+        before: details,
+        after: { ...details, status: 'canceled' },
+        sourceType: 'fixture',
+        sourceId: fixtureId,
+        seriesId: null,
+        commitments: [home, away].map((side) => ({ partyType: 'team', partyId: side.teamEntryId })),
+        publicationId: null,
+        closureId: null,
+        reason: 'Rain on the field',
+        revision: 2,
+      });
+      const notices = await noticesFrom(sourceEventId);
+      expect(notices).toHaveLength(1);
+      const recipients = await recipientsOf(t.db, org, notices[0]?.id as string);
+      expect(recipients.map((r) => r.person_id).sort()).toEqual(
+        [home.captain, away.captain].sort(),
+      );
+      return notices[0];
+    };
+    expect(await loseTheEvent('postponed')).toMatchObject({
+      kind: 'cancellation',
+      title: 'Postponed: Rainers v Suns',
+      body: 'Rainers v Suns on Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2 is postponed. You will be told when it has a new date. Reason: Rain on the field',
+    });
+    expect(await loseTheEvent('canceled')).toMatchObject({
+      kind: 'cancellation',
+      title: 'Canceled: Rainers v Suns',
+    });
+  });
+
   it('SPK-RESULT-001: a result reminder queues one protected notice to the named captains, with the staff note, once', async () => {
     const home = await team('Comets');
     const away = await team('Meteors');
