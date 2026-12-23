@@ -9,9 +9,11 @@
  * the API for anything, and can always sign out.
  */
 import type { FakeHandler } from '@sportspark/api-client/testing';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { apiError, me, ok } from '../../screens/account/__tests__/fixtures';
-import { createTestApp, TEST_SESSION } from '../../testing/test-app';
+import { MemoryPassStore, PassStoreContext } from '../../screens/pass/pass-store';
+import { groupReference } from '../../screens/pass/PassScreen';
+import { createTestApp, TEST_SESSION, type TestAppOptions } from '../../testing/test-app';
 import { OPEN_SCREENS } from '../AccountGate';
 import { DESTINATIONS } from '../destinations';
 import { RootNavigator } from '../RootNavigator';
@@ -111,6 +113,78 @@ describe('an account with no record of its own (SCR-C-01, SPK-IAM-001, SPK-IAM-0
       'recovery',
       'sign-in',
     ]);
+  });
+});
+
+describe('an account known to have a record, when the account cannot be read (SCR-C-05, §4.13, §4.15)', () => {
+  const ACCOUNT = TEST_SESSION.accountId as string;
+  const REFERENCE = 'spk_AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHH';
+
+  async function start(initialUrl: string, options: TestAppOptions) {
+    const app = createTestApp(options);
+    const passes = new MemoryPassStore();
+    await passes.save(ACCOUNT, {
+      passId: '0192f1a0-0000-7000-8000-00000000aa01',
+      reference: REFERENCE,
+      issuedAt: '2026-10-22T17:00:00.000Z',
+      revoking: null,
+    });
+    const TestRootLayout = () => (
+      <PassStoreContext.Provider value={passes}>
+        <app.wrapper>
+          <RootNavigator />
+        </app.wrapper>
+      </PassStoreContext.Provider>
+    );
+    renderRouter({ appDir: 'app', overrides: { _layout: TestRootLayout } }, { initialUrl });
+    return app;
+  }
+
+  it('§4.15: with no signal the facility pass kept on this phone opens at once', async () => {
+    const app = await start('/pass', { reachable: false, knownRecord: ACCOUNT });
+    expect(await screen.findByText(groupReference(REFERENCE))).toBeOnTheScreen();
+    expect(app.fake.requests).toHaveLength(0);
+  });
+
+  it('§4.15: with no signal the pass opens even when nothing is remembered about the account', async () => {
+    await start('/pass', { reachable: false });
+    expect(await screen.findByText(groupReference(REFERENCE))).toBeOnTheScreen();
+  });
+
+  it('§4.15: with no signal Home opens with its own offline state', async () => {
+    await start('/', { reachable: false, knownRecord: ACCOUNT });
+    expect(await screen.findByTestId('tab-index')).toBeOnTheScreen();
+  });
+
+  it('while the service does not answer who is signed in, the pass and the tabs still open', async () => {
+    const down = () => apiError(503, 'INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' });
+    await start('/pass', {
+      knownRecord: ACCOUNT,
+      routes: { 'GET /me': down, 'GET /me/passes': down },
+    });
+    expect(await screen.findByText(groupReference(REFERENCE))).toBeOnTheScreen();
+  });
+
+  it('what is remembered belongs to one account: another account waits for its own answer', async () => {
+    await start('/', { reachable: false, knownRecord: '0192f1a0-0000-7000-8000-0000000000ff' });
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('tab-index')).toBeNull();
+  });
+
+  it('is remembered when the account is read with a record, and forgotten on sign-out (§4.14)', async () => {
+    const { app } = renderApp('/account');
+    await waitFor(() => expect(app.knownRecordStore.read()).toBe(ACCOUNT));
+    fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(app.knownRecordStore.read()).toBeNull());
+  });
+
+  it('SPK-IAM-002: an account that answers without a record is no longer remembered, and reaches account setup', async () => {
+    const app = await start('/', {
+      knownRecord: ACCOUNT,
+      routes: { 'GET /me': ok(me({ person: null })), 'GET /me/inbox': EMPTY_INBOX },
+    });
+    expect(await screen.findByRole('tab', { name: "I'm new here" })).toBeOnTheScreen();
+    expect(app.knownRecordStore.read()).toBeNull();
   });
 });
 

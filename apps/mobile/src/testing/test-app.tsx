@@ -31,6 +31,7 @@ import { MemoryPersonFilterStore } from '../ui/person-filter-store';
 import type { ThemeName } from '../ui/theme';
 import { MemoryThemeStore } from '../ui/theme-preference';
 import { ToastProvider } from '../ui/Toast';
+import { MemoryKnownRecordStore } from '../session/known-record-store';
 import type { ManagedSignIn } from '../session/managed-sign-in';
 
 export const TEST_NOW = new Date('2026-10-24T12:00:00.000Z');
@@ -63,6 +64,8 @@ export interface TestAppOptions {
   theme?: ThemeName | null;
   /** The remembered household "who" filter (a person id); "Everyone" by default. */
   personFilter?: string | null;
+  /** The account id remembered as having a record; none by default, as on a first start. */
+  knownRecord?: string | null;
   /** Mount the app's `ToastProvider` (as the root layout does), so toasts can be asserted. */
   toasts?: boolean;
   /** A managed sign-in double; absent as in a build that names no identity provider. */
@@ -81,6 +84,7 @@ export function createTestApp(options: TestAppOptions = {}) {
   );
   const themeStore = new MemoryThemeStore(options.theme ?? null);
   const personFilterStore = new MemoryPersonFilterStore(options.personFilter ?? null);
+  const knownRecordStore = new MemoryKnownRecordStore(options.knownRecord ?? null);
   const haptics = new RecordingHaptics();
   const services: AppServices = {
     config: {
@@ -91,6 +95,7 @@ export function createTestApp(options: TestAppOptions = {}) {
       ...options.config,
     },
     sessionStore,
+    knownRecordStore,
     connectivity: sources.connectivity,
     appState: sources.appState,
     fetch: fake.fetch,
@@ -126,6 +131,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     sessionStore,
     themeStore,
     personFilterStore,
+    knownRecordStore,
     haptics,
     queryClient,
     wrapper,

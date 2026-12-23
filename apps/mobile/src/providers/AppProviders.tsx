@@ -54,6 +54,13 @@ export interface AppContextValue {
    */
   signIn(session: Session, known?: { me: ApiResponse<Schema<'Me'>> }): Promise<void>;
   signOut(): Promise<void>;
+  /**
+   * `GET /v1/me` last answered this account with a person (`session/known-record-store`). False
+   * means it said there is none, or that nothing is known.
+   */
+  recordKnown: boolean;
+  /** Remembers what `GET /v1/me` just answered for the signed-in account. */
+  rememberRecord(hasRecord: boolean): void;
   /** Set when the API says this build is below the minimum supported version (SCR-C-39). */
   updateRequired: UpdateRequiredError | null;
 }
@@ -105,6 +112,15 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
     expired: false,
   });
   const [updateRequired, setUpdateRequired] = useState<UpdateRequiredError | null>(null);
+  const records = services.knownRecordStore;
+  const [knownRecord, setKnownRecordState] = useState<string | null>(() => records?.read() ?? null);
+  const setKnownRecord = useCallback(
+    (accountId: string | null) => {
+      records?.write(accountId);
+      setKnownRecordState(accountId);
+    },
+    [records],
+  );
   const [reachable, setReachable] = useState<Reachability>(null);
 
   useEffect(() => {
@@ -156,6 +172,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
           linkSecretsSessionExpired();
           void services.sessionStore.clear().finally(() => {
             client.clear();
+            setKnownRecord(null);
             setSession({ status: 'signed_out', session: null, expired: true });
           });
         },
@@ -165,7 +182,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
           void client.invalidateQueries({ queryKey: PERMISSIONS_QUERY_PREFIX });
         },
       }),
-    [services, client],
+    [services, client, setKnownRecord],
   );
 
   // Connectivity drives the banner and pauses queries while offline (TanStack onlineManager); a
@@ -198,9 +215,10 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
       linkSecretsFollowSession(next);
       client.clear();
       if (known) client.setQueryData(apiQueryKey('/me', {}), known.me);
+      setKnownRecord(null);
       setSession({ status: 'signed_in', session: next, expired: false });
     },
-    [services.sessionStore, client],
+    [services.sessionStore, client, setKnownRecord],
   );
 
   const signOut = useCallback(async () => {
@@ -209,12 +227,34 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
     linkSecretsFollowSession(null);
     await services.sessionStore.clear();
     client.clear();
+    // Together with the session, never before it: the gate would remember the account again.
+    setKnownRecord(null);
     setSession({ status: 'signed_out', session: null, expired: false });
-  }, [services.sessionStore, client]);
+  }, [services.sessionStore, client, setKnownRecord]);
+
+  const accountId = session.session?.accountId ?? null;
+  const recordKnown = accountId !== null && knownRecord === accountId;
+  const rememberRecord = useCallback(
+    (hasRecord: boolean) => {
+      if (accountId === null) return;
+      if (hasRecord && knownRecord !== accountId) setKnownRecord(accountId);
+      if (!hasRecord && knownRecord === accountId) setKnownRecord(null);
+    },
+    [accountId, knownRecord, setKnownRecord],
+  );
 
   const value = useMemo<AppContextValue>(
-    () => ({ services, api, session, signIn, signOut, updateRequired }),
-    [services, api, session, signIn, signOut, updateRequired],
+    () => ({
+      services,
+      api,
+      session,
+      signIn,
+      signOut,
+      recordKnown,
+      rememberRecord,
+      updateRequired,
+    }),
+    [services, api, session, signIn, signOut, recordKnown, rememberRecord, updateRequired],
   );
 
   return (
