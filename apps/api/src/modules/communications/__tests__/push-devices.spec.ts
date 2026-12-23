@@ -168,7 +168,7 @@ describe('push devices (COM-01: SPK-UX-001, SPK-COMMS-003/004, SPK-AT-025)', () 
   });
 
   it("§4.14: a push names no child on a locked screen, in anybody's family; the inbox keeps the whole text", async () => {
-    const families = [];
+    const families: { child: string; parent: Awaited<ReturnType<typeof customer>> }[] = [];
     for (const givenName of ['Marisol', 'Theodora']) {
       const child = await createPersonFixture(t, { kind: 'child', givenName });
       const parent = await customer();

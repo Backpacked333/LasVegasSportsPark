@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRIVATE_PUSH_TEXT, pushWords } from './push-text';
 
-const notice = (body: string, kind: 'announcement' | 'injury_report' = 'announcement') =>
+const notice = (body: string, kind: 'staff_broadcast' | 'injury_report' = 'staff_broadcast') =>
   ({ kind, title: 'Saturday', body }) as const;
 
 describe('push words on a locked screen (§4.13, §4.14, SPK-COMMS-007)', () => {
