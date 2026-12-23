@@ -96,6 +96,24 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     );
   });
 
+  it('§2.5: warns before coach messaging is turned on that reports cannot be reviewed yet', async () => {
+    render(
+      app({
+        'GET /admin/capabilities': capabilities(
+          capability('rentals'),
+          capability('coach_messaging'),
+        ),
+      }).at('/admin/capabilities'),
+    );
+    const list = await screen.findByRole('list', { name: 'Capability switches' });
+    const cautions = within(list).getAllByTestId('capability-caution');
+    expect(cautions).toHaveLength(1);
+    expect(cautions[0]).toHaveTextContent(
+      'Reported conversations cannot be reviewed on a screen yet.',
+    );
+    expect(cautions[0]?.closest('li')).toHaveAccessibleName(/messag/i);
+  });
+
   it('turns a switch on naming its own decision, with a reason and an idempotency key, and re-reads permissions', async () => {
     const user = userEvent.setup();
     let enabled = false;

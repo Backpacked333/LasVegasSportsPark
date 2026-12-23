@@ -606,8 +606,8 @@ and the outbox):
 - `communications.notify_team_entry_decision` (`competition.team_entry_status_changed`): one
   protected, operational `registration_outcome` notice to the captain and co-captains when league
   staff accept an applied team (the league, the season, the division when it has one, the next
-  step) and one when they do not. The staff reason is not repeated (§4.14): the captain is pointed
-  to the league office. A team that joins or leaves the waiting list is told by the notices above.
+  step) and one when they do not. The staff reason is not put into the message (§4.14): the team's
+  page in the app shows it. A team that joins or leaves the waiting list is told by the notices above.
 - The provider registers its own handler, so `communications.module.ts` only lists the class.
 - The fee a team is asked to pay afterwards is told by finance
   (`finance.notify_obligation_created`), when finance staff record it.

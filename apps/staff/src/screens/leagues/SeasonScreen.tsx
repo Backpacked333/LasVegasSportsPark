@@ -41,6 +41,7 @@ import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Icon } from '../../ui/Icon';
 import { CardHead } from '../../ui/Page';
 import { useNow } from '../../providers/AppProviders';
+import { CREATE_ENTRY_ACTION } from '../teams/AddTeamForm';
 import { DivisionForm } from './DivisionForm';
 import { NeedsYourCall } from './NeedsYourCall';
 import { MessageScheduleLink } from '../communications/sequences/MessageScheduleLink';
@@ -143,6 +144,7 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
     request: { query: { seasonId: season.id } },
   });
   const isPublic = useIsPublic(season.competitionId);
+  const entersTeams = usePermissions().isPermitted(CREATE_ENTRY_ACTION) !== false;
   // The API adds no division to a season that is over, and an archived one stays as it is.
   const adds = season.status !== 'completed' && season.status !== 'archived';
   const corrects = season.status !== 'archived';
@@ -155,14 +157,24 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
       <CardHead
         aside={
           adds ? (
-            <Button
-              variant="secondary"
-              className="button-sm"
-              aria-expanded={creating}
-              onClick={() => setCreating((open) => !open)}
-            >
-              {creating ? 'Close the new division form' : 'New division'}
-            </Button>
+            <span className="actions-row">
+              {entersTeams ? (
+                <Link
+                  className="button button-secondary button-sm"
+                  to={`/teams/seasons/${season.id}/entries?add=team`}
+                >
+                  Add a team
+                </Link>
+              ) : null}
+              <Button
+                variant="secondary"
+                className="button-sm"
+                aria-expanded={creating}
+                onClick={() => setCreating((open) => !open)}
+              >
+                {creating ? 'Close the new division form' : 'New division'}
+              </Button>
+            </span>
           ) : null
         }
       >

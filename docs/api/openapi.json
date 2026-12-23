@@ -16952,6 +16952,27 @@
           "accountLinked": {
             "type": "boolean"
           },
+          "account": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "issuer": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "issuer",
+              "revision"
+            ]
+          },
           "claims": {
             "type": "array",
             "items": {

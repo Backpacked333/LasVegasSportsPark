@@ -7,11 +7,12 @@
  * when it cannot, a row says unknown, never ready. Team names come with each fixture (CMP-01);
  * start times are in the division facility's time zone when known (SPK-SCHED-008). "Needs a date"
  * lists the unscheduled and postponed games (`needsDate`, SPK-FIX-002); the season's follow-up task
- * opens it with `?show=needs-date`. Pages follow the API's cursor (§4.5).
+ * opens it with `?show=needs-date`. "Add a game" (`AddGameForm.tsx`) adds one by hand. Pages follow the API's cursor (§4.5).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useDivisionZones } from '../../features/competition/facilities';
 import { SelectField } from '../../features/competition/fields';
@@ -23,6 +24,7 @@ import { SeasonEyebrow } from '../../features/competition/season-context';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { AddGameForm } from './AddGameForm';
 import { SeasonReadinessStatus, SummaryReadinessBadge, useSeasonReadiness } from './Readiness';
 import { Toolbar } from '../../ui/glass/GlassCard';
 
@@ -49,6 +51,10 @@ export function FixturesScreen() {
   const cursor = cursors[cursors.length - 1];
   const divisions = useApiQuery({ path: '/divisions', request: { query: { seasonId } } });
   const zoneOf = useDivisionZones(divisions.data);
+  const season = useApiQuery({ path: '/seasons/{id}', request: { path: { id: seasonId } } });
+  const over = season.data?.status === 'completed' || season.data?.status === 'archived';
+  const adds = usePermissions().isPermitted('competition.manage_fixtures') !== false && !over;
+  const [adding, setAdding] = useState(false);
   const fixtures = useApiQuery({
     path: '/seasons/{id}/fixtures',
     request: {
@@ -76,8 +82,19 @@ export function FixturesScreen() {
         title="Fixtures and readiness"
         titleId="fixtures-title"
         intro="A fixture's state and its readiness are shown apart: a scheduled game can still be blocked. Readiness is derived from rosters, fees and officials on every evaluation."
+        actions={
+          adds && !adding ? <Button onClick={() => setAdding(true)}>Add a game</Button> : null
+        }
       />
       <SeasonLinks seasonId={seasonId} />
+      {adding && adds && divisions.data ? (
+        <AddGameForm
+          seasonId={seasonId}
+          divisions={divisions.data}
+          divisionId={divisionId}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       <Toolbar>
         <SelectField
           label="Division"

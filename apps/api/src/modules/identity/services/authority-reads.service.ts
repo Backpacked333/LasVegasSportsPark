@@ -212,11 +212,19 @@ export class AuthorityReadsService {
       .execute();
     const account = await this.db
       .selectFrom('accounts')
-      .select('id')
+      .select(['id', 'issuer', 'revision'])
       .where('organization_id', '=', organizationId)
       .where('person_id', '=', personId)
       .where('status', '=', 'active')
       .executeTakeFirst();
+    // SPK-AT-025: which account a recovery re-links, for the staff who may recover one.
+    const recovers = account
+      ? await this.authorization.decide(principal, IdentityActions.manageAccount, {
+          type: 'account',
+          id: account.id,
+          organizationId,
+        })
+      : null;
     const claims = await this.db
       .selectFrom('claims')
       .select([
@@ -249,6 +257,7 @@ export class AuthorityReadsService {
         personId,
       ),
       accountLinked: account !== undefined,
+      ...(account && recovers?.allowed ? { account } : {}),
       claims: claims.map((c) => ({
         id: c.id,
         kind: c.kind,

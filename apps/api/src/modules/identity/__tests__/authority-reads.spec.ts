@@ -216,6 +216,18 @@ describe('authority reads (ID-04; SPK-IAM-001, SPK-IAM-003, SPK-IAM-005, SPK-IAM
     expect(JSON.stringify(res.body)).not.toContain('second.parent');
     const adult = await t.http.get(`/v1/people/${family.adult.personId}/authority`).set(desk);
     expect(adult.body.accountLinked).toBe(true);
+    // SPK-AT-025: the front desk may not recover accounts, so it is not told which one it is; the
+    // support staff who may are given what the re-link needs, never the sign-in's identifier.
+    expect(adult.body).not.toHaveProperty('account');
+    const support = await createStaffMemberFixture(t, { roles: ['support_operator'] });
+    const recoverable = await t.http
+      .get(`/v1/people/${family.adult.personId}/authority`)
+      .set(await authHeaderForPerson(t, support.personId));
+    expect(recoverable.body.account).toEqual({
+      id: family.adult.accountId,
+      issuer: t.config.AUTH_ISSUER,
+      revision: 1,
+    });
     // a guardian holding view, a coach and an unknown id all read as not found (§4.10)
     const parent = await authHeaderForPerson(t, family.adult.personId);
     expect(

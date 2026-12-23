@@ -17,6 +17,8 @@
  * - Account and claims (`GET /v1/people/{id}/authority`, `identity.read_authority`): whether an
  *   active login account represents the person, and each claim with its effective status, expiry
  *   and masked recipient, so a staff-entered person shows as claimable or claimed (SPK-IAM-002).
+ *   Staff who may recover login accounts re-link one to a new sign-in there (`RelinkSignIn.tsx`,
+ *   SPK-AT-025).
  * - Times are facility-local where the entry names a facility (`GET /v1/facilities`).
  * - Audit history of the person (`GET /v1/audit-records`) for roles that may read the audit log.
  * - Waivers (`WaiversCard`, SPK-REG-011 proposed): only while liability waivers are turned on.
@@ -47,6 +49,7 @@ import { AuditHistory } from '../today/AuditHistory';
 import { CareNotesCard } from './CareNotesCard';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
+import { RelinkSignIn } from './RelinkSignIn';
 import { useFacilityDirectory } from '../today/useFacilityDirectory';
 
 type PersonDetail = Schema<'PersonDetail'>;
@@ -270,6 +273,9 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
           ? 'An active login account represents this person.'
           : 'No login account represents this person; a staff-entered record can be claimed.'}
       </p>
+      {authority.account ? (
+        <RelinkSignIn key={authority.account.revision} account={authority.account} />
+      ) : null}
       {authority.claims.length === 0 ? (
         <p className="caption">No claim has been issued for this person.</p>
       ) : (

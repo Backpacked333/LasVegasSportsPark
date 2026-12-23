@@ -10,6 +10,9 @@
  * (`financial_status_unknown`), or settled when neither is present. The bare obligation reference
  * is never shown as if it were a status.
  *
+ * Staff enter a team for a captain who did not apply in the app (`AddTeamForm.tsx`) and correct a
+ * team's name (`RenameTeam.tsx`).
+ *
  * Team waiting list (SPK-COMP-006, proposed amendment PA-10; capability `team_waitlist`): with the
  * switch on, an applied entry can be made to wait for a full division, a placement that meets a
  * full division makes the entry wait, and the season's waiting list shows the order, the free
@@ -24,7 +27,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, ReasonList } from '../../features/competition/CommandError';
-import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { SuccessNote, useRefetch } from '../../features/competition/feedback';
 import { SelectField, TextAreaField } from '../../features/competition/fields';
 import { formatInstant, shortRef } from '../../features/competition/format';
 import { ENTRY_ELIGIBILITY, TEAM_ENTRY_STATUS } from '../../features/competition/labels';
@@ -36,6 +39,8 @@ import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Toolbar } from '../../ui/glass/GlassCard';
+import { AddTeamForm, CREATE_ENTRY_ACTION, ENTRY_KEYS } from './AddTeamForm';
+import { MANAGE_TEAM_ACTION, RenameTeam } from './RenameTeam';
 
 type TeamEntry = Schema<'TeamEntry'>;
 type Division = Schema<'Division'>;
@@ -81,14 +86,6 @@ function FinancialFacet({ entryId }: { entryId: string }) {
     </>
   );
 }
-
-const ENTRY_KEYS = keys(
-  '/team-entries',
-  '/team-entries/{id}',
-  '/divisions',
-  '/seasons/{id}/waiting-list',
-  '/me/attention',
-);
 
 function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: readonly Division[] }) {
   const approve = useApiCommand('post', '/team-entries/{id}/approve', { invalidate: ENTRY_KEYS });
@@ -336,6 +333,9 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
   const division = divisions.find((d) => d.id === entry.divisionId);
   const waitingFor = divisions.find((d) => d.id === entry.waitingDivisionId);
   const missingPlayers = Math.max(0, entry.rosterMin - entry.rosterCount);
+  const renames = usePermissions().isPermitted(MANAGE_TEAM_ACTION) !== false;
+  const [renaming, setRenaming] = useState(false);
+  const [renamed, setRenamed] = useState<string | null>(null);
   return (
     <li aria-labelledby={`entry-${entry.id}`}>
       <div className="row-text">
@@ -400,7 +400,32 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
         ) : null}
         {entry.rejectionReason ? <span>Declined: {entry.rejectionReason}</span> : null}
         {entry.withdrawalReason ? <span>Withdrawn: {entry.withdrawalReason}</span> : null}
-        <Link to={`/teams/entries/${entry.id}/roster`}>Roster</Link>
+        <span className="actions-row">
+          <Link to={`/teams/entries/${entry.id}/roster`}>Roster</Link>
+          {renames && !renaming ? (
+            <Button
+              variant="secondary"
+              className="button-sm"
+              aria-label={`Rename ${entry.teamName}`}
+              onClick={() => {
+                setRenamed(null);
+                setRenaming(true);
+              }}
+            >
+              Rename team
+            </Button>
+          ) : null}
+        </span>
+        {renaming ? (
+          <RenameTeam
+            teamId={entry.teamId}
+            onDone={(name) => {
+              setRenaming(false);
+              setRenamed(name);
+            }}
+          />
+        ) : null}
+        {renamed ? <SuccessNote>{`The team is now called ${renamed}`}</SuccessNote> : null}
       </div>
       <EntryActions entry={entry} divisions={divisions} />
     </li>
@@ -414,6 +439,11 @@ export function TeamEntryReviewScreen() {
   const shown = params.get('show') ?? '';
   const [status, setStatus] = useState(shown in TEAM_ENTRY_STATUS ? shown : '');
   const [divisionId, setDivisionId] = useState('');
+  // `?add=team` (from the season's page) opens the form that enters a team.
+  const [adding, setAdding] = useState(params.get('add') === 'team');
+  const adds = usePermissions().isPermitted(CREATE_ENTRY_ACTION) !== false;
+  const season = useApiQuery({ path: '/seasons/{id}', request: { path: { id: seasonId } } });
+  const over = season.data?.status === 'completed' || season.data?.status === 'archived';
   const divisions = useApiQuery({ path: '/divisions', request: { query: { seasonId } } });
   const entries = useApiQuery({
     path: '/team-entries',
@@ -432,6 +462,11 @@ export function TeamEntryReviewScreen() {
         title="Team entries"
         titleId="entries-title"
         intro="Approve or decline the teams that applied for this season. Eligibility is evaluated by the service and every reason is shown."
+        actions={
+          adds && !over && !adding ? (
+            <Button onClick={() => setAdding(true)}>Add a team</Button>
+          ) : null
+        }
       />
       <SeasonLinks seasonId={seasonId} />
       <Toolbar>
@@ -453,6 +488,13 @@ export function TeamEntryReviewScreen() {
           placeholder="All divisions"
         />
       </Toolbar>
+      {adding && adds && !over ? (
+        <AddTeamForm
+          seasonId={seasonId}
+          divisions={divisions.data ?? []}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       <WaitingListPanel seasonId={seasonId} actions />
       <QueryBoundary
         query={entries}

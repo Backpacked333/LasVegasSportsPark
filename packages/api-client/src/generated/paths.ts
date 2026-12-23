@@ -72767,6 +72767,12 @@ export type components = {
             status: "recorded" | "conflict";
         };
         PersonAuthority: {
+            account?: {
+                /** Format: uuid */
+                id: string;
+                issuer: string;
+                revision: number;
+            };
             accountLinked: boolean;
             claims: components["schemas"]["ClaimSummary"][];
             grants: components["schemas"]["GrantView"][];
