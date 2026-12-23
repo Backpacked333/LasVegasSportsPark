@@ -13,6 +13,7 @@ export * from './oidc';
 export * from './outcome';
 export * from './paging';
 export * from './permissions';
+export * from './qr-code';
 export * from './screen-state';
 export * from './session';
 export type * from './types';

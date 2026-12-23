@@ -68,7 +68,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
       routes: {
         'GET /me': () => fakeResponse(200, me({ person: linked ? SELF_PERSON : null })),
         'GET /people/{id}': ok(personDetail(SELF_PERSON)),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           linked = true;
           return fakeResponse(200, claimAccepted());
         },
@@ -85,13 +85,34 @@ describe('SCR-C-01 OnboardingScreen', () => {
 
     expect(await screen.findByLabelText('Step 2 of 3, Your record, Linked')).toBeOnTheScreen();
     const claim = app.fake.requests.find((r) => r.method === 'POST');
-    expect(claim?.route).toBe('/claims/{token}/accept');
-    expect(claim?.params.token).toBe(TOKEN);
+    expect(claim?.route).toBe('/claims/accept');
+    // §4.14: the code travels in the body, never in an address a server may log.
+    expect(claim?.body).toEqual({ token: TOKEN });
     expect(claim?.headers['idempotency-key']).toBe('key-00000001');
     expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
     // The code that linked the account is used up: it is not offered again as a guardian claim.
     expect(screen.queryByRole('header', { name: 'Claim a record from the front desk' })).toBeNull();
     expect(readLinkSecret('claim')).toBeNull();
+  });
+
+  it('SPK-IAM-002: a pasted link works like the code it carries', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({ person: null })),
+        'POST /claims/accept': () => fakeResponse(200, claimAccepted()),
+      },
+    });
+    render(<OnboardingScreen />, { wrapper: app.wrapper });
+    fireEvent.changeText(
+      await screen.findByLabelText('Claim code'),
+      `sportspark://link?to=claim&token=${TOKEN}`,
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Claim record' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.route === '/claims/accept')?.body).toEqual({
+        token: TOKEN,
+      }),
+    );
   });
 
   it('validation failure: an empty or malformed claim code is rejected before sending, and the input is kept', async () => {
@@ -111,8 +132,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () =>
-          apiError(404, 'NOT_FOUND', { nextAction: 'verify_reference' }),
+        'POST /claims/accept': () => apiError(404, 'NOT_FOUND', { nextAction: 'verify_reference' }),
       },
     });
     render(<OnboardingScreen claimToken={TOKEN} />, { wrapper: app.wrapper });
@@ -126,7 +146,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () =>
+        'POST /claims/accept': () =>
           apiError(409, 'INVALID_TRANSITION', {
             nextAction: 'reload_current_state',
             details: { machine: 'Claim', from: 'accepted', event: 'accept' },
@@ -144,7 +164,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           calls += 1;
           return apiError(503, 'INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' });
         },
@@ -312,7 +332,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: null })),
-        'POST /claims/{token}/accept': () =>
+        'POST /claims/accept': () =>
           apiError(409, 'INVALID_TRANSITION', {
             nextAction: 'reload_current_state',
             details: { machine: 'claim', from: 'expired', event: 'accept' },
@@ -613,7 +633,7 @@ describe('SCR-C-01 someone new makes their own record (SPK-IAM-001, SPK-IAM-002,
       routes: {
         'GET /me': () => fakeResponse(200, me({ person: linked ? SELF_PERSON : null })),
         'GET /people/{id}': ok(personDetail(SELF_PERSON)),
-        'POST /claims/{token}/accept': () =>
+        'POST /claims/accept': () =>
           apiError(403, 'ACCESS_DENIED', { details: { code: 'OWN_RECORD_REQUIRED' } }),
         'POST /me/person': () => {
           linked = true;

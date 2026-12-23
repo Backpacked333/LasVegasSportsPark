@@ -11,7 +11,7 @@
  * 1. Sign in. A build that names an identity service offers managed sign-in (which service is
  *    DEC-018, pending); development builds use the development sign-in behind the same entry.
  * 2. Your record: `GET /v1/me` `person`. Not linked yet: claim the record the front desk
- *    created (`POST /v1/claims/{token}/accept`), or, for someone new, make one's own adult record
+ *    created (`POST /v1/claims/accept`), or, for someone new, make one's own adult record
  *    (`POST /v1/me/person`, `OwnRecordForm`). Who may do that is DEC-004 (Proposed: anyone the
  *    identity service verified). An account with no record can open nothing that is about a person
  *    (`navigation/AccountGate`), so this step always offers a way to sign out.
