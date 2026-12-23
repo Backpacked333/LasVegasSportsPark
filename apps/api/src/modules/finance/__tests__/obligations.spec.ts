@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { newId } from '@sportspark/contracts';
 import type { TestApp } from '../../../testing';
 import {
   addRosterMemberFixture,
@@ -459,6 +460,39 @@ describe('obligations and team billing (SPK-PAY-004/005, SPK-AT-022)', () => {
       .where('debtor_team_entry_id', '=', teamEntryId)
       .execute();
     expect(debts).toHaveLength(1);
+  });
+
+  it('SPK-REG-010: the difference of a transfer is charged once, whoever tries again, and paid at the desk', async () => {
+    const payer = await adult(t);
+    const toEnrollmentId = newId();
+    const body = {
+      debtor: { kind: 'person', personId: payer.personId },
+      mode: 'individual',
+      amountMinor: 3_000,
+      currency: 'USD',
+      dueAt: '2026-12-01T00:00:00Z',
+      description: 'Difference for the new class',
+      source: { kind: 'manual', id: toEnrollmentId },
+    };
+    const first = await post(t, '/v1/obligations', finance.header, body);
+    expect(first.status).toBe(201);
+    const again = await post(t, '/v1/obligations', finance.header, body);
+    expect(again.status).toBe(409);
+    expect(again.body.details).toMatchObject({ code: 'DUPLICATE_OBLIGATION' });
+    const paid = await post(t, '/v1/cash-tenders', (await staff(t, ['front_desk'])).header, {
+      obligationId: first.body.id,
+      facilityId: t.facilityId,
+      tenderKind: 'check',
+      amountMinor: 3_000,
+      currency: 'USD',
+      payerPersonId: payer.personId,
+      evidence: { reference: '1042' },
+    });
+    expect(paid.status).toBe(201);
+    const list = await t.http
+      .get(`/v1/obligations?payablePersonId=${payer.personId}`)
+      .set(finance.header);
+    expect(list.body.items).toMatchObject([{ status: 'settled', totals: { remainingMinor: 0 } }]);
   });
 
   describe('SPK-PAY-004, SPK-PAY-012: a team fee paid at the desk', () => {
