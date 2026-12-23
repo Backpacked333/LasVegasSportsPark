@@ -10,7 +10,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
   BASKET_ID,
@@ -25,6 +25,7 @@ import {
   apiError,
   basket,
   checkout,
+  credit,
   eligibility,
   hold,
   operation,
@@ -32,10 +33,10 @@ import {
   nameRoutes,
   offering,
   ok,
+  order,
   program,
   quote,
 } from '../../../features/registration-finance/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
 
 const HELD = basket({ status: 'held', holds: [hold()], holdExpiresAt: '2026-10-24T12:10:00.000Z' });
 
@@ -316,6 +317,239 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     // SPK-PAY-007: no second payment is invited until the attempt is reconciled.
     expect(screen.queryByRole('button', { name: 'Record payment and check out' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Price/ })).toBeNull();
+  });
+
+  it('SPK-PAY-009: uses the family’s registration credit when pricing, and offers no other credit', async () => {
+    const user = userEvent.setup();
+    const usable = credit({ status: 'active', remainingMinor: 4000 });
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(HELD),
+        'GET /credits': ok({
+          items: [
+            usable,
+            credit({
+              id: '0192f1a0-0000-7000-8000-0000000007c1',
+              status: 'active',
+              remainingMinor: 9900,
+              permittedUses: ['obligation'],
+            }),
+            credit({ id: '0192f1a0-0000-7000-8000-0000000007c2', status: 'pending_approval' }),
+            credit({
+              id: '0192f1a0-0000-7000-8000-0000000007c3',
+              status: 'active',
+              expiresAt: '2026-10-01T00:00:00.000Z',
+            }),
+          ],
+          nextCursor: null,
+        }),
+        'POST /registration-quotes': (request) => {
+          const used = (request.body as { creditIds: string[] }).creditIds.length > 0;
+          return fakeResponse(
+            201,
+            used ? quote({ creditsAppliedMinor: 4000, dueNowMinor: 8500 }) : quote(),
+          );
+        },
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    const box = await screen.findByRole('checkbox', {
+      name: /Use the family's credit \(\$40\.00\)/,
+    });
+    expect(box).toBeChecked();
+    expect(app.fake.requests.find((r) => r.route === '/credits')?.query).toMatchObject({
+      ownerPersonId: ADULT_ID,
+    });
+    await user.click(screen.getByRole('button', { name: 'Price the basket' }));
+    const totals = await screen.findByLabelText('Quote totals');
+    expect(within(totals).getByText('$85.00')).toBeInTheDocument();
+    const bodies = () =>
+      app.fake.requests.filter((r) => r.route === '/registration-quotes').map((r) => r.body);
+    expect(bodies()).toEqual([
+      {
+        basketId: BASKET_ID,
+        discountCodes: [],
+        creditIds: [usable.id],
+        paymentPlan: { kind: 'full' },
+      },
+    ]);
+    // Keeping the credit for later works the price out again without it.
+    await user.click(box);
+    await waitFor(() => expect(bodies()).toHaveLength(2));
+    expect(bodies()[1]).toMatchObject({ creditIds: [] });
+  });
+
+  it('SPK-PAY-009: a credit that covers everything completes the registration without a payment', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(HELD),
+        'GET /credits': ok({
+          items: [credit({ status: 'active', remainingMinor: 20000 })],
+          nextCursor: null,
+        }),
+        'POST /registration-quotes': ok(quote({ creditsAppliedMinor: 12500, dueNowMinor: 0 }), 201),
+        'POST /registration-checkouts': ok(checkout({ paymentKind: 'none', receipt: null }), 201),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    await screen.findByRole('checkbox', { name: /Use the family's credit/ });
+    await user.click(screen.getByRole('button', { name: 'Price the basket' }));
+    const pay = await screen.findByRole('form', { name: 'Take payment' });
+    expect(within(pay).getByText(/The credit covers it: nothing is left to pay/)).toBeVisible();
+    expect(within(pay).queryByLabelText(/^Payment method/)).toBeNull();
+    await user.click(within(pay).getByRole('button', { name: 'Complete registration' }));
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/registration-checkouts')?.body).toEqual({
+      quoteId: QUOTE_ID,
+      authorizeFutureInstallments: false,
+    });
+  });
+
+  describe('SPK-PAY-012: a card payment that failed is finished at the desk', () => {
+    const waiting = checkout({
+      status: 'awaiting_payment',
+      paymentKind: 'provider',
+      payment: paymentAttempt({ status: 'failed' }),
+      receipt: null,
+      enrollmentIds: [],
+      completedAt: null,
+      nextAction: 'retry_payment',
+    });
+    const desk = () => mePermissions({ actions: ['finance.record_tender'] });
+
+    it('says that cash for a checkout started by card was not recorded, and takes it on that checkout', async () => {
+      const user = userEvent.setup();
+      let paid = false;
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok(HELD),
+          'POST /registration-quotes': ok(quote(), 201),
+          'POST /registration-checkouts': apiError(409, 'RESOURCE_CONFLICT', {
+            message: 'This registration was already started with another way of paying.',
+            details: {
+              code: 'CHECKOUT_EXISTS',
+              checkoutId: waiting.id,
+              status: 'awaiting_payment',
+              paymentKind: 'provider',
+            },
+          }),
+          'GET /registration-checkouts/{id}': () =>
+            fakeResponse(200, paid ? checkout({ paymentKind: 'cash' }) : waiting),
+          'GET /orders/{id}': ok(order()),
+          'POST /registration-checkouts/{id}/payments': () => {
+            paid = true;
+            return fakeResponse(200, checkout({ paymentKind: 'cash' }));
+          },
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
+      const first = await screen.findByRole('form', { name: 'Take payment' });
+      await user.selectOptions(within(first).getByLabelText(/^Payment method/), 'cash');
+      await user.selectOptions(await within(first).findByLabelText(/^Facility/), FACILITY_A);
+      await user.click(within(first).getByRole('button', { name: 'Record payment and check out' }));
+
+      expect(await screen.findByText(/This payment was not recorded/)).toBeInTheDocument();
+      const finish = await screen.findByRole('form', { name: 'Take payment at the desk' });
+      expect(screen.queryByRole('form', { name: 'Take payment' })).toBeNull();
+      await user.selectOptions(within(finish).getByLabelText(/^Payment method/), 'check');
+      await user.selectOptions(await within(finish).findByLabelText(/^Facility/), FACILITY_A);
+      await user.type(within(finish).getByLabelText(/^Check number/), '1042');
+      await user.click(within(finish).getByRole('button', { name: 'Take payment at the desk' }));
+      expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toBeInTheDocument();
+      const sent = app.fake.requests.find(
+        (r) => r.route === '/registration-checkouts/{id}/payments' && r.method === 'POST',
+      );
+      expect(sent?.params).toEqual({ id: waiting.id });
+      expect(sent?.body).toEqual({
+        tender: {
+          tenderKind: 'check',
+          facilityId: FACILITY_A,
+          evidence: { reference: '1042' },
+        },
+      });
+      expect(app.fake.requests.filter((r) => r.route === '/registration-checkouts')).toHaveLength(
+        1,
+      );
+    });
+
+    it('offers the desk payment for a basket whose card was declined, found through its order', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok({
+            ...HELD,
+            status: 'checking_out',
+            orderRef: ORDER_ID,
+            lastOperationId: OPERATION_ID,
+          }),
+          'GET /operations/{id}': ok(operation({ status: 'running' })),
+          'GET /payments': ok({ items: [paymentAttempt({ status: 'failed' })], nextCursor: null }),
+          'GET /registration-checkouts/{id}': ok(waiting),
+          'GET /orders/{id}': ok(order()),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(
+        await screen.findByRole('form', { name: 'Take payment at the desk' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('The card payment did not go through')).toBeInTheDocument();
+      expect(screen.queryByTestId('checkout-in-progress')).toBeNull();
+    });
+
+    it('offers no payment while the card payment can still go through', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok({
+            ...HELD,
+            status: 'checking_out',
+            orderRef: ORDER_ID,
+            lastOperationId: OPERATION_ID,
+          }),
+          'GET /operations/{id}': ok(operation({ status: 'running' })),
+          'GET /payments': ok({
+            items: [paymentAttempt({ status: 'processing' })],
+            nextCursor: null,
+          }),
+          'GET /registration-checkouts/{id}': ok(
+            checkout({ ...waiting, payment: paymentAttempt({ status: 'processing' }) }),
+          ),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(await screen.findByTestId('checkout-in-progress')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(app.fake.requests.some((r) => r.route === '/registration-checkouts/{id}')).toBe(
+          true,
+        ),
+      );
+      expect(screen.queryByRole('form', { name: 'Take payment at the desk' })).toBeNull();
+    });
+  });
+
+  it('SPK-REG-007: explains that held places run out before an approval, and still lets staff hold them', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(basket({ approvalPending: true })),
+        'POST /baskets/{id}/hold': ok({ ...HELD, approvalPending: true }),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    expect(
+      await screen.findByText(/Held places are released after a few minutes/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'approval' })).toHaveAttribute(
+      'href',
+      '/registrations/queue',
+    );
+    await user.click(screen.getByRole('button', { name: 'Hold the places' }));
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/baskets/{id}/hold')).toBe(true),
+    );
   });
 
   it('SPK-PAY-007: a basket already checking out (after a reload) follows its checkout and never invites a second payment', async () => {

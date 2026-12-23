@@ -15,6 +15,10 @@
  *   plans are pending DEC-073.
  * - A basket the family reserved in the app (SPK-REG-006, "Waiting to pay") shows its code and
  *   deadline; a held basket can be reserved for a family that pays later (`DeskReservationPanel`).
+ * - The payer's credits that may be used for a registration are applied unless staff untick them
+ *   (SPK-PAY-009); when they cover everything, the registration completes without a payment.
+ * - A checkout the family started with a card that did not go through is finished here with money
+ *   taken at the desk (`FinishCheckoutAtDesk`), on the same held place and price.
  * - QUOTE_EXPIRED offers a new quote; PAYMENT_OUTCOME_UNKNOWN and `recovery_required` are recovery
  *   states that link to SCR-S-36 and never invite a second payment.
  * - Basket to checkout (FIN-04, ENR-06, SPK-UX-001): once checkout starts, the basket names its
@@ -56,6 +60,11 @@ import { useOperation } from '../../api/useOperation';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { DeskReservationPanel } from '../../features/registration-finance/DeskReservation';
 import { EligibilityView } from '../../features/registration-finance/Eligibility';
+import {
+  FinishCheckoutAtDesk,
+  canFinishAtDesk,
+  existingCheckoutOf,
+} from '../../features/registration-finance/FinishCheckoutAtDesk';
 import { useInstant } from '../../features/registration-finance/facilities';
 import {
   Facts,
@@ -93,6 +102,10 @@ import {
   usePurchaseOptions,
   type PurchaseSelection,
 } from '../../features/registration-finance/PurchaseChoices';
+import {
+  UseCreditField,
+  useRegistrationCredits,
+} from '../../features/registration-finance/registration-credits';
 import { REGISTRATION_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { TenderFields, useTender } from '../../features/registration-finance/TenderFields';
 import { useNow } from '../../providers/AppProviders';
@@ -722,9 +735,37 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
   );
 }
 
+/**
+ * SPK-PAY-012: the checkout of a basket that is checking out, found through its payment attempts
+ * (its operation names it only once it ended), so a failed card can be finished at the desk.
+ */
+function useStartedCheckout(basket: Basket, refusedFor: string | null) {
+  const orderId = basket.orderRef && UUID.test(basket.orderRef) ? basket.orderRef : null;
+  const attempts = useApiQuery({
+    path: '/payments',
+    request: { query: { limit: 50, orderId: orderId ?? '' } },
+    enabled: refusedFor === null && orderId !== null && basket.status === 'checking_out',
+  });
+  const checkoutId =
+    refusedFor ?? attempts.data?.items.find((a) => a.checkoutId !== null)?.checkoutId ?? null;
+  const checkout = useApiQuery({
+    path: '/registration-checkouts/{id}',
+    request: { path: { id: checkoutId ?? '' } },
+    enabled: checkoutId !== null,
+  });
+  return checkout.data ?? null;
+}
+
 function PriceAndPay({ basket }: { basket: Basket }) {
   const online = useOnline();
   const [codes, setCodes] = useState('');
+  // SPK-PAY-009: the family's credit is used unless staff say otherwise.
+  const [useCredit, setUseCredit] = useState(true);
+  const { credits, ready: creditsReady } = useRegistrationCredits(
+    basket.payerPersonId ?? basket.ownerPersonId,
+    basket.currency,
+    basket.status === 'held',
+  );
   // A reserved place is paid where the family was told to come.
   const tender = useTender(basket.deskReservation?.facility.id);
   const quote = useApiCommand('post', '/registration-quotes');
@@ -735,8 +776,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
   // new price or payment is offered until the attempt is reconciled; only the same request may be
   // retried, and the intent is never reset from here.
   const unresolved = outcomePending(checkout.error);
+  // SPK-PAY-012: the family started paying by card; what was handed over was not recorded.
+  const refusedFor = existingCheckoutOf(checkout.error);
+  const started = useStartedCheckout(basket, refusedFor);
+  const finishAtDesk = started !== null && canFinishAtDesk(started);
 
-  const requestQuote = () => {
+  const requestQuote = (withCredit = useCredit) => {
     if (unresolved) return;
     checkout.reset();
     same.forget();
@@ -746,7 +791,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       .filter(Boolean);
     quote
       .submit({
-        body: { basketId: basket.id, discountCodes, creditIds: [], paymentPlan: { kind: 'full' } },
+        body: {
+          basketId: basket.id,
+          discountCodes,
+          creditIds: withCredit ? credits.map((c) => c.id) : [],
+          paymentPlan: { kind: 'full' },
+        },
       })
       .catch(() => undefined);
   };
@@ -781,11 +831,24 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           <Link to="/registrations/queue">approval queue</Link>.
         </p>
       ) : null}
-      {basket.status === 'held' && !checkout.data && !unresolved ? (
+      {basket.status === 'held' && !checkout.data && !unresolved && !refusedFor ? (
         <>
           <TextField label="Discount codes (comma separated)" value={codes} onChange={setCodes} />
+          <UseCreditField
+            credits={credits}
+            checked={useCredit}
+            onChange={(use) => {
+              setUseCredit(use);
+              // A price already shown is worked out again, so what is due is never the old amount.
+              if (current) requestQuote(use);
+            }}
+          />
           <div className="rf-actions">
-            <Button busy={quote.isProcessing} disabled={!online} onClick={requestQuote}>
+            <Button
+              busy={quote.isProcessing}
+              disabled={!online || !creditsReady}
+              onClick={() => requestQuote()}
+            >
               {current ? 'Price again' : 'Price the basket'}
             </Button>
           </div>
@@ -795,7 +858,9 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           </p>
         </>
       ) : null}
-      {basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
+      {finishAtDesk && !checkout.data ? (
+        <FinishCheckoutAtDesk checkout={started} facilityId={basket.deskReservation?.facility.id} />
+      ) : basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
         // SPK-PAY-007 recovery: a checkout in flight (for example after a reload) is never a
         // reason to take payment again.
         <section className="state" data-testid="checkout-in-progress" aria-live="polite">
@@ -818,7 +883,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       ) : null}
       <CommandError error={quote.error} onRequote={requote} />
       {current && !unresolved ? <QuoteView quote={current} /> : null}
-      {current && !checkout.data && basket.status === 'held' && !unresolved ? (
+      {current && !checkout.data && basket.status === 'held' && !unresolved && !refusedFor ? (
         <form
           noValidate
           aria-label="Take payment"
@@ -836,7 +901,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
               </p>
             </>
           ) : (
-            <p>Nothing is due now. Completing the checkout confirms the registration.</p>
+            <p>
+              {current.creditsAppliedMinor > 0
+                ? 'The credit covers it: nothing is left to pay.'
+                : 'Nothing is due now.'}{' '}
+              Completing the checkout confirms the registration.
+            </p>
           )}
           <div className="rf-actions">
             <Button type="submit" busy={checkout.isProcessing} disabled={!online}>
@@ -847,12 +917,21 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           {checkout.isProcessing ? <p role="status">Processing the checkout…</p> : null}
         </form>
       ) : null}
-      <CommandError
-        error={checkout.error}
-        onRequote={unresolved ? undefined : requote}
-        currency={current?.currency}
-        onRetry={same.retry}
-      />
+      {refusedFor ? (
+        <>
+          <p role="alert">
+            This payment was not recorded: the family had already started to pay by card.
+          </p>
+          {started && !finishAtDesk ? <CheckoutResult checkout={started} /> : null}
+        </>
+      ) : (
+        <CommandError
+          error={checkout.error}
+          onRequote={unresolved ? undefined : requote}
+          currency={current?.currency}
+          onRetry={same.retry}
+        />
+      )}
       {checkout.data ? <CheckoutResult checkout={checkout.data} /> : null}
     </section>
   );
@@ -934,7 +1013,17 @@ function BasketView({ basket }: { basket: Basket }) {
       ) : null}
       {basket.status === 'open' && basket.lines.length > 0 ? (
         <div className="rf-actions">
+          {basket.approvalPending ? (
+            // SPK-REG-007: held places run out in minutes, an approval may take days.
+            <p>
+              A registration here still needs approval, and it cannot be paid before that. Held
+              places are released after a few minutes, so wait for the{' '}
+              <Link to="/registrations/queue">approval</Link> first, then hold the places and take
+              the payment. The approval is kept if the places run out.
+            </p>
+          ) : null}
           <Button
+            variant={basket.approvalPending ? 'secondary' : 'primary'}
             busy={hold.isProcessing}
             disabled={!online}
             onClick={() =>
