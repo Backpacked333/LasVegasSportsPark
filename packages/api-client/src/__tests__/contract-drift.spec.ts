@@ -85,6 +85,7 @@ describe('contract drift', () => {
       ' \n\t ',
       'No route people?name=Zoe#Zoe or sportspark://link?to=claim&name=Zoe',
       'Could not read /people?q=Zoe+Ortiz',
+      "Could not show 'Zoe O'Hara Ortiz' (reading 'startsAt'), can't read 'Zoe Ortiz",
       // A picture written out as text: read without holding the screen up for seconds.
       `Could not load data:image/png;base64,${'aB3x'.repeat(50_000)}`,
     ];

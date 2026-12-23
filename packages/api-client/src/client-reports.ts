@@ -23,6 +23,7 @@ const READ_MAX = 2_000;
  * keeps no runtime dependency on that package, so `contract-drift.spec.ts` keeps the two equal.
  */
 export function maskFailureText(text: string, max: number = CLIENT_REPORT_MESSAGE_MAX): string {
+  // In single quotes only a phrase is data: one word is the name of something in the code.
   return text
     .slice(0, READ_MAX)
     .replace(/(\bhttps?:\/\/[^\s?#"']+)[?#][^\s"']*/giu, '$1')
@@ -30,6 +31,7 @@ export function maskFailureText(text: string, max: number = CLIENT_REPORT_MESSAG
     .replace(/[^\s@"'<>(),;]+@[^\s@"'<>(),;]+\.[0-9A-Za-z-]+/gu, '[email]')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu, '[id]')
     .replace(/"[^"]*(?:"|$)/gu, '"[data]"')
+    .replace(/(?<!\w)'(?:[^'\s]|(?<=\w)'(?=\w))*\s(?:[^']|(?<=\w)'(?=\w))*(?:'|$)/gu, "'[data]'")
     .replace(/\b(?=[A-Za-z_-]*\d)(?=[\d_-]*[A-Za-z])[A-Za-z0-9_-]{16,}/gu, '[code]')
     .replace(/\+?\(?\d(?:[\s().-]{0,2}\d){4,}/gu, '[number]')
     .replace(/\s+/gu, ' ')

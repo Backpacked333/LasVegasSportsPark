@@ -155,6 +155,13 @@ describe('failure reports from the apps (§5.11, §4.14)', () => {
     expect(masked('Unexpected token Z, "Zoe Ortiz, born 2018" is not valid JSON')).toBe(
       'Unexpected token Z, "[data]" is not valid JSON',
     );
+    // A phrase in single quotes is data; one word is the name of something in the code.
+    expect(masked("Could not show 'Zoe O'Hara Ortiz' (reading 'startsAt') of 'x'")).toBe(
+      "Could not show '[data]' (reading 'startsAt') of 'x'",
+    );
+    expect(masked("Can't read the child's name of 'Zoe Ortiz")).toBe(
+      "Can't read the child's name of '[data]'",
+    );
     expect(masked('claims/AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789/accept')).toBe(
       'claims/[code]/accept',
     );
