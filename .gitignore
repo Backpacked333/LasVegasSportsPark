@@ -22,6 +22,10 @@ apps/mobile/android/
 # Store and push credentials used while releasing the customer app (docs/runbooks/app-release.md)
 google-services.json
 *.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
 # Browser screenshots of the customer app (apps/mobile/scripts/screenshots.mjs)
 apps/mobile/screenshots/
 *.hbc

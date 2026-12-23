@@ -96,7 +96,7 @@ export function buildProblems(environment: BuildEnvironment, env: Env): string[]
   need(
     'SPORTSPARK_EAS_PROJECT_ID',
     UUID.test(env.SPORTSPARK_EAS_PROJECT_ID ?? ''),
-    'set the project id shown by `eas project:info` after `eas init`',
+    'set the project id that `eas init` prints',
   );
   need(
     'SPORTSPARK_EXPO_OWNER',

@@ -99,15 +99,23 @@ service's command line (written `eas` below); it is not a dependency of the app.
 
 1. In a new terminal, without any of the settings of section 2: `eas login`, then `eas init`. This
    comes first because there is no project id yet. Choose the Expo organization as the owner. The
-   command cannot write the id into this configuration: copy it from `eas project:info` into
-   `SPORTSPARK_EAS_PROJECT_ID`.
+   command makes the project, then stops with "Cannot automatically write to dynamic config": that is
+   expected. Copy the `projectId` it prints into `SPORTSPARK_EAS_PROJECT_ID`.
 2. Write two settings files next to `eas.json`, `.env.release-preview` and `.env.release-production`:
    one `NAME=value` per line from section 2, values with spaces in quotes, **including
    `SPORTSPARK_ENV`** and leaving out `SPORTSPARK_GOOGLE_SERVICES_FILE`. Put Firebase's
    `google-services.json` in the same folder. Git ignores all three; keep a copy where the complex
    keeps its records.
-3. Give the build service the same values. The configuration is read twice, on your computer and on
-   the build machine, so both need them, and again after every change:
+3. Load the settings into the terminal. **Every `eas` command from here on needs this first**: it
+   reads the app's configuration to know which project it is about, and says "EAS project not
+   configured" without it.
+
+   ```bash
+   set -a; . ./.env.release-production; SPORTSPARK_GOOGLE_SERVICES_FILE=./google-services.json; set +a
+   ```
+
+   Then give the build service the same values. The configuration is read twice, on your computer
+   and on the build machine, so both need them, and again after every change:
 
    ```bash
    eas env:push --environment production --path .env.release-production
@@ -117,10 +125,11 @@ service's command line (written `eas` below); it is not a dependency of the app.
    ```
 
 4. Create the app in App Store Connect and in the Play Console with the two identifiers. For Android,
-   store the Play service account key with `eas credentials --platform android`.
+   store the Play service account key with `eas credentials --platform android`; keep the file itself
+   out of this folder.
 5. Signing: the first `eas build` offers to make and keep the signing keys and, for iPhone, the key
    for notices. Accept. Download a copy of the Android keystore (`eas credentials -p android`) and
-   keep it with the complex's records.
+   keep it with the complex's records, not in this folder.
 6. Notices: the API sends them. Its push settings are in the communications module's README. Turn on
    the push service's access token in the Expo account, so nobody else can send to these phones.
 7. Publish the link page with the fingerprints of step 5 (section 2) and check the three addresses.
@@ -203,8 +212,9 @@ Those need a new version and a store build. A test build shows whether it is so:
 
 ### Taking something back
 
-- **A bad update**: `eas update:rollback`. It publishes the one before it again, or the version inside
-  the store build if there was none.
+- **A bad update that has reached only a percentage of the phones**: `eas update:revert-update-rollout`.
+- **A bad update that has reached everybody**: `eas update:rollback`. Choose "Published Update" and the
+  one before it, or "Embedded Update" for the version inside the store build if there was none before.
 - **A bad store build**: the stores never hand out an older build. Stop the release (App Store
   Connect: pause the phased release; Play Console: halt the rollout; TestFlight: expire the build),
   then fix it over the air, or raise the version and build again.
