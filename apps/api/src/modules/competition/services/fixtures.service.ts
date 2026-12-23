@@ -21,6 +21,7 @@ import {
   type Principal,
   type RecordAvailabilityInput,
   type RosterPlayingStatus,
+  type RuleSetContent,
   type SeasonFixture,
   type UpdateFixtureInput,
 } from '@sportspark/contracts';
@@ -731,7 +732,23 @@ export class FixturesService implements FixturePort {
     const now = this.clock.now();
     const at = fixture.scheduled_start ? new Date(fixture.scheduled_start) : now;
     await this.authorizeRead(principal, fixture, at);
-    return this.detail(executorFor(this.db), principal, fixture);
+    const db = executorFor(this.db);
+    const detail = await this.detail(db, principal, fixture);
+    const forfeit = (await this.rulesOf(db, fixture))?.forfeit;
+    if (!forfeit) return detail;
+    const { scoreFor, scoreAgainst } = forfeit;
+    return { ...detail, forfeitScore: { scoreFor, scoreAgainst } };
+  }
+
+  /** The content of the season's rule-set version (SPK-COMP-002). */
+  private async rulesOf(
+    db: Reader,
+    fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
+  ): Promise<RuleSetContent | null> {
+    const season = await loadSeasonRow(db, fixture.organization_id, fixture.season_id);
+    if (!season) return null;
+    const ruleSet = await loadRuleSetRow(db, fixture.organization_id, season.rule_set_id);
+    return ruleSet ? ruleSetContentOf(ruleSet) : null;
   }
 
   /** CMP-01: the season's fixtures with both teams' names (one join per page). */
@@ -1450,12 +1467,9 @@ export class FixturesService implements FixturePort {
     db: Reader,
     fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
   ): Promise<number | null> {
-    const organizationId = fixture.organization_id;
-    if (!(await this.capabilities.isEnabled(organizationId, 'enough_to_play', db))) return null;
-    const season = await loadSeasonRow(db, organizationId, fixture.season_id);
-    if (!season) return null;
-    const ruleSet = await loadRuleSetRow(db, organizationId, season.rule_set_id);
-    return ruleSet ? ruleSetContentOf(ruleSet).forfeit.minimumPlayersToStart : null;
+    const { organization_id } = fixture;
+    if (!(await this.capabilities.isEnabled(organization_id, 'enough_to_play', db))) return null;
+    return (await this.rulesOf(db, fixture))?.forfeit.minimumPlayersToStart ?? null;
   }
 
   /** CMP-04: the copied venue with the facility's current name (FacilityDirectory, IF-03). */

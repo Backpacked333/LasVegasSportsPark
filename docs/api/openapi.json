@@ -21082,6 +21082,21 @@
                   "integer",
                   "null"
                 ]
+              },
+              "forfeitScore": {
+                "type": "object",
+                "properties": {
+                  "scoreFor": {
+                    "type": "integer"
+                  },
+                  "scoreAgainst": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "scoreFor",
+                  "scoreAgainst"
+                ]
               }
             },
             "required": [

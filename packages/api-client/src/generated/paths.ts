@@ -69993,6 +69993,10 @@ export type components = {
         };
         FixtureDetail: components["schemas"]["Fixture"] & {
             away: components["schemas"]["FixtureSide"] | null;
+            forfeitScore?: {
+                scoreAgainst: number;
+                scoreFor: number;
+            };
             home: components["schemas"]["FixtureSide"];
             myResponse: components["schemas"]["AvailabilityState"] | null;
             playersNeeded: number | null;

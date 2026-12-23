@@ -21,6 +21,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { ForfeitScoreNote } from '../../features/competition/ForfeitScoreNote';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
@@ -414,7 +415,8 @@ function ResultForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const apiErrors = fieldErrorsOf(command.error);
   const err = (key: string) => errors[key] ?? apiErrors[key];
-  const needsScores = classification === 'completed' || classification === 'forfeit';
+  // A forfeit's score comes from the rule set (SPK-RESULT-002), so it is not asked for.
+  const needsScores = classification === 'completed';
   const needsReason = mode === 'correction';
   const answersDispute = mode === 'correction' && disputeId !== null;
   const typedHome = home.trim() ? parseWholeNumber(home) : null;
@@ -567,6 +569,12 @@ function ResultForm({
           onChange={setForfeiting}
           options={sides}
           error={err('forfeitingEntryId')}
+        />
+      ) : null}
+      {classification === 'forfeit' ? (
+        <ForfeitScoreNote
+          score={fixture.forfeitScore}
+          winner={forfeiting ? (sides.find((s) => s.value !== forfeiting)?.label ?? null) : null}
         />
       ) : null}
       {classification === 'abandoned' ? (

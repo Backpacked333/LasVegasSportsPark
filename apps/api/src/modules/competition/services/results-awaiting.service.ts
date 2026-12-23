@@ -34,6 +34,7 @@ import {
   teamNamesOf,
 } from '../competition.queries';
 import { iso, organizationOf, ruleSetContentOf } from '../competition.shared';
+import { forfeitScore } from '../matches/forfeit-score';
 import { FixturesService } from './fixtures.service';
 
 function toResultReminder(row: Selectable<ResultRemindersTable>): ResultReminder {
@@ -165,8 +166,7 @@ export class ResultsAwaitingService {
         const homeForfeits = loser.teamEntryId === row.home_entry_id;
         suggestedForfeit = {
           forfeitingEntryId: loser.teamEntryId,
-          homeScore: homeForfeits ? forfeit.scoreAgainst : forfeit.scoreFor,
-          awayScore: homeForfeits ? forfeit.scoreFor : forfeit.scoreAgainst,
+          ...forfeitScore(forfeit, homeForfeits),
           reason: `${loser.teamName} had ${loser.present} player${loser.present === 1 ? '' : 's'} marked present (minimum ${minimum}).`,
         };
       }

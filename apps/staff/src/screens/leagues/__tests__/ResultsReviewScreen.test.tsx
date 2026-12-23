@@ -308,6 +308,39 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     expect(within(form).queryByRole('button', { name: 'Reload' })).toBeNull();
   });
 
+  it('SPK-RESULT-002: a forfeit asks only who forfeited: the score is the rule set’s, against that team, and is not sent', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes([]),
+        'GET /fixtures/{id}': ok({
+          ...fixtureDetail(),
+          forfeitScore: { scoreFor: 5, scoreAgainst: 0 },
+        }),
+        'POST /fixtures/{id}/results': created(resultRevision({ classification: 'forfeit' })),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}/results`));
+    await user.click(await screen.findByRole('button', { name: 'Enter the result' }));
+    const form = screen.getByRole('form', { name: 'Submit a result' });
+    await user.selectOptions(within(form).getByLabelText(/^Classification/), 'forfeit');
+    expect(within(form).queryByLabelText(/^Red score/)).toBeNull();
+    expect(within(form).getByTestId('forfeit-score')).toHaveTextContent(
+      'Choose the team that forfeited',
+    );
+    await user.selectOptions(within(form).getByLabelText(/^Forfeiting team/), ID.entryBlue);
+    expect(within(form).getByText('Recorded as 5–0 to Red.')).toBeInTheDocument();
+    await user.selectOptions(within(form).getByLabelText(/^Forfeiting team/), ID.entryRed);
+    expect(within(form).getByText('Recorded as 5–0 to Blue.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+        classification: 'forfeit',
+        forfeitingEntryId: ID.entryRed,
+      }),
+    );
+  });
+
   it('SPK-RESULT-004: a correction starts from the official result and carries its cards unchanged', async () => {
     const user = userEvent.setup();
     const card = { personId: ID.person, teamEntryId: ID.entryRed, kind: 'yellow', minute: 34 };

@@ -1249,6 +1249,11 @@ export const FixtureDetailSchema = FixtureSchema.extend({
    * count; an answer is neither attendance nor eligibility (SPK-CAP-003).
    */
   playersNeeded: z.number().int().nullable(),
+  /**
+   * SPK-RESULT-002: the score a forfeit of this game is recorded with, from the season's rule-set
+   * version (`forfeit`): `scoreFor` for the side that showed up. Only on `GET /v1/fixtures/{id}`.
+   */
+  forfeitScore: z.object({ scoreFor: z.number().int(), scoreAgainst: z.number().int() }).optional(),
 }).openapi('FixtureDetail');
 export type FixtureDetail = z.infer<typeof FixtureDetailSchema>;
 

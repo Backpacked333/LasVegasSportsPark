@@ -392,11 +392,15 @@ describe('SCR-W-05 MatchReportScreen (SubmitResultBody rules)', () => {
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
-  it('a forfeit report sends both scores and the forfeiting team', async () => {
+  it('SPK-RESULT-002: a forfeit report asks who forfeited, says the score the rule set records and sends no score', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])], {
         'GET /fixtures/{id}/results': { status: 200, body: [] },
+        'GET /fixtures/{id}': {
+          status: 200,
+          body: { id: FIXTURE_1, forfeitScore: { scoreFor: 3, scoreAgainst: 0 } },
+        },
         'POST /fixtures/{id}/results': {
           status: 201,
           body: {
@@ -417,17 +421,18 @@ describe('SCR-W-05 MatchReportScreen (SubmitResultBody rules)', () => {
     const form = await screen.findByRole('form', { name: 'Match report' });
     await user.click(within(form).getByRole('radio', { name: 'Forfeit' }));
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
-    expect(within(form).getByRole('alert')).toHaveTextContent('Enter both scores');
-    await user.type(within(form).getByLabelText('Red score'), '3');
-    await user.type(within(form).getByLabelText('Blue score'), '0');
+    expect(within(form).getByText('Choose the team that forfeited.')).toBeInTheDocument();
+    expect(within(form).queryByLabelText('Red score')).toBeNull();
     const team = within(form).getByLabelText('Team that forfeited');
     await user.selectOptions(team, within(team).getAllByRole('option')[2] as HTMLOptionElement);
+    expect(await within(form).findByText('Recorded as 3–0 to Red.')).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
     await within(form).findByTestId('command-success');
     const post = app.fake.requests.find(
       (r) => r.route === '/fixtures/{id}/results' && r.method === 'POST',
     );
-    expect(post?.body).toMatchObject({ classification: 'forfeit', homeScore: 3, awayScore: 0 });
+    expect(post?.body).toMatchObject({ classification: 'forfeit' });
+    expect(post?.body).not.toHaveProperty('homeScore');
     expect((post?.body as { forfeitingEntryId?: string }).forfeitingEntryId).toBeTruthy();
   });
 

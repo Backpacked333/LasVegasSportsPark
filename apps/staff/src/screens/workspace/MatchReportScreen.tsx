@@ -24,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { ForfeitScoreNote } from '../../features/competition/ForfeitScoreNote';
 import { CommandError, CommandSuccess } from '../../features/operations/feedback';
 import {
   SelectField,
@@ -167,9 +168,14 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
     }
   };
   const apiErrors = fieldErrorsOf(submit.error);
-  // SubmitResultBody (SPK-RESULT-002): scores are required for a completed or forfeited match and
-  // optional for an abandoned one; minutes are 0 to 200.
-  const needsScore = classification === 'completed' || classification === 'forfeit';
+  // SubmitResultBody (SPK-RESULT-002): scores are required for a completed match and optional for
+  // an abandoned one, a forfeit takes the rule set's score; minutes are 0 to 200.
+  const needsScore = classification === 'completed';
+  const fixture = useApiQuery({
+    path: '/fixtures/{id}',
+    request: { path: { id: fixtureId } },
+    enabled: classification === 'forfeit',
+  });
   const showsScore = needsScore || classification === 'abandoned';
   const minuteOf = (v: string): number | null => {
     if (!/^\d{1,3}$/.test(v.trim())) return null;
@@ -291,6 +297,12 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
   // correction of that revision with its reason, made on Results review; a new report from here
   // would name no base and is refused, so it is not offered.
   const hasOfficial = (results.data ?? []).some((r) => r.status === 'official');
+  const checkedIn = sheet.data ? (
+    <p className="caption" data-testid="report-checked-in">
+      Checked in:{' '}
+      {sheet.data.sides.map((side) => `${side.teamName} ${side.presentCount}`).join(' · ')}
+    </p>
+  ) : null;
 
   return (
     <>
@@ -402,14 +414,7 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
                 onExplain={setExplanation}
                 error={problems.match}
               />
-              {sheet.data ? (
-                <p className="caption" data-testid="report-checked-in">
-                  Checked in:{' '}
-                  {sheet.data.sides
-                    .map((side) => `${side.teamName} ${side.presentCount}`)
-                    .join(' · ')}
-                </p>
-              ) : null}
+              {checkedIn}
             </fieldset>
           ) : null}
           {classification === 'forfeit' ? (
@@ -422,6 +427,15 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
               error={problems.forfeiting ?? apiErrors.forfeitingEntryId}
             />
           ) : null}
+          {classification === 'forfeit' ? (
+            <ForfeitScoreNote
+              score={fixture.data?.forfeitScore}
+              winner={
+                forfeiting ? (teams.find((t) => t.teamEntryId !== forfeiting)?.name ?? null) : null
+              }
+            />
+          ) : null}
+          {classification === 'forfeit' ? checkedIn : null}
           {classification === 'abandoned' ? (
             <fieldset
               className="ops-fieldset"

@@ -361,6 +361,11 @@ identifiers only.
   nobody acts on them yet — the correction is published and revises the progression: the node's
   winner and each fed slot that still holds the previous entry take the new outcome, audited as
   `progress_revised` with the previous and next outcome.
+- **Forfeit score** (`matches/forfeit-score.ts`, SPK-RESULT-002): a forfeit is recorded with the
+  rule set's score against the side that forfeited (submission, resubmission and correction), so the
+  sender may leave the score out; another score is refused (`VALIDATION_FAILED`,
+  `FORFEIT_SCORE_MISMATCH`, with the expected score). Standings and the suggested forfeit use the
+  same function; `GET /fixtures/{id}` says it as `forfeitScore`. `league-operations.spec.ts`.
 - **Standings** (`matches/standings.calculator.ts`): points, forfeit scores and points from the
   season's rule-set version; cancellations, postponements, disputes and abandonments below the
   rule set's minimum do not count; tiebreakers in rule-set order, each step explained
