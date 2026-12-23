@@ -70,7 +70,9 @@ import {
 } from '../competition.queries';
 import {
   criteriaOf,
-  emptySummary,
+  ANSWERED_FOR,
+  isOutdatedAnswer,
+  summarizeAnswers,
   fixtureTitle,
   organizationOf,
   staffAuthority,
@@ -645,6 +647,9 @@ export class FixturesService implements FixturePort {
         responded_at: respondedAt,
         responded_by: json(snapshotActor(principal)),
         note: input.note ?? null,
+        // The time the answer is about: it stops counting when the game moves (SPK-CAP-003).
+        answered_for_start: input.state === 'no_response' ? null : fixture.scheduled_start,
+        answered_without_date: input.state !== 'no_response' && fixture.scheduled_start === null,
       };
       // CMP-04 (§4.9): the answer is changed only from the revision the caller saw.
       const existing = await trx
@@ -1415,14 +1420,7 @@ export class FixturesService implements FixturePort {
         const status = statusAt(row);
         if (status && !rostered.has(row.person_id)) rostered.set(row.person_id, status);
       }
-      const { summary, mine } = await this.summaryOf(
-        db,
-        organizationId,
-        fixture.id,
-        entryId,
-        roster.length,
-        personId,
-      );
+      const { summary, mine } = await this.summaryOf(db, fixture, entryId, roster.length, personId);
       return {
         side: { entryId, teamId: entry.team_id, teamName: entry.name, availability: summary },
         mine,
@@ -1497,7 +1495,7 @@ export class FixturesService implements FixturePort {
     if (subjects.length === 0) return [];
     const rows = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state', 'revision', 'responded_at'])
+      .select(['person_id', 'state', 'revision', 'responded_at', ...ANSWERED_FOR])
       .where('organization_id', '=', fixture.organization_id)
       .where('fixture_id', '=', fixture.id)
       .where('person_id', 'in', subjects)
@@ -1505,45 +1503,35 @@ export class FixturesService implements FixturePort {
     const byPerson = new Map(rows.map((r) => [r.person_id, r]));
     return subjects.map((personId) => {
       const row = byPerson.get(personId);
-      return row
-        ? {
-            personId,
-            state: row.state,
-            revision: row.revision,
-            respondedAt: row.responded_at ? new Date(row.responded_at).toISOString() : null,
-          }
-        : { personId, state: 'no_response' as const, revision: null, respondedAt: null };
+      if (row) {
+        const outdated = isOutdatedAnswer(row, fixture.scheduled_start);
+        return {
+          personId,
+          state: outdated ? ('no_response' as const) : row.state,
+          revision: row.revision,
+          respondedAt: row.responded_at ? new Date(row.responded_at).toISOString() : null,
+          ...(outdated ? { outdated } : {}),
+        };
+      }
+      return { personId, state: 'no_response' as const, revision: null, respondedAt: null };
     });
   }
 
   private async summaryOf(
     db: Reader,
-    organizationId: string,
-    fixtureId: string,
+    fixture: Pick<FixtureRow, 'id' | 'organization_id' | 'scheduled_start'>,
     teamEntryId: string,
     rosterSize: number,
     personId: string | null,
   ): Promise<{ summary: AvailabilitySummary; mine: FixtureDetail['myResponse'] }> {
-    const responses = await db
+    const answers = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state'])
-      .where('organization_id', '=', organizationId)
-      .where('fixture_id', '=', fixtureId)
+      .select(['person_id', 'state', ...ANSWERED_FOR])
+      .where('organization_id', '=', fixture.organization_id)
+      .where('fixture_id', '=', fixture.id)
       .where('team_entry_id', '=', teamEntryId)
       .execute();
-    const summary = emptySummary();
-    let mine: FixtureDetail['myResponse'] = null;
-    for (const r of responses) {
-      if (r.state === 'available') summary.available += 1;
-      else if (r.state === 'unavailable') summary.unavailable += 1;
-      else if (r.state === 'tentative') summary.tentative += 1;
-      if (personId && r.person_id === personId) mine = r.state;
-    }
-    summary.noResponse = Math.max(
-      0,
-      rosterSize - (summary.available + summary.unavailable + summary.tentative),
-    );
-    return { summary, mine };
+    return summarizeAnswers(answers, fixture.scheduled_start, rosterSize, personId);
   }
 }
 

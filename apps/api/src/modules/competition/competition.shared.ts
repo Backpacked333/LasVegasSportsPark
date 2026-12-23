@@ -531,6 +531,61 @@ export function emptySummary(): AvailabilitySummary {
   return { available: 0, unavailable: 0, tentative: 0, noResponse: 0 };
 }
 
+/** The columns that say which time an answer was about (migration 0476). */
+export const ANSWERED_FOR = ['answered_for_start', 'answered_without_date'] as const;
+
+type StoredAnswer = Pick<
+  Selectable<AvailabilityResponsesTable>,
+  'person_id' | 'state' | (typeof ANSWERED_FOR)[number]
+>;
+
+/**
+ * SPK-CAP-003, SPK-SCHED-010: whether an answer was given for another time than the game has now.
+ * "Available" on Tuesday says nothing about Wednesday, so such an answer is kept but counts as no
+ * answer everywhere. A change of field alone, or a game moved back to the time the answer was
+ * about, leaves it current. An answer from before the time was recorded stays current.
+ */
+export function isOutdatedAnswer(
+  answer: Omit<StoredAnswer, 'person_id'>,
+  scheduledStart: Date | string | null,
+): boolean {
+  if (answer.state === 'no_response') return false;
+  if (answer.answered_without_date) return scheduledStart !== null;
+  if (answer.answered_for_start === null) return false;
+  return (
+    scheduledStart === null ||
+    new Date(answer.answered_for_start).getTime() !== new Date(scheduledStart).getTime()
+  );
+}
+
+/** RSVP summary of one side (SPK-CAP-003): the current answers and the players without one. */
+export function summarizeAnswers(
+  answers: readonly StoredAnswer[],
+  scheduledStart: Date | string | null,
+  rosterSize: number,
+  personId: string | null,
+): { summary: AvailabilitySummary; mine: StoredAnswer['state'] | null } {
+  const summary = emptySummary();
+  let mine: StoredAnswer['state'] | null = null;
+  let outdated = 0;
+  for (const answer of answers) {
+    const state = isOutdatedAnswer(answer, scheduledStart) ? 'no_response' : answer.state;
+    if (state === 'available') summary.available += 1;
+    else if (state === 'unavailable') summary.unavailable += 1;
+    else if (state === 'tentative') summary.tentative += 1;
+    else if (answer.state !== 'no_response') outdated += 1;
+    if (personId && answer.person_id === personId) mine = state;
+  }
+  summary.noResponse = Math.max(
+    0,
+    rosterSize - (summary.available + summary.unavailable + summary.tentative),
+  );
+  // A player who left the roster after answering is in neither count.
+  const shown = Math.min(outdated, summary.noResponse);
+  if (shown > 0) summary.outdated = shown;
+  return { summary, mine };
+}
+
 export function hoursFromNow(now: Date, hours: number): Date {
   return new Date(now.getTime() + hours * 3600_000);
 }

@@ -313,6 +313,10 @@ export interface AvailabilityResponsesTable {
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
+  /** The game's start when the answer was given (migration 0476); null when not known. */
+  answered_for_start: NullableTimestamp;
+  /** The answer was given while the game had no date (migration 0476). */
+  answered_without_date: Generated<boolean>;
 }
 
 export type CompetitionJson = JsonObject;

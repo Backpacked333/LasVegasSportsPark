@@ -22,7 +22,7 @@ import {
 } from '../../../kernel';
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
-import { iso, organizationOf } from '../competition.shared';
+import { ANSWERED_FOR, iso, isOutdatedAnswer, organizationOf } from '../competition.shared';
 import { availabilityClosed, FixturesService } from './fixtures.service';
 import { RosterService } from './roster.service';
 
@@ -106,13 +106,16 @@ export class AvailabilityRequestsService {
           ? []
           : await trx
               .selectFrom('availability_responses')
-              .select('person_id')
+              .select(['person_id', 'state', ...ANSWERED_FOR])
               .where('organization_id', '=', organizationId)
               .where('fixture_id', '=', fixtureId)
               .where('person_id', 'in', personIds)
               .where('state', '<>', 'no_response')
               .execute();
-      const answeredIds = new Set(answered.map((r) => r.person_id));
+      // An answer about another time is no answer to this game: the player is asked again.
+      const answeredIds = new Set(
+        answered.filter((r) => !isOutdatedAnswer(r, kickoff)).map((r) => r.person_id),
+      );
       const recipientPersonIds = personIds.filter((id) => !answeredIds.has(id)).sort();
       const earlier = await trx
         .selectFrom('availability_requests')

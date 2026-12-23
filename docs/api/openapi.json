@@ -20909,6 +20909,9 @@
           },
           "noResponse": {
             "type": "integer"
+          },
+          "outdated": {
+            "type": "integer"
           }
         },
         "required": [
@@ -21005,6 +21008,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "outdated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -23230,6 +23236,9 @@
           },
           "availability": {
             "$ref": "#/components/schemas/AvailabilityState"
+          },
+          "answerOutdated": {
+            "type": "boolean"
           },
           "minutesThisSeason": {
             "type": "integer"

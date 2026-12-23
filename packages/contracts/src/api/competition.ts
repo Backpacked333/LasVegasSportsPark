@@ -1178,7 +1178,13 @@ export const AvailabilitySummarySchema = z
     available: z.number().int(),
     unavailable: z.number().int(),
     tentative: z.number().int(),
+    /** Players without a current answer, the ones who answered for another time included. */
     noResponse: z.number().int(),
+    /**
+     * SPK-CAP-003: how many of `noResponse` did answer, but before the game's time changed. Absent
+     * when there are none.
+     */
+    outdated: z.number().int().optional(),
   })
   .openapi('AvailabilitySummary');
 export type AvailabilitySummary = z.infer<typeof AvailabilitySummarySchema>;
@@ -1216,6 +1222,11 @@ export const FixtureResponseSchema = z
     /** Null while no answer is recorded; send it as `expectedRevision` when changing an answer. */
     revision: z.number().int().nullable(),
     respondedAt: Instant.nullable(),
+    /**
+     * SPK-CAP-003: true when the person answered before the game's time changed; `state` is then
+     * `no_response`, because that answer was about another time. Absent otherwise.
+     */
+    outdated: z.boolean().optional(),
   })
   .openapi('FixtureResponse');
 export type FixtureResponse = z.infer<typeof FixtureResponseSchema>;

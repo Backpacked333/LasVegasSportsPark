@@ -167,7 +167,7 @@ export function describe(
     case 'schedule_changed':
       return {
         title: noticeTitle('Schedule changed: ', name),
-        body: `Was: ${when(before)} at ${where(before)}. Now: ${when(after)} at ${where(after)}.${reasonSuffix(payload.reason)}`,
+        body: `Was: ${when(before)} at ${where(before)}. Now: ${when(after)} at ${where(after)}.${answerAgain(payload)}${reasonSuffix(payload.reason)}`,
       };
     case 'cancellation':
       return {
@@ -183,6 +183,12 @@ export function describe(
 }
 
 const reasonSuffix = (reason: string | null): string => (reason ? ` Reason: ${reason}` : '');
+
+/** SPK-CAP-003: a player's answer was about the old time of a game, so it no longer counts. */
+const answerAgain = ({ sourceType, before, after }: EventChangedPayload): string =>
+  sourceType === 'fixture' && before && after && before.scheduledStart !== after.scheduledStart
+    ? ' Players: please answer again whether you can play.'
+    : '';
 
 /** Facility-local wall-clock rendering (SPK-SCHED-008); deterministic for a given zone. */
 export function when(details: EventDetails | null): string {

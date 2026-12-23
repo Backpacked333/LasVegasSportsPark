@@ -96,6 +96,8 @@ export const TeamSheetPlayerSchema = z
     jerseyNumber: z.number().int().nullable(),
     /** The player's own answer for this fixture (SPK-CAP-003); `no_response` when none. */
     availability: AvailabilityStateSchema,
+    /** True when the player answered before the game's time changed (`availability` is then `no_response`). */
+    answerOutdated: z.boolean().optional(),
     /** Minutes in this season's game logs of the side, before this fixture. */
     minutesThisSeason: z.number().int(),
     gamesThisSeason: z.number().int(),

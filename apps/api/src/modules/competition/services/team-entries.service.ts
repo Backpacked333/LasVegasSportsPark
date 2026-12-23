@@ -84,7 +84,8 @@ import {
   type RosterRow,
 } from '../competition.queries';
 import {
-  emptySummary,
+  ANSWERED_FOR,
+  summarizeAnswers,
   organizationOf,
   staffAuthority,
   toFixture,
@@ -1441,7 +1442,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       const { summary, mine } = await this.availabilityOf(
         db,
         organizationId,
-        row.id,
+        row,
         id,
         rosterSize,
         principal.personId,
@@ -1461,7 +1462,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
   async availabilityOf(
     db: Reader,
     organizationId: string,
-    fixtureId: string,
+    fixture: { id: string; scheduled_start: Date | string | null },
     teamEntryId: string,
     rosterSize: number,
     personId: string | null,
@@ -1469,24 +1470,14 @@ export class TeamEntriesService implements TeamEntryQueryPort {
     summary: AvailabilitySummary;
     mine: TeamEntryWorkspace['upcomingFixtures'][number]['myResponse'];
   }> {
-    const responses = await db
+    const answers = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state'])
+      .select(['person_id', 'state', ...ANSWERED_FOR])
       .where('organization_id', '=', organizationId)
-      .where('fixture_id', '=', fixtureId)
+      .where('fixture_id', '=', fixture.id)
       .where('team_entry_id', '=', teamEntryId)
       .execute();
-    const summary = emptySummary();
-    let mine: TeamEntryWorkspace['upcomingFixtures'][number]['myResponse'] = null;
-    for (const r of responses) {
-      if (r.state === 'available') summary.available += 1;
-      else if (r.state === 'unavailable') summary.unavailable += 1;
-      else if (r.state === 'tentative') summary.tentative += 1;
-      if (personId && r.person_id === personId) mine = r.state;
-    }
-    const answered = summary.available + summary.unavailable + summary.tentative;
-    summary.noResponse = Math.max(0, rosterSize - answered);
-    return { summary, mine };
+    return summarizeAnswers(answers, fixture.scheduled_start, rosterSize, personId);
   }
 
   async entryView(db: Reader, context: EntryContext, at: Date): Promise<TeamEntry> {

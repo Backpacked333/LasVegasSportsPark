@@ -33,6 +33,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useApiCommand, type CommandRequest } from '../../api/useApiCommand';
 import { pendingMessage } from '../../copy/pending';
 import { useConnectivity } from '../../providers/AppProviders';
+import { answeredBeforeChange } from '../home/answers';
 import { LiveText } from '../../ui/announce';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -68,6 +69,8 @@ export interface RsvpControlProps {
   myResponse: RsvpState | null;
   /** The revision of that answer (CMP-04); null or absent while none is recorded. */
   responseRevision?: number | null;
+  /** The person answered before the game's time changed (`outdated`): asked to answer again. */
+  outdated?: boolean;
   /** Whether the person is on a roster (`rosterStatus`); null or absent when the read did not say. */
   onRoster?: boolean | null;
   /** Called after a stale or closed answer so the screen reloads the fixture. */
@@ -139,6 +142,7 @@ export function useRsvpAnswer({
   fixtureStatus,
   myResponse,
   responseRevision,
+  outdated = false,
   onRoster,
 }: Omit<RsvpControlProps, 'onReload'>) {
   const { reachable } = useConnectivity();
@@ -152,7 +156,10 @@ export function useRsvpAnswer({
   });
   // The request last sent: "Check again" resends exactly it (same body, so the same key, §4.9).
   const [lastRequest, setLastRequest] = useState<RsvpRequest | null>(null);
-  const recorded = (rsvp.data?.state as RsvpState | undefined) ?? myResponse ?? null;
+  // The answer just given here, unless the read knows a newer time of the game than it was about.
+  const askedAgain =
+    outdated && (rsvp.data === undefined || (responseRevision ?? 0) >= rsvp.data.revision);
+  const recorded = (askedAgain ? null : (rsvp.data?.state as RsvpState)) ?? myResponse ?? null;
   const open = fixtureAcceptsRsvp(fixtureStatus) && onRoster !== false;
   // The revision this person last saw: the answer just recorded, else the fixture read's.
   const expectedRevision = rsvp.data?.revision ?? responseRevision ?? undefined;
@@ -171,7 +178,7 @@ export function useRsvpAnswer({
   const retry = () => {
     if (lastRequest) send(lastRequest);
   };
-  return { rsvp, recorded, open, offline, choose, retry };
+  return { rsvp, recorded, askedAgain, open, offline, choose, retry };
 }
 
 export function RsvpControl({
@@ -179,15 +186,17 @@ export function RsvpControl({
   fixtureStatus,
   myResponse,
   responseRevision,
+  outdated,
   onRoster,
   onReload,
 }: RsvpControlProps) {
   const styles = useStyles();
-  const { rsvp, recorded, open, offline, choose, retry } = useRsvpAnswer({
+  const { rsvp, recorded, askedAgain, open, offline, choose, retry } = useRsvpAnswer({
     fixtureId,
     fixtureStatus,
     myResponse,
     responseRevision,
+    outdated,
     onRoster,
   });
   const offered = useOfferedRsvpStates();
@@ -199,6 +208,11 @@ export function RsvpControl({
         Your availability
       </Text>
       <StatusBadge {...current} testID="rsvp-current" />
+      {askedAgain && open ? (
+        <Text style={styles.caption} testID="rsvp-outdated">
+          {answeredBeforeChange(null)}
+        </Text>
+      ) : null}
       {open ? (
         <View
           accessibilityRole="radiogroup"

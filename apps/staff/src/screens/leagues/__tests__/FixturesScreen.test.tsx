@@ -421,6 +421,33 @@ describe('SCR-S-10 FixtureScreen (SPK-READY-003, SPK-CAP-003)', () => {
     expect(screen.getAllByText(/RSVP: 6 available/)).toHaveLength(2);
   });
 
+  it('SPK-CAP-003: says how many players answered before the game’s time changed, among those without an answer', async () => {
+    const detail = fixtureDetail();
+    const app = createTestApp({
+      routes: {
+        'GET /fixtures/{id}': ok({
+          ...detail,
+          home: {
+            ...detail.home,
+            availability: {
+              available: 0,
+              unavailable: 0,
+              tentative: 0,
+              noResponse: 9,
+              outdated: 7,
+            },
+          },
+        }),
+        'GET /fixtures/{id}/readiness': ok(readiness()),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(
+      await screen.findByText(/9 no response \(7 answered before the time changed\)/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/answered before the time changed/)).toHaveLength(1);
+  });
+
   it('SPK-UX-010 (tour issue 4-4): a readiness check is named in words, never by its machine code', async () => {
     const app = createTestApp({
       routes: {

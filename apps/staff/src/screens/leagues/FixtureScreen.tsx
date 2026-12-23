@@ -33,6 +33,7 @@ function Rsvp({ side }: { side: FixtureSide }) {
       <span className="caption">
         RSVP: {a.available} available, {a.tentative} tentative, {a.unavailable} unavailable,{' '}
         {a.noResponse} no response
+        {a.outdated ? ` (${a.outdated} answered before the time changed)` : ''}
       </span>
     </li>
   );

@@ -65758,6 +65758,7 @@ export type components = {
         AvailabilitySummary: {
             available: number;
             noResponse: number;
+            outdated?: number;
             tentative: number;
             unavailable: number;
         };
@@ -70050,6 +70051,7 @@ export type components = {
             };
         };
         FixtureResponse: {
+            outdated?: boolean;
             /** Format: uuid */
             personId: string;
             /** Format: date-time */
@@ -77168,6 +77170,7 @@ export type components = {
             venueName: string | null;
         };
         TeamSheetPlayer: {
+            answerOutdated?: boolean;
             availability: components["schemas"]["AvailabilityState"];
             displayName: string;
             gamesThisSeason: number;

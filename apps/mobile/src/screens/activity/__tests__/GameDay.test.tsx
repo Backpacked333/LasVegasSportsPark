@@ -137,6 +137,29 @@ describe('handoff M 1i Game day', () => {
     expect(within(band).getByRole('button', { name: 'Map' })).toBeOnTheScreen();
   });
 
+  it('SPK-CAP-003: a child’s answer from before the game moved is not shown as an answer; the guardian is asked again', async () => {
+    renderGame({
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          responses: [
+            {
+              personId: CHILD,
+              state: 'no_response',
+              revision: 1,
+              respondedAt: '2026-10-23T12:00:00Z',
+              outdated: true,
+            },
+          ],
+        }),
+      ),
+    });
+    expect(await screen.findByTestId('game-day-answer')).toBeOnTheScreen();
+    expect(screen.queryByTestId('game-day-my-answer')).toBeNull();
+    expect(
+      screen.getByText('Maya answered before the time changed. Please answer again.'),
+    ).toBeOnTheScreen();
+  });
+
   it('handoff M 1b, INTERACTIONS 1b row 4: with a gate recorded for the field the card names it and Map opens its pin', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     const game = fixtureDetail();

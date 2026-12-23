@@ -98,7 +98,7 @@ PostgreSQL (`TEST_DATABASE_URL`). Statements below are verified unless marked pr
 | `team_invitations`       | Inviter, recipient (person **or** contact, check-constrained), message, token hash, expiry, acceptance, revocation, placeholder roster row; one pending per recipient per entry                                                                                                                                                                                                                                                                                                                                                  |
 | `join_requests`          | Person, requester, decision facts, placeholder roster row; one pending per person per entry                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `fixtures`               | season, division, round, `home_entry_id`, `away_entry_id` (null = bye, check home ≠ away), `scheduling_event_id` (composite FK to scheduling `events`, unique), copied `scheduled_start/end`, status `unscheduled/scheduled/played/forfeit/canceled/abandoned/postponed` (`scheduled` requires an event), revision                                                                                                                                                                                                               |
-| `availability_responses` | RSVP `available/unavailable/tentative/no_response` per `(fixture, person)` with the side, response instant and recorder; RSVP is neither attendance nor eligibility (SPK-CAP-003)                                                                                                                                                                                                                                                                                                                                                |
+| `availability_responses` | RSVP `available/unavailable/tentative/no_response` per `(fixture, person)` with the side, response instant and recorder; RSVP is neither attendance nor eligibility (SPK-CAP-003); the time it was about (`answered_for_start`, migration 0476)                                                                                                                                                                                                                                                                                  |
 
 Invariants enforced by the database (tests in `__tests__/competition-schema.spec.ts`): composite
 `(organization_id, …)` foreign keys everywhere; one live entry per team per season (partial unique,
@@ -544,6 +544,12 @@ built, waiting on a decision or another module.
   roster is not specified).
 - Invitation lifetime 7 days (`TEAM_INVITATION_DEFAULT_HOURS`); the raw token is returned once to
   the inviter because no messaging provider is selected (§5.2).
+- **An answer is about one time** (SPK-CAP-003, SPK-SCHED-010, migration 0476): it is kept when the
+  game moves, but counts as `no_response` everywhere (fixture detail, workspace counts, team sheet,
+  who a request reaches) while the game starts at another time than the answer was given for, or
+  has no date; `outdated` says so. Another field alone, or the old time again, leaves it current;
+  answers from before the migration stay current. One helper decides (`isOutdatedAnswer` in
+  `competition.shared.ts`); `__tests__/game-answers.spec.ts`.
 - The `tentative` RSVP state is accepted only while the organization's switch `tentative_rsvp` is
   on (PA-14; DEC-064 pending). See "Game answers behind capability switches" at the end.
 - Result publication authority: `league_manager` plus the rule set's `approveRoles`; review of a

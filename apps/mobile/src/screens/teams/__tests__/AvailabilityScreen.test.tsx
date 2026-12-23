@@ -87,6 +87,30 @@ describe('SCR-C-24 AvailabilityScreen', () => {
     await app.settle();
   });
 
+  it('SPK-CAP-003: an answer given before the game’s time changed is said to be out of date and is given again from its revision', async () => {
+    const app = renderAvailability({
+      'GET /fixtures/{id}': {
+        status: 200,
+        body: upcomingFixtureDetail({
+          responses: [fixtureResponse({ personId: IDS.me, revision: 2, outdated: true })],
+        }),
+      },
+      'POST /fixtures/{id}/availability': { status: 200, body: answer('available') },
+    });
+    const game = await screen.findByTestId(`game-${IDS.fixture}`);
+    expect(await within(game).findByText('Your answer: No answer')).toBeOnTheScreen();
+    const again = 'You answered before the time changed. Please answer again.';
+    expect(within(game).getByText(again)).toBeOnTheScreen();
+    fireEvent.press(within(game).getByRole('button', { name: 'Going' }));
+    // The new answer shows at once, although the read behind it still says the old one is outdated.
+    expect(await within(game).findByText('Your answer: Going')).toBeOnTheScreen();
+    expect(within(game).queryByText(again)).toBeNull();
+    expect(app.bodiesOf('POST', '/fixtures/{id}/availability')).toEqual([
+      { state: 'available', expectedRevision: 2 },
+    ]);
+    await app.settle();
+  });
+
   it('SPK-SCHED-008: the game time and place come from the venue, in the facility’s zone', async () => {
     renderAvailability();
     const game = await screen.findByTestId(`game-${IDS.fixture}`);

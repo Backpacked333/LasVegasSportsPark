@@ -8,7 +8,8 @@
  *
  * Disabled, with the reason on one line, while offline ("Answering needs a connection.", 3f),
  * after kickoff ("Answers closed at kickoff"), when the game no longer takes answers, and for a
- * person this account may not answer for (the API decides; `register` is what it checks).
+ * person this account may not answer for (the API decides; `register` is what it checks). An answer
+ * given before the game's time changed is not shown as one: a line asks for it again (SPK-CAP-003).
  */
 import type { Schema } from '@sportspark/api-client';
 import { View } from 'react-native';
@@ -18,7 +19,13 @@ import { Text } from '../../ui/Text';
 import { fonts, makeStyles, spacing } from '../../ui/theme';
 import { fixtureAcceptsRsvp } from '../today/status';
 import { useTentativeOffered } from '../today/tentative';
-import { ANSWER_WORDS, answerCounts, useGameAnswer, type Answer } from './answers';
+import {
+  ANSWER_WORDS,
+  answerCounts,
+  answeredBeforeChange,
+  useGameAnswer,
+  type Answer,
+} from './answers';
 
 type FixtureDetail = Schema<'FixtureDetail'>;
 type FixtureSide = Schema<'FixtureSide'>;
@@ -56,7 +63,7 @@ export function GameAnswer({
   // PA-14 (DEC-064): "Maybe" only while the organization's switch is on; an answer that already
   // reads tentative keeps its segment so it is still shown.
   const maybeOffered = useTentativeOffered();
-  const { shown, recorded, answer } = useGameAnswer({
+  const { shown, recorded, outdated, answer } = useGameAnswer({
     fixture,
     personId,
     personName,
@@ -109,6 +116,10 @@ export function GameAnswer({
       {reason ? (
         <Text variant="footnote" tone="muted" testID={`${testID}-reason`}>
           {reason}
+        </Text>
+      ) : outdated ? (
+        <Text variant="footnote" testID={`${testID}-outdated`}>
+          {answeredBeforeChange(self ? null : personName)}
         </Text>
       ) : null}
     </View>

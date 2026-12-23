@@ -211,4 +211,151 @@ describe('game answers: the tentative answer and players needed (PA-14, PA-15; S
     // The answers are unchanged by the switch: the number is read beside them, never stored on them.
     expect(detail.body.home.availability.available).toBe(2);
   });
+
+  describe('an answer is about the time it was given for (SPK-CAP-003, SPK-SCHED-010, migration 0476)', () => {
+    let owls: Team;
+    let id: string;
+    const player = () => owls.players[0]!;
+    const change = async (body: Record<string, unknown>) => {
+      const row = await t.db
+        .selectFrom('fixtures')
+        .select('revision')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+      const res = await t.http
+        .patch(`/v1/fixtures/${id}`)
+        .set(leagueManager.header)
+        .set('Idempotency-Key', key())
+        .send({ expectedRevision: row.revision, ...body });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      await t.app.get(OutboxDispatcher).runOnce(500);
+    };
+    const slot = (day: string, resourceId = pitch.pitchId) => ({
+      facilityId: t.facilityId,
+      resourceIds: [resourceId],
+      scheduledStart: at(day, '18:00'),
+      scheduledEnd: at(day, '19:00'),
+      publish: true,
+    });
+    /** What the captain sees of the player's answer, everywhere it is read. */
+    const seen = async () => {
+      const detail = await get(`/fixtures/${id}`, owls.captain);
+      const workspace = await get(`/team-entries/${owls.teamEntryId}`, owls.captain);
+      const sheet = await get(
+        `/fixtures/${id}/lineup?teamEntryId=${owls.teamEntryId}`,
+        owls.captain,
+      );
+      const upcoming = workspace.body.upcomingFixtures.find(
+        (u: { fixture: { id: string } }) => u.fixture.id === id,
+      );
+      expect(upcoming.availability).toEqual(detail.body.home.availability);
+      const line = sheet.body.players.find((p: { personId: string }) => p.personId === player());
+      return {
+        summary: detail.body.home.availability,
+        lineup: line.availability,
+        lineupOutdated: line.answerOutdated ?? false,
+      };
+    };
+    const current = {
+      summary: { available: 1, unavailable: 0, tentative: 0, noResponse: 4 },
+      lineup: 'available',
+      lineupOutdated: false,
+    };
+    const outdated = {
+      summary: { available: 0, unavailable: 0, tentative: 0, noResponse: 5, outdated: 1 },
+      lineup: 'no_response',
+      lineupOutdated: true,
+    };
+    const respond = (state: string, expectedRevision?: number) =>
+      post(`/fixtures/${id}/availability`, leagueManager, {
+        personId: player(),
+        state,
+        ...(expectedRevision === undefined ? {} : { expectedRevision }),
+      });
+
+    beforeAll(async () => {
+      const other = await createSeasonFixture(t, {
+        status: 'active',
+        startsOn: '2027-01-10',
+        endsOn: '2027-04-10',
+      });
+      owls = await teamOf(other.seasonId, 'Night Owls');
+      id = await game(other.seasonId, owls, await teamOf(other.seasonId, 'Swifts'), '2027-02-06');
+      expect((await respond('available')).status).toBe(200);
+    });
+
+    it('a new field alone keeps the answer; a new day makes it count as no answer; back on the old day it counts again', async () => {
+      expect(await seen()).toEqual(current);
+      await change({ action: 'reschedule', schedule: slot('2027-02-06', pitch.northHalfId) });
+      expect(await seen()).toEqual(current);
+      await change({ action: 'reschedule', schedule: slot('2027-02-07') });
+      expect(await seen()).toEqual(outdated);
+      await change({ action: 'reschedule', schedule: slot('2027-02-06') });
+      expect(await seen()).toEqual(current);
+    });
+
+    it('the person sees that their answer was about another time, keeps its revision, and answering again restores it', async () => {
+      await change({ action: 'reschedule', schedule: slot('2027-02-08') });
+      const guardianView = async () => {
+        const self = await get(`/fixtures/${id}`, owls.captain);
+        return self.body.responses.find(
+          (r: { personId: string }) => r.personId === owls.captain.personId,
+        );
+      };
+      // The captain, who never answered, is not told their answer is out of date.
+      expect(await guardianView()).toEqual({
+        personId: owls.captain.personId,
+        state: 'no_response',
+        revision: null,
+        respondedAt: null,
+      });
+      const mine = await post(`/fixtures/${id}/availability`, owls.captain, { state: 'available' });
+      expect(mine.status).toBe(200);
+      await change({ action: 'reschedule', schedule: slot('2027-02-09') });
+      const stale = await guardianView();
+      expect(stale).toMatchObject({ state: 'no_response', revision: 1, outdated: true });
+      const again = await post(`/fixtures/${id}/availability`, owls.captain, {
+        state: 'available',
+        expectedRevision: stale.revision,
+      });
+      expect(again.status, JSON.stringify(again.body)).toBe(200);
+      expect(await guardianView()).toMatchObject({ state: 'available', revision: 2 });
+      expect((await guardianView()).outdated).toBeUndefined();
+    });
+
+    it('a request to answer reaches the players whose answer was about another time (CMP-14)', async () => {
+      const asked = await post(`/fixtures/${id}/availability-requests`, owls.captain, {
+        teamEntryId: owls.teamEntryId,
+      });
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+      const event = await t.db
+        .selectFrom('outbox_events')
+        .select('payload')
+        .where('event_type', '=', 'competition.availability_requested')
+        .where('aggregate_id', '=', id)
+        .executeTakeFirstOrThrow();
+      const recipients = (event.payload as { recipientPersonIds: string[] }).recipientPersonIds;
+      // The player answered for 6 February; the captain answered for the time the game has now.
+      expect(recipients).toContain(player());
+      expect(recipients).not.toContain(owls.captain.personId);
+    });
+
+    it('postponed, answers wait: one given for the old date or for no date does not count for the new one; an answer from before the time was kept stays', async () => {
+      await change({ action: 'postpone', reason: 'Field flooded' });
+      expect((await seen()).summary.available).toBe(0);
+      const undated = await respond('available', 1);
+      expect(undated.status, JSON.stringify(undated.body)).toBe(200);
+      expect((await seen()).summary.available).toBe(1);
+      await change({ action: 'schedule', schedule: slot('2027-02-10') });
+      expect((await seen()).summary).toMatchObject({ available: 0, outdated: 2 });
+
+      await t.db
+        .updateTable('availability_responses')
+        .set({ answered_for_start: null, answered_without_date: false })
+        .where('fixture_id', '=', id)
+        .where('person_id', '=', player())
+        .execute();
+      expect(await seen()).toMatchObject({ lineup: 'available', lineupOutdated: false });
+    });
+  });
 });

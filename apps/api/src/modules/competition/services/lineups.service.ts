@@ -40,7 +40,13 @@ import { PeopleService } from '../../identity';
 import { LineupActions } from '../competition-lineups.actions';
 import { LineupEvents } from '../competition-lineups.events';
 import { teamNamesOf, type Reader } from '../competition.queries';
-import { iso, organizationOf, PLAYING_STATUSES } from '../competition.shared';
+import {
+  ANSWERED_FOR,
+  iso,
+  isOutdatedAnswer,
+  organizationOf,
+  PLAYING_STATUSES,
+} from '../competition.shared';
 import { FixtureAttendanceService } from './fixture-attendance.service';
 import { FixturesService } from './fixtures.service';
 import { RosterService } from './roster.service';
@@ -109,7 +115,7 @@ export class LineupsService {
     const members = await this.playersAtKickoff(organizationId, fixture, teamEntryId);
     const answers = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state'])
+      .select(['person_id', 'state', ...ANSWERED_FOR])
       .where('organization_id', '=', organizationId)
       .where('fixture_id', '=', fixture.id)
       .where('team_entry_id', '=', teamEntryId)
@@ -131,11 +137,14 @@ export class LineupsService {
     const players: TeamSheet['players'] = [];
     for (const member of members) {
       const person = await this.people.loadPerson(db, organizationId, member.personId);
+      const answer = answers.find((a) => a.person_id === member.personId);
+      const outdated = answer ? isOutdatedAnswer(answer, fixture.scheduled_start) : false;
       players.push({
         personId: member.personId,
         displayName: person ? `${person.given_name} ${person.family_name}`.trim() : 'Player',
         jerseyNumber: member.jerseyNumber,
-        availability: answers.find((a) => a.person_id === member.personId)?.state ?? 'no_response',
+        availability: answer && !outdated ? answer.state : 'no_response',
+        ...(outdated ? { answerOutdated: true } : {}),
         minutesThisSeason: minutesOf(member.personId),
         gamesThisSeason: gamesOf(member.personId),
       });

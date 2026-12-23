@@ -60,6 +60,14 @@ type TeamSheet = Schema<'TeamSheet'>;
 
 const DRAG_THRESHOLD_PX = 6;
 
+/** A placed player who did not say they are coming; no current answer is not "Not going". */
+const NOT_CONFIRMED: Record<Schema<'AvailabilityState'>, string> = {
+  available: 'Going',
+  unavailable: 'Not going',
+  tentative: 'Maybe',
+  no_response: 'No answer',
+};
+
 function spotKey(s: Spot): string {
   return s.kind === 'slot' ? `slot:${s.slot}` : `bench:${s.personId}`;
 }
@@ -380,7 +388,11 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
                     {player ? shortName(player.displayName) : placeShort(formation, slot)}
                   </span>
                   {player && player.availability !== 'available' ? (
-                    <StatusBadge tone="warning" label="Not going" size="sm" />
+                    <StatusBadge
+                      tone="warning"
+                      label={NOT_CONFIRMED[player.availability]}
+                      size="sm"
+                    />
                   ) : null}
                 </button>
               );
