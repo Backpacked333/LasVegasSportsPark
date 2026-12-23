@@ -49,6 +49,7 @@ import {
 import { useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Artwork } from '../../ui/Artwork';
+import { registrationRoutes } from '../../features/registration/routes';
 import { Button } from '../../ui/Button';
 import { FieldValue as Field } from '../../ui/Field';
 import { ListRow } from '../../ui/ListRow';
@@ -254,9 +255,20 @@ function EnrollmentDetail({ enrollment }: { enrollment: Enrollment }) {
             {enrollment.pendingReason === 'forms'
               ? 'A required form is not signed yet. Forms are signed from your cart or from Home.'
               : enrollment.pendingReason === 'payment'
-                ? 'The payment for this registration is not finished. Open your cart to finish it.'
+                ? 'This registration is not paid yet. Your cart shows how to pay and how long the place is kept.'
                 : 'The facility has not confirmed this registration yet. Anything you need to do appears on Home.'}
           </Text>
+        ) : null}
+        {enrollment.status === 'pending' &&
+        enrollment.pendingReason === 'payment' &&
+        !recoveryRequired &&
+        !paymentUnknown &&
+        enrollment.basketId ? (
+          <Button
+            label="Open your cart"
+            variant="secondary"
+            onPress={() => router.push(registrationRoutes.basket(enrollment.basketId as string))}
+          />
         ) : null}
         {recoveryRequired ? (
           <Text variant="caption" tone="muted">

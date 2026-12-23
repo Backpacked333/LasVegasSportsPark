@@ -16,23 +16,32 @@
  *   Pay never sends anyone elsewhere. Once signed the places are held.
  * - **Paying** behaves like the Pay sheet (2b): never optimistic, a spinner and "Paying…", one
  *   Idempotency-Key per intent, an unknown outcome is "Do not pay again" (SPK-PAY-007). Development
- *   builds pay with the API's fake provider; release builds say in plain words "Paying in the app
- *   isn't available yet. Pay at the front desk." (**Pending decision** DEC-019; no internal
- *   status word is shown).
+ *   builds pay with the API's fake provider; release builds cannot pay in the app (**Pending
+ *   decision** DEC-019).
+ * - **Reserve and pay at the desk** (SPK-REG-006, SPK-PAY-012): the held place is kept until the
+ *   deadline the API gives, said before reserving, and the cart then shows the code for the front
+ *   desk. It is the main button where the app cannot take a payment and the second one where it
+ *   can. When the API refuses it, its reason is shown and there is no button.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useInsets } from '../../../ui/insets';
+import { detailCodeOf } from '../../../api/error-details';
 import { usePermissions } from '../../../api/permissions';
 import { artworkFor } from '../../../artwork/artworkFor';
 import { PAY_METHODS } from '../../../features/money/PaySheet';
-import { PAY_AT_DESK_MESSAGE, PAY_AT_DESK_SUPPORT } from '../../../features/money/surfaces';
 import { formatMoney } from '../../../features/registration/format';
 import { quoteLineBasisLines } from '../../../features/registration/price-basis';
 import { formWording, useFormsStatus } from '../../../features/registration/forms';
 import { useApiRecords } from '../../../features/registration/queries';
+import {
+  DeskReservedCard,
+  RESERVE_LABEL,
+  ReserveTerms,
+  type useDeskReservation,
+} from '../../../features/register/DeskReservation';
 import type { useRegisterBasket } from '../../../features/register/useRegisterBasket';
 import type { useRegistrationPayment } from '../../../features/register/useRegistrationPayment';
 import {
@@ -55,7 +64,6 @@ import { RefusedBeforeRunning } from '../../../ui/RefusedBeforeRunning';
 import { Sheet } from '../../../ui/Sheet';
 import { Skeleton } from '../../../ui/Skeleton';
 import { StatusBadge } from '../../../ui/StatusBadge';
-import { SupportDetails } from '../../../ui/SupportDetails';
 import { Text } from '../../../ui/Text';
 import {
   fonts,
@@ -230,6 +238,9 @@ function Row({
 export function ReviewStep({
   prep,
   payment,
+  desk,
+  onReserve,
+  reserveFailure,
   offering,
   subtitle,
   heldFor,
@@ -259,6 +270,10 @@ export function ReviewStep({
   onPay: () => void;
   prep: ReturnType<typeof useRegisterBasket>;
   payment: ReturnType<typeof useRegistrationPayment>;
+  desk: ReturnType<typeof useDeskReservation>;
+  /** Reserves the held places for paying at the front desk. */
+  onReserve: () => void;
+  reserveFailure: ApiError | null;
   offering: Offering | null;
   /** "For Maya · Sat from Mar 7 · 10 weeks". */
   subtitle: string;
@@ -306,6 +321,26 @@ export function ReviewStep({
   const due = quote?.dueNowMinor ?? 0;
   const formsMissing = forms.rows.some((r) => !r.done);
   const payInApp = due === 0 || PAY_METHODS.length > 0;
+  const { reserved, option } = desk;
+  const places = basket?.lines.filter((l) => l.outcome === 'held').length ?? 1;
+  // Offered while the place is held, or while a form still has to be signed to hold it.
+  const reserveOffered =
+    due > 0 && quote !== null && reserved === null && !(option !== null && !option.available);
+  // A refusal is read again as the option, whose own words are shown instead of a failure.
+  const shownReserveFailure =
+    reserveFailure &&
+    detailCodeOf(reserveFailure) === 'DESK_RESERVATION_REFUSED' &&
+    option?.available === false
+      ? null
+      : reserveFailure;
+  const canReserve =
+    held &&
+    option?.available === true &&
+    !offline &&
+    !formsMissing &&
+    !payment.processing &&
+    payment.unknownOutcome === null &&
+    !payment.outcomeLost;
   const missingSize =
     uniform?.requirement === 'required' && peopleIds.some((id) => !sizes[id]) && !quote;
   const canPay =
@@ -319,6 +354,8 @@ export function ReviewStep({
     (due === 0 || method !== null);
   const pay = onPay;
   const holdLine = (() => {
+    // Reserved for paying at the desk: the card below says until when.
+    if (reserved) return null;
     // A taken offer's place is held as long as the cart's hold, which the API sets when the offer
     // is taken (the hold minutes), not until the offer would have ended: said as a hold (family
     // walkthrough issue 26: "until the offer ends" beside a ten-minute countdown).
@@ -621,18 +658,12 @@ export function ReviewStep({
               </View>
             ) : null}
           </Card>
-        ) : due > 0 && quote ? (
-          <InfoCard
-            tone="info"
-            icon="storefront"
-            message={PAY_AT_DESK_MESSAGE}
-            testID="review-pay-at-desk"
-          >
-            <SupportDetails
-              decisions={[...PAY_AT_DESK_SUPPORT.decisions]}
-              owner={PAY_AT_DESK_SUPPORT.owner}
-            />
-          </InfoCard>
+        ) : null}
+
+        {reserved ? (
+          <DeskReservedCard reservation={reserved} />
+        ) : due > 0 && option && !(payInApp && !option.available) ? (
+          <ReserveTerms option={option} places={places} />
         ) : null}
 
         {terms ? (
@@ -654,7 +685,7 @@ export function ReviewStep({
         {basket?.approvalPending ? (
           <InfoCard
             tone="info"
-            message="Staff must approve this registration before you can pay."
+            message="Staff must approve this registration before you can pay or reserve it."
           />
         ) : null}
 
@@ -698,6 +729,13 @@ export function ReviewStep({
           onReload={onRetry}
           onRequote={onRetry}
         />
+        <CommandError
+          wording="registration"
+          error={shownReserveFailure ?? (payInApp ? null : desk.optionError)}
+          read={shownReserveFailure === null}
+          onRetry={shownReserveFailure ? onReserve : desk.refetchOption}
+          onReload={onRetry}
+        />
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
@@ -720,19 +758,25 @@ export function ReviewStep({
             testID="review-pay"
           />
         ) : null}
+        {reserveOffered ? (
+          <Button
+            label={desk.reserving ? 'Reserving…' : RESERVE_LABEL}
+            variant={payInApp ? 'secondary' : 'primary'}
+            size="lg"
+            block
+            busy={desk.reserving}
+            disabled={!canReserve}
+            onPress={onReserve}
+            testID="review-reserve"
+          />
+        ) : null}
         {offline ? (
           <Text variant="footnote" tone="muted" style={styles.center}>
-            Paying needs a connection.
+            {payInApp ? 'Paying needs a connection.' : 'Reserving needs a connection.'}
           </Text>
         ) : formsMissing && quote ? (
           <Text variant="footnote" tone="muted" style={styles.center}>
-            Sign the forms above to pay.
-          </Text>
-        ) : null}
-        {due > 0 && !payInApp ? (
-          // No internal status word for families (walkthrough): a plain line says what to do.
-          <Text variant="footnote" tone="muted" style={styles.center} testID="review-pay-at-desk">
-            Paying in the app isn&apos;t available yet. Pay at the front desk.
+            {payInApp ? 'Sign the forms above to pay.' : 'Sign the forms above to reserve.'}
           </Text>
         ) : null}
       </View>

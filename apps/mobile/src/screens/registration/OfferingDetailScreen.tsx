@@ -48,6 +48,7 @@ import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { ageBandLabel, formatInstant, formatMoney } from '../../features/registration/format';
+import { waitingReservation } from '../../features/registration/desk-words';
 import { basketInProgress, useMyBaskets } from '../../features/registration/in-progress';
 import { INTENT_LABELS } from '../../features/registration/intents';
 import {
@@ -166,7 +167,7 @@ export type DetailAction =
   | { kind: 'register' }
   | { kind: 'book' }
   | { kind: 'waitlist' }
-  | { kind: 'checkout'; basketId: string }
+  | { kind: 'checkout'; basketId: string; reserved?: true }
   | { kind: 'opens'; label: string };
 
 /**
@@ -179,6 +180,7 @@ export function detailActionFor({
   signedIn,
   now,
   cartBasketId,
+  cartReserved = false,
   waitlistOnly,
   full = false,
 }: {
@@ -188,6 +190,8 @@ export function detailActionFor({
   signedIn: boolean;
   now: Date;
   cartBasketId: string | null;
+  /** That cart is reserved for paying at the front desk. */
+  cartReserved?: boolean;
   waitlistOnly: boolean;
   /**
    * The API's availability says no place is left (tour issue 3): the bar offers the waitlist,
@@ -205,7 +209,13 @@ export function detailActionFor({
   // Quality review M-6: a price no quote would give is not registered for online.
   if (offering.price?.notQuotable) return null;
   if (!signedIn) return { kind: 'sign_in' };
-  if (cartBasketId) return { kind: 'checkout', basketId: cartBasketId };
+  if (cartBasketId) {
+    return {
+      kind: 'checkout',
+      basketId: cartBasketId,
+      ...(cartReserved ? { reserved: true as const } : {}),
+    };
+  }
   if (waitlistOnly || full) return { kind: 'waitlist' };
   return BOOKED_KINDS.has(offering.kind) ? { kind: 'book' } : { kind: 'register' };
 }
@@ -658,9 +668,11 @@ function ActionBar({
         return { label: action.label, onPress: () => undefined, disabled: true };
       case 'checkout':
         return {
-          label: 'Check out',
+          label: action.reserved ? 'See your reservation' : 'Check out',
           onPress: () => router.push(registrationRoutes.basket(action.basketId)),
-          accessibilityHint: 'Opens your cart',
+          accessibilityHint: action.reserved
+            ? 'Shows your code for the front desk'
+            : 'Opens your cart',
         };
       case 'waitlist':
         return {
@@ -1047,6 +1059,7 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
         signedIn,
         now,
         cartBasketId: cart?.id ?? null,
+        cartReserved: waitingReservation(cart) !== null,
         waitlistOnly: waitlistOnlyFor(options.data, personIds),
         full:
           availability?.status === 'full' ||

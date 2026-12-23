@@ -12,6 +12,8 @@ import { clearDrafts } from '../../../features/register/draft';
 import {
   IDS,
   basket,
+  deskOption,
+  deskReservation,
   familyRoutes,
   ineligible,
   inMinutes,
@@ -272,6 +274,28 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     await waitFor(() =>
       expect(mockRouter.replace).toHaveBeenCalledWith(`/registration/outcome/${IDS.checkout}`),
     );
+  });
+
+  it('SPK-REG-006, SPK-PAY-012: where the app can take a card, reserving to pay at the desk is the second choice; reserving ends the flow in the cart', async () => {
+    let reserved = false;
+    const { routes: r } = routes({
+      'GET /baskets/{id}/desk-reservation': { status: 200, body: deskOption() },
+      'POST /baskets/{id}/reserve-for-desk': () => {
+        reserved = true;
+        return fakeResponse(200, basket({ status: 'held', deskReservation: deskReservation() }));
+      },
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    await toReview(app);
+    expect(screen.getByTestId('review-pay')).toBeOnTheScreen();
+    const reserve = await screen.findByRole('button', { name: 'Reserve and pay at the desk' });
+    await waitFor(() => expect(reserve).toBeEnabled());
+    fireEvent.press(reserve);
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith(`/registration/basket/${IDS.basket}`),
+    );
+    expect(reserved).toBe(true);
+    expect(app.fake.requests.some((q) => q.route === '/registration-checkouts')).toBe(false);
   });
 
   it('SPK-PAY-007: a payment with no answer reads "Do not pay again" and is never shown as failed', async () => {

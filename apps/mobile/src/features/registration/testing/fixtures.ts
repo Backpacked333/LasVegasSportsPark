@@ -246,6 +246,44 @@ export function basket(overrides: Partial<Schema<'Basket'>> = {}): Schema<'Baske
   };
 }
 
+/** A cart's reservation for paying at the front desk (SPK-REG-006, SPK-PAY-012). */
+export function deskReservation(
+  overrides: Partial<Schema<'DeskReservation'>> = {},
+): Schema<'DeskReservation'> {
+  return {
+    id: '0192f1a0-0000-7000-8000-00000000de51',
+    basketId: IDS.basket,
+    code: 'K7M4QP',
+    status: 'waiting',
+    reservedAt: T,
+    payBy: inMinutes(60 * 24),
+    facility: {
+      id: '0192f1a0-0000-7000-8000-00000000fac1',
+      name: 'Las Vegas Sports Park',
+      timezone: 'America/Los_Angeles',
+    },
+    closedAt: null,
+    ...overrides,
+  };
+}
+
+/** What reserving the cart would mean, before the family decides. */
+export function deskOption(
+  overrides: Partial<Schema<'DeskReservationOption'>> = {},
+): Schema<'DeskReservationOption'> {
+  const { payBy, facility } = deskReservation();
+  return {
+    available: true,
+    refusal: null,
+    message: null,
+    payBy,
+    facility,
+    reservation: null,
+    cardPaymentAvailable: false,
+    ...overrides,
+  };
+}
+
 export function quoteLine(overrides: Partial<Schema<'QuoteLine'>> = {}): Schema<'QuoteLine'> {
   return {
     id: '0192f1a0-0000-7000-8000-0000000000a1',

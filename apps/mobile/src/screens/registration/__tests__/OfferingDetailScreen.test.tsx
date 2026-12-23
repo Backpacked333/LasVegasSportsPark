@@ -680,6 +680,12 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(pick()).toEqual({ kind: 'register' });
     expect(pick({ signedIn: false })).toEqual({ kind: 'sign_in' });
     expect(pick({ cartBasketId: IDS.basket })).toEqual({ kind: 'checkout', basketId: IDS.basket });
+    // SPK-REG-006: a cart reserved for paying at the desk is seen, not checked out again.
+    expect(pick({ cartBasketId: IDS.basket, cartReserved: true })).toEqual({
+      kind: 'checkout',
+      basketId: IDS.basket,
+      reserved: true,
+    });
     expect(pick({ waitlistOnly: true })).toEqual({ kind: 'waitlist' });
     // Tour issue 3: a full activity offers the waitlist, not "Register"; a cart still checks out.
     expect(pick({ full: true })).toEqual({ kind: 'waitlist' });

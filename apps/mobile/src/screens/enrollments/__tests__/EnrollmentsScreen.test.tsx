@@ -18,6 +18,8 @@ import {
   createMoneyTestApp as createTestApp,
   settleApps,
 } from '../../../features/money/testing/money-test-app';
+import { payByWords } from '../../../features/registration/desk-words';
+import { basket, deskReservation } from '../../../features/registration/testing/fixtures';
 import { EnrollmentsScreen } from '../EnrollmentsScreen';
 import { activityArtwork } from '../../../artwork/manifest';
 import {
@@ -81,6 +83,26 @@ describe('SCR-C-32 EnrollmentsScreen', () => {
     expect(await within(group).findByRole('radio', { name: 'Family member' })).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText(/Error code: INTEGRATION_UNAVAILABLE/)).toBeOnTheScreen();
+  });
+
+  it('SPK-REG-006, SPK-PAY-012: a place reserved for paying at the desk says so with its deadline', async () => {
+    const reservation = deskReservation();
+    const held = basket({ status: 'held', deskReservation: reservation });
+    const app = createTestApp({
+      routes: routes({
+        'GET /enrollments': page([
+          enrollment({ status: 'pending', pendingReason: 'payment', basketId: held.id }),
+        ]),
+        'GET /me/baskets': page([held]),
+        'GET /me/registration-checkouts': page([]),
+      }),
+    });
+    render(<EnrollmentsScreen />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText(
+        `Reserved. Pay at the front desk by ${payByWords(reservation.payBy, 'America/Los_Angeles')}`,
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('SPK-REG-003: lists current enrollments and history as separate records with their own states', async () => {

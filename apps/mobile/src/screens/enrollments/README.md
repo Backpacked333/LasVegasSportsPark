@@ -45,6 +45,9 @@ operator approval. **Pending decision** = waits on an operator answer
   status" section, on the record under the status); "Try again" on a failed later page asks for
   that page again and the rest follow. "Confirmed. Next payment due <date>." for a future
   installment.
+- **A place reserved for paying at the front desk** (SPK-REG-006, SPK-PAY-012): while the
+  enrollment waits for payment and its cart is reserved (`GET /me/baskets`), the list says
+  "Reserved. Pay at the front desk by <time>"; the record links to the cart, which shows the code.
 - **Memberships** (ENR-12): term, included sessions, usage and suspensions from
   `GET /v1/me/memberships`. A confirmed membership can be renewed into a membership offering open
   for registration (`POST /v1/enrollments/{id}/renew`, added to the open basket the API lists, or
