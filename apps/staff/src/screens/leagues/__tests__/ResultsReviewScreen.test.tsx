@@ -586,7 +586,8 @@ describe('SCR-S-11 ResultsReviewQueueScreen (SPK-AT-014, SPK-FIX-002)', () => {
               title: 'Season published with unscheduled fixtures',
               affected: { type: 'season', id: ID.season },
               severity: 'warning',
-              details: { unscheduledFixtures: 2 },
+              // A game that lost its date names the game; the follow-up is still the season's.
+              details: { unscheduledFixtures: 2, fixtureId: ID.fixture, eventId: null },
               deadlineAt: '2026-10-31T12:00:00.000Z',
             }),
             reviewTask({ id: ID.dispute, category: 'other.thing', title: 'Unrelated' }),
@@ -605,6 +606,9 @@ describe('SCR-S-11 ResultsReviewQueueScreen (SPK-AT-014, SPK-FIX-002)', () => {
     ).toHaveAttribute('href', `/leagues/fixtures/${ID.fixture}/results`);
     const seasons = screen.getByRole('list', { name: 'Seasons with remaining obligations' });
     expect(within(seasons).getByText('2 fixture(s) still unscheduled.')).toBeInTheDocument();
+    expect(
+      within(seasons).getByRole('link', { name: 'Open the games that need a date' }),
+    ).toHaveAttribute('href', `/leagues/seasons/${ID.season}/fixtures?show=needs-date`);
     expect(screen.queryByText('Unrelated')).toBeNull();
     expect(
       screen.getByRole('heading', { name: 'Submitted results awaiting publication' }),

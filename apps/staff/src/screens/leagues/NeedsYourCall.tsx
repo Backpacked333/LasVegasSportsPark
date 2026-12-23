@@ -45,6 +45,7 @@ import { Button } from '../../ui/Button';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { RESULT_CLASSIFICATION } from '../../features/competition/labels';
 import { RESULT_REVIEW_CATEGORY } from './ResultsReviewScreen';
+import { needsDatePath } from './FixturesScreen';
 import { INCOMPLETE_SEASON_CATEGORY } from './ResultsReviewQueueScreen';
 import { actorWords, queueLabel } from '../../ui/codes';
 
@@ -103,19 +104,17 @@ function TaskCall({ task, now }: { task: OperationalException; now: Date }) {
       <span className="caption">
         Opened {formatAge(new Date(task.openedAt), now)} · Owner: {queueLabel(task.ownerQueue)}
       </span>
-      {fixtureId ? (
+      {/* A season's follow-up may name the game that lost its date: it is no correction. */}
+      {task.category === INCOMPLETE_SEASON_CATEGORY && seasonId ? (
+        <Link className="button button-secondary button-sm" to={needsDatePath(seasonId)}>
+          Open the games that need a date
+        </Link>
+      ) : fixtureId ? (
         <Link
           className="button button-primary button-sm"
           to={`/leagues/fixtures/${fixtureId}/results`}
         >
           Review the correction
-        </Link>
-      ) : seasonId ? (
-        <Link
-          className="button button-secondary button-sm"
-          to={`/leagues/seasons/${seasonId}/fixtures`}
-        >
-          Open the season&apos;s fixtures
         </Link>
       ) : null}
     </li>

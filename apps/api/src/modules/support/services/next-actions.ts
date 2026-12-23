@@ -12,6 +12,7 @@ import {
   type OperationalExceptionRow,
 } from '../../../kernel';
 import { CommunicationsActions } from '../../communications';
+import { CompetitionActions } from '../../competition';
 import { FacilitiesActions } from '../../facilities';
 import { FinanceActions } from '../../finance';
 import { WorkforceActions } from '../../workforce';
@@ -149,6 +150,19 @@ export class NextActions {
                 label: 'Release the area to service after its inspection',
                 method: 'POST',
                 href: `/v1/maintenance-restrictions/${affectedId}/release`,
+                facilityId,
+              },
+            ]
+          : [];
+      // SPK-FIX-002: a season with games that have no date is settled by giving them one.
+      case 'competition.incomplete_season':
+        return row.affected_type === 'season' && affectedId
+          ? [
+              {
+                definition: CompetitionActions.manageFixtures,
+                label: 'Give the games a date',
+                method: 'GET',
+                href: `/v1/seasons/${affectedId}/fixtures?needsDate=true`,
                 facilityId,
               },
             ]

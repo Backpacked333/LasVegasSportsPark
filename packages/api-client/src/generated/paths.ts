@@ -55908,6 +55908,7 @@ export type paths = {
                     divisionId?: string;
                     from?: string;
                     limit?: number;
+                    needsDate?: "true";
                     status?: components["schemas"]["FixtureStatus"];
                     teamEntryId?: string;
                     to?: string;

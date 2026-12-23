@@ -754,7 +754,11 @@ export class FixturesService implements FixturePort {
       .limit(query.limit + 1);
     if (query.divisionId) q = q.where('division_id', '=', query.divisionId);
     if (query.status) q = q.where('status', '=', query.status);
-    else {
+    else if (query.needsDate) {
+      q = q
+        .where('status', 'in', ['unscheduled', 'postponed'])
+        .where('away_entry_id', 'is not', null);
+    } else {
       // SPK-FIX-002: a generated game that was replaced before it ever had a time is no game of
       // the season; it is listed only when canceled games are asked for.
       q = q.where((eb) =>

@@ -55,6 +55,8 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
     (id) => `/facilities/restrictions/${id}`,
   ],
   [/^\/v1\/fixtures\/([^/]+)(?:\/readiness)?$/, (id) => `/leagues/fixtures/${id}`],
+  // The season's games that need a date (SPK-FIX-002).
+  [/^\/v1\/seasons\/([^/]+)\/fixtures$/, (id) => `/leagues/seasons/${id}/fixtures?show=needs-date`],
 ];
 
 export function staffScreenFor(action: NextAction): string | null {

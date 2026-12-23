@@ -5,7 +5,8 @@
  * numbers, playing status and team roles from the effective roster at kickoff, never a date of
  * birth, contact, eligibility reason or suspension detail. RSVP counts are shown per side and
  * labelled as RSVP: they are neither attendance nor eligibility, and a missing RSVP is never a
- * block. Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results
+ * block. A game's date and field are set, moved, postponed or called off here
+ * (`FixtureScheduleForm.tsx`). Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results
  * (SCR-S-11) and disputes (SCR-S-12) of the fixture are linked.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -16,6 +17,7 @@ import { FIXTURE_STATUS, ROSTER_STATUS, humanizeCode } from '../../features/comp
 import { LeaguesNav } from '../../features/competition/nav';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { FixtureCommands } from './FixtureScheduleForm';
 import { ReadinessPanel } from './Readiness';
 
 type FixtureSide = Schema<'FixtureSide'>;
@@ -180,6 +182,7 @@ export function FixtureScreen() {
                   </li>
                 </ul>
               </nav>
+              <FixtureCommands fixture={data} />
               {data.away ? (
                 <ReadinessPanel fixtureId={data.id} timeZone={zone} />
               ) : (

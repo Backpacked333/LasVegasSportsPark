@@ -1301,8 +1301,16 @@ export const ListSeasonFixturesQuery = PageRequestSchema.extend({
   divisionId: z.uuid().optional(),
   teamEntryId: z.uuid().optional(),
   status: FixtureStatusSchema.optional(),
+  /**
+   * SPK-FIX-002: only the games that still need a date: unscheduled or postponed, byes left out
+   * (the same games the incomplete-season follow-up counts). Without `status`.
+   */
+  needsDate: z.enum(['true']).optional(),
   from: Instant.optional(),
   to: Instant.optional(),
+}).refine((q) => !(q.needsDate && q.status), {
+  message: 'needsDate cannot be combined with status',
+  path: ['needsDate'],
 });
 export type ListSeasonFixturesQuery = z.infer<typeof ListSeasonFixturesQuery>;
 
