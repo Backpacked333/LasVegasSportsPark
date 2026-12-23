@@ -14,6 +14,9 @@ const CLIENT_REPORT_ROUTE_MAX = 200;
 /** The most a build sends each time it runs: the first failures say what is wrong. */
 export const CLIENT_REPORTS_PER_RUN = 20;
 
+/** The most of a failure's text that is read: some hold a whole file, and a phone waits for this. */
+const READ_MAX = 2_000;
+
 /**
  * Takes out of a failure's text what can point at a person or open a record. The same reading as
  * `maskFailureText` in packages/contracts, which the API applies again before it logs; the client
@@ -21,10 +24,12 @@ export const CLIENT_REPORTS_PER_RUN = 20;
  */
 export function maskFailureText(text: string, max: number = CLIENT_REPORT_MESSAGE_MAX): string {
   return text
+    .slice(0, READ_MAX)
     .replace(/(\bhttps?:\/\/[^\s?#"']+)[?#][^\s"']*/giu, '$1')
+    .replace(/(?<=[\w/\]])(?:\?[\w.%[\]-]+=|#)[^\s"']*/gu, '')
     .replace(/[^\s@"'<>(),;]+@[^\s@"'<>(),;]+\.[0-9A-Za-z-]+/gu, '[email]')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu, '[id]')
-    .replace(/"[^"]*"/gu, '"[data]"')
+    .replace(/"[^"]*(?:"|$)/gu, '"[data]"')
     .replace(/\b(?=[A-Za-z_-]*\d)(?=[\d_-]*[A-Za-z])[A-Za-z0-9_-]{16,}/gu, '[code]')
     .replace(/\+?\(?\d(?:[\s().-]{0,2}\d){4,}/gu, '[number]')
     .replace(/\s+/gu, ' ')

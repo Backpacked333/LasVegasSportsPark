@@ -10,9 +10,12 @@ export const CLIENT_REPORT_LIMIT_BYTES = 8_192;
 export const CLIENT_REPORT_MESSAGE_MAX = 500;
 const ROUTE_MAX = 200;
 
+/** The most of a failure's text that is read: some hold a whole file, and a phone waits for this. */
+const READ_MAX = 2_000;
+
 /**
  * Takes out of a failure's text what can point at a person or open a record (§4.14: no personal
- * data in logs): web addresses lose their query and fragment, and email addresses, record ids,
+ * data in logs): addresses and routes lose their query and fragment, and email addresses, record ids,
  * quoted data, one-time codes, phone numbers and other long numbers are replaced by a word. What is
  * left is one line that says what went wrong. The clients mask before they send
  * (`maskFailureText` in packages/api-client, kept equal by `contract-drift.spec.ts`) and the API
@@ -20,10 +23,12 @@ const ROUTE_MAX = 200;
  */
 export function maskFailureText(text: string, max: number = CLIENT_REPORT_MESSAGE_MAX): string {
   return text
+    .slice(0, READ_MAX)
     .replace(/(\bhttps?:\/\/[^\s?#"']+)[?#][^\s"']*/giu, '$1')
+    .replace(/(?<=[\w/\]])(?:\?[\w.%[\]-]+=|#)[^\s"']*/gu, '')
     .replace(/[^\s@"'<>(),;]+@[^\s@"'<>(),;]+\.[0-9A-Za-z-]+/gu, '[email]')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu, '[id]')
-    .replace(/"[^"]*"/gu, '"[data]"')
+    .replace(/"[^"]*(?:"|$)/gu, '"[data]"')
     .replace(/\b(?=[A-Za-z_-]*\d)(?=[\d_-]*[A-Za-z])[A-Za-z0-9_-]{16,}/gu, '[code]')
     .replace(/\+?\(?\d(?:[\s().-]{0,2}\d){4,}/gu, '[number]')
     .replace(/\s+/gu, ' ')

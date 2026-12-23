@@ -83,6 +83,10 @@ describe('contract drift', () => {
       'version 0.86.3 of 2026',
       'x'.repeat(900),
       ' \n\t ',
+      'No route people?name=Zoe#Zoe or sportspark://link?to=claim&name=Zoe',
+      'Could not read /people?q=Zoe+Ortiz',
+      // A picture written out as text: read without holding the screen up for seconds.
+      `Could not load data:image/png;base64,${'aB3x'.repeat(50_000)}`,
     ];
     for (const message of samples) {
       expect(maskFailureText(message), message).toBe(apiMaskFailureText(message));
