@@ -7,11 +7,13 @@
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { InProgressCard } from '../../../features/registration/InProgressCard';
+import { credit } from '../../../features/money/testing/fixtures';
 import { clearDrafts } from '../../../features/register/draft';
 import { payByWords } from '../../../features/registration/desk-words';
 import {
   IDS,
   basket,
+  checkout,
   deskOption,
   deskReservation,
   familyRoutes,
@@ -122,6 +124,37 @@ describe('Reserve and pay at the front desk (release build)', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.body).toEqual({ expectedRevision: 3 });
     expect(sent[0]?.headers['idempotency-key']).toBeTruthy();
+  });
+
+  it('SPK-PAY-009: a credit that covers everything confirms the registration in the app, with nothing to pay at the desk', async () => {
+    const app = renderReview({
+      'GET /credits': {
+        status: 200,
+        body: { items: [credit({ remainingMinor: 20000 })], nextCursor: null },
+      },
+      'POST /registration-quotes': {
+        status: 201,
+        body: quote({
+          lines: [quoteLine({ discounts: [], discountMinor: 0, totalMinor: 12500 })],
+          discounts: [],
+          totalMinor: 12500,
+          creditsAppliedMinor: 12500,
+          dueNowMinor: 0,
+        }),
+      },
+      'POST /registration-checkouts': { status: 201, body: checkout() },
+    });
+    const confirm = await screen.findByRole('button', { name: 'Confirm registration' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(screen.queryByTestId('review-reserve')).toBeNull();
+    fireEvent.press(confirm);
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/registration-checkouts')).toBe(true),
+    );
+    expect(app.fake.requests.find((r) => r.route === '/registration-checkouts')?.body).toEqual({
+      quoteId: IDS.quote,
+      authorizeFutureInstallments: false,
+    });
   });
 
   it('SPK-REG-006: a refusal from the API is said in its words and no dead button is left', async () => {

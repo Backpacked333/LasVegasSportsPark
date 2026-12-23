@@ -65,6 +65,11 @@ named, in a test render only (no device, §6.2).
   wording, the agreement and the Sign button; signing closes it, and the answer is kept while it
   is closed.
 - **Review**: titled Review, with "Price summary" and the lines grouped by person ("For Ada").
+- **Credit on Review** (SPK-PAY-009): the payer's active credits that may be used for a registration
+  (`GET /credits`) are used by themselves, shown as "Your credit" with what is due now; "Use your
+  credit" turns it off and the price is asked again. A credit that covers everything leaves nothing
+  to pay: "Confirm registration" works in a release build too. **Verified**,
+  `__tests__/RegisterFlowScreen.test.tsx`, `__tests__/DeskReservation.release.test.tsx`.
 - **Pay** in a release build: no card is taken in the app. Review reads whether the cart can be
   reserved (`GET /baskets/{id}/desk-reservation`), says until when and where before anything is
   pressed, and "Reserve and pay at the desk" (`POST /baskets/{id}/reserve-for-desk`) keeps the

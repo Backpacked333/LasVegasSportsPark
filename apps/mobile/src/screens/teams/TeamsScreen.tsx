@@ -475,7 +475,10 @@ function YourShare({
     path: '/me/contribution-requests',
     request: { query: { limit: 20 } },
   });
-  const open = (shares.data?.items ?? []).filter((c) => c.status === 'requested');
+  // A share of a fee that is paid, written off or canceled is not asked for any more.
+  const open = (shares.data?.items ?? []).filter(
+    (c) => c.status === 'requested' && c.obligation.status === 'open',
+  );
   if (open.length === 0) return null;
   return (
     <Section title="Your share" testID="your-share">

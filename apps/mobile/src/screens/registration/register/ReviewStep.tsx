@@ -64,6 +64,7 @@ import { RefusedBeforeRunning } from '../../../ui/RefusedBeforeRunning';
 import { Sheet } from '../../../ui/Sheet';
 import { Skeleton } from '../../../ui/Skeleton';
 import { StatusBadge } from '../../../ui/StatusBadge';
+import { SwitchRow } from '../../../ui/SwitchRow';
 import { Text } from '../../../ui/Text';
 import {
   fonts,
@@ -319,6 +320,7 @@ export function ReviewStep({
   const held = basket?.status === 'held';
   const usable = quote !== null && quoteUsable(quote, now);
   const due = quote?.dueNowMinor ?? 0;
+  const credit = prep.credits.reduce((sum, c) => sum + c.remainingMinor, 0);
   const formsMissing = forms.rows.some((r) => !r.done);
   const payInApp = due === 0 || PAY_METHODS.length > 0;
   const { reserved, option } = desk;
@@ -347,6 +349,8 @@ export function ReviewStep({
     status === 'ready' &&
     held &&
     usable &&
+    // The price is being worked out again (a code, the credit): never pay the old one.
+    !prep.repricing &&
     !basket?.approvalPending &&
     !offline &&
     payment.unknownOutcome === null &&
@@ -495,6 +499,13 @@ export function ReviewStep({
                     {money(quote.totalMinor)}
                   </Text>
                 </View>
+                {quote.creditsAppliedMinor > 0 ? (
+                  <Row
+                    label="Your credit"
+                    value={`−${money(quote.creditsAppliedMinor)}`}
+                    tone="accent"
+                  />
+                ) : null}
                 {due !== quote.totalMinor ? <Row label="Due now" value={money(due)} /> : null}
               </>
             ) : missingSize && uniform ? (
@@ -529,6 +540,23 @@ export function ReviewStep({
               sizeFor={sizeFor}
               nameOf={nameOf}
               onSize={onSize}
+            />
+          </Card>
+        ) : null}
+
+        {credit > 0 ? (
+          <Card style={styles.card} testID="review-credit">
+            <SwitchRow
+              label={`Use your credit (${money(credit)})`}
+              description={
+                prep.useCredit
+                  ? 'It pays for this registration first. What is left stays yours.'
+                  : 'Kept for later.'
+              }
+              value={prep.useCredit}
+              onChange={(use) => prep.setUseCredit(use, codes)}
+              disabled={offline || prep.repricing || payment.processing}
+              testID="use-credit"
             />
           </Card>
         ) : null}
@@ -743,7 +771,9 @@ export function ReviewStep({
           <Button
             label={
               payment.processing
-                ? 'Paying…'
+                ? due === 0
+                  ? 'Confirming…'
+                  : 'Paying…'
                 : due === 0 && quote
                   ? 'Confirm registration'
                   : quote
