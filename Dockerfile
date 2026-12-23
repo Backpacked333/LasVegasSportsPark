@@ -17,6 +17,8 @@ WORKDIR /app
 # Install every dependency of the API and the workspace packages it uses, then compile them.
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json tsconfig.build.json ./
+# pnpm needs the patches the lockfile names (package.json, pnpm.patchedDependencies).
+COPY patches patches
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY apps/api/package.json apps/api/
@@ -30,6 +32,7 @@ RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm exec tsc -b packages/contracts p
 # Production dependencies only.
 FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY patches patches
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY apps/api/package.json apps/api/
