@@ -40,6 +40,7 @@ import {
   afterKeyset,
   exactInstantOf,
   KeysetInstant,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -59,6 +60,7 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { PeopleService } from './people.service';
 import { buildPrincipal } from './principal-resolver.service';
 import { RelationshipAuthority } from './relationship-authority.service';
 import { RelationshipsService } from './relationships.service';
@@ -112,6 +114,7 @@ export class InvitationsService {
     private readonly outbox: Outbox,
     private readonly relationships: RelationshipsService,
     private readonly authority: RelationshipAuthority,
+    private readonly people: PeopleService,
   ) {}
 
   async create(
@@ -262,11 +265,17 @@ export class InvitationsService {
     });
   }
 
+  /**
+   * `identity` is what the caller's own sign-in proved: its verified address is recorded on the
+   * person first (`PeopleService.adoptSignInContactsIn`), so an invitation sent to the address the
+   * person signs in with needs no other step.
+   */
   async accept(
     principal: Principal,
     id: string,
     token: string,
     correlationId: string | null,
+    identity: VerifiedIdentity | null = null,
   ): Promise<InvitationAccepted> {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
@@ -290,6 +299,13 @@ export class InvitationsService {
           protected: true,
         });
       } else {
+        await this.people.adoptSignInContactsIn(
+          trx,
+          principal,
+          identity,
+          principal.personId,
+          correlationId,
+        );
         await this.assertVerifiedContact(
           trx,
           organizationId,

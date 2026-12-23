@@ -1,9 +1,13 @@
 import type { StaffRole } from '@sportspark/contracts';
 import { defineActions } from '../../kernel';
 
-/** Staff roles that handle customer records at the desk or in program/league administration. */
+/**
+ * Staff roles that handle customer records at the desk or in program/league administration. The
+ * general manager covers the desk, so they add people and give claim codes too.
+ */
 const RECORD_STAFF: readonly StaffRole[] = [
   'front_desk',
+  'general_manager',
   'program_manager',
   'league_manager',
   'system_administrator',

@@ -131,6 +131,8 @@ export const CreatePersonBody = z
     contactPoints: z.array(ContactPointInput).max(10).default([]),
     /** SPK-IAM-008 (Proposed): refused while the organization has not turned person colours on. */
     colour: PersonColourSchema.optional(),
+    /** Kept with the audit record, e.g. how staff confirmed a contact point marked `verified`. */
+    reason: Reason.optional(),
   })
   .openapi('CreatePersonRequest');
 export type CreatePersonInput = z.infer<typeof CreatePersonBody>;
@@ -150,7 +152,10 @@ export const UpdatePersonBody = withCommandMeta({
   .openapi('UpdatePersonRequest');
 export type UpdatePersonInput = z.infer<typeof UpdatePersonBody>;
 
-export const AddContactPointBody = ContactPointInput.openapi('AddContactPointRequest');
+export const AddContactPointBody = ContactPointInput.extend({
+  /** Kept with the audit record, e.g. how staff confirmed a contact point marked `verified`. */
+  reason: Reason.optional(),
+}).openapi('AddContactPointRequest');
 export type AddContactPointInput = z.infer<typeof AddContactPointBody>;
 
 export const PersonDetailSchema = PersonSchema.extend({
@@ -865,6 +870,11 @@ export const ClaimSummarySchema = z
     expiresAt: Instant,
     createdAt: Instant,
     recipientHint: z.string().nullable(),
+    /** What a guardian claim gives whoever accepts it; empty for a person's own record. */
+    requestedPermissions: z.array(GrantPermissionSchema),
+    /** The staff member who issued it; null when the record names none. */
+    issuedBy: z.object({ personId: z.uuid(), displayName: z.string() }).nullable(),
+    revision: Revision,
   })
   .openapi('ClaimSummary');
 export const HouseholdSummarySchema = z

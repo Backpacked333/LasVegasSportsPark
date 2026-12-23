@@ -23,6 +23,7 @@ import {
   snapshotActor,
   type Clock,
   type Trx,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -44,6 +45,7 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { PeopleService } from './people.service';
 import { RelationshipsService } from './relationships.service';
 
 export interface ClaimAccepted {
@@ -70,6 +72,7 @@ export class ClaimsService {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly relationships: RelationshipsService,
+    private readonly people: PeopleService,
   ) {}
 
   async issue(
@@ -182,10 +185,16 @@ export class ClaimsService {
     });
   }
 
+  /**
+   * `identity` is what the caller's own sign-in proved: its verified email address or phone number
+   * is recorded on the person the login represents (`PeopleService.adoptSignInContactsIn`), before
+   * a guardian claim checks that the claimant holds the address it was issued to.
+   */
   async accept(
     principal: Principal,
     token: string,
     correlationId: string | null,
+    identity: VerifiedIdentity | null = null,
   ): Promise<ClaimAccepted> {
     const organizationId = principal.organizationId;
     const accountId = principal.accountId;
@@ -296,6 +305,7 @@ export class ClaimsService {
             },
           };
         }
+        await this.people.adoptSignInContactsIn(trx, principal, identity, personId, correlationId);
       } else {
         if (!account.person_id) {
           throw errors.accessDenied('Link your account to a person before claiming guardianship.', {
@@ -309,6 +319,13 @@ export class ClaimsService {
         if (claimant.id === claim.subject_person_id) {
           throw errors.validation('A person cannot claim guardianship over themselves.');
         }
+        await this.people.adoptSignInContactsIn(
+          trx,
+          principal,
+          identity,
+          claimant.id,
+          correlationId,
+        );
         if (claim.recipient_contact_kind && claim.recipient_contact_value) {
           const verified = await trx
             .selectFrom('contact_points')
@@ -322,6 +339,7 @@ export class ClaimsService {
           if (!verified) {
             throw errors.accessDenied(
               'This claim was issued to a contact point your account has not verified.',
+              { reason: 'contact_not_verified', kind: claim.recipient_contact_kind },
             );
           }
         }

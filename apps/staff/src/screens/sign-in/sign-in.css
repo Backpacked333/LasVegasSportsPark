@@ -230,6 +230,15 @@
   font-size: 15px;
   width: 100%;
 }
+/* A person's own details (names, a date, a pasted link) read as words, not as an identifier. */
+.signin-card .signin-form input {
+  font-family: inherit;
+  font-size: 15px;
+}
+.signin-card .signin-form .button-secondary {
+  min-height: 48px;
+  width: 100%;
+}
 .signin-managed .button-primary,
 .signin-return .button {
   min-height: 48px;

@@ -89,7 +89,7 @@ describe('managed staff sign-in in the browser (§4.13, §4.14, DEC-018)', () =>
       undefined,
       42,
     ]) {
-      expect(safeReturnPath(hostile)).toBe('/today');
+      expect(safeReturnPath(hostile)).toBe('/');
     }
   });
 

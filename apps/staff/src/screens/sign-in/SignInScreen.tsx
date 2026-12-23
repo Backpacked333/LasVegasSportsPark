@@ -8,10 +8,11 @@
  * The page around the card is `SignInFrame`, shared with the return page (`SignInCallbackScreen`).
  */
 import { Suspense } from 'react';
-import { useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { DemoRolePicker } from '../../demo';
 import { DevSignIn } from '../../dev';
 import { useApp } from '../../providers/AppProviders';
+import { ACCEPT_INVITATION_PATH } from '../../session/pending-invitation';
 import { Icon } from '../../ui/Icon';
 import { StateView } from '../../ui/StateView';
 import { ManagedSignInPanel } from './ManagedSignInPanel';
@@ -51,6 +52,11 @@ export function SignInScreen() {
           owner="Technical lead/account owners"
         />
       )}
+      {managedSignIn && !DemoRolePicker ? (
+        <p className="caption">
+          New here? <Link to={ACCEPT_INVITATION_PATH}>Open your staff invitation</Link>
+        </p>
+      ) : null}
     </SignInFrame>
   );
 }

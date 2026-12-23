@@ -1,0 +1,55 @@
+.one-time-code {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.one-time-code-value {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--line-soft);
+}
+.one-time-code-value dt {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.one-time-code-value dd {
+  margin: 2px 0 0;
+}
+.one-time-code-value code {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  word-break: break-all;
+  user-select: all;
+}
+.one-time-code > p:empty {
+  display: none;
+}
+.one-time-code-print {
+  display: none;
+}
+
+/* "Print it" prints the code and its line, not the record it was issued from (§4.14). */
+@media print {
+  :root[data-print='one-time-code'] body * {
+    visibility: hidden;
+  }
+  :root[data-print='one-time-code'] .one-time-code,
+  :root[data-print='one-time-code'] .one-time-code * {
+    visibility: visible;
+  }
+  :root[data-print='one-time-code'] .one-time-code {
+    position: fixed;
+    inset: 40px;
+    color: #000;
+  }
+  :root[data-print='one-time-code'] .one-time-code .actions-row,
+  :root[data-print='one-time-code'] .one-time-code .caption {
+    display: none;
+  }
+  :root[data-print='one-time-code'] .one-time-code-print {
+    display: block;
+    order: -1;
+  }
+}

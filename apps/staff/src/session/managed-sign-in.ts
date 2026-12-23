@@ -52,12 +52,13 @@ export interface ManagedSignInEnvironment {
 
 /**
  * A path inside this site only: never another origin, never a protocol-relative address (browsers
- * read a backslash as a slash, so `/\host` is one too).
+ * read a backslash as a slash, so `/\host` is one too). Anything else opens `/`, which is the home
+ * of whoever signed in (`HomeRedirect`): a coach's week, a referee's games, Today for the desk.
  */
 export function safeReturnPath(value: unknown): string {
   return typeof value === 'string' && /^\/(?![/\\])/.test(value) && !value.startsWith('/sign-in')
     ? value
-    : '/today';
+    : '/';
 }
 
 interface StoredPending extends PendingAuthorization {
@@ -96,7 +97,7 @@ export function createManagedSignIn(
     async complete(callbackUrl) {
       const raw = env.storage.getItem(PENDING_SIGN_IN_KEY);
       env.storage.removeItem(PENDING_SIGN_IN_KEY);
-      let pending: unknown = null;
+      let pending: unknown;
       try {
         pending = raw ? JSON.parse(raw) : null;
       } catch {

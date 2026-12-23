@@ -546,7 +546,7 @@ describe('facility switcher (scope from GET /v1/me)', () => {
     expect(app.fake.requests.some((r) => r.route === '/today')).toBe(false);
   });
 
-  it('hides the switcher for a single facility (redesign shell row 3) and for a non-staff principal', async () => {
+  it('hides the switcher for a single facility (redesign shell row 3); a non-staff principal gets no shell at all (SPK-IAM-004)', async () => {
     const single = createTestApp({
       routes: {
         'GET /me': staffMe([FACILITY_A]),
@@ -565,8 +565,9 @@ describe('facility switcher (scope from GET /v1/me)', () => {
 
     const customer = createTestApp({ routes: { 'GET /me': staffMe([], 'customer') } });
     render(customer.at('/workspace'));
-    await screen.findByRole('heading', { name: 'My assignments' });
+    await screen.findByRole('heading', { name: 'No staff access yet' });
     expect(screen.queryByRole('combobox', { name: 'Facility' })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 });
 

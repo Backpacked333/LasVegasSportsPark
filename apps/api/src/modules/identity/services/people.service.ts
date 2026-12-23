@@ -251,10 +251,19 @@ export class PeopleService implements PersonDirectoryPort {
         targetType: 'person',
         targetId: id,
         afterRevision: 1,
+        reason: input.reason ?? null,
         correlationId,
         details: {
           kind: input.kind,
           source,
+          ...(input.contactPoints.length > 0
+            ? {
+                contactPoints: input.contactPoints.map((c) => ({
+                  kind: c.kind,
+                  verified: c.verified,
+                })),
+              }
+            : {}),
           ...(provenance
             ? { importBatchId: provenance.batchId, importExternalKey: provenance.externalKey }
             : {}),
@@ -431,6 +440,118 @@ export class PeopleService implements PersonDirectoryPort {
     });
   }
 
+  /**
+   * SPK-IAM-002, §4.14: the email address and phone number the caller's own sign-in proved are
+   * recorded on the person that login now represents. A desk-entered record holds what somebody
+   * typed; an invitation, a claim or a staff role sent to an address needs it verified, and the
+   * sign-in is that proof. Called inside the command that links the account or relies on the
+   * address (claim, staff invitation), never on its own.
+   *
+   * Only a claim the provider marked verified counts (`email_verified === true`); an unverified one
+   * is never copied. An address already verified on the person is left alone, so a second call
+   * changes nothing. An address the person holds unverified becomes verified. A new one becomes
+   * primary unless a verified primary of that kind is already there. When it is another person's
+   * verified primary address nothing is written: one such address identifies one person
+   * (SPK-IAM-007), and staff review the pair.
+   */
+  async adoptSignInContactsIn(
+    trx: Trx,
+    principal: Principal,
+    identity: VerifiedIdentity | null,
+    personId: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    const organizationId = principal.organizationId;
+    if (!identity || !organizationId) return;
+    const proven = verifiedContactClaims(identity).filter((c) => c.verified);
+    if (proven.length === 0) return;
+    const person = await trx
+      .selectFrom('persons')
+      .select(['id', 'status', 'revision'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', personId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!person || person.status !== 'active') return;
+    const written: Array<{ id: string; kind: 'email' | 'phone' }> = [];
+    for (const contact of proven) {
+      const own = await trx
+        .selectFrom('contact_points')
+        .select(['id', 'value', 'is_primary', 'verified_at'])
+        .where('organization_id', '=', organizationId)
+        .where('person_id', '=', personId)
+        .where('kind', '=', contact.kind)
+        .execute();
+      if (own.some((c) => c.value === contact.value && c.verified_at !== null)) continue;
+      const holder = await trx
+        .selectFrom('contact_points')
+        .select('person_id')
+        .where('organization_id', '=', organizationId)
+        .where('kind', '=', contact.kind)
+        .where('value', '=', contact.value)
+        .where('verified_at', 'is not', null)
+        .where('is_primary', '=', true)
+        .executeTakeFirst();
+      if (holder) {
+        await this.flagCandidate(trx, principal, organizationId, personId, holder.person_id, {
+          reasons: [`shared_verified_${contact.kind}`],
+          score: DUPLICATE_SCORE_VERIFIED_CONTACT,
+          correlationId,
+        });
+        continue;
+      }
+      const held = own.find((c) => c.value === contact.value);
+      const becomesPrimary = !own.some((c) => c.is_primary && c.verified_at !== null);
+      if (held) {
+        if (becomesPrimary && !held.is_primary) {
+          await trx
+            .updateTable('contact_points')
+            .set({ is_primary: false })
+            .where('organization_id', '=', organizationId)
+            .where('person_id', '=', personId)
+            .where('kind', '=', contact.kind)
+            .where('is_primary', '=', true)
+            .execute();
+        }
+        await trx
+          .updateTable('contact_points')
+          .set({ verified_at: this.clock.now(), is_primary: held.is_primary || becomesPrimary })
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', held.id)
+          .execute();
+        written.push({ id: held.id, kind: contact.kind });
+      } else {
+        written.push({
+          id: await this.insertContactPoint(trx, organizationId, personId, {
+            ...contact,
+            isPrimary: becomesPrimary,
+          }),
+          kind: contact.kind,
+        });
+      }
+    }
+    if (written.length === 0) return;
+    const revision = await this.bumpRevision(trx, organizationId, person);
+    await this.audit.record(trx, {
+      organizationId,
+      actor: principal,
+      action: IdentityActions.addContactPoint.id,
+      targetType: 'person',
+      targetId: personId,
+      beforeRevision: person.revision,
+      afterRevision: revision,
+      correlationId,
+      details: { operation: 'verified_by_sign_in', contactPoints: written },
+    });
+    await this.outbox.enqueue(trx, IdentityEvents.personUpdated, {
+      organizationId,
+      aggregateType: 'person',
+      aggregateId: personId,
+      payload: { personId, revision },
+      correlationId,
+    });
+  }
+
   async getPerson(principal: Principal, id: string): Promise<PersonDetail> {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
@@ -575,6 +696,10 @@ export class PeopleService implements PersonDirectoryPort {
    * POST /v1/people/{id}/contact-points (SPK-IAM-001). The answer echoes only the contact point the
    * caller sent (its own value, as normalized), so a `register`-only holder learns nothing it may
    * not read (SPK-IAM-003).
+   *
+   * An address the record already holds is not written a second time: the held contact point is
+   * answered, and what was asked is applied to it (staff who confirmed it with the customer mark it
+   * verified, `isPrimary` makes it the primary one).
    */
   async addContactPoint(
     principal: Principal,
@@ -607,16 +732,41 @@ export class PeopleService implements PersonDirectoryPort {
       ) {
         throw errors.accessDenied('Only staff may record a contact point as verified.');
       }
-      const id = await this.insertContactPoint(trx, organizationId, personId, input);
-      await this.audit.record(trx, {
-        organizationId,
-        actor: principal,
-        action: IdentityActions.addContactPoint.id,
-        targetType: 'person',
-        targetId: personId,
-        correlationId,
-        details: { contactPointId: id, kind: input.kind, verified: input.verified },
-      });
+      const held = await trx
+        .selectFrom('contact_points')
+        .select(['id', 'is_primary', 'verified_at'])
+        .where('organization_id', '=', organizationId)
+        .where('person_id', '=', personId)
+        .where('kind', '=', input.kind)
+        .where('value', '=', normalizeContactValue(input.kind, input.value))
+        .orderBy('verified_at')
+        .forUpdate()
+        .executeTakeFirst();
+      const confirms = held !== undefined && input.verified && held.verified_at === null;
+      const promotes = held !== undefined && input.isPrimary && !held.is_primary;
+      const id = held
+        ? await this.changeHeldContactPoint(trx, organizationId, personId, input.kind, held.id, {
+            confirms,
+            promotes,
+          })
+        : await this.insertContactPoint(trx, organizationId, personId, input);
+      if (!held || confirms || promotes) {
+        await this.audit.record(trx, {
+          organizationId,
+          actor: principal,
+          action: IdentityActions.addContactPoint.id,
+          targetType: 'person',
+          targetId: personId,
+          reason: input.reason ?? null,
+          correlationId,
+          details: {
+            contactPointId: id,
+            kind: input.kind,
+            verified: input.verified,
+            ...(held ? { operation: confirms ? 'confirmed_by_staff' : 'make_primary' } : {}),
+          },
+        });
+      }
       const row = await trx
         .selectFrom('contact_points')
         .selectAll()
@@ -1271,6 +1421,48 @@ export class PeopleService implements PersonDirectoryPort {
     return { ...toPerson(row), contactPoints: contacts.map(toContactPoint) };
   }
 
+  /** Confirms or promotes a contact point the person already holds; answers its id. */
+  private async changeHeldContactPoint(
+    trx: Trx,
+    organizationId: string,
+    personId: string,
+    kind: 'email' | 'phone',
+    id: string,
+    change: { confirms: boolean; promotes: boolean },
+  ): Promise<string> {
+    if (!change.confirms && !change.promotes) return id;
+    if (change.promotes) {
+      await trx
+        .updateTable('contact_points')
+        .set({ is_primary: false })
+        .where('organization_id', '=', organizationId)
+        .where('person_id', '=', personId)
+        .where('kind', '=', kind)
+        .where('is_primary', '=', true)
+        .execute();
+    }
+    try {
+      await trx
+        .updateTable('contact_points')
+        .set({
+          ...(change.confirms ? { verified_at: this.clock.now() } : {}),
+          ...(change.promotes ? { is_primary: true } : {}),
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .execute();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw errors.resourceConflict(
+          'This verified contact point already identifies another person.',
+          { kind },
+        );
+      }
+      throw error;
+    }
+    return id;
+  }
+
   private async insertContactPoint(
     trx: Trx,
     organizationId: string,
@@ -1381,44 +1573,57 @@ export class PeopleService implements PersonDirectoryPort {
       }
     }
     for (const [otherId, signal] of candidates) {
-      const [a, b] = otherId < personId ? [otherId, personId] : [personId, otherId];
-      const id = newId();
-      const inserted = await trx
-        .insertInto('duplicate_candidates')
-        .values({
-          id,
-          organization_id: organizationId,
-          person_a_id: a,
-          person_b_id: b,
-          reasons: signal.reasons,
-          score: signal.score,
-          flagged_by: json({ kind: 'system', actorLabel: 'identity.duplicate_detection' }),
-          decision: null,
-          decided_by: null,
-          decided_at: null,
-        })
-        .onConflict((oc) =>
-          oc.columns(['organization_id', 'person_a_id', 'person_b_id']).doNothing(),
-        )
-        .returning('id')
-        .executeTakeFirst();
-      if (!inserted) continue;
-      await this.audit.record(trx, {
-        organizationId,
-        actor: principal,
-        action: IdentityActions.flagDuplicate.id,
-        targetType: 'duplicate_candidate',
-        targetId: id,
-        correlationId,
-        details: { personAId: a, personBId: b, reasons: signal.reasons, automatic: true },
-      });
-      await this.outbox.enqueue(trx, IdentityEvents.duplicateCandidateFlagged, {
-        organizationId,
-        aggregateType: 'duplicate_candidate',
-        aggregateId: id,
-        payload: { candidateId: id, personAId: a, personBId: b, score: signal.score },
+      await this.flagCandidate(trx, principal, organizationId, personId, otherId, {
+        ...signal,
         correlationId,
       });
     }
+  }
+
+  /** One review candidate per pair; a pair already flagged or decided is left as it is. */
+  private async flagCandidate(
+    trx: Trx,
+    principal: Principal,
+    organizationId: string,
+    personId: string,
+    otherId: string,
+    signal: { reasons: string[]; score: number; correlationId: string | null },
+  ): Promise<void> {
+    const [a, b] = otherId < personId ? [otherId, personId] : [personId, otherId];
+    const id = newId();
+    const inserted = await trx
+      .insertInto('duplicate_candidates')
+      .values({
+        id,
+        organization_id: organizationId,
+        person_a_id: a,
+        person_b_id: b,
+        reasons: signal.reasons,
+        score: signal.score,
+        flagged_by: json({ kind: 'system', actorLabel: 'identity.duplicate_detection' }),
+        decision: null,
+        decided_by: null,
+        decided_at: null,
+      })
+      .onConflict((oc) => oc.columns(['organization_id', 'person_a_id', 'person_b_id']).doNothing())
+      .returning('id')
+      .executeTakeFirst();
+    if (!inserted) return;
+    await this.audit.record(trx, {
+      organizationId,
+      actor: principal,
+      action: IdentityActions.flagDuplicate.id,
+      targetType: 'duplicate_candidate',
+      targetId: id,
+      correlationId: signal.correlationId,
+      details: { personAId: a, personBId: b, reasons: signal.reasons, automatic: true },
+    });
+    await this.outbox.enqueue(trx, IdentityEvents.duplicateCandidateFlagged, {
+      organizationId,
+      aggregateType: 'duplicate_candidate',
+      aggregateId: id,
+      payload: { candidateId: id, personAId: a, personBId: b, score: signal.score },
+      correlationId: signal.correlationId,
+    });
   }
 }

@@ -63,7 +63,7 @@ function FieldMessages({
 export interface TextFieldProps extends FieldFrameProps {
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'search' | 'datetime-local' | 'number';
+  type?: 'text' | 'search' | 'datetime-local' | 'number' | 'date' | 'email' | 'tel';
   disabled?: boolean;
   autoComplete?: string;
   placeholder?: string;

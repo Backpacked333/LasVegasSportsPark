@@ -2,7 +2,7 @@
  * Staff access on SCR-S-46 and the administration overview (migration 0181; §2.1, §4.14,
  * SPK-IAM-004): last seen and the latest access review on each membership, recording a review with
  * the next date the reviewer chooses (never one's own), the organization summary line, inviting an
- * email address to take roles (the one-time code shown once; no channel approved, DEC-012/DEC-062)
+ * email address to take roles (the link to accept shown once; no channel approved, DEC-012/DEC-062)
  * and revoking a pending invitation with a reason.
  */
 import { type FakeHandler } from '@sportspark/api-client/testing';
@@ -130,7 +130,7 @@ describe('SCR-S-46 staff access', () => {
     expect(posted?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
-  it('SPK-IAM-004: invites an email to take roles and shows the one-time code once, with the pending channel decision', async () => {
+  it('SPK-IAM-004: invites an email to take roles and shows the link to accept once, with the pending channel decision', async () => {
     const user = userEvent.setup();
     const a = app({
       'POST /staff-invitations': {
@@ -146,15 +146,16 @@ describe('SCR-S-46 staff access', () => {
     await user.click(within(form).getByRole('checkbox', { name: 'Coach or instructor' }));
     await user.click(await within(form).findByRole('checkbox', { name: 'North Park 1' }));
     await user.click(within(form).getByRole('button', { name: 'Send invitation' }));
-    expect(await within(form).findByTestId('invitation-token')).toHaveTextContent(
-      'tok_0123456789abcdefghijklmnop',
+    // The whole link, with the code in its fragment: a browser never sends that part to a server.
+    expect(await within(form).findByTestId('one-time-code')).toHaveTextContent(
+      `${window.location.origin}/accept-invitation#id=${INVITATION}&token=tok_0123456789abcdefghijklmnop`,
     );
     expectDecisions(form, 'DEC-012', 'DEC-062');
-    // The invitation's reference stays on the element; only the code to hand over is shown.
-    expect(within(form).queryByText('Invitation reference')).toBeNull();
+    await user.click(within(form).getByRole('button', { name: 'Copy the link' }));
     expect(
-      within(form).getByRole('button', { name: 'Copy the invitation for them' }),
+      await within(form).findByText('Copied. Paste it in a message to them.'),
     ).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toContain('/accept-invitation#id=');
     const posted = a.fake.requests.find(
       (r) => r.route === '/staff-invitations' && r.method === 'POST',
     );

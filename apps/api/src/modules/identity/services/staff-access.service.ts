@@ -44,6 +44,7 @@ import {
   snapshotActor,
   type Clock,
   type Trx,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { IdentityEvents } from '../identity.events';
@@ -57,6 +58,7 @@ import {
   normalizeContactValue,
   requireStaffAssignmentScope,
 } from '../identity.shared';
+import { PeopleService } from './people.service';
 import { StaffMembershipsService } from './staff-memberships.service';
 
 type InvitationRow = Selectable<StaffInvitationsTable>;
@@ -116,6 +118,7 @@ export class StaffAccessService {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly memberships: StaffMembershipsService,
+    private readonly people: PeopleService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -485,11 +488,19 @@ export class StaffAccessService {
     };
   }
 
+  /**
+   * The invited person accepts, signed in (SPK-IAM-004, §4.14). `identity` is what that sign-in
+   * proved: its verified address is recorded on the person first, so a new colleague who signs in
+   * with the invited address needs no other step. A refusal the person can act on carries a
+   * `reason`: `own_record_required` (the login represents nobody yet) and `email_not_verified`
+   * (signed in with another address than the invited one).
+   */
   async acceptInvitation(
     principal: Principal,
     id: string,
     input: AcceptStaffInvitationInput,
     correlationId: string | null,
+    identity: VerifiedIdentity | null = null,
   ): Promise<StaffInvitationAccepted> {
     const organizationId = this.organizationOf(principal);
     const personId = principal.personId;
@@ -501,7 +512,9 @@ export class StaffAccessService {
         throw errors.protectedNotFound('staff_invitation');
       }
       if (!personId) {
-        throw errors.accessDenied('Link your account to a person before accepting invitations.');
+        throw errors.accessDenied('Link your account to a person before accepting invitations.', {
+          reason: 'own_record_required',
+        });
       }
       await this.authorization.require(principal, IdentityActions.acceptStaffInvitation, {
         type: 'staff_invitation',
@@ -510,6 +523,7 @@ export class StaffAccessService {
         subjectPersonIds: [personId],
         protected: true,
       });
+      await this.people.adoptSignInContactsIn(trx, principal, identity, personId, correlationId);
       const verified = await trx
         .selectFrom('contact_points')
         .select('id')
@@ -522,6 +536,7 @@ export class StaffAccessService {
       if (!verified) {
         throw errors.accessDenied(
           'This invitation was sent to an email address your account has not verified.',
+          { reason: 'email_not_verified' },
         );
       }
       const now = this.clock.now();

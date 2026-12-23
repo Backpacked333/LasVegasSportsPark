@@ -22,12 +22,14 @@ import {
 } from '@sportspark/contracts';
 import {
   CurrentPrincipal,
+  CurrentVerifiedIdentity,
   Idempotent,
   NoRecordAuthority,
   RateLimited,
   ZodBody,
   ZodParams,
   ZodQuery,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { CorrelationId } from '../identity.shared';
 import { CareNotesService } from '../services/care-notes.service';
@@ -149,8 +151,9 @@ export class StaffAccessController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(AcceptStaffInvitationBody) body: z.infer<typeof AcceptStaffInvitationBody>,
     @CorrelationId() correlationId: string | null,
+    @CurrentVerifiedIdentity() identity: VerifiedIdentity | null,
   ): Promise<StaffInvitationAccepted> {
-    return this.access.acceptInvitation(principal, params.id, body, correlationId);
+    return this.access.acceptInvitation(principal, params.id, body, correlationId, identity);
   }
 
   @Post('staff-invitations/:id/revoke')
