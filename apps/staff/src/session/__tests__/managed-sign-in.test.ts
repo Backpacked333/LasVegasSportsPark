@@ -129,17 +129,70 @@ describe('managed staff sign-in in the browser (§4.13, §4.14, DEC-018)', () =>
     expect(requests.filter((r) => r.endsWith('/token'))).toHaveLength(tokenRequests);
   });
 
-  it('§4.14: a provider that publishes no sign-out is asked to verify the person again, so a shared desk never lets the next person in as the last', async () => {
-    const without = environment(undefined, false);
-    const signIn = createManagedSignIn(auth, without.env);
-    expect(await signIn.signOut()).toBe(false);
-    expect(without.left).toEqual([]);
-    await signIn.start('/today');
-    expect(new URL(without.left[0] as string).searchParams.get('prompt')).toBe('login');
+  it('§4.14: an answer with no sign-in started in this tab is refused before the provider is asked anything, whatever state it carries', async () => {
+    // `%00` used to match the placeholder state of a tab in which nothing was started, so a link
+    // carrying somebody else's code signed the person in to that account.
+    for (const state of ['%00', '', '%20', 'null', 'undefined', 'abc']) {
+      const { env, requests } = environment(() => Response.json({ access_token: 'attacker' }));
+      await expect(
+        createManagedSignIn(auth, env).complete(
+          `${ORIGIN}/sign-in/callback?state=${state}&code=ATTACKERCODE`,
+        ),
+      ).rejects.toMatchObject({ code: 'response_mismatch' });
+      expect(requests).toEqual([]);
+    }
+  });
 
-    const published = environment();
-    await createManagedSignIn(auth, published.env).start('/today');
-    expect(new URL(published.left[0] as string).searchParams.has('prompt')).toBe(false);
+  it('§4.14: a damaged record of the started sign-in is refused the same way, never completed with an empty verifier or nonce', async () => {
+    const good = {
+      state: 's'.repeat(32),
+      codeVerifier: 'v'.repeat(64),
+      nonce: 'n'.repeat(32),
+      redirectUri: `${ORIGIN}/sign-in/callback`,
+      returnTo: '/today',
+    };
+    const damaged: unknown[] = [
+      { ...good, codeVerifier: '' },
+      { ...good, nonce: '' },
+      { ...good, nonce: undefined },
+      { ...good, state: '\u0000' },
+      { ...good, state: 'short' },
+      { ...good, redirectUri: '' },
+      [],
+      'text',
+      null,
+    ];
+    for (const value of damaged) {
+      const { env, values, requests } = environment(() =>
+        Response.json({ access_token: 'attacker' }),
+      );
+      values.set(PENDING_SIGN_IN_KEY, JSON.stringify(value));
+      const state = (value as { state?: string } | null)?.state ?? '';
+      await expect(
+        createManagedSignIn(auth, env).complete(
+          `${ORIGIN}/sign-in/callback?code=ATTACKERCODE&state=${encodeURIComponent(state)}`,
+        ),
+      ).rejects.toMatchObject({ code: 'response_mismatch' });
+      expect(requests).toEqual([]);
+      expect(values.has(PENDING_SIGN_IN_KEY)).toBe(false);
+    }
+    const { env, values, requests } = environment();
+    values.set(PENDING_SIGN_IN_KEY, '{not json');
+    await expect(
+      createManagedSignIn(auth, env).complete(`${ORIGIN}/sign-in/callback?code=c&state=`),
+    ).rejects.toMatchObject({ code: 'response_mismatch' });
+    expect(requests).toEqual([]);
+  });
+
+  it('§4.14: the provider is always asked to verify the person again, so closing the tab or an expired session never lets the next person at a shared desk in as the last', async () => {
+    for (const publishesSignOut of [true, false]) {
+      const desk = environment(undefined, publishesSignOut);
+      const signIn = createManagedSignIn(auth, desk.env);
+      expect(await signIn.signOut()).toBe(publishesSignOut);
+      desk.left.length = 0;
+      await signIn.start('/today');
+      expect(new URL(desk.left[0] as string).searchParams.get('prompt')).toBe('login');
+    }
   });
 
   it('signing out leaves for the provider sign-out with this site as the way back, and renewing asks the token endpoint', async () => {

@@ -236,6 +236,31 @@ describe('managed sign-in: authorization code with PKCE (§4.13, §4.14, DEC-018
     ).rejects.toMatchObject({ code: 'response_mismatch' });
   });
 
+  it('§4.14: an answer is never matched against an empty or damaged request: no state, verifier or nonce means no exchange', async () => {
+    const p = platform(() => json({}));
+    const { pending } = await beginAuthorization(config, endpoints, p);
+    const never = platform(() => json({ access_token: 'x' }));
+    for (const broken of [
+      { ...pending, state: '' },
+      { ...pending, state: '\u0000' },
+      { ...pending, codeVerifier: '' },
+      { ...pending, codeVerifier: 'v'.repeat(42) },
+      { ...pending, nonce: '' },
+      { ...pending, redirectUri: '' },
+    ]) {
+      await expect(
+        completeAuthorization(
+          config,
+          endpoints,
+          never,
+          broken,
+          `${config.redirectUri}?code=c&state=${encodeURIComponent(broken.state)}`,
+        ),
+      ).rejects.toMatchObject({ code: 'response_mismatch' });
+    }
+    expect(never.calls).toEqual([]);
+  });
+
   it('a cancelled sign-in and a refused code are reported with the provider code; an outage as unavailable', async () => {
     const p = platform(() => json({}));
     const { pending } = await beginAuthorization(config, endpoints, p);
