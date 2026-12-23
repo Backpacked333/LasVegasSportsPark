@@ -15324,10 +15324,7 @@
             "minLength": 16,
             "maxLength": 512
           }
-        },
-        "required": [
-          "token"
-        ]
+        }
       },
       "InvitationAccepted": {
         "type": "object",
@@ -16783,10 +16780,7 @@
             },
             "maxItems": 20
           }
-        },
-        "required": [
-          "token"
-        ]
+        }
       },
       "GrantStatus": {
         "type": "string",
@@ -80283,7 +80277,7 @@
     },
     "/invitations/{id}/decline": {
       "post": {
-        "summary": "Decline an invitation as its recipient (the token is sent in the body)",
+        "summary": "Decline an invitation as its recipient (a token is sent in the body)",
         "description": "Implements SPK-IAM-004, §4.6. Requires an Idempotency-Key header (§4.9).",
         "tags": [
           "Identity"

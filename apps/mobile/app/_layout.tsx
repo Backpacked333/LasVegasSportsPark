@@ -12,6 +12,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppProviders } from '../src/providers/AppProviders';
 import { consoleCrashReporter, installGlobalCrashHandler } from '../src/providers/crash-report';
 import { createDeviceServices } from '../src/providers/services';
+import { PushProvider } from '../src/push/PushProvider';
 import { RootNavigator } from '../src/navigation/RootNavigator';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
 import { GlassProvider } from '../src/ui/GlassSurface';
@@ -37,7 +38,10 @@ export default function RootLayout() {
             <MotionProvider>
               <BottomSheetModalProvider>
                 <ToastProvider>
-                  <RootNavigator />
+                  {/* Notices on this phone, registered for whoever is signed in (src/push). */}
+                  <PushProvider>
+                    <RootNavigator />
+                  </PushProvider>
                 </ToastProvider>
               </BottomSheetModalProvider>
             </MotionProvider>

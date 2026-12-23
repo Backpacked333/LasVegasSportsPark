@@ -26,6 +26,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -54,6 +55,12 @@ export interface AppContextValue {
    */
   signIn(session: Session, known?: { me: ApiResponse<Schema<'Me'>> }): Promise<void>;
   signOut(): Promise<void>;
+  /**
+   * Registers what has to be told to the API while the session still works; `signOut` runs it
+   * first, for at most `SIGN_OUT_GRACE_MS`, and signs out whatever comes of it. Returns the way
+   * to take it back.
+   */
+  beforeSignOut(task: () => Promise<unknown>): () => void;
   /** Set when the API says this build is below the minimum supported version (SCR-C-39). */
   updateRequired: UpdateRequiredError | null;
 }
@@ -74,6 +81,20 @@ const ConnectivityContext = createContext<ConnectivityState>({ reachable: null }
  * retry controls are disabled while offline.
  */
 export const MUTATION_DEFAULTS = { retry: false, networkMode: 'always' } as const;
+
+/** How long signing out waits for `beforeSignOut` tasks; without a connection they fail at once. */
+export const SIGN_OUT_GRACE_MS = 4_000;
+
+/** Resolves when every task has ended, however it ended, or after `ms`. */
+async function settledWithin(tasks: Promise<unknown>[], ms: number): Promise<void> {
+  if (tasks.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  await Promise.race([Promise.allSettled(tasks), late]);
+  clearTimeout(timer);
+}
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -203,18 +224,30 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
     [services.sessionStore, client],
   );
 
+  const leaving = useRef(new Set<() => Promise<unknown>>());
+  const beforeSignOut = useCallback((task: () => Promise<unknown>) => {
+    leaving.current.add(task);
+    return () => {
+      leaving.current.delete(task);
+    };
+  }, []);
+
   const signOut = useCallback(async () => {
     // The next person on this device never sees this account's claim or invitation codes
     // (R3-SECURITY-07): dropped first, whatever the store answers.
     linkSecretsFollowSession(null);
+    await settledWithin(
+      [...leaving.current].map((task) => task()),
+      SIGN_OUT_GRACE_MS,
+    );
     await services.sessionStore.clear();
     client.clear();
     setSession({ status: 'signed_out', session: null, expired: false });
   }, [services.sessionStore, client]);
 
   const value = useMemo<AppContextValue>(
-    () => ({ services, api, session, signIn, signOut, updateRequired }),
-    [services, api, session, signIn, signOut, updateRequired],
+    () => ({ services, api, session, signIn, signOut, beforeSignOut, updateRequired }),
+    [services, api, session, signIn, signOut, beforeSignOut, updateRequired],
   );
 
   return (

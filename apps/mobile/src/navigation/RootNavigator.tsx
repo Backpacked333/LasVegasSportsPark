@@ -16,6 +16,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useMemo } from 'react';
 import { ConnectivityAnnouncer } from '../connectivity/ConnectivityBanner';
 import { DemoOverlay } from '../demo';
+import { PushTaps } from '../push/PushTaps';
 import { useMotion } from '../ui/motion';
 import { fonts, useTheme, type Theme } from '../ui/theme';
 import { AccountGate } from './AccountGate';
@@ -116,6 +117,8 @@ export function RootNavigator() {
           <Stack.Screen name="payments/methods" options={{ title: '' }} />
           <Stack.Screen name="+not-found" options={{ title: 'Not available' }} />
         </Stack>
+        {/* After the stack: a tap that started the app opens over its first screen. */}
+        <PushTaps />
         {DemoOverlay ? <DemoOverlay /> : null}
       </UpdateGate>
     </ThemeProvider>

@@ -9,6 +9,7 @@ import {
   authHeaderForPerson,
   createAccountFixture,
   createPersonFixture,
+  createRelationshipFixture,
   createStaffMemberFixture,
 } from '../../identity';
 import { CommunicationsActions } from '../communications.actions';
@@ -164,6 +165,47 @@ describe('push devices (COM-01: SPK-UX-001, SPK-COMMS-003/004, SPK-AT-025)', () 
       .execute();
     expect(audits.length).toBeGreaterThan(0);
     expect(JSON.stringify(audits)).not.toContain(token);
+  });
+
+  it("§4.14: a push names no child on a locked screen, in anybody's family; the inbox keeps the whole text", async () => {
+    const families = [];
+    for (const givenName of ['Marisol', 'Theodora']) {
+      const child = await createPersonFixture(t, { kind: 'child', givenName });
+      const parent = await customer();
+      await createRelationshipFixture(t, {
+        actorPersonId: parent.personId,
+        subjectPersonId: child,
+      });
+      await register(parent.header, { platform: 'ios', token: `ios-${newId()}` });
+      families.push({ child, parent });
+    }
+    const tell = (body: string) =>
+      composeAndDispatch(t.app, system, {
+        kind: 'placement',
+        audience: { subjectPersonIds: families.map((f) => f.child) },
+        title: 'Saturday',
+        body,
+      });
+    const named = await tell('Marisol scored twice. See you next week!');
+    await deliverQueued(t.app);
+    expect(fakes.push.sent.map((r) => [r.title, r.body])).toEqual([
+      ['You have a new notice', 'Open the app to read it.'],
+      ['You have a new notice', 'Open the app to read it.'],
+    ]);
+    for (const { parent } of families) {
+      const inbox = await t.http.get('/v1/me/inbox').set(parent.header);
+      expect(
+        inbox.body.items.find((i: { notificationId: string }) => i.notificationId === named.id),
+      ).toMatchObject({ title: 'Saturday', body: 'Marisol scored twice. See you next week!' });
+    }
+
+    fakes.push.reset();
+    await tell('Practice moves to Field 2.');
+    await deliverQueued(t.app);
+    expect(fakes.push.sent.map((r) => r.body)).toEqual([
+      'Practice moves to Field 2.',
+      'Practice moves to Field 2.',
+    ]);
   });
 
   it('a person with no active device gets a failed push (NO_ADDRESS) and no front-desk exception; the in-app notice is delivered', async () => {

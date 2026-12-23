@@ -24,6 +24,7 @@ import {
   payment,
 } from '../../../features/registration/testing/fixtures';
 import { createRegistrationTestApp } from '../../../features/registration/testing/registration-test-app';
+import { FakePush } from '../../../push/testing';
 import { CheckoutOutcomeScreen, outcomeLineStatus } from '../CheckoutOutcomeScreen';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() };
@@ -178,6 +179,16 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
   });
 
+  it('DEC-061 (§4.13): a new registration is where the app offers to tell about changes, before the phone asks', async () => {
+    const push = new FakePush();
+    renderOutcome({ routes: routes(), push });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Turn on notifications' })).toBeOnTheScreen();
+    expect(push.asked).toBe(0);
+    fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByTestId('push-invite')).toBeNull();
+  });
+
   it('tour issue 12 (handoff 1g, SPK-UX-009): while the names are still being read, Done never says "Loading name… is in."', async () => {
     renderOutcome({
       routes: routes({
@@ -278,7 +289,8 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
       }),
     });
     expect((await screen.findAllByLabelText('Payment processing')).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText('Request status: Processing')).toBeOnTheScreen();
+    // The operation is a read of its own and may answer after the checkout.
+    expect(await screen.findByLabelText('Request status: Processing')).toBeOnTheScreen();
     expect(screen.getAllByLabelText(/Waiting for the payment outcome$/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Confirmed/)).toBeNull();
 

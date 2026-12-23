@@ -26558,7 +26558,7 @@ export type paths = {
         get?: never;
         put?: never;
         /**
-         * Decline an invitation as its recipient (the token is sent in the body)
+         * Decline an invitation as its recipient (a token is sent in the body)
          * @description Implements SPK-IAM-004, §4.6. Requires an Idempotency-Key header (§4.9).
          */
         post: {
@@ -64556,7 +64556,7 @@ export type components = {
             kind: "none" | "refund" | "credit" | "charge" | "review_required";
         };
         AcceptInvitationRequest: {
-            token: string;
+            token?: string;
         };
         AcceptStaffInvitationRequest: {
             token: string;
@@ -68842,7 +68842,7 @@ export type components = {
             expectedRevision?: number;
             policyReferences?: string[];
             reason?: string;
-            token: string;
+            token?: string;
         };
         DeclineTeamInvitationRequest: {
             expectedRevision?: number;

@@ -23,6 +23,7 @@
  *    invitations (Join sheet, 3c), acting in place; a done row flashes "✓ Paid" for 3 s and leaves
  *    (3a). Registrations that need something and other action notices follow in the same card.
  * 7. "This week": the day strip with one dot per person, the next rows, and "Calendar".
+ *    Then, until it is answered, the offer to be told about changes on this phone (`PushInvite`).
  * 8. Registrations in progress, results and renewals (SPK-UX-003 order), then "Picked for Maya".
  *
  * Loading keeps the final layout (skeleton hero and rows). Offline (3f), the app's banner says how
@@ -89,6 +90,7 @@ import {
 } from '../../features/waivers/SignSheet';
 import { HeaderActions } from '../../navigation/HeaderActions';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
+import { PushInvite } from '../../push/PushInvite';
 import { RequireSession } from '../../session/RequireSession';
 import { EmptyState } from '../../ui/EmptyState';
 import { InfoCard } from '../../ui/InfoCard';
@@ -815,6 +817,11 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
         </View>
       ) : null}
 
+      {/* Once there is something to be told about, and only until it is answered (DEC-061). */}
+      {allEntries.length + allRegistrations.length > 0 ? (
+        <PushInvite style={styles.invite} />
+      ) : null}
+
       {registrations.inProgress.length > 0 ? (
         <Section title="Registrations in progress" testID="home-in-progress">
           <View accessibilityRole="list">
@@ -947,6 +954,7 @@ function HomeGreeting({ now, zone, note }: { now: Date; zone: string; note: stri
 
 const useStyles = makeStyles(({ colors }) => ({
   gutter: { paddingHorizontal: layout.gutter, marginTop: spacing.sm },
+  invite: { marginHorizontal: layout.gutter, marginTop: spacing.lg },
   urgent: { marginTop: spacing.sm },
   divided: { borderTopWidth: 1, borderTopColor: colors.divider },
   stack: { gap: spacing.sm },

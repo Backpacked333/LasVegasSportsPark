@@ -79,6 +79,7 @@ import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
 import { AudienceResolver, type ResolvedRecipient } from './audience-resolver';
 import { NotificationSettingsService } from './notification-settings.service';
 import { PreferencesService } from './preferences.service';
+import { pushWords, type NoticeWords } from './push-text';
 
 /**
  * Input for services composing notices (staff controller or another module's handler). The
@@ -897,6 +898,28 @@ export class NotificationsService {
       attempts: attempts.map(toAttempt),
       preferenceDecisions: await this.settings.decisionsOf(reader, organizationId, id),
     };
+  }
+
+  /**
+   * What a push notice may say on a locked screen (§4.14, `push-text.ts`): checked against every
+   * child the notice is about, whichever family it goes to. Email, text and the inbox keep the
+   * whole text.
+   */
+  async pushWords(notification: NotificationRow): Promise<NoticeWords> {
+    const recipients = await this.db
+      .selectFrom('notification_recipients')
+      .select('subject_person_ids')
+      .where('organization_id', '=', notification.organization_id)
+      .where('notification_id', '=', notification.id)
+      .execute();
+    const names = await this.persons.displayNames(notification.organization_id, [
+      ...new Set(recipients.flatMap((r) => r.subject_person_ids)),
+    ]);
+    const children = [...names.values()].filter((person) => person.kind === 'child');
+    return pushWords(
+      notification,
+      children.map((child) => child.givenName),
+    );
   }
 
   /** SPK-COMMS-006 step 2: names and a count resolved right now; never a contact list. */
