@@ -568,7 +568,7 @@ describe('SCR-C-38 SupportScreen: contact and changes', () => {
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText('Decision: DEC-015')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Call the facility' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Call the front desk' })).toBeNull();
   });
 
   it('shows the configured contact with labelled call and email buttons', async () => {
@@ -586,9 +586,9 @@ describe('SCR-C-38 SupportScreen: contact and changes', () => {
     render(<SupportScreen />, { wrapper: app.wrapper });
     expect(await screen.findByLabelText('Phone: +1 (555) 010-0000')).toBeOnTheScreen();
     expect(screen.getByLabelText('Hours: Daily 8 to 8')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Call the facility' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Call the front desk' }));
     expect(openURL).toHaveBeenCalledWith('tel:+15550100000');
-    fireEvent.press(screen.getByRole('button', { name: 'Email the facility' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Email the front desk' }));
     expect(openURL).toHaveBeenCalledWith('mailto:desk@example.test');
     openURL.mockRestore();
   });

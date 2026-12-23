@@ -55,6 +55,8 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { packageGRoutes } from '../../features/package-g/routes';
 import { basketInProgress, useMyBaskets } from '../../features/registration/in-progress';
 import { registrationRoutes } from '../../features/registration/routes';
+import { FacilityContact } from '../../features/support/FacilityContact';
+import { useFacilityContact } from '../../features/support/facility-contact';
 import { RECOVERY_PHRASE } from '../../features/today/status';
 import { useApp } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
@@ -457,6 +459,7 @@ function SignedInAccount() {
 
 export function AccountScreen() {
   const { session } = useApp();
+  const contact = useFacilityContact();
   return (
     <Screen>
       {/* A display preference of this device: offered signed out too, above the sign-in prompt. */}
@@ -464,6 +467,12 @@ export function AccountScreen() {
       <RequireSession what="your account">
         <SignedInAccount />
       </RequireSession>
+      {/* Someone who cannot sign in still has a front desk to call. */}
+      {session.status === 'signed_out' && contact ? (
+        <Section title="Help">
+          <FacilityContact />
+        </Section>
+      ) : null}
     </Screen>
   );
 }

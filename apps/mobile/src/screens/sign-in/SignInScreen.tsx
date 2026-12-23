@@ -17,6 +17,7 @@ import { View } from 'react-native';
 import { onboardingArtwork } from '../../artwork/manifest';
 import { DemoWelcome } from '../../demo';
 import { DevSignIn } from '../../dev';
+import { FacilityContact } from '../../features/support/FacilityContact';
 import { useApp } from '../../providers/AppProviders';
 import { Artwork } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
@@ -48,6 +49,7 @@ export function SignInScreen() {
           Sign in
         </Text>
         <Text variant="body">{SIGN_IN_UNAVAILABLE}</Text>
+        <FacilityContact />
         <Button
           label="Recover an existing account"
           variant="secondary"
