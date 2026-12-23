@@ -229,7 +229,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     await user.type(screen.getByLabelText(/^Reason or note/), 'Coach unavailable');
     await user.click(screen.getByRole('button', { name: 'Pause registration' }));
     expect(
-      await screen.findByText('Done: the offering is now registration_paused.'),
+      await screen.findByText('Done: the offering is now registration paused.'),
     ).toBeInTheDocument();
     expect(
       app.fake.requests.find((r) => r.route === '/offerings/{id}/registration/pause')?.body,

@@ -39,7 +39,7 @@ import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { OfferingHeader } from './OfferingSetupScreen';
 import '../../features/grow/grow.css';
 
@@ -122,7 +122,7 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                 />{' '}
                 <span className="caption">
                   Checked against revision {data.revision} in state{' '}
-                  {PUBLICATION_STATE[data.publicationState].label}.
+                  {plainWords(PUBLICATION_STATE[data.publicationState].label)}.
                 </span>
               </p>
               {turnedOff.length > 0 ? (
@@ -165,8 +165,8 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
               {past ? (
                 <p>
                   This offering is past publication (
-                  {PUBLICATION_STATE[data.publicationState].label}
-                  ). Copy it to publish another one like it.
+                  {plainWords(PUBLICATION_STATE[data.publicationState].label)}). Copy it to publish
+                  another one like it.
                 </p>
               ) : null}
               {data.publishable ? (
@@ -267,7 +267,8 @@ function Commands({ offering }: { offering: Offering }) {
       <OfflineCaption action="changing publication or registration" />
       {active?.status === 'success' && active.data ? (
         <p role="status">
-          Done: the offering is now {PUBLICATION_STATE[active.data.publicationState].label}.
+          Done: the offering is now{' '}
+          {plainWords(PUBLICATION_STATE[active.data.publicationState].label)}.
         </p>
       ) : null}
       {active?.isProcessing ? <p role="status">Validating and saving…</p> : null}
@@ -334,8 +335,10 @@ export function OfferingPublicationScreen() {
                 </ul>
                 <p className="caption">
                   Window: {formatInstant(data.registrationOpensAt, zone)} to{' '}
-                  {formatInstant(data.registrationClosesAt, zone)}. Published{' '}
-                  {formatInstant(data.staff.publishedAt, zone)}.
+                  {formatInstant(data.registrationClosesAt, zone)}.
+                  {data.staff.publishedAt
+                    ? ` Published ${formatInstant(data.staff.publishedAt, zone)}.`
+                    : ''}
                 </p>
               </section>
               <PublicationCheckPanel offering={data} />
