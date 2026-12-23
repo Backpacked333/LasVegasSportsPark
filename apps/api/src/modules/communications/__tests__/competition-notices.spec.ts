@@ -17,14 +17,16 @@ import {
 import {
   authHeaderForPerson,
   createAccountFixture,
+  createContactPointFixture,
   createOrganizationPeople,
   createPersonFixture,
   type OrganizationPeople,
 } from '../../identity';
 import { CommunicationsModule } from '../communications.module';
+import { CodeMailSenderWorker } from '../services/code-mail-sender';
 import { CompetitionNotices } from '../services/competition-notices';
 import { NotificationsService } from '../services/notifications.service';
-import { dispatchOutbox, recipientsOf } from '../testing/communications-fixtures';
+import { dispatchOutbox, fakeProviders, recipientsOf } from '../testing/communications-fixtures';
 import { withDeclaredPortDoubles } from './support';
 
 /**
@@ -174,7 +176,7 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
     );
   });
 
-  it('SPK-CAP-001: a team invitation to a known person queues one team_invitation notice; a contact-only invitation queues none', async () => {
+  it('SPK-CAP-001: a team invitation to a known person queues one team_invitation notice', async () => {
     const { teamEntryId } = await team('Herons');
     const invitee = await adult();
     const invitationId = newId();
@@ -220,16 +222,111 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
         r.resolved_basis,
       ]),
     ).toEqual([[people.adult.personId, 'receive_messages']]);
+  });
 
-    const contactOnly = newId();
-    const contactEvent = await announce(CompetitionEvents.teamInvitationCreated, contactOnly, {
-      invitationId: contactOnly,
-      teamEntryId,
-      recipientPersonId: null,
-      recipientContactKind: 'email',
-      expiresAt: '2026-10-26T12:00:00.000Z',
+  it('SPK-CAP-001: an invitation to an email address is announced once to whoever proved that address, and to nobody else', async () => {
+    const { captain, teamEntryId } = await team('Bitterns');
+    const header = await authHeaderForPerson(t, captain);
+    const holder = await adult();
+    const claimant = await adult();
+    await createContactPointFixture(t, {
+      personId: holder,
+      kind: 'email',
+      value: 'proved@example.test',
+      verified: true,
     });
-    expect(await noticesFrom(contactEvent)).toHaveLength(0);
+    await createContactPointFixture(t, {
+      personId: claimant,
+      kind: 'email',
+      value: 'only.typed@example.test',
+      verified: false,
+    });
+    const invite = async (value: string) => {
+      const issued = await t.http
+        .post(`/v1/team-entries/${teamEntryId}/invitations`)
+        .set(header)
+        .set('Idempotency-Key', `k-${newId()}`)
+        .send({ recipientContact: { kind: 'email', value } });
+      expect(issued.status).toBe(201);
+      return issued.body as Record<string, unknown> & { id: string };
+    };
+    const noticesAbout = (invitationId: string) =>
+      t.db
+        .selectFrom('notifications')
+        .select(['id', 'source_event_id'])
+        .where('subject_id', '=', invitationId)
+        .execute();
+
+    const proved = await invite('Proved@Example.test');
+    const typed = await invite('only.typed@example.test');
+    const nobody = await invite('nobody@example.test');
+    await dispatchOutbox(t.app);
+
+    const [notice, ...more] = await noticesAbout(proved.id);
+    expect(more).toHaveLength(0);
+    expect((await recipientsOf(t.db, org, notice?.id as string)).map((r) => r.person_id)).toEqual([
+      holder,
+    ]);
+    expect(await noticesAbout(typed.id)).toHaveLength(0);
+    expect(await noticesAbout(nobody.id)).toHaveLength(0);
+
+    // Replaying the event composes nothing.
+    const event = await t.db
+      .selectFrom('outbox_events')
+      .selectAll()
+      .where('aggregate_id', '=', proved.id)
+      .where('event_type', '=', CompetitionEvents.teamInvitationCreated.type)
+      .executeTakeFirstOrThrow();
+    await t.app.get(UnitOfWork).run(({ trx }) =>
+      t.app.get(CompetitionNotices).onTeamInvitationCreated(trx, {
+        id: event.id,
+        organizationId: org,
+        correlationId: null,
+        payload: event.payload,
+      } as never),
+    );
+    expect(await noticesAbout(proved.id)).toHaveLength(1);
+
+    // §4.10: the captain's answers are alike, whoever holds the address.
+    const shape = (body: Record<string, unknown>) => ({
+      keys: Object.keys(body).sort(),
+      emailDelivery: body['emailDelivery'],
+    });
+    expect(shape(proved)).toEqual(shape(nobody));
+    expect(shape(typed)).toEqual(shape(nobody));
+  });
+
+  it('SPK-CAP-001, §4.11: a team invitation is emailed without a code, and whoever signs in with that address accepts it', async () => {
+    const { captain, teamEntryId } = await team('Avocets');
+    const email = fakeProviders(t.app).email;
+    await t.app.get(CodeMailSenderWorker).runOnce();
+    email.reset();
+    const issued = await t.http
+      .post(`/v1/team-entries/${teamEntryId}/invitations`)
+      .set(await authHeaderForPerson(t, captain))
+      .set('Idempotency-Key', `k-${newId()}`)
+      .send({ recipientContact: { kind: 'email', value: 'new.player@example.test' } });
+    expect(issued.body).toMatchObject({ emailDelivery: 'queued', emailedTo: 'n***@example.test' });
+    await t.app.get(CodeMailSenderWorker).runOnce();
+    expect(email.sent).toHaveLength(1);
+    expect(email.sent[0]?.address).toBe('new.player@example.test');
+    expect(email.sent[0]?.title).toContain('Avocets');
+    expect(email.sent[0]?.body).toContain('sign in with new.player@example.test');
+    expect(email.sent[0]?.body).not.toContain(issued.body.token);
+
+    const player = await adult();
+    await createContactPointFixture(t, {
+      personId: player,
+      kind: 'email',
+      value: 'new.player@example.test',
+      verified: true,
+    });
+    const accepted = await t.http
+      .post(`/v1/team-invitations/${issued.body.id}/accept`)
+      .set(await authHeaderForPerson(t, player))
+      .set('Idempotency-Key', `k-${newId()}`)
+      .send({});
+    expect(accepted.status).toBe(200);
   });
 
   it('SPK-COMMS-002: a published result is one result_published notice to both entries’ team audiences', async () => {

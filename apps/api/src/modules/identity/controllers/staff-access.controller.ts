@@ -9,8 +9,10 @@ import {
   RetireCareNoteBody,
   SetCareNoteCheckInFlagBody,
   RevokeStaffInvitationBody,
+  SendCodeEmailBody,
   z,
   type CareNote,
+  type CodeEmail,
   type Page,
   type PersonCareNotes,
   type Principal,
@@ -154,6 +156,20 @@ export class StaffAccessController {
     @CurrentVerifiedIdentity() identity: VerifiedIdentity | null,
   ): Promise<StaffInvitationAccepted> {
     return this.access.acceptInvitation(principal, params.id, body, correlationId, identity);
+  }
+
+  /** "Send again": the link of an earlier email stops working. The new one is never returned. */
+  @Post('staff-invitations/:id/email')
+  @NoRecordAuthority('Staff access administration, not a §5.3 record category')
+  @HttpCode(200)
+  @Idempotent()
+  emailInvitation(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(SendCodeEmailBody) body: z.infer<typeof SendCodeEmailBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CodeEmail> {
+    return this.access.emailInvitation(principal, params.id, body, correlationId);
   }
 
   @Post('staff-invitations/:id/revoke')

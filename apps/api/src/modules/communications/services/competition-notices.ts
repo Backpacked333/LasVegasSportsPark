@@ -3,6 +3,7 @@ import { systemPrincipal, type DomainEvent, type EventPayload } from '@sportspar
 import { FacilityDirectory, type Trx } from '../../../kernel';
 import {
   FIXTURE_PORT,
+  RosterService,
   TEAM_ENTRY_QUERY_PORT,
   type CompetitionEvents,
   type FieldEvents,
@@ -30,8 +31,9 @@ const ACTOR = 'communications.competition_notices';
  *
  * - `communications.notify_team_invitation` (COM-03, SPK-CAP-001): an invitation to a known person
  *   is one protected `team_invitation` notice with the invitee as its subject (the invitee when an
- *   active adult, and whoever holds `receive_messages` over them); an invitation addressed only to
- *   a contact detail is not messaged here (the inviter hands the code over; DEC-012 pending).
+ *   active adult, and whoever holds `receive_messages` over them); one addressed to an email address
+ *   or phone number goes to the adults who proved it, and to nobody when none did (the email to
+ *   the address itself is `code-mail-sender.ts`).
  * - `communications.notify_result_published` (COM-03): one `result_published` notice to both
  *   entries' team audiences (roster and captain/co-captain holders at the clock).
  * - `communications.notify_availability_request` (COM-06, SPK-CAP-001, IF-45): one protected
@@ -49,6 +51,7 @@ export class CompetitionNotices {
     private readonly facilities: FacilityDirectory,
     @Inject(TEAM_ENTRY_QUERY_PORT) private readonly entries: TeamEntryQueryPort,
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
+    private readonly rosters: RosterService,
   ) {}
 
   async onTeamInvitationCreated(
@@ -56,15 +59,18 @@ export class CompetitionNotices {
     event: DomainEvent<InvitationCreatedPayload>,
   ): Promise<void> {
     const payload = event.payload;
-    if (!payload.recipientPersonId) return; // contact-only invitations are not messaged
     if (await this.alreadyComposed(trx, event)) return;
+    const recipients = payload.recipientPersonId
+      ? [payload.recipientPersonId]
+      : await this.rosters.contactRecipients(trx, event.organizationId, payload.invitationId);
+    if (recipients.length === 0) return;
     const entry = await this.entries.findTeamEntry(event.organizationId, payload.teamEntryId, trx);
     const team = entry?.teamName ?? 'a team';
     await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
       kind: 'team_invitation',
       category: 'operational',
       subject: { type: 'team_invitation', id: payload.invitationId },
-      audience: { subjectPersonIds: [payload.recipientPersonId] },
+      audience: { subjectPersonIds: recipients },
       title: noticeTitle('Team invitation: ', team),
       body: `An invitation to join ${team} is waiting for a response. It expires ${formatInstant(payload.expiresAt, 'UTC')} (UTC).`,
       // Who is invited to which team is participant-private: re-checked before dispatch.

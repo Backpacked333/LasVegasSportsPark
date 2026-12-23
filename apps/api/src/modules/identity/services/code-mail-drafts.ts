@@ -1,0 +1,131 @@
+import type { StaffRole } from '@sportspark/contracts';
+
+/**
+ * The words of the emails that carry a code (SPK-IAM-002, SPK-IAM-004, §4.14). Plain text; the code
+ * is written as `{{code}}` and its link as `{{link}}`, which the sender fills in
+ * (`CodeMailsService.take`). A child is never named: an email can be read by anyone at the address.
+ */
+export interface CodeMailText {
+  subject: string;
+  body: string;
+}
+
+const HOUR = 3_600_000;
+
+/** One line of somebody else's words, short, without anything that reads like a placeholder. */
+function phrase(value: string, fallback: string): string {
+  const line = value.replace(/\s+/g, ' ').replace(/[{}]/g, '').trim();
+  if (line === '') return fallback;
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
+/** "for 3 more days", "for 5 more hours": right whenever the email is read soon after it is sent. */
+export function validFor(now: Date, expiresAt: Date): string {
+  const hours = Math.max(1, Math.floor((expiresAt.getTime() - now.getTime()) / HOUR));
+  if (hours < 48) return hours === 1 ? 'for 1 hour' : `for ${hours} hours`;
+  return `for ${Math.floor(hours / 24)} days`;
+}
+
+export function staffInvitationText(input: {
+  organizationName: string;
+  invitedByName: string | null;
+  recipientEmail: string;
+  roles: readonly StaffRole[];
+  validFor: string;
+}): CodeMailText {
+  const park = phrase(input.organizationName, 'the park');
+  const inviter = input.invitedByName ? phrase(input.invitedByName, park) : park;
+  const roles = input.roles.map((role) => role.replaceAll('_', ' ')).join(', ');
+  return {
+    subject: `Your staff access at ${park}`,
+    body: [
+      `${inviter} invited you to work in the staff site of ${park} (${roles}).`,
+      `Open this link and sign in with ${input.recipientEmail}:`,
+      '{{link}}',
+      `The link works ${input.validFor}, once. If you did not expect this email, ignore it.`,
+    ].join('\n\n'),
+  };
+}
+
+export function claimText(input: {
+  organizationName: string;
+  kind: 'self' | 'guardian';
+  recipientEmail: string;
+  validFor: string;
+}): CodeMailText {
+  const park = phrase(input.organizationName, 'the park');
+  return {
+    subject: input.kind === 'self' ? `Your record at ${park}` : `Your child's record at ${park}`,
+    body: [
+      input.kind === 'self'
+        ? `${park} keeps a record for you. This claim code links it to your own sign-in in the app:`
+        : `${park} keeps a record for your child. This claim code adds it to your family in the app:`,
+      '{{code}}',
+      input.kind === 'self'
+        ? 'Open the app, sign in, choose "I have a claim code" and enter it.'
+        : `Open the app and sign in with ${input.recipientEmail}. A new account asks for a claim code first; otherwise enter it under Family.`,
+      `The code works ${input.validFor}, once. Do not pass it on. If you did not expect this email, ignore it.`,
+    ].join('\n\n'),
+  };
+}
+
+/** Needs no code: the invitation waits in the app for whoever signs in with this address. */
+export function teamInvitationText(input: {
+  organizationName: string;
+  invitedByName: string | null;
+  recipientEmail: string;
+  subjectName: string;
+  validFor: string;
+}): CodeMailText {
+  const park = phrase(input.organizationName, 'the park');
+  const team = phrase(input.subjectName, 'a team');
+  const inviter = input.invitedByName ? phrase(input.invitedByName, park) : park;
+  return {
+    subject: `${inviter} invited you to ${team}`,
+    body: [
+      `${inviter} invited you to join ${team} at ${park}.`,
+      `Open the app and sign in with ${input.recipientEmail}. The invitation is waiting under Teams, where you accept or decline it.`,
+      `It is open ${input.validFor}. If you did not expect this email, ignore it.`,
+    ].join('\n\n'),
+  };
+}
+
+export function bookingRosterInvitationText(input: {
+  organizationName: string;
+  invitedByName: string | null;
+  invitationId: string;
+  validFor: string;
+}): CodeMailText {
+  const park = phrase(input.organizationName, 'the park');
+  const inviter = input.invitedByName ? phrase(input.invitedByName, park) : park;
+  return {
+    subject: `${inviter} invited you to a rental at ${park}`,
+    body: [
+      `${inviter} invited you to join a rental at ${park}. This is your invitation code:`,
+      // The form the app reads: `<invitation>.<code>`.
+      `${input.invitationId}.{{code}}`,
+      'Open the app, go to Rentals and parties, then Roster invitations, and enter the code. You see the rental before you answer.',
+      `The code works ${input.validFor}. If you did not expect this email, ignore it.`,
+    ].join('\n\n'),
+  };
+}
+
+export function personInvitationText(input: {
+  organizationName: string;
+  invitedByName: string | null;
+  recipientEmail: string;
+  validFor: string;
+}): CodeMailText {
+  const park = phrase(input.organizationName, 'the park');
+  const inviter = input.invitedByName ? phrase(input.invitedByName, park) : park;
+  return {
+    subject: `An invitation to help a family at ${park}`,
+    body: [
+      `${inviter} invited you to act for someone in their family at ${park}. The app shows what you would be allowed to do before you accept.`,
+      `On the phone with the app, sign in with ${input.recipientEmail} and open this link:`,
+      '{{link}}',
+      'If the link does not open by itself, copy it and paste it in the app where it asks for a claim code.',
+      `The link works ${input.validFor}, once. If you did not expect this email, ignore it.`,
+    ].join('\n\n'),
+  };
+}

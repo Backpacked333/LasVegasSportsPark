@@ -2,8 +2,10 @@ import { Controller, HttpCode, Post } from '@nestjs/common';
 import {
   AcceptClaimBody,
   RevokeClaimBody,
+  SendCodeEmailBody,
   z,
   type Claim,
+  type CodeEmail,
   type Principal,
 } from '@sportspark/contracts';
 import {
@@ -51,6 +53,19 @@ export class ClaimsController {
     @CurrentVerifiedIdentity() identity: VerifiedIdentity | null,
   ): Promise<ClaimAccepted> {
     return this.claims.accept(principal, params.token, correlationId, identity);
+  }
+
+  /** "Send again": the code of an earlier email stops working. The new code is never returned. */
+  @Post(':id/email')
+  @HttpCode(200)
+  @Idempotent()
+  email(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(SendCodeEmailBody) body: z.infer<typeof SendCodeEmailBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CodeEmail> {
+    return this.claims.email(principal, params.id, body, correlationId);
   }
 
   @Post(':id/revoke')

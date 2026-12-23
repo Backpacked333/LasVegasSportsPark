@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { PRINCIPAL_RESOLVER_IMPL, RELATIONSHIP_AUTHORITY_IMPL } from '../../kernel';
+import { PRINCIPAL_RESOLVER_IMPL, RELATIONSHIP_AUTHORITY_IMPL, moduleSettings } from '../../kernel';
 import { AccessReviewsController } from './controllers/access-reviews.controller';
 import { AccountsController } from './controllers/accounts.controller';
 import { ClaimsController } from './controllers/claims.controller';
@@ -19,10 +19,12 @@ import {
   PERSON_DIRECTORY_PORT,
   STAFF_DIRECTORY_PORT,
 } from './identity.ports';
+import { IdentitySettings } from './identity.settings';
 import { AccessReviewsService } from './services/access-reviews.service';
 import { AccountsService } from './services/accounts.service';
 import { AuthorityReadsService } from './services/authority-reads.service';
 import { ClaimsService } from './services/claims.service';
+import { CodeMailsService } from './services/code-mails.service';
 import { DuplicatesService } from './services/duplicates.service';
 import { HouseholdsService } from './services/households.service';
 import { IdentityJobs } from './services/identity-jobs';
@@ -58,6 +60,8 @@ import { StaffAccessService } from './services/staff-access.service';
     StaffAccessController,
   ],
   providers: [
+    moduleSettings(IdentitySettings.module),
+    CodeMailsService,
     PeopleService,
     AccountsService,
     HouseholdsService,
@@ -80,6 +84,7 @@ import { StaffAccessService } from './services/staff-access.service';
     { provide: STAFF_DIRECTORY_PORT, useExisting: StaffMembershipsService },
   ],
   exports: [
+    CodeMailsService,
     PeopleService,
     AccountsService,
     HouseholdsService,

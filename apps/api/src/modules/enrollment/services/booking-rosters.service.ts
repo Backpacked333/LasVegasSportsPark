@@ -48,7 +48,7 @@ import {
   type OfferingLookupPort,
   type PolicyPort,
 } from '../../catalog';
-import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import { CodeMailsService, PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
 import { EnrollmentActions } from '../enrollment.actions';
 import { EnrollmentRosterEvents } from '../enrollment.events';
 import { actorSnapshot, iso, isoOrNull, organizationOf, type Reader } from '../enrollment.shared';
@@ -164,6 +164,7 @@ export class BookingRostersService {
     private readonly bookings: BookingsService,
     private readonly scope: EnrollmentFacilityScope,
     private readonly customers: CustomerScope,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -475,7 +476,13 @@ export class BookingRostersService {
         correlationId,
         details: { invitationId: id },
       });
-      return { ...this.toInvitation(invitation, now), token };
+      const email = await this.codeMails.queueInvitation(
+        trx,
+        principal,
+        { purpose: 'booking_roster_invitation', organizationId, id, contact, expiresAt },
+        correlationId,
+      );
+      return { ...this.toInvitation(invitation, now), token, ...email };
     });
   }
 
@@ -807,7 +814,18 @@ export class BookingRostersService {
     const selfIds = principal.personId ? await this.customers.selfIds(principal) : [];
     const named = invitation.recipient_person_id;
     if (named === null) {
-      if (!holdsToken(token, invitation.token_hash)) {
+      // The code the renter was shown, or the one that was emailed.
+      const holds =
+        holdsToken(token, invitation.token_hash) ||
+        (token !== undefined &&
+          (await this.codeMails.matches(
+            this.db,
+            invitation.organization_id,
+            'booking_roster_invitation',
+            invitation.id,
+            token,
+          )));
+      if (!holds) {
         throw errors.protectedNotFound('booking_roster_invitation');
       }
       return { invitation, selfIds, capacity: 'self' };
@@ -959,6 +977,7 @@ export class BookingRostersService {
     },
   ): Promise<BookingRosterInvitation> {
     const organizationId = invitation.organization_id;
+    await this.codeMails.withdraw(trx, organizationId, 'booking_roster_invitation', invitation.id);
     const closed = await trx
       .updateTable('booking_roster_invitations')
       .set({ ...input.set, status: next, revision: invitation.revision + 1 })

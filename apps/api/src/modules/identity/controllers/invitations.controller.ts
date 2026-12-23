@@ -6,6 +6,7 @@ import {
   ListInvitationsQuery,
   RevokeInvitationBody,
   z,
+  type CodeEmail,
   type Invitation,
   type InvitationView,
   type Page,
@@ -38,7 +39,7 @@ export class InvitationsController {
     @CurrentPrincipal() principal: Principal,
     @ZodBody(CreateInvitationBody) body: z.infer<typeof CreateInvitationBody>,
     @CorrelationId() correlationId: string | null,
-  ): Promise<Invitation & { token: string }> {
+  ): Promise<Invitation & CodeEmail & { token: string }> {
     return this.invitations.create(principal, body, correlationId);
   }
 

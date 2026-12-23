@@ -77,11 +77,26 @@ const MAX_CANONICAL_HOPS = 16;
 
 const SearchCursor = z.object({ f: z.string(), g: z.string(), id: z.uuid() });
 
-/** ID-02: a search term that is an exact email address or phone number (never a prefix). */
-function contactTerm(term: string): { kind: 'email' | 'phone'; value: string } | null {
-  if (term.includes('@')) return { kind: 'email', value: normalizeContactValue('email', term) };
+/**
+ * ID-02: a search term that is an exact email address or phone number (never a prefix). One phone
+ * number is kept as it was entered, with or without its country code, so a North American number is
+ * looked for in each of the ways it can be written.
+ */
+export function contactTerm(term: string): { kind: 'email' | 'phone'; values: string[] } | null {
+  if (term.includes('@')) return { kind: 'email', values: [normalizeContactValue('email', term)] };
   if (/^\+?[\d\s().-]+$/.test(term) && term.replace(/\D/g, '').length >= 7) {
-    return { kind: 'phone', value: normalizeContactValue('phone', term) };
+    const digits = term.replace(/\D/g, '');
+    const national =
+      digits.length === 10 ? digits : /^1\d{10}$/.test(digits) ? digits.slice(1) : null;
+    return {
+      kind: 'phone',
+      values: [
+        ...new Set([
+          normalizeContactValue('phone', term),
+          ...(national ? [national, `1${national}`, `+1${national}`] : []),
+        ]),
+      ],
+    };
   }
   return null;
 }
@@ -692,6 +707,32 @@ export class PeopleService implements PersonDirectoryPort {
     });
   }
 
+  /** The active adults who proved this address or number, for a message addressed to it. */
+  async adultsWithVerifiedContact(
+    db: Db | Trx,
+    organizationId: string,
+    contact: { kind: 'email' | 'phone'; value: string },
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('contact_points')
+      .innerJoin('persons', (join) =>
+        join
+          .onRef('persons.organization_id', '=', 'contact_points.organization_id')
+          .onRef('persons.id', '=', 'contact_points.person_id'),
+      )
+      .select('persons.id')
+      .distinct()
+      .where('contact_points.organization_id', '=', organizationId)
+      .where('contact_points.kind', '=', contact.kind)
+      .where('contact_points.value', '=', normalizeContactValue(contact.kind, contact.value))
+      .where('contact_points.verified_at', 'is not', null)
+      .where('persons.status', '=', 'active')
+      .where('persons.kind', '=', 'adult')
+      .orderBy('persons.id')
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
   /**
    * POST /v1/people/{id}/contact-points (SPK-IAM-001). The answer echoes only the contact point the
    * caller sent (its own value, as normalized), so a `register`-only holder learns nothing it may
@@ -1038,7 +1079,7 @@ export class PeopleService implements PersonDirectoryPort {
         .select('person_id')
         .where('organization_id', '=', organizationId)
         .where('kind', '=', contact.kind)
-        .where('value', '=', contact.value)
+        .where('value', 'in', contact.values)
         .execute();
       for (const row of rows) contactMatches.add(row.person_id);
     }

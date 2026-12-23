@@ -33,6 +33,7 @@ import {
   maskContactValue,
   toRelationship,
 } from '../identity.shared';
+import { CodeMailsService, NO_CODE_EMAIL } from './code-mails.service';
 import { InvitationsService } from './invitations.service';
 import { RelationshipAuthority } from './relationship-authority.service';
 
@@ -87,6 +88,7 @@ export class AuthorityReadsService {
     private readonly authorization: AuthorizationService,
     private readonly invitations: InvitationsService,
     private readonly authority: RelationshipAuthority,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   /**
@@ -251,6 +253,12 @@ export class AuthorityReadsService {
       organizationId,
       claims.map((c) => issuerOf(c.issued_by)).filter((id) => id !== null),
     );
+    const emails = await this.codeMails.deliveries(
+      this.db,
+      organizationId,
+      'claim',
+      claims.map((c) => c.id),
+    );
     return {
       personId,
       relationships: relationships.map(toRelationship),
@@ -280,6 +288,7 @@ export class AuthorityReadsService {
             : null,
         requestedPermissions: [...c.requested_permissions],
         issuedBy: issuedByOf(issuerOf(c.issued_by), issuers),
+        ...(emails.get(c.id) ?? NO_CODE_EMAIL),
         revision: c.revision,
       })),
     };

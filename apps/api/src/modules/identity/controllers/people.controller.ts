@@ -11,6 +11,7 @@ import {
   UpdatePersonBody,
   z,
   type Claim,
+  type CodeEmail,
   type ContactPoint,
   type ContactPointRemoved,
   type MakePrimaryContactPointResponse,
@@ -222,7 +223,7 @@ export class PeopleController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(IssueClaimBody) body: z.infer<typeof IssueClaimBody>,
     @CorrelationId() correlationId: string | null,
-  ): Promise<Claim & { token: string }> {
+  ): Promise<Claim & CodeEmail & { token: string }> {
     return this.claims.issue(principal, params.id, body, correlationId);
   }
 }

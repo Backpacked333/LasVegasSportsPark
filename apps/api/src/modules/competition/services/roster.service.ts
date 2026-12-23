@@ -64,7 +64,7 @@ import {
   exactInstantOf,
   KeysetInstant,
 } from '../../../kernel';
-import { PeopleService } from '../../identity';
+import { CodeMailsService, PeopleService } from '../../identity';
 import { MERGED_ROSTER_DUPLICATE } from '../competition-matches.policy';
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
@@ -119,6 +119,7 @@ export class RosterService implements RosterPort {
     private readonly eligibility: EligibilityService,
     private readonly entries: TeamEntriesService,
     private readonly exceptions: OperationalExceptions,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -440,7 +441,20 @@ export class RosterService implements RosterPort {
         .selectAll()
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
-      return { ...toTeamInvitation(row), token, eligibilityPreview: preview };
+      const email = await this.codeMails.queueInvitation(
+        trx,
+        principal,
+        {
+          purpose: 'team_invitation',
+          organizationId,
+          id,
+          contact,
+          expiresAt,
+          teamName: context.team.name,
+        },
+        correlationId,
+      );
+      return { ...toTeamInvitation(row), token, ...email, eligibilityPreview: preview };
     });
   }
 
@@ -559,6 +573,31 @@ export class RosterService implements RosterPort {
     });
   }
 
+  /**
+   * Who an invitation to a contact is for, for its notice (SPK-CAP-001): the adults who proved that
+   * address or number, as `GET /v1/me/team-invitations` finds them. Never part of an answer to the
+   * inviter, who must not learn whether anybody here holds the contact (§4.10).
+   */
+  async contactRecipients(
+    trx: Trx,
+    organizationId: string,
+    invitationId: string,
+  ): Promise<string[]> {
+    const row = await trx
+      .selectFrom('team_invitations')
+      .select(['recipient_contact_kind', 'recipient_contact_value', 'status'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', invitationId)
+      .executeTakeFirst();
+    if (row?.status !== 'pending' || !row.recipient_contact_kind || !row.recipient_contact_value) {
+      return [];
+    }
+    return this.people.adultsWithVerifiedContact(trx, organizationId, {
+      kind: row.recipient_contact_kind,
+      value: row.recipient_contact_value,
+    });
+  }
+
   async revoke(
     principal: Principal,
     invitationId: string,
@@ -584,6 +623,7 @@ export class RosterService implements RosterPort {
         protected: true,
       });
       TeamInvitationMachine.next(invitation.status, 'revoke');
+      await this.codeMails.withdraw(trx, organizationId, 'team_invitation', invitation.id);
       await this.resolveInvitation(
         trx,
         principal,

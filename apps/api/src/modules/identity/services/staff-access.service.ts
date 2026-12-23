@@ -6,6 +6,7 @@ import {
   newId,
   z,
   type AcceptStaffInvitationInput,
+  type CodeEmail,
   type CreateStaffInvitationInput,
   type ListStaffAccessReviewsQueryInput,
   type ListStaffInvitationsQueryInput,
@@ -13,6 +14,7 @@ import {
   type Principal,
   type RecordStaffAccessReviewInput,
   type RevokeStaffInvitationInput,
+  type SendCodeEmailInput,
   type StaffAccessReview,
   type StaffAccessSummary,
   type StaffInvitation,
@@ -35,6 +37,7 @@ import {
   CLOCK,
   DATABASE,
   KeysetInstant,
+  MODULE_SETTINGS,
   Outbox,
   UnitOfWork,
   afterKeyset,
@@ -49,6 +52,7 @@ import {
 import { IdentityActions } from '../identity.actions';
 import { IdentityEvents } from '../identity.events';
 import { StaffInvitationMachine } from '../identity.machines';
+import { IdentitySettings, type IdentitySettingsValue } from '../identity.settings';
 import {
   assignmentScopeCovers,
   displayNamesOf,
@@ -58,6 +62,8 @@ import {
   normalizeContactValue,
   requireStaffAssignmentScope,
 } from '../identity.shared';
+import { staffInvitationText, validFor } from './code-mail-drafts';
+import { CodeMailsService, NO_CODE_EMAIL, type CodeMailDraft } from './code-mails.service';
 import { PeopleService } from './people.service';
 import { StaffMembershipsService } from './staff-memberships.service';
 
@@ -104,9 +110,9 @@ function toReview(row: ReviewRow): StaffAccessReview {
  * administers (the same R3-SECURITY-01 rule as assigning roles directly). The token is returned
  * once. Acceptance needs that token and the email as a verified contact point of the accepting
  * adult, and creates exactly one staff membership; the inviter must still administer the scope at
- * that moment, so a revoked administrator's invitations grant nothing. No messaging channel is
- * selected (DEC-012, DEC-062): issuing records `identity.staff_invitation_created` for delivery,
- * without the address or the token.
+ * that moment, so a revoked administrator's invitations grant nothing. Where this deployment sends
+ * email and knows the staff site's address (`IDENTITY_STAFF_SITE_URL`), the invitation is also
+ * emailed with a link of its own (`CodeMailsService`); the event names neither address nor token.
  */
 @Injectable()
 export class StaffAccessService {
@@ -119,6 +125,9 @@ export class StaffAccessService {
     private readonly outbox: Outbox,
     private readonly memberships: StaffMembershipsService,
     private readonly people: PeopleService,
+    private readonly codeMails: CodeMailsService,
+    @Inject(MODULE_SETTINGS(IdentitySettings.module))
+    private readonly settings: IdentitySettingsValue,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -416,6 +425,8 @@ export class StaffAccessService {
           correlationId,
         });
         const row = await this.load(trx, organizationId, id);
+        const mail = await this.mailFor(trx, row!, now);
+        if (mail) await this.codeMails.queue(trx, principal, mail, correlationId);
         const [view] = await this.views(trx, organizationId, [row!], now);
         return { ...view!, token };
       });
@@ -428,6 +439,77 @@ export class StaffAccessService {
       }
       throw error;
     }
+  }
+
+  /**
+   * POST /v1/staff-invitations/{id}/email ("Send again"): emails a pending invitation a new link.
+   * The link of an earlier email stops working; the one the administrator was shown does not.
+   */
+  async emailInvitation(
+    principal: Principal,
+    id: string,
+    input: SendCodeEmailInput,
+    correlationId: string | null,
+  ): Promise<CodeEmail> {
+    const organizationId = this.organizationOf(principal);
+    await this.authorization.require(principal, IdentityActions.manageStaffInvitation, {
+      type: 'staff_invitation',
+      id,
+      organizationId,
+    });
+    return this.uow.run(async ({ trx }) => {
+      const row = await this.load(trx, organizationId, id, true);
+      if (!row) throw errors.notFound('staff_invitation', id);
+      requireStaffAssignmentScope(principal, [row.facility_ids]);
+      assertExpectedRevision(input.expectedRevision, row.revision);
+      const now = this.clock.now();
+      const status = effectiveStaffInvitationStatus(row, now);
+      if (status !== 'pending') {
+        throw errors.invalidTransition('StaffInvitation', status, 'email');
+      }
+      const mail = await this.mailFor(trx, row, now);
+      if (!mail) {
+        throw errors.resourceConflict(
+          'Email is not set up for staff invitations here. Hand the link over yourself.',
+          { code: 'EMAIL_NOT_AVAILABLE' },
+        );
+      }
+      const sent = await this.codeMails.resend(trx, principal, mail, correlationId);
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.manageStaffInvitation.id,
+        targetType: 'staff_invitation',
+        targetId: id,
+        reason: input.reason ?? null,
+        correlationId,
+        details: { operation: 'email_again' },
+      });
+      return sent;
+    });
+  }
+
+  /** The email of an invitation; null without a staff site address for its link to lead to. */
+  private async mailFor(trx: Trx, row: InvitationRow, now: Date): Promise<CodeMailDraft | null> {
+    const site = this.settings.STAFF_SITE_URL;
+    if (site === '') return null;
+    const names = await this.codeMails.namesFor(trx, row.organization_id, row.invited_by_person_id);
+    const expiresAt = new Date(row.expires_at);
+    return {
+      organizationId: row.organization_id,
+      purpose: 'staff_invitation',
+      referenceId: row.id,
+      recipientEmail: row.recipient_email,
+      ...staffInvitationText({
+        ...names,
+        recipientEmail: row.recipient_email,
+        roles: row.roles as StaffRole[],
+        validFor: validFor(now, expiresAt),
+      }),
+      // The part after # never reaches a server or its log (§4.14).
+      linkTemplate: `${site}/accept-invitation#id=${row.id}&token={{code}}`,
+      expiresAt,
+    };
   }
 
   async listInvitations(
@@ -508,7 +590,12 @@ export class StaffAccessService {
       // §4.9: locked, so a concurrent accept or revoke waits and then sees this one's outcome.
       const row = await this.load(trx, organizationId, id, true);
       // A token mismatch and a missing invitation read the same (§4.10).
-      if (!row || row.token_hash !== hashToken(input.token)) {
+      // The link that was shown to the administrator, or the one that was emailed.
+      if (
+        !row ||
+        (row.token_hash !== hashToken(input.token) &&
+          !(await this.codeMails.matches(trx, organizationId, 'staff_invitation', id, input.token)))
+      ) {
         throw errors.protectedNotFound('staff_invitation');
       }
       if (!personId) {
@@ -587,6 +674,7 @@ export class StaffAccessService {
       ensureUpdated(updated.numUpdatedRows, () =>
         errors.staleRevision(row.revision, row.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'staff_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -658,6 +746,7 @@ export class StaffAccessService {
       ensureUpdated(updated.numUpdatedRows, () =>
         errors.staleRevision(row.revision, row.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'staff_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -769,6 +858,12 @@ export class StaffAccessService {
       organizationId,
       rows.map((r) => r.invited_by_person_id),
     );
+    const emails = await this.codeMails.deliveries(
+      db,
+      organizationId,
+      'staff_invitation',
+      rows.map((r) => r.id),
+    );
     return rows.map((r) => ({
       id: r.id,
       recipientEmail: r.recipient_email,
@@ -777,6 +872,7 @@ export class StaffAccessService {
       status: effectiveStaffInvitationStatus(r, now),
       invitedByPersonId: r.invited_by_person_id,
       invitedByDisplayName: names.get(r.invited_by_person_id) ?? null,
+      emailDelivery: (emails.get(r.id) ?? NO_CODE_EMAIL).emailDelivery,
       expiresAt: iso(r.expires_at),
       acceptedAt: isoOrNull(r.accepted_at),
       acceptedByPersonId: r.accepted_by_person_id,

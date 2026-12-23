@@ -2,6 +2,7 @@ import { z } from '../zod';
 import { Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { Instant } from '../time';
+import { CodeEmailSchema } from './identity';
 
 /**
  * Rental-group rosters (SPK-COND-005, proposed amendment PA-09; capability `rental_rosters`,
@@ -76,6 +77,7 @@ export type BookingRosterInvitation = z.infer<typeof BookingRosterInvitationSche
  */
 export const BookingRosterInvitationIssuedSchema = BookingRosterInvitationSchema.extend({
   token: z.string(),
+  ...CodeEmailSchema.shape,
 }).openapi('BookingRosterInvitationIssued');
 export type BookingRosterInvitationIssued = z.infer<typeof BookingRosterInvitationIssuedSchema>;
 

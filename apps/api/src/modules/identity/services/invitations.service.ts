@@ -6,6 +6,7 @@ import {
   newId,
   z,
   type AccessGrant,
+  type CodeEmail,
   type CreateInvitationInput,
   type DeclineInvitationInput,
   type Invitation,
@@ -60,6 +61,8 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { personInvitationText, validFor } from './code-mail-drafts';
+import { CodeMailsService, NO_CODE_EMAIL } from './code-mails.service';
 import { PeopleService } from './people.service';
 import { buildPrincipal } from './principal-resolver.service';
 import { RelationshipAuthority } from './relationship-authority.service';
@@ -115,13 +118,14 @@ export class InvitationsService {
     private readonly relationships: RelationshipsService,
     private readonly authority: RelationshipAuthority,
     private readonly people: PeopleService,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   async create(
     principal: Principal,
     input: CreateInvitationInput,
     correlationId: string | null,
-  ): Promise<Invitation & { token: string }> {
+  ): Promise<Invitation & CodeEmail & { token: string }> {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
     // The branch follows the authority actually used, not principal.kind (SPK-IAM acceptance
@@ -261,8 +265,66 @@ export class InvitationsService {
       });
       const row = await this.load(trx, organizationId, id);
       if (!row) throw errors.internal('Invitation was not persisted.');
-      return { ...toInvitation(row), token };
+      return {
+        ...toInvitation(row),
+        ...(await this.emailOnIssue(trx, principal, row, correlationId)),
+        token,
+      };
     });
+  }
+
+  /**
+   * SPK-IAM-004, §4.14: an invitation written to an email address is also emailed there. Accepting
+   * still needs that address proved by the person's sign-in; one to a known person or a phone
+   * number is not emailed.
+   */
+  private async emailOnIssue(
+    trx: Trx,
+    principal: Principal,
+    row: InvitationRow,
+    correlationId: string | null,
+  ): Promise<CodeEmail> {
+    if (row.recipient_contact_kind !== 'email' || !row.recipient_contact_value) {
+      return NO_CODE_EMAIL;
+    }
+    const names = await this.codeMails.namesFor(trx, row.organization_id, row.invited_by_person_id);
+    const expiresAt = new Date(row.expires_at);
+    return this.codeMails.queue(
+      trx,
+      principal,
+      {
+        organizationId: row.organization_id,
+        purpose: 'person_invitation',
+        referenceId: row.id,
+        recipientEmail: row.recipient_contact_value,
+        ...personInvitationText({
+          ...names,
+          recipientEmail: row.recipient_contact_value,
+          validFor: validFor(this.clock.now(), expiresAt),
+        }),
+        // The customer app's own link format (apps/mobile/src/links/link-targets.ts).
+        linkTemplate: `sportspark://link?to=invitation&id=${row.id}&token={{code}}`,
+        expiresAt,
+      },
+      correlationId,
+    );
+  }
+
+  /** Whether `token` is this invitation's: the one handed over, or the one emailed. */
+  private async opensWith(
+    trx: Trx,
+    invitation: InvitationRow | undefined,
+    token: string,
+  ): Promise<boolean> {
+    if (!invitation) return false;
+    if (invitation.token_hash === hashToken(token)) return true;
+    return this.codeMails.matches(
+      trx,
+      invitation.organization_id,
+      'person_invitation',
+      invitation.id,
+      token,
+    );
   }
 
   /**
@@ -284,7 +346,7 @@ export class InvitationsService {
       // one's outcome (an invitation is accepted once, by one person).
       const invitation = await this.load(trx, organizationId, id, { lock: true });
       // Token mismatch and cross-organization ids look identical: not found (§4.10).
-      if (!invitation || invitation.token_hash !== hashToken(token)) {
+      if (!invitation || !(await this.opensWith(trx, invitation, token))) {
         throw errors.protectedNotFound('invitation');
       }
       if (!principal.personId) {
@@ -400,6 +462,7 @@ export class InvitationsService {
       ensureUpdated(accepted.numUpdatedRows, () =>
         errors.staleRevision(invitation.revision, invitation.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'person_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -481,6 +544,7 @@ export class InvitationsService {
       ensureUpdated(revoked.numUpdatedRows, () =>
         errors.staleRevision(invitation.revision, invitation.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'person_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -521,7 +585,7 @@ export class InvitationsService {
     if (!organizationId) throw errors.authenticationRequired();
     const outcome = await runInTransaction(this.uow, async ({ trx }) => {
       const invitation = await this.load(trx, organizationId, id, { lock: true });
-      if (!invitation || invitation.token_hash !== hashToken(input.token)) {
+      if (!invitation || !(await this.opensWith(trx, invitation, input.token))) {
         throw errors.protectedNotFound('invitation');
       }
       const me = principal.personId;
@@ -579,6 +643,7 @@ export class InvitationsService {
       ensureUpdated(declined.numUpdatedRows, () =>
         errors.staleRevision(invitation.revision, invitation.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'person_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
