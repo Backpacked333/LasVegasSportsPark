@@ -94,7 +94,9 @@ function suspension(overrides: Record<string, unknown> = {}) {
 
 const NAMES = personNames({ [ID.person]: ['Sam', 'Player'] });
 
+const READ_DISCIPLINE = 'competition.read_discipline';
 const disciplineRoutes = {
+  'GET /me/permissions': mePermissions({ actions: [READ_DISCIPLINE] }),
   'GET /incidents': ok([incident()]),
   'GET /suspensions': ok([suspension()]),
   'GET /competitions': ok([competition()]),
@@ -104,6 +106,23 @@ const disciplineRoutes = {
 };
 
 describe('SCR-S-12 DisciplineScreen (SPK-DISC-001 to SPK-DISC-004)', () => {
+  it('SPK-UX-008, SPK-DISC-004: a role without discipline access sees "not available" and nothing is requested', async () => {
+    const app = createTestApp({
+      routes: {
+        ...disciplineRoutes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.report_incident'] }),
+      },
+    });
+    render(app.at('/leagues/discipline'));
+    expect(
+      await screen.findByText(/Discipline records are not available to your role/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Propose a suspension' })).toBeNull();
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+    const lists = ['/incidents', '/suspensions', '/disciplinary-decisions', '/appeals'];
+    expect(app.fake.requests.filter((r) => lists.includes(r.route ?? ''))).toHaveLength(0);
+  });
+
   it('lists incidents by their safe summary only, never the narrative', async () => {
     const app = createTestApp({ routes: disciplineRoutes });
     render(app.at('/leagues/discipline'));
@@ -223,9 +242,10 @@ describe('SCR-S-12 DisciplineScreen (SPK-DISC-001 to SPK-DISC-004)', () => {
     expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
   });
 
-  it('renders restricted lists as not available to a viewer without discipline authority', async () => {
+  it('renders restricted lists as not available when the API refuses them to a role that reads discipline elsewhere', async () => {
     const app = createTestApp({
       routes: {
+        'GET /me/permissions': mePermissions({ actions: [READ_DISCIPLINE] }),
         'GET /incidents': fail(403, 'ACCESS_DENIED', 'contact_support_or_request_access'),
         'GET /suspensions': fail(404, 'NOT_FOUND', 'verify_reference'),
         'GET /disciplinary-decisions': fail(
@@ -251,7 +271,9 @@ describe('SCR-S-12 suspension subject by person search (ID-02, SPK-IAM-002)', ()
     const app = createTestApp({
       routes: {
         ...disciplineRoutes,
-        'GET /me/permissions': mePermissions({ actions: ['identity.lookup_person'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.lookup_person', READ_DISCIPLINE],
+        }),
         'GET /people': ok(page([personSearchResult(ID.person, 'Sam', 'Player')])),
         'POST /suspensions': created(suspension()),
       },
@@ -289,7 +311,9 @@ describe('SCR-S-12 suspension subject by person search (ID-02, SPK-IAM-002)', ()
     const app = createTestApp({
       routes: {
         ...disciplineRoutes,
-        'GET /me/permissions': mePermissions({ actions: ['identity.lookup_person'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.lookup_person', READ_DISCIPLINE],
+        }),
         'GET /people': ok(page([])),
       },
     });

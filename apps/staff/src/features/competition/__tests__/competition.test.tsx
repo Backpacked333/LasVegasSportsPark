@@ -266,7 +266,9 @@ describe('accessible names on every control (SPK-UX-009)', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
-        'GET /me/permissions': mePermissions({ actions: ['identity.lookup_person'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.lookup_person', 'competition.read_discipline'],
+        }),
         'GET /incidents': ok([]),
         'GET /suspensions': ok([]),
         'GET /competitions': ok([competition()]),
