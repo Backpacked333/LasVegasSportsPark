@@ -1,12 +1,35 @@
 import { defineStateMachine } from '@sportspark/contracts';
 
 /**
- * Package G lifecycles owned by enrollment (ENR-10; §4.6, §3.16). They are module-local
+ * Lifecycles owned by enrollment: the front-desk reservation (SPK-REG-006) and the Package G
+ * records (ENR-10; §4.6, §3.16). They are module-local
  * (DEC-093 proposes keeping capability-specific machines with their owning module until the
  * capability is adopted); the database check constraints and transition guards of migrations
  * 0506 to 0509 list the same states. Services call `Machine.next(from, event)` and never set a
  * state the machine does not allow.
  */
+
+// ---------------------------------------------------------------------------------------------
+// Reservation to pay at the front desk (SPK-REG-006, SPK-PAY-012; 0534): it follows its basket and
+// ends once, paid, released or past its deadline (desk_reservations_guard).
+// ---------------------------------------------------------------------------------------------
+export type DeskReservationState = 'waiting' | 'paid' | 'released' | 'expired';
+export type DeskReservationEvent = 'pay' | 'release' | 'expire';
+export const DeskReservationMachine = defineStateMachine<
+  DeskReservationState,
+  DeskReservationEvent
+>({
+  name: 'DeskReservation',
+  initial: 'waiting',
+  states: ['waiting', 'paid', 'released', 'expired'],
+  terminal: ['paid', 'released', 'expired'],
+  transitions: {
+    waiting: { pay: 'paid', release: 'released', expire: 'expired' },
+    paid: {},
+    released: {},
+    expired: {},
+  },
+});
 
 // ---------------------------------------------------------------------------------------------
 // Session package entitlement (SPK-COND-002): redeem and reverse are applied by the redemption

@@ -94,6 +94,27 @@ export interface BasketsTable {
   updated_at: GeneratedTimestamp;
 }
 
+export type DeskReservationStatusValue = 'waiting' | 'paid' | 'released' | 'expired';
+/** 0534: a held basket to be paid at the front desk (SPK-REG-006, SPK-PAY-012). */
+export interface DeskReservationsTable {
+  id: string;
+  organization_id: string;
+  basket_id: string;
+  facility_id: string;
+  code: string;
+  status: Generated<DeskReservationStatusValue>;
+  reserved_at: Timestamp;
+  pay_by: Timestamp;
+  reserved_by: Json<Record<string, unknown>>;
+  reserved_by_person_id: string | null;
+  closed_at: NullableTimestamp;
+  closed_by: 'customer' | 'staff' | 'system' | null;
+  close_reason: string | null;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
 export type ApplicationStatusValue =
   'draft' | 'submitted' | 'awaiting_review' | 'accepted' | 'declined' | 'withdrawn';
 export interface ApplicationsTable {
@@ -497,6 +518,7 @@ export interface TrialParticipationsTable {
 export interface EnrollmentTables {
   capacity_pools: CapacityPoolsTable;
   baskets: BasketsTable;
+  desk_reservations: DeskReservationsTable;
   applications: ApplicationsTable;
   holds: HoldsTable;
   enrollments: EnrollmentsTable;

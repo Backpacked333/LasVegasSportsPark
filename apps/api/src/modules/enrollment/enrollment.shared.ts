@@ -11,6 +11,7 @@ import {
   type BasketLineAddon,
   type BasketLineUniform,
   type CapacityPool,
+  type DeskReservation,
   type EligibilityOverride,
   type EligibilityResult,
   type Enrollment,
@@ -616,6 +617,7 @@ export function toBasket(
   row: Selectable<BasketsTable>,
   lines: BasketLine[],
   holds: Hold[],
+  deskReservation: DeskReservation | null,
 ): Basket {
   const subtotalMinor = lines.reduce((sum, line) => sum + lineSubtotal(line), 0);
   return {
@@ -635,6 +637,7 @@ export function toBasket(
     lastOperationId: row.last_operation_id,
     lines,
     holds,
+    deskReservation,
     revision: row.revision,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),

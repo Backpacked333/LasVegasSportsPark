@@ -3,7 +3,7 @@
 > Generated from code by `apps/api/scripts/emit-permission-matrix.ts`; do not edit by hand.
 > Regenerate with `pnpm build && pnpm permission-matrix` from the repository root.
 
-Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 382 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
+Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 383 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
 
 Columns: **Staff roles** may perform the action within their organization or facility scope; **Self** means a customer may act on themselves as the subject person; **Subject permission** is the grant a customer must hold over every subject person; **Team role** is the role a customer must hold on the target team entry; **Requirements** are the specification ids the action declares.
 
@@ -18,7 +18,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `communications` | 23      |
 | `competition`    | 64      |
 | `core`           | 10      |
-| `enrollment`     | 55      |
+| `enrollment`     | 56      |
 | `entry`          | 34      |
 | `exceptions`     | 3       |
 | `facilities`     | 11      |
@@ -30,7 +30,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `scheduling`     | 13      |
 | `support`        | 11      |
 | `workforce`      | 20      |
-| **Total**        | **382** |
+| **Total**        | **383** |
 
 ## Actions
 
@@ -187,6 +187,7 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `enrollment.read_booking`                     | Read rentals and parties (the booker, or staff in facility scope)                                                                                                                   | `front_desk`, `program_manager`, `league_manager`, `scheduler`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`                                             | yes  | —                  | —            | SPK-COND-003                                                       |
 | `enrollment.read_booking_roster`              | Read a rental booking's roster with each member's waiver status (the renter, or staff in facility scope)                                                                            | `front_desk`, `program_manager`, `league_manager`, `scheduler`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`                                             | yes  | —                  | —            | SPK-COND-005, SPK-REG-011                                          |
 | `enrollment.read_capacity`                    | Read capacity pools and holds                                                                                                                                                       | `front_desk`, `program_manager`, `league_manager`, `scheduler`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`                                             | no   | —                  | —            | SPK-REG-005                                                        |
+| `enrollment.read_desk_reservations`           | List the families waiting to pay at the front desk, by name or code                                                                                                                 | `front_desk`, `program_manager`, `league_manager`, `general_manager`, `system_administrator`, `support_operator`, `finance_operator`                                                          | no   | —                  | —            | SPK-REG-006, SPK-PAY-012, §4.14                                    |
 | `enrollment.read_enrollment`                  | Read an enrollment (staff, the participant, or a guardian holding view)                                                                                                             | `front_desk`, `program_manager`, `league_manager`, `scheduler`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`                                             | yes  | `view`             | —            | SPK-REG-003, §4.14                                                 |
 | `enrollment.read_enrollment_summary`          | Read aggregate enrollment, age, form-completion and waitlist counts of offerings (staff, facility-scoped; counts only)                                                              | `front_desk`, `program_manager`, `league_manager`, `scheduler`, `finance_operator`, `general_manager`, `system_administrator`, `support_operator`                                             | no   | —                  | —            | SPK-REG-005, SPK-REG-008, SPK-CAT-001, §4.14                       |
 | `enrollment.read_family_calendar`             | Read the family calendar of all authorized children                                                                                                                                 | —                                                                                                                                                                                             | yes  | `view`             | —            | SPK-YOUTH-007                                                      |

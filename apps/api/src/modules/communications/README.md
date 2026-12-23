@@ -598,6 +598,14 @@ other role holder learns of it).
 are in the inbox and go out by push and email as any operational notice); a rostered player who
 is not a captain or co-captain is not told.
 
+- `communications.notify_desk_reserved` (`enrollment.desk_reserved`, SPK-REG-006, SPK-PAY-012): one
+  protected `payment_attention` notice to the household adult and the payer with the desk code, the
+  facility and the deadline in the facility's time.
+- `communications.notify_desk_reservation_ended` (`enrollment.desk_reservation_ended`): one protected
+  `registration_outcome` notice when the place was released at the deadline or by staff; a family
+  that gave the place up itself is not told what it just did. **Verified**,
+  `enrollment/__tests__/desk-reservations.spec.ts`.
+
 ## Stage 3 (COM-01 … COM-06)
 
 No communications behaviour of stage 3 is a Package G capability: none of the K-12 capability

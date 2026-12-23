@@ -39,6 +39,8 @@
     "enrollment.application_decided": ["enrollment.notify_registration_outcome"],
     "enrollment.assessment_published": ["enrollment.notify_assessment_published"],
     "enrollment.capacity_released": ["enrollment.offer_waitlist"],
+    "enrollment.desk_reservation_ended": ["communications.notify_desk_reservation_ended"],
+    "enrollment.desk_reserved": ["communications.notify_desk_reserved"],
     "enrollment.enrollment_canceled": [
       "enrollment.booking_follow_cancellation",
       "enrollment.membership_canceled",

@@ -546,6 +546,40 @@ export const BasketLineSchema = z
   .openapi('BasketLine');
 export type BasketLine = z.infer<typeof BasketLineSchema>;
 
+// ---------------------------------------------------------------------------------------------
+// Reserve and pay at the front desk (SPK-REG-006, SPK-PAY-002, SPK-PAY-012)
+// ---------------------------------------------------------------------------------------------
+
+/** `waiting` until paid at the desk, released (by the family or staff) or past its deadline. */
+export const DeskReservationStatusSchema = z
+  .enum(['waiting', 'paid', 'released', 'expired'])
+  .openapi('DeskReservationStatus');
+export type DeskReservationStatus = z.infer<typeof DeskReservationStatusSchema>;
+
+/** The front desk a reservation is paid at, with its zone (SPK-SCHED-008). */
+export const DeskReservationFacilitySchema = z
+  .object({ id: z.uuid(), name: z.string(), timezone: z.string() })
+  .openapi('DeskReservationFacility');
+
+/**
+ * A held basket the family pays for at the front desk: the places stay held until `payBy`, then
+ * they are released. `code` is what the family says at the desk (six letters and digits, without
+ * the ones that are easily misread).
+ */
+export const DeskReservationSchema = z
+  .object({
+    id: z.uuid(),
+    basketId: z.uuid(),
+    code: z.string(),
+    status: DeskReservationStatusSchema,
+    reservedAt: Instant,
+    payBy: Instant,
+    facility: DeskReservationFacilitySchema,
+    closedAt: Instant.nullable(),
+  })
+  .openapi('DeskReservation');
+export type DeskReservation = z.infer<typeof DeskReservationSchema>;
+
 export const BasketSchema = z
   .object({
     id: z.uuid(),
@@ -571,6 +605,11 @@ export const BasketSchema = z
     lastOperationId: z.uuid().nullable(),
     lines: z.array(BasketLineSchema),
     holds: z.array(HoldSchema),
+    /**
+     * SPK-REG-006, SPK-PAY-012: the latest reservation to pay at the front desk; null when the
+     * basket was never reserved that way. While it is `waiting`, `holdExpiresAt` is its `payBy`.
+     */
+    deskReservation: DeskReservationSchema.nullable(),
     revision: Revision,
     createdAt: Instant,
     updatedAt: Instant,
@@ -628,6 +667,83 @@ export const ReleaseBasketBody = withCommandMeta({})
   .extend({ reason: Reason })
   .openapi('ReleaseBasketRequest');
 export type ReleaseBasketInput = z.infer<typeof ReleaseBasketBody>;
+
+/** Reserves a held basket to be paid at the front desk (SPK-REG-006, SPK-PAY-012). */
+export const ReserveBasketForDeskBody = withCommandMeta({}).openapi('ReserveBasketForDeskRequest');
+export type ReserveBasketForDeskInput = z.infer<typeof ReserveBasketForDeskBody>;
+
+/** Why a basket cannot be reserved for the front desk now. */
+export const DeskReservationRefusalSchema = z
+  .enum([
+    /** The facility does not take reservations without payment. */
+    'turned_off',
+    /** The basket is not held (hold it first), or its hold ran out. */
+    'not_held',
+    /** Nothing is owed: complete the basket instead. */
+    'nothing_due',
+    /** A line waits for staff approval, which comes before payment. */
+    'approval_pending',
+    /** A rental or party keeps its own time slot and deposit rules. */
+    'booking',
+    /** The account already has as many unpaid places reserved as allowed. */
+    'too_many_unpaid',
+    /** The basket is reserved already; `reservation` has its code. */
+    'already_reserved',
+  ])
+  .openapi('DeskReservationRefusal');
+export type DeskReservationRefusal = z.infer<typeof DeskReservationRefusalSchema>;
+
+/**
+ * What reserving this basket now would mean, read before the family decides. Nothing is written;
+ * the command decides again.
+ */
+export const DeskReservationOptionSchema = z
+  .object({
+    available: z.boolean(),
+    refusal: DeskReservationRefusalSchema.nullable(),
+    /** A plain sentence for the person, when it is refused. */
+    message: z.string().nullable(),
+    /** Until when the places would be kept. */
+    payBy: Instant.nullable(),
+    facility: DeskReservationFacilitySchema.nullable(),
+    reservation: DeskReservationSchema.nullable(),
+    /** Whether this installation can take a card payment online at all (§5.2). */
+    cardPaymentAvailable: z.boolean(),
+  })
+  .openapi('DeskReservationOption');
+export type DeskReservationOption = z.infer<typeof DeskReservationOptionSchema>;
+
+/** The desk's list: families waiting to pay, soonest deadline first (SPK-PAY-012). */
+export const ListDeskReservationsQuery = PageRequestSchema.extend({
+  facilityId: z.uuid().optional(),
+  /** Part of a family member's name, or the code (spaces and dashes are ignored). */
+  q: z.string().trim().min(1).max(80).optional(),
+});
+export type ListDeskReservationsQuery = z.infer<typeof ListDeskReservationsQuery>;
+
+export const DeskReservationListItemSchema = DeskReservationSchema.extend({
+  /** `checking_out` while a payment for it is being taken. */
+  basketStatus: BasketStatusSchema,
+  payer: z.object({ personId: z.uuid(), displayName: z.string() }).nullable(),
+  participants: z.array(
+    z.object({
+      personId: z.uuid(),
+      displayName: z.string(),
+      offeringId: z.uuid(),
+      offeringName: z.string(),
+    }),
+  ),
+  /** Sum of the line prices before taxes, fees, discounts and credit (minor units). */
+  subtotalMinor: z.number().int(),
+  currency: CurrencyCode.nullable(),
+}).openapi('DeskReservationListItem');
+export type DeskReservationListItem = z.infer<typeof DeskReservationListItemSchema>;
+
+export const DeskReservationPageSchema = pageSchema(DeskReservationListItemSchema).extend({
+  /** Everyone waiting at the facilities the reader covers, whatever the search. */
+  waitingCount: z.number().int(),
+});
+export type DeskReservationPage = z.infer<typeof DeskReservationPageSchema>;
 
 /** Completes a basket that owes nothing (every line priced at zero or unpriced). */
 export const CompleteBasketBody = withCommandMeta({}).openapi('CompleteBasketRequest');
@@ -1794,6 +1910,26 @@ command(
   ReleaseBasketBody,
   BasketSchema,
   200,
+);
+query(
+  '/baskets/{id}/desk-reservation',
+  'Whether the basket can be reserved and paid at the front desk, and until when (SPK-REG-006)',
+  null,
+  DeskReservationOptionSchema,
+);
+command(
+  'post',
+  '/baskets/{id}/reserve-for-desk',
+  'Keep a held basket until a deadline, to be paid at the front desk (SPK-REG-006, SPK-PAY-012)',
+  ReserveBasketForDeskBody,
+  BasketSchema,
+  200,
+);
+query(
+  '/desk-reservations',
+  'Families waiting to pay at the front desk, by name or code (staff; SPK-PAY-012)',
+  ListDeskReservationsQuery,
+  DeskReservationPageSchema,
 );
 command(
   'post',

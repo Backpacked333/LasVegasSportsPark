@@ -6,13 +6,16 @@ import {
   HoldBasketBody,
   ReleaseBasketBody,
   RemoveBasketLineBody,
+  ReserveBasketForDeskBody,
   z,
   type Basket,
+  type DeskReservationOption,
   type Principal,
 } from '@sportspark/contracts';
 import { CurrentPrincipal, Idempotent, ZodBody, ZodParams } from '../../../kernel';
 import { CorrelationId } from '../enrollment.shared';
 import { BasketsService } from '../services/baskets.service';
+import { DeskReservationsService } from '../services/desk-reservations.service';
 
 const IdParams = z.object({ id: z.uuid() });
 const LineParams = z.object({ id: z.uuid(), lineId: z.uuid() });
@@ -20,7 +23,10 @@ const LineParams = z.object({ id: z.uuid(), lineId: z.uuid() });
 /** Household baskets and holds (SPK-REG-004/005/006/007/009). */
 @Controller('baskets')
 export class BasketsController {
-  constructor(private readonly baskets: BasketsService) {}
+  constructor(
+    private readonly baskets: BasketsService,
+    private readonly deskReservations: DeskReservationsService,
+  ) {}
 
   @Post()
   @Idempotent()
@@ -85,6 +91,27 @@ export class BasketsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<Basket> {
     return this.baskets.release(principal, params.id, body, correlationId);
+  }
+
+  /** SPK-REG-006: whether, where and until when the family could pay at the front desk. */
+  @Get(':id/desk-reservation')
+  deskReservation(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+  ): Promise<DeskReservationOption> {
+    return this.deskReservations.option(principal, params.id);
+  }
+
+  @Post(':id/reserve-for-desk')
+  @HttpCode(200)
+  @Idempotent()
+  reserveForDesk(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(ReserveBasketForDeskBody) body: z.infer<typeof ReserveBasketForDeskBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<Basket> {
+    return this.deskReservations.reserve(principal, params.id, body, correlationId);
   }
 
   @Post(':id/complete')

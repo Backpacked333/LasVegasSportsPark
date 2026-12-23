@@ -107,6 +107,12 @@ export const EnrollmentActions = defineActions({
     subjectPermission: 'view',
     requirements: ['SPK-REG-004', '§4.14'],
   },
+  readDeskReservations: {
+    id: 'enrollment.read_desk_reservations',
+    description: 'List the families waiting to pay at the front desk, by name or code',
+    staffRoles: [...REGISTRATION_STAFF, 'finance_operator'],
+    requirements: ['SPK-REG-006', 'SPK-PAY-012', '§4.14'],
+  },
   readEnrollment: {
     id: 'enrollment.read_enrollment',
     description: 'Read an enrollment (staff, the participant, or a guardian holding view)',

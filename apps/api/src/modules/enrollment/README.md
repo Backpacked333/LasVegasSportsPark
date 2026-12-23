@@ -46,6 +46,7 @@ verified unless marked proposed or pending.
 | `applications`         | Intent (the eight SPK-REG-001 intents), participant, submitter snapshot, payer, ApplicationMachine status, `eligibility_result` (policy version, reference date, reasons, alternatives), `override` (actor, reason, original reasons), `requires_approval`                   |
 | `baskets`              | Owner (adult), payer, creator snapshot, `assisted_by_person_id` (staff actor), `fulfillment_mode` `all_or_nothing/partial` (+ explicit acceptance), status, hold expiry, currency, finance `order_ref`, last operation                                                       |
 | `basket_lines`         | Participant, offering, session, team entry, intent, quantity, application, trial link, entitlement, equivalence key, eligibility, price snapshot (catalog `PricingPort`), policy references, approval flag, enrollment and outcome                                           |
+| `desk_reservations`    | 0534: a held basket to be paid at the front desk: facility, six-character code, `pay_by`, who reserved it, `waiting/paid/released/expired` with who ended it                                                                                                                 |
 | `enrollments`          | EnrollmentMachine status with its facts, equivalence key, payer, registrant snapshot and staff actor, source application, basket line, placement, trial, `order_ref`, price snapshot, policies, cancellation policy/consequence, transfer links both ways                    |
 | `placement_requests`   | SPK-PLACE-001 information (availability, preferred competition/division, declared level, positions, requested teammates), PlacementMachine status, proposal/assignment facts and reasons, roster membership reference, operation                                             |
 | `session_bookings`     | Kind `pickup/trial/makeup/session`, SessionBookingMachine status, pool and primary hold, makeup entitlement, session instants (copied), booker snapshot, staff actor, payer, price, policies, eligibility, expiry, who canceled it (`cancel_cause`, 0519)                    |
@@ -102,6 +103,8 @@ redemption_limit)` is the final guarantee.
 | POST     | `/applications/{id}/accept`, `/decline`, `/withdraw`                                                      | review: program administration (`enrollment.review_application`); withdraw: participant authority or staff                                                                                                             |
 | POST/GET | `/baskets`, `/baskets/{id}`, `/baskets/{id}/lines`, `/lines/{lineId}/remove`                              | the household adult (self) or desk staff (`enrollment.manage_basket`)                                                                                                                                                  |
 | POST     | `/baskets/{id}/hold`, `/release`, `/complete`                                                             | same, re-checked per line; `release` refuses 409 `CHECKOUT_IN_PROGRESS` in a checkout; `complete` if nothing owed                                                                                                      |
+| GET/POST | `/baskets/{id}/desk-reservation`, `/baskets/{id}/reserve-for-desk`                                        | whoever may read / manage the basket: whether, where and until when it can be paid at the front desk; reserving it                                                                                                     |
+| GET      | `/desk-reservations`                                                                                      | front desk, program administration and finance operators at their facilities (`enrollment.read_desk_reservations`): families waiting to pay, by name or code                                                           |
 | GET      | `/enrollments`, `/enrollments/{id}`, `/enrollments/{id}/cancellation-preview`                             | `view` holders (payer and registrant redacted for other adults, SPK-AT-004), staff readers                                                                                                                             |
 | POST     | `/enrollments/{id}/cancel`, `/transfer` (`commit=false` preview), `/complete`                             | participant authority or desk staff; a transfer target requiring approval and complete: program administration                                                                                                         |
 | POST/GET | `/waitlist-entries`, `/waitlist-entries/{id}`, `/withdraw`, `/remove`                                     | participant authority (`enrollment.join_waitlist`); listing an offering's queue: `enrollment.read_waitlist` staff (front desk included) at the offering's facility; `remove` (reason required): program administration |
@@ -296,14 +299,16 @@ All are idempotent under replay.
 ## Events (`enrollment.events.ts`)
 
 `enrollment.application_submitted`, `eligibility_overridden`, `application_decided`,
-`application_withdrawn`, `basket_held`, `basket_released`, `basket_fulfilled`, `hold_expiry_due`,
+`application_withdrawn`, `basket_held`, `basket_released`, `basket_fulfilled`, `desk_reserved`,
+`desk_reservation_ended`, `hold_expiry_due`,
 `hold_expired`, `hold_committed`, `hold_released`, `capacity_released`, `capacity_pool_changed`,
 `enrollment_created`, `enrollment_confirmed`, `enrollment_canceled`, `enrollment_completed`,
 `enrollment_transferred`, `waitlist_joined`, `waitlist_left`, `waitlist_offer_made`,
 `waitlist_offer_resolved`, `placement_requested`, `placement_proposed`, `placement_assigned`,
 `placement_released`, `session_booked`, `session_booking_changed`, `makeup_issued`,
 `makeup_redeemed`, `makeup_expiry_due`, `makeup_changed`, `trial_recorded`, `trial_changed`.
-Payloads carry identifiers only (§4.14).
+Payloads carry identifiers only (§4.14); `desk_reserved` also carries the short desk code, which
+finds a reservation for staff and gives no access to anything.
 
 ## Behaviour notes — verified
 
@@ -805,6 +810,44 @@ twice and 48 hours in all (`waitlistOfferExtension`, proposed, DEC-121); approva
 (DEC-028); approval does not reserve capacity (DEC-029); household fulfillment all-or-nothing
 (DEC-026); placement is staff-reviewed by league administration (DEC-031). Family calendar windows
 are at most 120 days.
+
+Reserving a place without paying is an open owner question; the defaults are configurable
+(`deskReservation`, `maxUnpaidPlacesPerAccount`; see "Reserve in the app, pay at the front desk").
+
+## Reserve in the app, pay at the front desk (SPK-REG-006, SPK-PAY-012) — verified
+
+A family that cannot or does not want to pay in the app keeps the places its basket already holds
+until a clear deadline (`POST /baskets/{id}/reserve-for-desk`) and gets a six-character code
+(letters and digits that are not misread for one another). `services/desk-reservations.service.ts`
+moves the expiry of the basket's holds to the deadline, so the ordinary hold expiry
+(`enrollment.expire_hold`) releases the places; no second timer exists. The reservation ends with
+its basket: `paid` when the basket is fulfilled, `released` when a person gives it up, `expired` at
+the deadline. Capacity, eligibility and price are not touched: the desk takes the payment through
+finance's usual quote and checkout.
+
+- **Deadline** (`services/desk-reservation-deadline.ts`): the facility's closing time on its next
+  open day, but never later than 24 hours before the first session the place is for. When that
+  leaves less than an hour, closing time today or one hour, whichever is later, and never past the
+  start of the first session. Closing time is scheduling's facility-wide operating hours
+  (`operating_hours` without a resource), otherwise 21:00 facility time (SPK-SCHED-008). A basket
+  with several places gets the soonest deadline; an existing longer hold (an accepted waitlist
+  offer) is not shortened.
+- **Limits:** an account holds at most 8 places it has not paid for, and reserves at most 4 of them
+  for the desk; the refusal is `RESOURCE_CONFLICT` with detail code `UNPAID_PLACES_LIMIT`, the limit
+  and the unpaid baskets. An account lock makes concurrent holds count each other. Places staff
+  hold or reserve are not limited.
+- **Refused:** a basket that is not held, that owes nothing, that waits for an approval, that is a
+  rental or party booking, or that is already reserved.
+- **Told to the family** by communications (`services/desk-reservation-notices.ts` there): the code
+  and deadline when the place is reserved, and that it was released when the deadline passed or
+  staff released it. There is no reminder before the deadline (**proposed**, not built).
+- **Settings** (environment, all optional): `ENROLLMENT_DESK_RESERVATIONS` (`on`/`off`),
+  `ENROLLMENT_DESK_CLOSING_TIME` (`21:00`), `ENROLLMENT_DESK_RELEASE_HOURS_BEFORE_SESSION` (`24`),
+  `ENROLLMENT_DESK_MINIMUM_MINUTES` (`60`), `ENROLLMENT_DESK_MAX_PLACES` (`4`),
+  `ENROLLMENT_MAX_UNPAID_PLACES` (`8`). The values are engineering defaults, **pending** the owner.
+- **Verified** `__tests__/desk-reservations.spec.ts`,
+  `services/desk-reservation-deadline.spec.ts` and finance's
+  `__tests__/desk-reservation-payment.spec.ts`.
 
 ## Known gaps
 
