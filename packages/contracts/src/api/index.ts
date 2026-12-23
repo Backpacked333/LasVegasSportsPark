@@ -3,6 +3,7 @@
 export * from './automation';
 export * from './catalog-waivers';
 export * from './catalog';
+export * from './client-reports';
 export * from './communications-notification-settings';
 export * from './communications-sequences';
 export * from './communications-threads';

@@ -24,6 +24,8 @@ const services = createDeviceServices();
 const reporter = services.crashReporter ?? consoleCrashReporter;
 // Errors no screen caught (SPK-UX-006, §5.11): reported, then React Native's own handling.
 installGlobalCrashHandler(reporter, services.now);
+// What an earlier run could not send, sent now.
+void reporter.sendWaiting?.();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts(FONT_ASSETS);

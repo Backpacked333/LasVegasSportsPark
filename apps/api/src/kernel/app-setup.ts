@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { CLIENT_REPORT_LIMIT_BYTES } from '@sportspark/contracts';
 import type { Clock } from './clock';
 import { ConfigSchema, type AppConfig } from './config';
 import { bodyDepthMiddleware } from './http/body-depth.middleware';
+import { bodySizeMiddleware } from './http/body-size.middleware';
 import { correlationMiddleware } from './http/correlation.middleware';
 import { captureWebhookRawBody } from './http/raw-body';
 import { requestLogMiddleware } from './http/request-log.middleware';
@@ -95,6 +97,8 @@ export function configureApp(
       ...(clockOf(app) ? { now: () => (clockOf(app) as Clock).now() } : {}),
     }),
   );
+  // §5.11: a failure report is small, whoever sends it; checked before anything reads the body.
+  app.use(`/${API_PREFIX}/client-reports`, bodySizeMiddleware(CLIENT_REPORT_LIMIT_BYTES));
   const limit = config?.HTTP_BODY_LIMIT_BYTES ?? DEFAULT_BODY_LIMIT_BYTES;
   const expressApp = app as NestExpressApplication;
   // Webhook routes keep their exact body bytes for provider signature checks (§4.11). The

@@ -10662,6 +10662,73 @@
           "policyKeys"
         ]
       },
+      "ClientReport": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "staff"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "render",
+              "global",
+              "window_error",
+              "unhandled_rejection"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "route": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "appVersion": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.+-]{1,40}$/u"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android",
+              "web"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9._:-]{8,128}$/u"
+          },
+          "fatal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "app",
+          "source",
+          "message",
+          "route",
+          "appVersion",
+          "platform",
+          "correlationId",
+          "fatal"
+        ],
+        "additionalProperties": false
+      },
       "NotificationKind": {
         "type": "string",
         "enum": [
@@ -71150,6 +71217,54 @@
             }
           }
         }
+      }
+    },
+    "/client-reports": {
+      "post": {
+        "summary": "Report a failure in the customer app or the staff site (no sign-in; nothing personal; rate limited per address; one log line and a count, nothing stored) (§5.11)",
+        "tags": [
+          "Operations"
+        ],
+        "security": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Noted"
+          },
+          "400": {
+            "description": "Not a client report, or larger than one may be",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reports from this address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ]
       }
     },
     "/notifications": {

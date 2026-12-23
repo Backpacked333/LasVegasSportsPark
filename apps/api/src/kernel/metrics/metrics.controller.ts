@@ -9,6 +9,7 @@ import { CoreActions } from '../authorization/core-actions';
 import type { AppConfig } from '../config';
 import { AnyClientVersion } from '../http/client-compatibility.guard';
 import { APP_CONFIG } from '../tokens';
+import { ClientReportCounter } from '../client-reports/client-report-counter';
 import { MetricsSnapshotService, toPrometheusText } from './metrics-snapshot.service';
 
 /** The header a metrics scraper sends its token in (not Authorization, which carries identities). */
@@ -25,6 +26,7 @@ export class MetricsController {
   constructor(
     private readonly metrics: MetricsSnapshotService,
     private readonly authorization: AuthorizationService,
+    private readonly clientReports: ClientReportCounter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -53,7 +55,9 @@ export class MetricsController {
     res
       .status(200)
       .type('text/plain; version=0.0.4')
-      .send(toPrometheusText(await this.metrics.snapshot(null)));
+      .send(
+        toPrometheusText(await this.metrics.snapshot(null)) + this.clientReports.toPrometheusText(),
+      );
   }
 }
 

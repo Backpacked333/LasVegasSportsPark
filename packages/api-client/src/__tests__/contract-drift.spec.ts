@@ -7,7 +7,9 @@ import {
   CAPABILITIES,
   CAPABILITY_IDS as API_CAPABILITY_IDS,
   CLIENT_INFO_HEADER as API_CLIENT_INFO_HEADER,
+  ClientReportSchema,
   ErrorCodes,
+  maskFailureText as apiMaskFailureText,
   NAVIGATION_AREA_IDS,
   parseClientIdentity,
 } from '@sportspark/contracts';
@@ -15,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { GENERATED_PATHS, renderPaths } from '../../scripts/generate';
 import { CAPABILITY_DISABLED_CODE, CAPABILITY_IDS, CAPABILITY_PRESENTATION } from '../capabilities';
 import { CLIENT_INFO_HEADER, formatClientInfo, parseClientInfo } from '../client-info';
+import { clientReport, maskFailureText } from '../client-reports';
 import { API_ERROR_CODES } from '../errors';
 import { NAVIGATION_AREAS } from '../permissions';
 import { fakePermissions } from '../testing';
@@ -68,5 +71,33 @@ describe('contract drift', () => {
     }
     // The client never formats a value the API would refuse.
     expect(() => formatClientInfo({ app: 'mobile', platform: 'ios', version: '1.2' })).toThrow();
+  });
+
+  it('§4.14: masks a failure exactly as the API does, and builds only reports the API accepts', () => {
+    const samples = [
+      "Cannot read properties of undefined (reading 'startsAt')",
+      'GET https://api.example.test/v1/people/0192f1a0-0000-7000-8000-0000000000aa?q=Zoe failed',
+      'zoe@example.test or (702) 555-0148, code 482913',
+      'Unexpected token Z, "Zoe Ortiz, born 2018" is not valid JSON',
+      'claims/AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789/accept',
+      'version 0.86.3 of 2026',
+      'x'.repeat(900),
+      ' \n\t ',
+    ];
+    for (const message of samples) {
+      expect(maskFailureText(message), message).toBe(apiMaskFailureText(message));
+      const report = clientReport({
+        app: 'customer',
+        source: 'global',
+        message,
+        route: `people/${message}`,
+        appVersion: 'not a version!',
+        platform: 'ios',
+        correlationId: 'no',
+        fatal: true,
+      });
+      expect(ClientReportSchema.parse(report), message).toEqual(report);
+      expect(JSON.stringify(report)).not.toMatch(/Zoe|0192f1a0|555-0148|482913|AbCdEf/u);
+    }
   });
 });

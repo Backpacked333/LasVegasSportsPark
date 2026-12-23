@@ -6,6 +6,7 @@ export * from './app-links';
 export * from './capabilities';
 export * from './client';
 export * from './client-info';
+export * from './client-reports';
 export * from './errors';
 export * from './freshness';
 export * from './idempotency';

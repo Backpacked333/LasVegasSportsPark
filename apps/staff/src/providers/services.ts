@@ -12,7 +12,7 @@ import {
   createManagedSignIn,
   type ManagedSignIn,
 } from '../session/managed-sign-in';
-import { consoleCrashReporter, type CrashReporter } from './crash-report';
+import { apiCrashReporter, consoleCrashReporter, type CrashReporter } from './crash-report';
 import { browserPreferences, type PreferenceStore } from './preferences';
 
 export interface StaffServices {
@@ -79,7 +79,8 @@ export function createBrowserServices(): StaffServices {
     },
     generateKey: defaultKeyGenerator,
     now: clock.now,
-    crashReporter: consoleCrashReporter,
+    // §5.11: a build the staff use tells the API; a development server only the console.
+    crashReporter: import.meta.env.PROD ? apiCrashReporter(config) : consoleCrashReporter,
     preferences: browserPreferences(),
     managedSignIn,
   };
