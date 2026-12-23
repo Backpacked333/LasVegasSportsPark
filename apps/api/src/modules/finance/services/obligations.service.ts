@@ -270,6 +270,18 @@ export class ObligationsService {
     ) {
       throw errors.validation('debtorPersonId or teamEntryId is required.');
     }
+    if (
+      query.payablePersonId &&
+      !(await staffAuthority(this.authorization, principal, FinanceActions.readObligation, {
+        type: 'obligation',
+        organizationId,
+      }))
+    ) {
+      // Whose fees a person could pay tells about their teams: desk and finance staff only.
+      throw errors.accessDenied('Only staff look up what a person may pay for.', {
+        action: FinanceActions.readObligation.id,
+      });
+    }
     // FIN-02 (§4.5): keyset pages in (due_at, id) order; the cursor names the last row, so rows
     // inserted meanwhile never shift a page.
     const cursor = decodeKeyset(query.cursor);
@@ -291,12 +303,53 @@ export class ObligationsService {
       );
     }
     if (query.teamEntryId) q = q.where('debtor_team_entry_id', '=', query.teamEntryId);
+    if (query.payablePersonId) {
+      q = q.where('id', 'in', await this.payableIds(organizationId, query.payablePersonId));
+    }
     if (query.status) q = q.where('status', '=', query.status);
     if (cursor) q = q.where(afterKeysetAsc('obligations', cursor, 'due_at'));
     const page = keysetPage(await q.execute(), query.limit);
     const items: Obligation[] = [];
     for (const row of page.rows) items.push(await this.view(this.db, principal, row));
     return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * What an adult at the desk may pay for (SPK-PAY-004): their own debts, a debt they are the
+   * responsible payer of, a team fee with a share asked of them, and the fees of a team they
+   * captain. A selection of ids, so the caller's own order, page and status filter apply.
+   */
+  private async payableIds(organizationId: string, personId: string) {
+    const ids = await this.scope.idsOf(organizationId, personId);
+    const captained = new Set<string>();
+    for (const id of ids) {
+      const entries = await this.teamEntries.entriesOfPerson(organizationId, id, this.clock.now());
+      for (const entry of entries) {
+        if (entry.roles.includes('captain') || entry.roles.includes('co_captain')) {
+          captained.add(entry.teamEntryId);
+        }
+      }
+    }
+    return this.db
+      .selectFrom('obligations as payable')
+      .select('payable.id')
+      .where('payable.organization_id', '=', organizationId)
+      .where((eb) =>
+        eb.or([
+          eb('payable.debtor_person_id', 'in', ids),
+          eb('payable.responsible_payer_person_id', 'in', ids),
+          ...(captained.size > 0 ? [eb('payable.debtor_team_entry_id', 'in', [...captained])] : []),
+          eb.exists(
+            eb
+              .selectFrom('contribution_requests')
+              .select('contribution_requests.id')
+              .where('contribution_requests.organization_id', '=', organizationId)
+              .whereRef('contribution_requests.obligation_id', '=', 'payable.id')
+              .where('contribution_requests.requested_person_id', 'in', ids)
+              .where('contribution_requests.status', '=', 'requested'),
+          ),
+        ]),
+      );
   }
 
   // -------------------------------------------------------------------------------------------

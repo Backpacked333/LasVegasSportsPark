@@ -64,6 +64,7 @@ import {
   type CheckoutBasketPort,
   type CheckoutRow,
 } from './checkout-finalizer.service';
+import { takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
@@ -71,7 +72,10 @@ import { PaymentMethodsService } from './payment-methods.service';
 import { PaymentsService } from './payments.service';
 import { QuotesService } from './quotes.service';
 
-type CashPayment = Extract<NonNullable<CreateCheckoutInput['payment']>, { method: 'cash' }>;
+type CashPayment = Omit<
+  Extract<NonNullable<CreateCheckoutInput['payment']>, { method: 'cash' }>,
+  'method'
+>;
 type CheckoutPaymentChoice =
   | {
       kind: 'provider';
@@ -163,7 +167,12 @@ export class CheckoutService {
       status: row.status,
       paymentKind: row.payment_kind,
       payment: attempt ? toPaymentAttempt(attempt) : null,
-      receipt: receipt ? toReceipt(receipt) : null,
+      receipt: receipt
+        ? toReceipt(
+            receipt,
+            (await takenBackByReceipt(db, row.organization_id, [receipt.id])).get(receipt.id),
+          )
+        : null,
       holdIds: row.hold_ids as string[],
       enrollmentIds: row.enrollment_ids as string[],
       operationId: row.operation_id,
@@ -304,7 +313,7 @@ export class CheckoutService {
       .where('organization_id', '=', organizationId)
       .where('quote_id', '=', quote.id)
       .executeTakeFirst();
-    if (existing) return this.view(this.db, existing);
+    if (existing) return this.view(this.db, this.sameWayToPay(existing, input));
 
     // 1. The stored quote and its policies.
     if (quote.status !== 'active' || new Date(quote.expires_at) <= now) {
@@ -348,7 +357,7 @@ export class CheckoutService {
           .where('organization_id', '=', organizationId)
           .where('quote_id', '=', quote.id)
           .executeTakeFirst();
-        if (raced) return this.view(this.db, raced);
+        if (raced) return this.view(this.db, this.sameWayToPay(raced, input));
         throw errors.resourceConflict('Another checkout is already running for this basket.', {
           code: 'CHECKOUT_IN_PROGRESS',
         });
@@ -361,6 +370,29 @@ export class CheckoutService {
     await this.settle(organizationId, checkoutId, correlationId);
     const row = await this.finalizer.load(this.db, organizationId, checkoutId);
     return this.view(this.db, row as CheckoutRow);
+  }
+
+  /**
+   * A repeat returns the one checkout of its quote (invariant 5), but only for the way of paying it
+   * was started with: cash handed over for a checkout that waits for a card is not recorded by
+   * returning that checkout, so the caller is told and can finish it with the money taken
+   * (`retryPayment` with a tender, SPK-PAY-012).
+   */
+  private sameWayToPay(existing: CheckoutRow, input: CreateCheckoutInput): CheckoutRow {
+    if (!input.payment || existing.payment_kind === 'none') return existing;
+    const kind = input.payment.method === 'cash' ? 'cash' : 'provider';
+    if (kind === existing.payment_kind) return existing;
+    throw errors.resourceConflict(
+      existing.status === 'completed'
+        ? 'This registration is already paid.'
+        : 'This registration was already started with another way of paying; this payment was not recorded.',
+      {
+        code: 'CHECKOUT_EXISTS',
+        checkoutId: existing.id,
+        status: existing.status,
+        paymentKind: existing.payment_kind,
+      },
+    );
   }
 
   /** After evidence: finalize, and start a requested compensation refund (outside any transaction). */
@@ -1005,6 +1037,7 @@ export class CheckoutService {
     payment: CashPayment,
     operationId: string,
     correlationId: string | null,
+    from: 'prepared' | 'awaiting_payment' = 'prepared',
   ): Promise<void> {
     const organizationId = quote.organization_id;
     await this.authorization.require(principal, FinanceActions.recordTender, {
@@ -1076,10 +1109,14 @@ export class CheckoutService {
       recorded.receipt.id,
       operationId,
       correlationId,
+      from,
     );
   }
 
-  /** prepared → finalizing for evidence available inside the preparing transaction (cash, credits). */
+  /**
+   * To finalizing for evidence available inside the transaction: cash or credits when the checkout
+   * is prepared, or a desk payment that finishes one whose card payment failed.
+   */
   private async markPaymentReceived(
     trx: Trx,
     organizationId: string,
@@ -1088,11 +1125,12 @@ export class CheckoutService {
     receiptId: string | null,
     operationId: string,
     correlationId: string | null,
+    from: 'prepared' | 'awaiting_payment' = 'prepared',
   ): Promise<void> {
     await trx
       .updateTable('checkouts')
       .set((eb) => ({
-        status: CheckoutMachine.next('prepared', 'payment_succeeded'),
+        status: CheckoutMachine.next(from, 'payment_succeeded'),
         revision: eb('revision', '+', 1),
       }))
       .where('organization_id', '=', organizationId)
@@ -1188,6 +1226,17 @@ export class CheckoutService {
         .orderBy('due_at')
         .orderBy('created_at')
         .executeTakeFirst();
+      if (input.tender) {
+        await this.finishWithTender(
+          trx,
+          principal,
+          checkout,
+          input.tender,
+          due?.id ?? null,
+          correlationId,
+        );
+        return null;
+      }
       // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
       const method = await this.methods.resolveForPayment(
         trx,
@@ -1252,10 +1301,74 @@ export class CheckoutService {
       });
       return attempt.id;
     });
-    await this.payments.execute(organizationId, attemptId, correlationId);
+    if (attemptId) await this.payments.execute(organizationId, attemptId, correlationId);
     await this.settle(organizationId, id, correlationId);
     const row = await this.finalizer.load(this.db, organizationId, id);
     return this.view(this.db, row as CheckoutRow);
+  }
+
+  /**
+   * SPK-PAY-012: the card payment of this checkout failed and the family pays at the desk instead.
+   * The same checkout, order and hold are finished with the money taken, so nothing is registered
+   * or charged twice. `retryPayment` has already refused a payment on its way or of unknown
+   * outcome, a hold that ended, and an order that received money.
+   */
+  private async finishWithTender(
+    trx: Trx,
+    principal: Principal,
+    checkout: CheckoutRow,
+    tender: CashPayment,
+    obligationId: string | null,
+    correlationId: string | null,
+  ): Promise<void> {
+    const organizationId = checkout.organization_id;
+    if (checkout.status !== 'prepared' && checkout.status !== 'awaiting_payment') {
+      throw errors.invalidTransition('Checkout', checkout.status, 'retry_payment');
+    }
+    const quote = await this.quotes.load(trx, organizationId, checkout.quote_id);
+    if (!quote) throw errors.internal('the checkout has no quote');
+    if (quote.payment_plan === 'installments') {
+      throw errors.validation(
+        'A payment plan needs a card for the later payments. Start again and pay the full amount at the desk.',
+        { field: 'tender' },
+      );
+    }
+    await trx
+      .updateTable('checkouts')
+      .set({
+        payment_kind: 'cash',
+        failure_code: null,
+        failure_details: null,
+        revision: checkout.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', checkout.id)
+      .where('revision', '=', checkout.revision)
+      .execute();
+    await this.recordCashForCheckout(
+      trx,
+      principal,
+      checkout.id,
+      checkout.order_id,
+      obligationId,
+      quote,
+      tender,
+      checkout.operation_id,
+      correlationId,
+      checkout.status,
+    );
+    await this.audit.record(trx, {
+      organizationId,
+      actor: principal,
+      action: 'finance.retry_checkout_payment',
+      targetType: 'checkout',
+      targetId: checkout.id,
+      beforeRevision: checkout.revision,
+      afterRevision: checkout.revision + 1,
+      correlationId,
+      operationId: checkout.operation_id,
+      details: { tenderKind: tender.tenderKind, facilityId: tender.facilityId },
+    });
   }
 
   private async markOrderPaid(

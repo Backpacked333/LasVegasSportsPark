@@ -53,6 +53,8 @@ import {
   participantRedemptions,
   redemptionsByDiscount,
 } from '../pricing/discount-redemptions';
+import { CashTenderReversalsService } from './cash-tender-reversals.service';
+import { takenBackByReceipt } from './cash-tender-views';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
 import { RefundsService } from './refunds.service';
@@ -125,6 +127,7 @@ export class CheckoutFinalizer {
     private readonly ledger: LedgerService,
     private readonly facts: MoneyFacts,
     private readonly refunds: RefundsService,
+    private readonly tenderReversals: CashTenderReversalsService,
     private readonly policy: FinancePolicyResolver,
   ) {}
 
@@ -470,6 +473,11 @@ export class CheckoutFinalizer {
       .orderBy('received_at')
       .orderBy('id')
       .execute();
+    const taken = await takenBackByReceipt(
+      trx,
+      organizationId,
+      receipts.map((r) => r.id),
+    );
     const attemptIds = receipts
       .map((r) => r.payment_attempt_id)
       .filter((id): id is string => id !== null);
@@ -498,7 +506,9 @@ export class CheckoutFinalizer {
     for (const receipt of receipts) {
       const funds = receipt.payment_attempt_id ? byAttempt.get(receipt.payment_attempt_id) : null;
       if (!funds) {
-        amount += receipt.amount_minor;
+        // SPK-PAY-012: a desk payment counts for what was not already taken back of it.
+        const back = taken.get(receipt.id);
+        amount += receipt.amount_minor - (back ? back.reversedMinor + back.returnedMinor : 0);
         continue;
       }
       // R4-PROVIDER-OUTCOMES-02: a refund the provider reported failed after success returned
@@ -953,10 +963,32 @@ export class CheckoutFinalizer {
         details: { method: input.method },
       });
       if (input.method === 'refund') {
-        if (checkout.payment_kind !== 'provider') {
-          throw errors.validation('Only a provider payment can be refunded through the provider.');
+        if (checkout.payment_kind === 'cash') {
+          // SPK-PAY-012: money taken at the desk is handed back the way it came, now.
+          const returned = await this.tenderReversals.refundOrderInTrx(
+            trx,
+            principal,
+            organizationId,
+            checkout.order_id,
+            input.reason,
+            correlationId,
+          );
+          if (returned === 0) {
+            throw errors.validation('Nothing was received for this registration at the desk.');
+          }
+          await this.updateRecovery(trx, checkout, { plan: 'refund' });
+          await this.completeCompensationInTrx(
+            trx,
+            (await this.load(trx, organizationId, id, true)) as CheckoutRow,
+            { method: 'refund', refundAttemptId: null, creditId: null },
+            principal,
+            correlationId,
+          );
+        } else if (checkout.payment_kind === 'provider') {
+          await this.startRefundCompensation(trx, checkout, input.reason, principal, correlationId);
+        } else {
+          throw errors.validation('Nothing was paid for this registration, so nothing goes back.');
         }
-        await this.startRefundCompensation(trx, checkout, input.reason, principal, correlationId);
       } else {
         await this.compensateWithCredit(trx, checkout, input.reason, principal, correlationId);
       }

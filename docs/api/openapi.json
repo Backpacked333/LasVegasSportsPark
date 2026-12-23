@@ -45219,6 +45219,12 @@
           "receivedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "reversedMinor": {
+            "type": "integer"
+          },
+          "returnedMinor": {
+            "type": "integer"
           }
         },
         "required": [
@@ -45366,6 +45372,42 @@
           "paymentMethodId": {
             "type": "string",
             "format": "uuid"
+          },
+          "tender": {
+            "type": "object",
+            "properties": {
+              "tenderKind": {
+                "$ref": "#/components/schemas/CashTenderKind"
+              },
+              "facilityId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "reference"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "tenderKind",
+              "facilityId",
+              "evidence"
+            ],
+            "additionalProperties": false
           },
           "expectedRevision": {
             "type": "integer",
@@ -47215,6 +47257,75 @@
         ],
         "additionalProperties": false
       },
+      "CashTenderReversalKind": {
+        "type": "string",
+        "enum": [
+          "void",
+          "returned_check",
+          "refund"
+        ]
+      },
+      "CashTenderReversal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CashTenderReversalKind"
+          },
+          "amountMinor": {
+            "type": "integer"
+          },
+          "reopenedMinor": {
+            "type": "integer"
+          },
+          "creditMinor": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3,
+            "pattern": "^[A-Z]{3}$"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reversedByPersonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amountMinor",
+          "reopenedMinor",
+          "creditMinor",
+          "currency",
+          "facilityId",
+          "reference",
+          "reason",
+          "reversedByPersonId",
+          "reversedAt"
+        ]
+      },
       "CashTender": {
         "type": "object",
         "properties": {
@@ -47298,6 +47409,21 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "reversals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashTenderReversal"
+            }
+          },
+          "refundableMinor": {
+            "type": "integer"
+          },
+          "heldCreditMinor": {
+            "type": "integer"
+          },
+          "canVoid": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -47364,6 +47490,14 @@
             ],
             "additionalProperties": false
           },
+          "contributionRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "acceptExcess": {
+            "type": "boolean",
+            "default": false
+          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 1
@@ -47392,6 +47526,139 @@
           "evidence"
         ],
         "additionalProperties": false
+      },
+      "VoidCashTenderRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "void",
+              "returned_check"
+            ],
+            "default": "void"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "RefundCashTenderRequest": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "payment",
+              "held_credit"
+            ],
+            "default": "payment"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "reference"
+            ],
+            "additionalProperties": false
+          },
+          "settlesEnrollmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "amountMinor",
+          "evidence",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "DrawerCountKind": {
+        "type": "object",
+        "properties": {
+          "tenderKind": {
+            "$ref": "#/components/schemas/CashTenderKind"
+          },
+          "tenderCount": {
+            "type": "integer"
+          },
+          "expectedMinor": {
+            "type": "integer"
+          },
+          "takenBackMinor": {
+            "type": "integer"
+          },
+          "countedMinor": {
+            "type": "integer"
+          },
+          "differenceMinor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tenderKind",
+          "tenderCount",
+          "expectedMinor",
+          "takenBackMinor",
+          "countedMinor",
+          "differenceMinor"
+        ]
       },
       "SettlementReconciliation": {
         "type": "object",
@@ -47463,6 +47730,35 @@
           "performedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "kinds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DrawerCountKind"
+            }
+          },
+          "supersedesId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "acceptedReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supersededById": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
@@ -47518,6 +47814,30 @@
           "reportedMinor": {
             "type": "integer"
           },
+          "counted": {
+            "type": "object",
+            "properties": {
+              "cash": {
+                "type": "integer"
+              },
+              "check": {
+                "type": "integer"
+              },
+              "external_terminal": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "cash",
+              "check",
+              "external_terminal"
+            ],
+            "additionalProperties": false
+          },
+          "acceptDifference": {
+            "type": "boolean",
+            "default": false
+          },
           "externalReference": {
             "type": "string",
             "minLength": 1,
@@ -47550,8 +47870,7 @@
           "kind",
           "periodStart",
           "periodEnd",
-          "currency",
-          "reportedMinor"
+          "currency"
         ],
         "additionalProperties": false
       },
@@ -47726,6 +48045,35 @@
               },
               "unreconciledMinor": {
                 "type": "integer"
+              },
+              "takenBackMinor": {
+                "type": "integer"
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tenderKind": {
+                      "$ref": "#/components/schemas/CashTenderKind"
+                    },
+                    "recordedMinor": {
+                      "type": "integer"
+                    },
+                    "takenBackMinor": {
+                      "type": "integer"
+                    },
+                    "unreconciledMinor": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "tenderKind",
+                    "recordedMinor",
+                    "takenBackMinor",
+                    "unreconciledMinor"
+                  ]
+                }
               }
             },
             "required": [
@@ -114479,6 +114827,15 @@
           },
           {
             "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "payablePersonId",
+            "in": "query"
+          },
+          {
+            "schema": {
               "$ref": "#/components/schemas/ObligationStatus"
             },
             "required": false,
@@ -115913,11 +116270,456 @@
             }
           }
         }
+      },
+      "get": {
+        "summary": "Payments taken at the desk with what was taken back (desk and finance staff, SPK-PAY-012)",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "obligationId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "orderId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "payerPersonId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "facilityId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/CashTenderKind"
+            },
+            "required": false,
+            "name": "tenderKind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CashTender"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cash-tenders/{id}": {
+      "get": {
+        "summary": "Read a payment taken at the desk",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashTender"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cash-tenders/{id}/void": {
+      "post": {
+        "summary": "Take back a desk payment recorded by mistake, or a returned check: the balance is owed again (SPK-PAY-010, SPK-PAY-012)",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidCashTenderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Command outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashTender"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (client-submitted prices and card data are rejected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied or participant authority required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible (protected records never reveal existence)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Integration unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cash-tenders/{id}/refunds": {
+      "post": {
+        "summary": "Hand back money of a desk payment the way it came (SPK-PAY-008, SPK-PAY-012)",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundCashTenderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Command outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashTender"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (client-submitted prices and card data are rejected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied or participant authority required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible (protected records never reveal existence)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Integration unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/settlement-reconciliations": {
       "post": {
-        "summary": "Reconcile a processor settlement or cash drawer (SPK-PAY-011)",
+        "summary": "Reconcile a processor settlement or count a desk drawer by kind of tender (SPK-PAY-011)",
         "tags": [
           "Finance"
         ],

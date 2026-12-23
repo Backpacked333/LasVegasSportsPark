@@ -351,7 +351,9 @@ describe('obligations and team billing (SPK-PAY-004/005, SPK-AT-022)', () => {
       periodStart: new Date(t.clock.now().getTime() - 3_600_000).toISOString(),
       periodEnd: new Date(t.clock.now().getTime() + 1).toISOString(),
       currency: 'USD',
-      reportedMinor: 7_500,
+      counted: { cash: 7_500, check: 0, external_terminal: 0 },
+      acceptDifference: true,
+      reason: 'Short by five dollars after three counts',
     });
     expect(drawer.status).toBe(201);
     expect(drawer.body).toMatchObject({
@@ -431,9 +433,163 @@ describe('obligations and team billing (SPK-PAY-004/005, SPK-AT-022)', () => {
     const view = await t.http
       .get(`/v1/contribution-requests/${requested.body.id as string}`)
       .set(player.header);
+    // SPK-PAY-004: nobody is still asked for a share of a fee that is paid.
     expect(view.body).toMatchObject({
-      status: 'requested',
+      status: 'canceled',
       obligation: { status: 'settled', totals: { remainingMinor: 0 } },
+    });
+  });
+
+  it('SPK-PAY-004: a second team fee for the same team and season is refused', async () => {
+    const { teamEntryId } = await team(0);
+    await teamObligation(teamEntryId, 60_000);
+    const second = await post(t, '/v1/obligations', leagueManager.header, {
+      debtor: { kind: 'team_entry', teamEntryId },
+      mode: 'team_with_contributions',
+      amountMinor: 60_000,
+      currency: 'USD',
+      dueAt: '2026-12-01T00:00:00Z',
+      description: 'Team fee, autumn season',
+      source: { kind: 'team_fee', id: seasonId },
+    });
+    expect(second.status).toBe(409);
+    const debts = await t.db
+      .selectFrom('obligations')
+      .select('id')
+      .where('debtor_team_entry_id', '=', teamEntryId)
+      .execute();
+    expect(debts).toHaveLength(1);
+  });
+
+  describe('SPK-PAY-004, SPK-PAY-012: a team fee paid at the desk', () => {
+    async function sharedFee(players: number, share: number) {
+      const members = await team(players);
+      const fee = await teamObligation(members.teamEntryId, 90_000);
+      const requests: string[] = [];
+      for (const player of members.roster) {
+        const requested = await post(
+          t,
+          `/v1/obligations/${fee.id}/contribution-requests`,
+          members.captain.header,
+          { requestedPersonId: player.personId, amountMinor: share },
+        );
+        expect(requested.status).toBe(201);
+        requests.push(requested.body.id as string);
+      }
+      return { ...members, fee, requests };
+    }
+    async function atTheDesk(desk: Actor, body: Record<string, unknown>) {
+      return post(t, '/v1/cash-tenders', desk.header, {
+        facilityId: t.facilityId,
+        tenderKind: 'cash',
+        currency: 'USD',
+        evidence: { reference: 'Drawer 1' },
+        ...body,
+      });
+    }
+    const shares = async (feeId: string) => {
+      const rows = await t.db
+        .selectFrom('contribution_requests')
+        .select(['id', 'status'])
+        .where('obligation_id', '=', feeId)
+        .execute();
+      return new Map(rows.map((r) => [r.id, r.status]));
+    };
+
+    it('a share paid at the desk is no longer asked for; a part of it still is', async () => {
+      const desk = await staff(t, ['front_desk']);
+      const { fee, roster, requests } = await sharedFee(2, 30_000);
+      const [first, second] = roster as [Actor, Actor];
+      const [firstShare, secondShare] = requests as [string, string];
+      const named = await atTheDesk(desk, {
+        obligationId: fee.id,
+        amountMinor: 30_000,
+        contributionRequestId: firstShare,
+      });
+      expect(named.status, JSON.stringify(named.body)).toBe(201);
+      // The player is the payer, not the team's captain.
+      expect(named.body.payerPersonId).toBe(first.personId);
+      expect(await shares(fee.id)).toEqual(
+        new Map([
+          [firstShare, 'paid'],
+          [secondShare, 'requested'],
+        ]),
+      );
+      const twice = await atTheDesk(desk, {
+        obligationId: fee.id,
+        amountMinor: 30_000,
+        contributionRequestId: firstShare,
+      });
+      expect(twice.status).toBe(409);
+      expect(twice.body.details.code).toBe('CONTRIBUTION_NOT_OPEN');
+
+      // The second player pays in two parts and is recognized by who paid.
+      for (const amountMinor of [10_000, 20_000]) {
+        expect((await shares(fee.id)).get(secondShare)).toBe('requested');
+        const part = await atTheDesk(desk, {
+          obligationId: fee.id,
+          amountMinor,
+          payerPersonId: second.personId,
+        });
+        expect(part.status).toBe(201);
+      }
+      expect((await shares(fee.id)).get(secondShare)).toBe('paid');
+      const mine = await t.http.get('/v1/me/contribution-requests').set(second.header);
+      expect(mine.body.items[0]).toMatchObject({ id: secondShare, status: 'paid' });
+
+      // SPK-PAY-010: taken back, the share is asked for again.
+      const back = await post(t, `/v1/cash-tenders/${named.body.id}/void`, finance.header, {
+        reason: 'Recorded for the wrong team',
+      });
+      expect(back.status, JSON.stringify(back.body)).toBe(201);
+      expect((await shares(fee.id)).get(firstShare)).toBe('requested');
+    });
+
+    it('when the fee is paid in full nobody is asked for a share any more', async () => {
+      const desk = await staff(t, ['front_desk']);
+      const { captain, fee, requests } = await sharedFee(2, 45_000);
+      const paid = await atTheDesk(desk, {
+        obligationId: fee.id,
+        amountMinor: 90_000,
+        payerPersonId: captain.personId,
+      });
+      expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+      expect([...(await shares(fee.id)).values()]).toEqual(requests.map(() => 'canceled'));
+      const closed = await t.db
+        .selectFrom('audit_records')
+        .select('target_id')
+        .where('action', '=', 'finance.contribution_request_closed')
+        .where('target_id', 'in', requests)
+        .execute();
+      expect(closed).toHaveLength(2);
+    });
+
+    it('the desk finds the fee by the captain, the responsible payer or a player with a share; a stranger has none', async () => {
+      const desk = await staff(t, ['front_desk']);
+      const { captain, fee, roster } = await sharedFee(1, 30_000);
+      const payer = await adult(t);
+      const other = await team(0);
+      const paidByOne = await teamObligation(other.teamEntryId, 40_000, 'single_team_payer', {
+        responsiblePayerPersonId: payer.personId,
+      });
+      const payable = async (personId: string, actor = desk) =>
+        t.http
+          .get('/v1/obligations')
+          .query({ payablePersonId: personId, status: 'open' })
+          .set(actor.header);
+      const ids = async (personId: string) => {
+        const res = await payable(personId);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return res.body.items.map((o: { id: string }) => o.id);
+      };
+      expect(await ids(captain.personId)).toEqual([fee.id]);
+      expect(await ids((roster[0] as Actor).personId)).toEqual([fee.id]);
+      expect(await ids(payer.personId)).toEqual([paidByOne.id]);
+      expect(await ids((await adult(t)).personId)).toEqual([]);
+      // Staff only: a family cannot look up whose fees a person could pay.
+      const denied = await payable(captain.personId, captain);
+      expect(denied.status).toBeGreaterThanOrEqual(400);
+      expect(denied.status).toBeLessThan(404);
     });
   });
 

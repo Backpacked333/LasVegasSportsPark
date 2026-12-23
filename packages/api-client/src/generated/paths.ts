@@ -11914,7 +11914,70 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Payments taken at the desk with what was taken back (desk and finance staff, SPK-PAY-012) */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    facilityId?: string;
+                    from?: string;
+                    limit?: number;
+                    obligationId?: string;
+                    orderId?: string;
+                    payerPersonId?: string;
+                    tenderKind?: components["schemas"]["CashTenderKind"];
+                    to?: string;
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["CashTender"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         /** Record a cash or external tender with evidence (SPK-PAY-012) */
         post: {
@@ -11932,6 +11995,276 @@ export type paths = {
             requestBody?: {
                 content: {
                     "application/json": components["schemas"]["RecordCashTenderRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CashTender"];
+                    };
+                };
+                /** @description Validation failed (client-submitted prices and card data are rejected) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible (protected records never reveal existence) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Integration unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cash-tenders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a payment taken at the desk */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CashTender"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cash-tenders/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hand back money of a desk payment the way it came (SPK-PAY-008, SPK-PAY-012) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RefundCashTenderRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CashTender"];
+                    };
+                };
+                /** @description Validation failed (client-submitted prices and card data are rejected) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible (protected records never reveal existence) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Integration unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cash-tenders/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a desk payment recorded by mistake, or a returned check: the balance is owed again (SPK-PAY-010, SPK-PAY-012) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["VoidCashTenderRequest"];
                 };
             };
             responses: {
@@ -36069,6 +36402,7 @@ export type paths = {
                     cursor?: string;
                     debtorPersonId?: string;
                     limit?: number;
+                    payablePersonId?: string;
                     status?: components["schemas"]["ObligationStatus"];
                     teamEntryId?: string;
                 };
@@ -57658,7 +57992,7 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Reconcile a processor settlement or cash drawer (SPK-PAY-011) */
+        /** Reconcile a processor settlement or count a desk drawer by kind of tender (SPK-PAY-011) */
         post: {
             parameters: {
                 query?: never;
@@ -66675,6 +67009,7 @@ export type components = {
         CaseTransitionEvent: "wait_customer" | "wait_internal" | "resume" | "resolve" | "reopen" | "close";
         CashTender: {
             amountMinor: number;
+            canVoid?: boolean;
             /** Format: uuid */
             checkoutId: string | null;
             currency: string;
@@ -66683,6 +67018,7 @@ export type components = {
             };
             /** Format: uuid */
             facilityId: string;
+            heldCreditMinor?: number;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -66698,12 +67034,33 @@ export type components = {
             recordedAt: string;
             /** Format: uuid */
             recordedByPersonId: string;
+            refundableMinor?: number;
+            reversals?: components["schemas"]["CashTenderReversal"][];
             /** @enum {string} */
             status: "recorded" | "reconciled";
             tenderKind: components["schemas"]["CashTenderKind"];
         };
         /** @enum {string} */
         CashTenderKind: "cash" | "check" | "external_terminal";
+        CashTenderReversal: {
+            amountMinor: number;
+            creditMinor: number;
+            currency: string;
+            /** Format: uuid */
+            facilityId: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["CashTenderReversalKind"];
+            reason: string;
+            reference: string | null;
+            reopenedMinor: number;
+            /** Format: date-time */
+            reversedAt: string;
+            /** Format: uuid */
+            reversedByPersonId: string;
+        };
+        /** @enum {string} */
+        CashTenderReversalKind: "void" | "returned_check" | "refund";
         ChangeCapabilityRequest: {
             decisionReference: components["schemas"]["DecisionReference"];
             expectedRevision?: number;
@@ -68576,6 +68933,13 @@ export type components = {
             visitId?: string;
         };
         CreateSettlementReconciliationRequest: {
+            /** @default false */
+            acceptDifference?: boolean;
+            counted?: {
+                cash: number;
+                check: number;
+                external_terminal: number;
+            };
             currency: string;
             expectedRevision?: number;
             externalReference?: string;
@@ -68591,7 +68955,7 @@ export type components = {
             policyReferences?: string[];
             provider?: string;
             reason?: string;
-            reportedMinor: number;
+            reportedMinor?: number;
         };
         CreateSlotHoldRequest: {
             /** Format: date-time */
@@ -69345,6 +69709,14 @@ export type components = {
             resourceIds?: string[];
             /** Format: uuid */
             targetEventId?: string;
+        };
+        DrawerCountKind: {
+            countedMinor: number;
+            differenceMinor: number;
+            expectedMinor: number;
+            takenBackMinor: number;
+            tenderCount: number;
+            tenderKind: components["schemas"]["CashTenderKind"];
         };
         DuplicateCandidate: {
             /** Format: date-time */
@@ -74526,6 +74898,8 @@ export type components = {
             paymentAttemptId: string | null;
             /** Format: date-time */
             receivedAt: string;
+            returnedMinor?: number;
+            reversedMinor?: number;
             /** @enum {string} */
             sourceKind: "payment_attempt" | "cash_tender";
         };
@@ -74685,7 +75059,14 @@ export type components = {
         ReconciliationLevel: "control_totals" | "record_identity" | "relationships" | "operational_outcomes";
         ReconciliationReport: {
             cash: {
+                kinds?: {
+                    recordedMinor: number;
+                    takenBackMinor: number;
+                    tenderKind: components["schemas"]["CashTenderKind"];
+                    unreconciledMinor: number;
+                }[];
                 recordedMinor: number;
+                takenBackMinor?: number;
                 unreconciledMinor: number;
             };
             credits: {
@@ -74786,7 +75167,11 @@ export type components = {
             reason?: string;
         };
         RecordCashTenderRequest: {
+            /** @default false */
+            acceptExcess?: boolean;
             amountMinor: number;
+            /** Format: uuid */
+            contributionRequestId?: string;
             currency: string;
             evidence: {
                 notes?: string;
@@ -75076,6 +75461,25 @@ export type components = {
             refundedMinor: number;
             reservedMinor: number;
             reversedMinor?: number;
+        };
+        RefundCashTenderRequest: {
+            amountMinor: number;
+            evidence: {
+                notes?: string;
+                reference: string;
+            };
+            expectedRevision?: number;
+            /** Format: uuid */
+            facilityId?: string;
+            /**
+             * @default payment
+             * @enum {string}
+             */
+            from?: "payment" | "held_credit";
+            policyReferences?: string[];
+            reason: string;
+            /** Format: uuid */
+            settlesEnrollmentId?: string;
         };
         /** @enum {string} */
         RefundStatus: "requested" | "processing" | "succeeded" | "failed" | "canceled" | "unknown";
@@ -75949,6 +76353,15 @@ export type components = {
             paymentMethodToken?: components["schemas"]["PaymentMethodToken"];
             policyReferences?: string[];
             reason?: string;
+            tender?: {
+                evidence: {
+                    notes?: string;
+                    reference: string;
+                };
+                /** Format: uuid */
+                facilityId: string;
+                tenderKind: components["schemas"]["CashTenderKind"];
+            };
         };
         RetryDeliveryRequest: {
             expectedRevision?: number;
@@ -76676,6 +77089,7 @@ export type components = {
             };
         };
         SettlementReconciliation: {
+            acceptedReason?: string | null;
             breakdown: {
                 [key: string]: unknown;
             };
@@ -76689,6 +77103,7 @@ export type components = {
             id: string;
             /** @enum {string} */
             kind: "processor_settlement" | "cash_drawer";
+            kinds?: components["schemas"]["DrawerCountKind"][] | null;
             /** Format: date-time */
             performedAt: string;
             /** Format: date-time */
@@ -76699,6 +77114,10 @@ export type components = {
             reportedMinor: number;
             /** @enum {string} */
             status: "balanced" | "discrepancy";
+            /** Format: uuid */
+            supersededById?: string | null;
+            /** Format: uuid */
+            supersedesId?: string | null;
         };
         SettleRecommendationApplyRequest: {
             evidence: string;
@@ -78321,6 +78740,16 @@ export type components = {
         };
         /** @enum {string} */
         VisitorCategory: "participant" | "guardian" | "spectator" | "staff" | "contractor" | "unclassified";
+        VoidCashTenderRequest: {
+            expectedRevision?: number;
+            /**
+             * @default void
+             * @enum {string}
+             */
+            kind?: "void" | "returned_check";
+            policyReferences?: string[];
+            reason: string;
+        };
         VoidPosSaleRequest: {
             expectedRevision?: number;
             policyReferences?: string[];

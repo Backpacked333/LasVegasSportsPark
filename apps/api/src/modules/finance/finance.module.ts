@@ -88,6 +88,7 @@ import {
   AccountingExportService,
   RECONCILE_ACCOUNTING_JOB,
 } from './services/accounting/accounting-export.service';
+import { CashTenderReversalsService } from './services/cash-tender-reversals.service';
 import { CashTendersService } from './services/cash-tenders.service';
 import { CheckoutFinalizer } from './services/checkout-finalizer.service';
 import { CheckoutService } from './services/checkout.service';
@@ -204,6 +205,7 @@ const providers: Provider[] = [
   CheckoutFinalizer,
   CheckoutService,
   CashTendersService,
+  CashTenderReversalsService,
   ReconciliationService,
   PaymentWebhooksService,
   FinanceWorker,

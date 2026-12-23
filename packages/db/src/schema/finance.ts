@@ -541,6 +541,35 @@ export interface PaymentAllocationsTable {
 }
 
 export type SettlementKind = 'processor_settlement' | 'cash_drawer';
+export type CashTenderReversalKind = 'void' | 'returned_check' | 'refund';
+/** 0688 (SPK-PAY-012, SPK-PAY-010): a tender taken back, wholly or in part; append-only. */
+export interface CashTenderReversalsTable {
+  id: string;
+  organization_id: string;
+  cash_tender_id: string;
+  kind: CashTenderReversalKind;
+  amount_minor: MinorUnits;
+  obligation_id: string | null;
+  reopened_minor: MinorUnits;
+  credit_minor: MinorUnits;
+  currency: string;
+  facility_id: string;
+  drawer_effect: 'with_tender' | 'own_day' | 'none';
+  evidence: Json<Record<string, unknown>>;
+  reason: string;
+  reversed_by: Json<Record<string, unknown>>;
+  reversed_by_person_id: string;
+  reversed_at: Timestamp;
+  journal_id: string;
+  created_at: GeneratedTimestamp;
+}
+/** 0689 (SPK-PAY-011): the settled count that holds money handed back on its own day. */
+export interface DrawerCountReversalsTable {
+  cash_tender_reversal_id: string;
+  organization_id: string;
+  reconciliation_id: string;
+  created_at: GeneratedTimestamp;
+}
 export interface SettlementReconciliationsTable {
   id: string;
   organization_id: string;
@@ -560,6 +589,9 @@ export interface SettlementReconciliationsTable {
   performed_by: Json<Record<string, unknown>>;
   performed_by_person_id: string | null;
   performed_at: Timestamp;
+  /** 0689: the wrong count this recount replaces; the reason a difference was accepted. */
+  supersedes_id: Generated<string | null>;
+  accepted_reason: Generated<string | null>;
   created_at: GeneratedTimestamp;
 }
 
@@ -601,4 +633,6 @@ export interface FinanceTables {
   credit_redemptions: CreditRedemptionsTable;
   payment_allocations: PaymentAllocationsTable;
   settlement_reconciliations: SettlementReconciliationsTable;
+  cash_tender_reversals: CashTenderReversalsTable;
+  drawer_count_reversals: DrawerCountReversalsTable;
 }

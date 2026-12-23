@@ -17,6 +17,7 @@ import {
 } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
+  AuditWriter,
   AuthorizationService,
   CLOCK,
   OperationalExceptions,
@@ -35,6 +36,7 @@ import {
   type ReceiptRow,
 } from '../finance.shared';
 import { LedgerService } from '../ledger/ledger.service';
+import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 
 export type ObligationRow = Selectable<ObligationsTable>;
@@ -73,6 +75,8 @@ export interface RecordReceiptInput {
   obligationId: string | null;
   orderId: string | null;
   receivedAt: Date;
+  /** SPK-PAY-004: the player's share this money is for, when it was named (desk or app). */
+  contributionRequestId?: string | null;
   actor: Principal;
   correlationId: string | null;
   operationId?: string | null;
@@ -116,6 +120,8 @@ export class MoneyFacts {
     private readonly exceptions: OperationalExceptions,
     private readonly policy: FinancePolicyResolver,
     private readonly authorization: AuthorizationService,
+    private readonly audit: AuditWriter,
+    private readonly scope: FinanceCustomerScope,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -294,6 +300,225 @@ export class MoneyFacts {
       actor,
       correlationId,
     });
+    await this.closeRequests(trx, obligation, 'obligation_canceled', actor, correlationId);
+  }
+
+  /**
+   * SPK-PAY-012, SPK-PAY-010: a desk payment was taken back, so what it had paid is owed again. The
+   * caller has recorded the reversal; the database lets the allocated amount fall, and `settled`
+   * return to `open`, only to exactly what the recorded facts leave (0688). An installment this
+   * payment had settled is unpaid again (its plan active), and a player's share it had paid is
+   * asked for again.
+   */
+  async reopenObligation(
+    trx: Trx,
+    obligation: ObligationRow,
+    amountMinor: number,
+    receiptId: string,
+    reason: string,
+    actor: Principal,
+    correlationId: string | null,
+  ): Promise<void> {
+    const organizationId = obligation.organization_id;
+    const now = this.clock.now();
+    const updated = await trx
+      .updateTable('obligations')
+      .set({
+        allocated_minor: obligation.allocated_minor - amountMinor,
+        status: 'open',
+        settled_at: null,
+        revision: obligation.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', obligation.id)
+      .where('revision', '=', obligation.revision)
+      .executeTakeFirst();
+    if (Number(updated.numUpdatedRows) === 0) {
+      throw errors.resourceConflict('The obligation changed; nothing was taken back.', {
+        code: 'OBLIGATION_CHANGED',
+        obligationId: obligation.id,
+      });
+    }
+    if (obligation.status === 'settled' && obligation.source_kind === 'installment') {
+      const installment = await trx
+        .updateTable('installments')
+        .set((eb) => ({
+          status: 'failed',
+          paid_at: null,
+          failed_at: now,
+          last_failure_reason: reason,
+          // Never charged again by itself: the family or the desk pays it.
+          next_retry_at: null,
+          revision: eb('revision', '+', 1),
+        }))
+        .where('organization_id', '=', organizationId)
+        .where('obligation_id', '=', obligation.id)
+        .where('status', '=', 'paid')
+        .returning('plan_id')
+        .executeTakeFirst();
+      if (installment) {
+        await trx
+          .updateTable('installment_plans')
+          .set((eb) => ({
+            status: 'active',
+            completed_at: null,
+            revision: eb('revision', '+', 1),
+          }))
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', installment.plan_id)
+          .where('status', '=', 'completed')
+          .execute();
+      }
+    }
+    const shares = await trx
+      .selectFrom('contribution_requests')
+      .select(['id', 'requested_person_id', 'revision'])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where('receipt_id', '=', receiptId)
+      .where('status', '=', 'paid')
+      .execute();
+    for (const share of shares) {
+      // One open request per player and fee: another one asked meanwhile already stands for it.
+      const asked = await trx
+        .selectFrom('contribution_requests')
+        .select('id')
+        .where('organization_id', '=', organizationId)
+        .where('obligation_id', '=', obligation.id)
+        .where('requested_person_id', '=', share.requested_person_id)
+        .where('status', '=', 'requested')
+        .executeTakeFirst();
+      await trx
+        .updateTable('contribution_requests')
+        .set({
+          status: asked ? 'canceled' : 'requested',
+          paid_at: null,
+          receipt_id: null,
+          canceled_at: asked ? now : null,
+          cancel_reason: asked ? reason : null,
+          revision: share.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', share.id)
+        .where('revision', '=', share.revision)
+        .execute();
+      await this.audit.record(trx, {
+        organizationId,
+        actor,
+        action: 'finance.contribution_request_reopened',
+        targetType: 'contribution_request',
+        targetId: share.id,
+        beforeRevision: share.revision,
+        afterRevision: share.revision + 1,
+        reason,
+        correlationId,
+        details: { obligationId: obligation.id, receiptId },
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Shares asked of players (SPK-PAY-004): a request follows the money, whatever paid it
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * After money is allocated to a fee the players share: the payer's open request (or the one the
+   * payment names) is paid once what they paid toward the fee since it was asked reaches its
+   * amount; less leaves it open. A payment taken back meanwhile does not count.
+   */
+  private async settleRequests(
+    trx: Trx,
+    obligation: ObligationRow,
+    input: RecordReceiptInput,
+    receiptId: string,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const organizationId = obligation.organization_id;
+    const payers = await this.scope.idsOf(organizationId, input.payerPersonId, trx);
+    let q = trx
+      .selectFrom('contribution_requests')
+      .select(['id', 'requested_person_id', 'amount_minor', 'created_at', 'revision'])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where('status', '=', 'requested');
+    q = input.contributionRequestId
+      ? q.where('id', '=', input.contributionRequestId)
+      : q.where('requested_person_id', 'in', payers);
+    const requests = await q.orderBy('created_at').orderBy('id').forUpdate().execute();
+    for (const request of requests) {
+      const from = new Set([...payers, request.requested_person_id]);
+      const paid = await trx
+        .selectFrom('receipts')
+        .leftJoin('cash_tender_reversals as r', (join) =>
+          join
+            .onRef('r.organization_id', '=', 'receipts.organization_id')
+            .onRef('r.cash_tender_id', '=', 'receipts.cash_tender_id')
+            .on('r.kind', '<>', 'refund'),
+        )
+        .select((eb) =>
+          eb.fn.coalesce(eb.fn.sum<number>('receipts.amount_minor'), sql<number>`0`).as('total'),
+        )
+        .where('receipts.organization_id', '=', organizationId)
+        .where('receipts.obligation_id', '=', obligation.id)
+        .where('receipts.payer_person_id', 'in', [...from])
+        // Both written by the database's clock.
+        .where('receipts.created_at', '>=', request.created_at)
+        .where('r.id', 'is', null)
+        .executeTakeFirstOrThrow();
+      const named = input.contributionRequestId === request.id;
+      const reached = Number(paid.total) >= request.amount_minor;
+      if (!reached && !(named && input.amountMinor >= request.amount_minor)) continue;
+      await trx
+        .updateTable('contribution_requests')
+        .set({
+          status: 'paid',
+          paid_at: input.receivedAt,
+          receipt_id: receiptId,
+          revision: request.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', request.id)
+        .where('revision', '=', request.revision)
+        .execute();
+    }
+  }
+
+  /** The fee is settled or gone: nobody is asked for a share of it any more. */
+  private async closeRequests(
+    trx: Trx,
+    obligation: ObligationRow,
+    reason: 'obligation_settled' | 'obligation_canceled',
+    actor: Principal,
+    correlationId: string | null,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const closed = await trx
+      .updateTable('contribution_requests')
+      .set((eb) => ({
+        status: 'canceled',
+        canceled_at: this.clock.now(),
+        cancel_reason: reason,
+        revision: eb('revision', '+', 1),
+      }))
+      .where('organization_id', '=', obligation.organization_id)
+      .where('obligation_id', '=', obligation.id)
+      .where('status', '=', 'requested')
+      .returning(['id', 'revision'])
+      .execute();
+    for (const request of closed) {
+      await this.audit.record(trx, {
+        organizationId: obligation.organization_id,
+        actor,
+        action: 'finance.contribution_request_closed',
+        targetType: 'contribution_request',
+        targetId: request.id,
+        beforeRevision: request.revision - 1,
+        afterRevision: request.revision,
+        reason,
+        correlationId,
+        details: { obligationId: obligation.id },
+      });
+    }
   }
 
   /** SPK-PAY-004: total, received, allocated and remaining from one consistent read. */
@@ -314,7 +539,38 @@ export class MoneyFacts {
       .where('obligation_id', '=', obligation.id)
       .where('source_kind', '=', 'credit_redemption')
       .executeTakeFirst();
-    const receivedMinor = Number(receipts?.received ?? 0) + Number(credits?.total ?? 0);
+    // SPK-PAY-012: a payment recorded by mistake and a returned check were not received; the extra
+    // of an overpayment that was handed back is no longer in excess.
+    const taken = await db
+      .selectFrom('cash_tender_reversals')
+      .innerJoin('cash_tenders', (join) =>
+        join
+          .onRef('cash_tenders.organization_id', '=', 'cash_tender_reversals.organization_id')
+          .onRef('cash_tenders.id', '=', 'cash_tender_reversals.cash_tender_id'),
+      )
+      .innerJoin('receipts', (join) =>
+        join
+          .onRef('receipts.organization_id', '=', 'cash_tenders.organization_id')
+          .onRef('receipts.cash_tender_id', '=', 'cash_tenders.id'),
+      )
+      .select((eb) => [
+        eb.fn
+          .coalesce(
+            eb.fn.sum<number>(
+              sql`case when cash_tender_reversals.kind <> 'refund' then cash_tender_reversals.amount_minor else 0 end`,
+            ),
+            sql<number>`0`,
+          )
+          .as('reversed'),
+        eb.fn
+          .coalesce(eb.fn.sum<number>('cash_tender_reversals.credit_minor'), sql<number>`0`)
+          .as('excess'),
+      ])
+      .where('receipts.organization_id', '=', obligation.organization_id)
+      .where('receipts.obligation_id', '=', obligation.id)
+      .executeTakeFirst();
+    const receivedMinor =
+      Number(receipts?.received ?? 0) + Number(credits?.total ?? 0) - Number(taken?.reversed ?? 0);
     const remainingMinor =
       obligation.status === 'open' ? obligation.amount_minor - obligation.allocated_minor : 0;
     return {
@@ -322,7 +578,7 @@ export class MoneyFacts {
       receivedMinor,
       allocatedMinor: obligation.allocated_minor,
       remainingMinor,
-      excessMinor: Number(receipts?.excess ?? 0),
+      excessMinor: Number(receipts?.excess ?? 0) - Number(taken?.excess ?? 0),
       currency: obligation.currency,
     };
   }
@@ -529,6 +785,16 @@ export class MoneyFacts {
         input.receivedAt,
         input.correlationId,
       );
+      await this.settleRequests(trx, obligation, input, receiptId);
+      if (obligation.status === 'settled') {
+        await this.closeRequests(
+          trx,
+          obligation,
+          'obligation_settled',
+          input.actor,
+          input.correlationId,
+        );
+      }
     }
     let overpaymentCreditId: string | null = null;
     if (excessMinor > 0) {
@@ -809,6 +1075,15 @@ export class MoneyFacts {
       now,
       input.correlationId,
     );
+    if (obligation.status === 'settled') {
+      await this.closeRequests(
+        trx,
+        obligation,
+        'obligation_settled',
+        input.actor,
+        input.correlationId,
+      );
+    }
     await this.ledger.post(trx, {
       organizationId: input.organizationId,
       sourceType: 'credit_redemption',

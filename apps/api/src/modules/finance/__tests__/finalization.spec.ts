@@ -15,6 +15,7 @@ import {
   deliver,
   drain,
   financeTestApp,
+  ledgerTotals,
   offering,
   post,
   processInbox,
@@ -301,6 +302,65 @@ describe('durable finalization (SPK-AT-023, §4.11 step 8, §4.12)', () => {
       .where('subject_id', '=', checkout.orderId as string)
       .execute();
     expect(again).toHaveLength(2);
+  });
+
+  it('SPK-PAY-012, §4.11 step 10 (SPK-AT-006): a registration paid at the desk that cannot be fulfilled is handed back the way it was paid', async () => {
+    flaky.kind = 'domain';
+    flaky.failures = 1;
+    const desk = await staff(t, ['front_desk']);
+    const setup = await offering(t, { basePriceMinor: 6_000 });
+    const { basketId } = await basketFor(t, parent, [setup]);
+    const quote = await quoteFor(t, desk, basketId);
+    const checkout = await post(t, '/v1/registration-checkouts', desk.header, {
+      quoteId: quote.id,
+      payment: {
+        method: 'cash',
+        tenderKind: 'cash',
+        facilityId: t.facilityId,
+        evidence: { reference: 'Drawer 1' },
+      },
+    });
+    expect(checkout.body.status, JSON.stringify(checkout.body)).toBe('recovery_required');
+    await drain(t);
+    const cash = await t.db
+      .selectFrom('cash_tenders')
+      .select('id')
+      .where('checkout_id', '=', checkout.body.id as string)
+      .executeTakeFirstOrThrow();
+    // While it is not finished its money goes back through the checkout only.
+    const around = await post(t, `/v1/cash-tenders/${cash.id}/refunds`, finance.header, {
+      amountMinor: 6_000,
+      evidence: { reference: 'Drawer 1' },
+      reason: 'No place',
+    });
+    expect(around.status).toBe(409);
+    expect(around.body.details.code).toBe('CHECKOUT_NOT_COMPLETED');
+    const compensated = await post(
+      t,
+      `/v1/registration-checkouts/${checkout.body.id}/compensate`,
+      finance.header,
+      { method: 'refund', reason: 'No place; money handed back' },
+    );
+    expect(compensated.status, JSON.stringify(compensated.body)).toBe(201);
+    expect(compensated.body).toMatchObject({
+      status: 'compensated',
+      recovery: { plan: 'refund', refundAttemptId: null, creditId: null },
+    });
+    const back = await t.http.get(`/v1/cash-tenders/${cash.id}`).set(finance.header);
+    expect(back.body).toMatchObject({
+      refundableMinor: 0,
+      canVoid: false,
+      reversals: [{ kind: 'refund', amountMinor: 6_000 }],
+    });
+    const enrollment = await t.db
+      .selectFrom('enrollments')
+      .select('status')
+      .where('id', '=', checkout.body.enrollmentIds[0] as string)
+      .executeTakeFirstOrThrow();
+    expect(enrollment.status).toBe('canceled');
+    const totals = await ledgerTotals(t);
+    expect(totals.debits).toBe(totals.credits);
+    await drain(t);
   });
 
   it('SPK-PAY-009 / §4.11 step 10: staff credit compensation gives back the credit applied at checkout beside a credit for the card part', async () => {

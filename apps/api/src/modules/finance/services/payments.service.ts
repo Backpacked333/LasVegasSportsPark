@@ -796,6 +796,7 @@ export class PaymentsService {
       obligationId,
       orderId: attempt.order_id,
       receivedAt: this.clock.now(),
+      contributionRequestId: attempt.contribution_request_id,
       actor,
       correlationId,
     });

@@ -3,10 +3,13 @@ import {
   errors,
   newId,
   type CashTender,
+  type ListCashTendersQuery,
+  type Page,
   type Principal,
   type RecordCashTenderInput,
 } from '@sportspark/contracts';
 import { json, type Db } from '@sportspark/db';
+import { sql } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -27,10 +30,11 @@ import {
   keysetAt,
   keysetPage,
   organizationOf,
-  toCashTender,
   type CashTenderRow,
   type Reader,
 } from '../finance.shared';
+import { loadTenderFacts, tenderView, tenderViews, type TenderFacts } from './cash-tender-views';
+import { FinanceCustomerScope } from './customer-scope';
 import { MoneyFacts } from './money-facts.service';
 
 /**
@@ -56,9 +60,10 @@ export interface CashTenderListItem {
  * Cash and externally recorded tenders (SPK-PAY-012): only permitted desk and finance staff,
  * within their facility scope, with evidence (a reference at least), against an EXISTING
  * obligation that no provider charge is paying meanwhile and whose checkout is not still awaiting
- * its own payment (MoneyFacts.assertPayableOutsideCheckout). A tender is a receipt like any other (allocation, visible excess, journal to
- * `cash_on_hand`) and is reconciled later in a cash-drawer reconciliation. It never creates
- * participation: registrations paid in cash go through the checkout (quote, holds, capacity).
+ * its own payment (MoneyFacts.assertPayableOutsideCheckout). A tender is a receipt like any other
+ * (allocation, visible excess, journal to `cash_on_hand`), is counted later in a desk count, and is
+ * taken back only by CashTenderReversalsService. It never creates participation: registrations
+ * paid in cash go through the checkout (quote, holds, capacity).
  */
 @Injectable()
 export class CashTendersService {
@@ -70,7 +75,85 @@ export class CashTendersService {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly facts: MoneyFacts,
+    private readonly scope: FinanceCustomerScope,
   ) {}
+
+  /**
+   * GET /cash-tenders (SPK-PAY-012, FIN-02): the payments taken at the desk, newest first, by
+   * balance, order, payer, or facility and day; with their references and what was taken back.
+   * Desk and finance staff only: a payment's reference is never shown to a family (§4.14).
+   */
+  async list(principal: Principal, query: ListCashTendersQuery): Promise<Page<CashTender>> {
+    const organizationId = organizationOf(principal);
+    await this.authorization.require(principal, FinanceActions.readTenders, {
+      type: 'cash_tender',
+      organizationId,
+      facilityId: query.facilityId ?? null,
+    });
+    const cursor = decodeKeyset(query.cursor);
+    let q = this.db
+      .selectFrom('cash_tenders')
+      .selectAll()
+      .select(keysetAt('cash_tenders', 'recorded_at').as('cursor_at'))
+      .where('organization_id', '=', organizationId)
+      .orderBy('recorded_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(query.limit + 1);
+    if (query.obligationId) q = q.where('obligation_id', '=', query.obligationId);
+    if (query.orderId) {
+      const orderId = query.orderId;
+      q = q.where('id', 'in', (eb) =>
+        eb
+          .selectFrom('receipts')
+          .select(sql<string>`cash_tender_id`.as('id'))
+          .where('organization_id', '=', organizationId)
+          .where('order_id', '=', orderId)
+          .where('cash_tender_id', 'is not', null),
+      );
+    }
+    if (query.payerPersonId) {
+      q = q.where(
+        'payer_person_id',
+        'in',
+        await this.scope.idsOf(organizationId, query.payerPersonId),
+      );
+    }
+    if (query.facilityId) q = q.where('facility_id', '=', query.facilityId);
+    if (query.tenderKind) q = q.where('tender_kind', '=', query.tenderKind);
+    if (query.from) q = q.where('recorded_at', '>=', new Date(query.from));
+    if (query.to) q = q.where('recorded_at', '<', new Date(query.to));
+    if (cursor) q = q.where(afterKeysetDesc('cash_tenders', cursor, 'recorded_at'));
+    const page = keysetPage(await q.execute(), query.limit);
+    return {
+      items: await tenderViews(this.db, organizationId, page.rows),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /** GET /cash-tenders/{id} */
+  async get(principal: Principal, id: string): Promise<CashTender> {
+    const organizationId = organizationOf(principal);
+    await this.authorization.require(principal, FinanceActions.readTenders, {
+      type: 'cash_tender',
+      id,
+      organizationId,
+    });
+    const row = await this.db
+      .selectFrom('cash_tenders')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (!row) throw errors.protectedNotFound('cash tender');
+    await this.authorization.require(principal, FinanceActions.readTenders, {
+      type: 'cash_tender',
+      id,
+      organizationId,
+      facilityId: row.facility_id,
+    });
+    const facts = await loadTenderFacts(this.db, organizationId, [row]);
+    return tenderView(row, facts.get(id) as TenderFacts);
+  }
 
   /**
    * The tenders paid by any of `personIds` (FIN-02, in-process for SUP-03): newest first on
@@ -154,8 +237,41 @@ export class CashTendersService {
       // SPK-PAY-007 (MONEY-06), §4.11 (MONEY-01): no tender beside a provider charge still in
       // flight or unknown, and none into a checkout's order while that checkout awaits payment.
       await this.facts.assertPayableOutsideCheckout(trx, obligation, principal);
+      const share = input.contributionRequestId
+        ? await trx
+            .selectFrom('contribution_requests')
+            .select(['id', 'requested_person_id', 'status'])
+            .where('organization_id', '=', organizationId)
+            .where('obligation_id', '=', obligation.id)
+            .where('id', '=', input.contributionRequestId)
+            .forUpdate()
+            .executeTakeFirst()
+        : undefined;
+      if (input.contributionRequestId && !share) {
+        throw errors.validation('That share was not asked for on this fee.', {
+          field: 'contributionRequestId',
+        });
+      }
+      if (share && share.status !== 'requested') {
+        throw errors.resourceConflict('That share is already paid or no longer asked for.', {
+          code: 'CONTRIBUTION_NOT_OPEN',
+          status: share.status,
+        });
+      }
+      // SPK-PAY-005: more than is owed is most often a typing mistake at the desk, so it is
+      // refused until the person taking the money says the extra was really taken.
+      const remainingMinor = obligation.amount_minor - obligation.allocated_minor;
+      if (input.amountMinor > remainingMinor && !input.acceptExcess) {
+        throw errors.resourceConflict('This is more than is still owed.', {
+          code: 'TENDER_EXCEEDS_BALANCE',
+          remainingMinor,
+          excessMinor: input.amountMinor - remainingMinor,
+          currency: obligation.currency,
+        });
+      }
       const payerPersonId =
         input.payerPersonId ??
+        share?.requested_person_id ??
         obligation.debtor_person_id ??
         obligation.responsible_payer_person_id;
       if (!payerPersonId)
@@ -193,6 +309,7 @@ export class CashTendersService {
         obligationId: obligation.id,
         orderId: obligation.order_id,
         receivedAt: now,
+        contributionRequestId: share?.id ?? null,
         actor: principal,
         correlationId,
       });
@@ -230,7 +347,8 @@ export class CashTendersService {
         .selectAll()
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
-      return toCashTender(row as CashTenderRow, recorded.receipt, recorded.overpaymentCreditId);
+      const facts = await loadTenderFacts(trx, organizationId, [row]);
+      return tenderView(row as CashTenderRow, facts.get(id) as TenderFacts);
     });
   }
 }
