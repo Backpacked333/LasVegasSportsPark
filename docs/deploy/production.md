@@ -1,138 +1,282 @@
 # Production deployment
 
-**Status (§6.7):** the production path in code is **Verified**: the API and worker boot with
-`NODE_ENV=production` behind managed identity and with every provider gate set explicitly
-(`apps/api/src/__tests__/production-boot.spec.ts`; the CI job "Container image" builds the image,
-migrates, serves and drains it). Where it runs is **Pending decision** DEC-021 (Technical
-lead/account owners), as are the identity provider DEC-018, payments DEC-019, messaging DEC-020,
-accounting DEC-022 and hardware DEC-023. Nothing has run in production. The proposed provider set
-is in [the launch decision packet](../package-a/launch-decision-packet.md).
+**Status (§6.7).**
 
-## 1. Topology (Proposed)
+- **Verified:** the whole path below ran from an empty database on 2026-12-23 on one machine with
+  Docker (`deploy/rehearse.sh`; the CI job "Server stack" repeats it for every change): migrate,
+  release, a second release with a migration, two broken releases put back, a cut database
+  connection, an alert, a daily backup, its check, and a restore into a second database, all over
+  TLS. The API and worker boot with `NODE_ENV=production` behind managed identity and with every
+  provider gate set explicitly (`apps/api/src/__tests__/production-boot.spec.ts`).
+- **Proposed:** the topology and the settings of the pilot below.
+- **Pending decision:** whose account and card pay for the server and the database, and which web
+  address is used (DEC-021, Technical lead/account owners); the identity provider (DEC-018),
+  payments (DEC-019), messaging (DEC-020), accounting (DEC-022) and hardware (DEC-023).
 
-| Process  | Command                                           | Scale                     | Probes                                                    |
-| -------- | ------------------------------------------------- | ------------------------- | --------------------------------------------------------- |
-| api      | image default (`node dist/main.js`)               | 2 or more, behind TLS     | readiness `GET /v1/ready`, liveness `GET /v1/health`      |
-| worker   | `node dist/worker.js`                             | 1 or more (leases)        | process alive; `GET /v1/ready` of the API reports its age |
-| migrate  | `node /app/packages/db/dist/cli/migrate.js`       | one-shot before each roll | exit code                                                 |
-| database | managed PostgreSQL 17 with point-in-time recovery | primary + backups         | provider monitoring                                       |
+Nothing has run in production. The order of a first launch, with a check for every step, is in
+[../runbooks/launch.md](../runbooks/launch.md); staging is [staging.md](staging.md).
 
-The worker must run continuously: the §5.9 targets (notice dispatch p95 within 60 s, recovery
-point within 5 minutes) cannot be met by a function host that sleeps. The staff dashboard is a
-static site (`apps/staff`, `pnpm build:staff`) on any static host or CDN.
+## 1. What runs where
 
-## 2. Build and release
+One Linux server with Docker runs everything except the database. Any provider's server will do: 2
+processors, 4 GB of memory, 40 GB of disk, a public address, ports 80 and 443 open.
 
-- Image: `Dockerfile` at the repository root (Node 22, non-root, production dependencies only,
-  migrations included because `GET /v1/ready` and the migration CLI read them). It reports the
-  commit it was built from as `version` on `GET /v1/health` and `GET /v1/ready` (`SOURCE_COMMIT`
-  build argument, set by both workflows; `APP_VERSION` names a release instead), so a rollback is
-  checked against the build identifier in the ledger (§5.8; `docs/runbooks/recovery.md` section 4;
-  the CI job "Container image" asserts it).
-- `.github/workflows/deploy.yml` (manual): builds and pushes `ghcr.io/<owner>/sportspark-api`,
-  migrates the chosen environment's database (dry run, apply under the lock, status), then a
-  placeholder deploy step until DEC-021 names the host, then a job summary with the commit, the
-  version the image reports, the image digest and the run URL for the release evidence ledger (§6.8
-  item 11).
-- Order of a release: migrate, then roll the API (readiness gates traffic per instance), then
-  roll the worker. A migration must stay compatible with the previous build while it rolls
-  (expand, then contract in a later release).
+| Service (`deploy/docker-compose.production.yml`) | What it does                                                                                                          | Health check                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `web`                                            | Reverse proxy: gets and renews the certificate, serves the staff site with its security headers, sends `/v1` to `api` | its own port                                                    |
+| `api`                                            | `node dist/main.js`                                                                                                   | `GET /v1/ready` (`dist/cli/ready.js`)                           |
+| `worker`                                         | `node dist/worker.js`: notices, follow-ups, reports, periodic jobs                                                    | a background job succeeded lately (`dist/cli/worker-health.js`) |
+| `backup`                                         | An encrypted copy of the database every day, and one a month restored to prove it works                               | its heartbeat                                                   |
+| `watch`                                          | Looks at the site every minute and tells a person when something is wrong                                             | its heartbeat                                                   |
+| `migrate` (only during a release)                | `node /app/packages/db/dist/cli/migrate.js`                                                                           | exit code                                                       |
+
+The database is a managed PostgreSQL 16 or newer outside the server, reached over TLS. The site, the
+staff dashboard and the API share one address, so there is no cross-origin set-up.
+
+A process that stops is started again (`restart: unless-stopped`), also after the server restarts. A
+database that restarts does not stop the API or the worker: they connect again by themselves.
+
+## 2. Releases
+
+A release is three images built from one commit and named by their exact digests: `sportspark-api`
+(API, worker, migrations), `sportspark-web` (proxy and staff site) and `sportspark-operations`
+(backup and watch). `deploy/release.sh` installs it:
+
+1. checks the settings and pulls the images; nothing has changed yet;
+2. lists the migrations the release brings and, when there are any, takes a backup first;
+3. applies the migrations while the running release keeps serving;
+4. starts the new API without traffic and waits until `GET /v1/ready` accepts it and reports the new
+   commit as `version` (§5.8). If it does not, nothing is replaced;
+5. replaces the API, the worker and the site, waits until each is healthy, and checks the site from
+   outside: certificate, security headers, page and API;
+6. when anything is not healthy, puts the previous three images back.
+
+**Rule for migrations.** Every migration must work with the release before it: the running release
+keeps serving on the new schema for some seconds, and going back puts the previous image on it for as
+long as needed. Add first, remove in a later release (expand, then contract). `GET /v1/ready` therefore
+answers `degraded` (200), not 503, when the database holds a migration this build does not know, and 503
+while one of its own is missing or was changed.
+
+**Going back** by hand: `./release.sh --previous` on the server, or the Deploy workflow with the action
+"roll back". It puts the previous image digests back and leaves the database as it is; undoing data is a
+restore ([recovery runbook](../runbooks/recovery.md) section 5).
+
+### The Deploy workflow
+
+`.github/workflows/deploy.yml`, started by hand (Actions, Deploy, Run workflow):
+
+- **production** is refused unless the word `production` is typed, the commit is on `main`, and every CI
+  and Security check passed on exactly that commit. **Staging** takes any branch.
+- It builds and pushes the three images, copies the files of `deploy/` to the server, lists the
+  migrations in the run's summary, runs `release.sh`, and writes the evidence of §6.8 item 11 (commit,
+  digests, result) to the summary.
+
+What a repository administrator sets once (**not done yet**):
+
+| Where                                                                     | Name                                                                                                                    | Value                                                                                                                                          |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings, Environments, `staging` and `production`: secrets               | `DEPLOY_HOST`                                                                                                           | the server's address                                                                                                                           |
+|                                                                           | `DEPLOY_USER`                                                                                                           | the user on the server that may run Docker                                                                                                     |
+|                                                                           | `DEPLOY_KEY`                                                                                                            | a private key made for this only (`ssh-keygen -t ed25519 -f deploy_key -N ''`); its public half goes into that user's `~/.ssh/authorized_keys` |
+|                                                                           | `DEPLOY_HOST_KEY`                                                                                                       | the line `ssh-keyscan -t ed25519 <server>` prints; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server            |
+| The same environments: variables                                          | `DEPLOY_PORT`, `DEPLOY_PATH`                                                                                            | only when not 22 and `/opt/sportspark`                                                                                                         |
+| The `production` environment                                              | Required reviewers                                                                                                      | the person who may release (DEC-017)                                                                                                           |
+| Settings, Secrets and variables, Actions: variables (public, not secrets) | `PRODUCTION_VITE_AUTH_ISSUER`, `PRODUCTION_VITE_AUTH_CLIENT_ID`, and the optional ones below, each also with `STAGING_` | section 3a                                                                                                                                     |
+| Settings, Rules, a rule for `main`                                        | Require a pull request with one review, and the checks named in the workflow's `guard` job                              | keeps unchecked changes out of `main`; the workflow checks again by itself                                                                     |
+
+Without the secrets the run stops with the name of what is missing and changes nothing.
+
+### Without GitHub
+
+`release.sh` needs only Docker and a file with four lines (its first comment shows them), so a release can
+be installed by hand with images from any registry.
 
 ## 3. Environment
 
-Required in production (the configuration refuses to boot otherwise):
+One file on the server holds every setting: copy `deploy/.env.production.example` to
+`/opt/sportspark/.env.production` and fill it in. It explains each line. Values are written exactly as they
+are, without quotation marks; a `$` in a password needs nothing. Only the deploy user may read the file, and
+no copy of it belongs in the repository or in a chat.
 
-| Variable                                                                        | Value                                                                     |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `NODE_ENV`                                                                      | `production`                                                              |
-| `DATABASE_URL` \*                                                               | managed PostgreSQL (direct or session pooler)                             |
-| `AUTH_MODE`                                                                     | `oidc`                                                                    |
-| `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`                                 | the identity provider's key set (https), issuer and access-token audience |
-| `PROVIDER_DECISIONS`                                                            | e.g. `identity=DEC-018`; one entry per gate whose provider adapter runs   |
-| `PAYMENT_PROVIDER`, `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER`             | `none` until the gate's adapter exists (production refuses `fake`)        |
-| `MESSAGING_PUSH_PROVIDER`, `MESSAGING_EMAIL_PROVIDER`, `MESSAGING_SMS_PROVIDER` | `none` until the gate's adapter exists                                    |
-| `TRUST_PROXY`                                                                   | the proxies in front of the API: a hop count, their addresses, or `false` |
+The API refuses to start, and a release stops before it changes anything, unless these are right:
 
-`TRUST_PROXY` (API and worker read the same configuration, so set it for both): the number of
-proxies in front of the API (`1` behind one load balancer), or their addresses or subnets
-(`10.0.0.0/8`, `loopback`, `linklocal`, `uniquelocal`, comma-separated), or `false` when the API
-is reached directly. Rate limits and `Strict-Transport-Security` use the client address and
-scheme the trusted proxy reports. Unset is refused (behind a proxy every visitor would share one
-rate-limit bucket), and so is `true` or a subnet covering every address (a caller would choose
-its own rate-limit key by sending `X-Forwarded-For`). The count must match the real chain: too
-low keys on a proxy, too high believes an entry a caller wrote.
+| Variable                                                                        | Value                                                                                                                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                                      | `production` (the image sets it)                                                                                                                        |
+| `DATABASE_URL` \*                                                               | the managed database: its **session pooler** or direct address, never the transaction pooler (it cannot hold the migration lock or a backup's snapshot) |
+| `DATABASE_SSL`                                                                  | `require`, or `verify-full` (below)                                                                                                                     |
+| `AUTH_MODE`                                                                     | `oidc`                                                                                                                                                  |
+| `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`                                 | the identity provider's key set (https), issuer and access-token audience                                                                               |
+| `PROVIDER_DECISIONS`                                                            | `identity=DEC-018`; one more entry for each gate whose provider adapter runs                                                                            |
+| `PAYMENT_PROVIDER`, `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER`             | `none` until the gate's adapter exists (production refuses `fake`)                                                                                      |
+| `MESSAGING_PUSH_PROVIDER`, `MESSAGING_EMAIL_PROVIDER`, `MESSAGING_SMS_PROVIDER` | `none` until the gate's adapter exists                                                                                                                  |
+| `TRUST_PROXY`                                                                   | `1`: the `web` service is the only proxy. `2` when a CDN is in front of the server                                                                      |
 
-Recommended:
+**Encryption to the database.** `DATABASE_SSL=require` encrypts. `verify-full` also proves that the server is
+the right one: download the provider's certificate authority file, name it in `DATABASE_SSL_CA_PATH`, and
+mount it for `api`, `worker`, `migrate` and `backup` in a `docker-compose.override.yml` beside the compose
+file. Do not put `sslmode=require` in the address instead: the driver reads it as full verification and
+refuses a provider's private certificate authority. A database on another host without any of these is
+refused by the API and by the migration, backup and restore commands alike. From a machine without IPv6
+(GitHub's among them) a provider's direct address may not answer; the session pooler does.
 
-| Variable                                           | Value                                                                                                                                                                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_SSL`                                     | `require` or `verify-full` (+ `DATABASE_SSL_CA_PATH`); `disable` is refused, and unset is refused for a database on another host unless `DATABASE_URL` sets `sslmode=require`, `verify-ca` or `verify-full` |
-| `DATABASE_STATEMENT_TIMEOUT_MS`                    | e.g. `30000`                                                                                                                                                                                                |
-| `DATABASE_POOL_MAX`                                | per process; the sum over processes under the database's connection limit                                                                                                                                   |
-| `CORS_ALLOWED_ORIGINS`                             | the staff dashboard's https origin (if not same-origin)                                                                                                                                                     |
-| `RATE_LIMIT_STORE`                                 | `postgres` (the production default)                                                                                                                                                                         |
-| `LOG_FORMAT`                                       | `json` (the production default)                                                                                                                                                                             |
-| `METRICS_TOKEN` \*                                 | enables `GET /v1/metrics` (Prometheus text) for the monitoring scraper                                                                                                                                      |
-| `API_SHUTDOWN_DELAY_MS`, `API_SHUTDOWN_TIMEOUT_MS` | the timeout under the host's termination grace period; the delay is part of it and must be smaller                                                                                                          |
-| `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                                                                                                                                                                      |
-| `APP_VERSION`                                      | optional: a release name reported as `version`; unset, the build commit (`SOURCE_COMMIT` of the image)                                                                                                      |
+**Connections.** A session pooler allows few connections, often 15 on small plans. With
+`DATABASE_POOL_MAX=4`:
+
+| While a release runs | old API | new API | old worker | new worker | migration or backup | at most |
+| -------------------- | ------- | ------- | ---------- | ---------- | ------------------- | ------- |
+|                      | 4       | 4       | 4          | 4          | 2                   | 18      |
+
+Pools open connections only when they need them, so a quiet hour needs three or four. Raise the pooler's
+size to 30 in the provider's console when the paid plan is on. Without a pooler, or with a larger one, the
+default of 10 for each process is right.
+
+**Time limits.** `DATABASE_STATEMENT_TIMEOUT_MS=30000` ends a request's query after 30 seconds; the worker
+gets 120 seconds (`WORKER_STATEMENT_TIMEOUT_MS`). Migrations, backups and restores have no limit.
+
+**`TRUST_PROXY`.** Rate limits and `Strict-Transport-Security` use the client address and scheme the trusted
+proxy reports. Unset is refused (behind a proxy every visitor would share one rate-limit bucket), and so is
+`true` or a subnet covering every address (a caller would choose its own bucket by sending
+`X-Forwarded-For`).
+
+Also useful:
+
+| Variable                                           | Value                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------- |
+| `CORS_ALLOWED_ORIGINS`                             | only when a browser app is served from another address than the API |
+| `RATE_LIMITS`                                      | `<name>=<limit>/<seconds>` to change one limit                      |
+| `METRICS_TOKEN` \*                                 | enables `GET /v1/metrics`; the watch uses it for its counts         |
+| `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                              |
+| `RECOVERY_RESTORE_REFERENCE`                       | after a restore (section 5)                                         |
+| `API_SHUTDOWN_DELAY_MS`, `API_SHUTDOWN_TIMEOUT_MS` | under the 30 seconds the stack gives a process to stop              |
 
 Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DATA_DIR`,
-`STAGING_INLINE_WORKER`, `SPORTSPARK_DEMO_TIME_SHIFT_MS` (the demo clock; the API refuses to boot
-with it), and the fake providers' `FINANCE_FAKE_WEBHOOK_SECRET`,
-`COMMUNICATIONS_FAKE_WEBHOOK_SECRET` and `ENTRY_FAKE_WEBHOOK_SECRET` (no fake runs in production, so
-they would be ignored). Every option is documented in `apps/api/src/kernel/config.ts`.
+`STAGING_INLINE_WORKER`, `SPORTSPARK_DEMO_TIME_SHIFT_MS` (the demo clock; the API refuses to boot with it),
+and the fake providers' `*_FAKE_WEBHOOK_SECRET` (no fake runs in production, so they would be ignored). Every
+option is documented in `apps/api/src/kernel/config.ts`.
 
-## 4. Observability (§5.11)
+### 3a. Staff dashboard variables
 
-- Logs: one JSON object per line on stdout/stderr with `correlationId` (also returned to clients
-  as `X-Correlation-Id`), plus one access line per request (path ids masked, no query strings).
-- Readiness: `GET /v1/ready` reports the schema against the build, queue backlog and worker
-  activity; `degraded` (200) is an operator signal, `not_ready` (503) removes the instance.
-- Signals: `GET /v1/admin/metrics` (general manager, system administrator) and `GET /v1/metrics`
-  (Prometheus text with `X-Metrics-Token`). Alert on: dead events above 0, oldest due event above
-  `READY_QUEUE_LAG_SECONDS`, a periodic job with consecutive failures, and open exceptions in the
-  finance and reliability categories. Owners per signal are **Pending decision** DEC-015.
+Fixed when the site is built, and public (a browser reads them). A release build stops when a required one
+is missing (`apps/staff/scripts/check-release-bundle.mjs`), because such a site opens and lets nobody in.
+
+| Variable                                                    | Needed   | Value                                                                                |
+| ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `VITE_API_SAME_ORIGIN`                                      | one of   | `true`: the site's own address serves `/v1`, as the stack does (the image's default) |
+| `VITE_API_BASE_URL`                                         | these    | `https://<api>/v1`, for a site on another address than the API                       |
+| `VITE_AUTH_ISSUER`                                          | yes      | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`     |
+| `VITE_AUTH_CLIENT_ID`                                       | yes      | the client id of the staff site at the identity provider                             |
+| `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider | when the identity provider needs them                                                |
+| `VITE_ORGANIZATION_SLUG`                                    | provider | the organization a first sign-in registers its account in                            |
+
+The identity provider needs the site's return addresses registered: `<site>/sign-in/callback`, and
+`<site>/sign-in` where it has a sign-out page. The customer app's own variables are in
+`apps/mobile/README.md`.
+
+### 3b. The staff site on another host
+
+The stack serves the site itself. If it is ever moved to a static host or a CDN, that host must send every
+header listed in `apps/staff/vercel.json` (content security policy, transport security, no framing, no
+sniffing, no referrer, permissions), answer a link into the site with the page, answer a missing file under
+`/assets/` with 404, and never the page for `/v1`. Check any address with:
+
+```bash
+node scripts/check-staff-headers.mjs https://<site>      # add --no-api when the API is elsewhere
+```
+
+Source maps are not published; the build leaves them in `apps/staff/dist-maps`.
+
+## 4. Watching it (§5.11)
+
+- **Alerts.** The `watch` service looks every minute at the site's real address and at the API's counts and
+  sends a message when something starts to be wrong, every hour while it lasts, and when it is over
+  ([alerts](../runbooks/alerts.md) says what each means and what to do first). Set `ALERT_WEBHOOK_URL` or
+  the mail settings; without them the service logs `ALERTS REACH NOBODY` every hour. Try it:
+  `./stack.sh run --rm watch node /app/scripts/watch.mjs --test`.
+- **From outside.** A server that is gone cannot report itself. `.github/workflows/watch.yml` looks twice an
+  hour from outside once the repository variable `WATCH_URL` is set; a monitor that asks every minute is
+  better (alerts runbook, section 3).
+- **Readiness.** `GET /v1/ready` reports the schema against the build, queue delay, worker activity, dead
+  letters and backups. `degraded` (200) is a message to a person; `not_ready` (503) takes the API out.
+- **Logs.** `./stack.sh logs -f api`: one JSON object per line with `correlationId` (also sent to clients as
+  `X-Correlation-Id`), and one access line per request with ids, calendar and claim secrets masked and
+  without query strings. Docker keeps the last 50 MB of each service. The proxy writes no access log on
+  purpose: a private calendar address (`/v1/calendar-feeds/...`) is a password. **A CDN or load balancer in
+  front of the server logs addresses too: turn that off or mask `/v1/calendar-feeds/*` and `/v1/claims/*`
+  there.**
+- **Counts.** `GET /v1/admin/metrics` (general manager, system administrator) and `GET /v1/metrics`
+  (Prometheus text with `X-Metrics-Token`), for a monitoring service of your own.
+- Who is called, who is the backup, and at which hours is a **Pending decision** (DEC-015). Proposed:
+  facility opening hours, seven days a week, for urgent problems; the next business day for the rest.
 
 ## 4a. Workload validation (§5.10)
 
-`apps/api/load/workload.manifest.json` holds the §5.10 envelope (25,000 people, 250 customer and
-20 staff sessions, 50 contenders for a final place) with arrival rates, workflow mix, duration,
-contention, infrastructure and dependency failures. `pnpm --filter @sportspark/api load` creates
-the scaled synthetic people through the API and runs the read mix against a running API, then
-writes a report with p50, p95 and p99 per workflow against the §5.9 targets, the commit and the
-environment (**Verified** harness: `apps/api/src/dev/load/load.spec.ts`; a one-percent rehearsal
-against `dev:all` on 2026-11-09 ran without errors). The final-place race is asserted by the
-concurrency journeys under PostgreSQL (SPK-AT-005, CI job `test-postgres`). Capacity numbers come
-only from a run against the production-shaped environment; the targets themselves are **Pending
-decision** DEC-035 to DEC-044.
+`apps/api/load/workload.manifest.json` holds the §5.10 envelope (25,000 people, 250 customer and 20 staff
+sessions, 50 contenders for a final place) with arrival rates, workflow mix, duration, contention,
+infrastructure and dependency failures. `pnpm --filter @sportspark/api load` creates the scaled synthetic
+people through the API and runs the read mix against a running API, then writes a report with p50, p95 and
+p99 per workflow against the §5.9 targets, the commit and the environment (**Verified** harness:
+`apps/api/src/dev/load/load.spec.ts`; a one-percent rehearsal against `dev:all` on 2026-11-09 ran without
+errors). The final-place race is asserted by the concurrency journeys under PostgreSQL (SPK-AT-005, CI job
+`test-postgres`). Capacity numbers come only from a run against the production-shaped environment; the targets
+themselves are **Pending decision** DEC-035 to DEC-044.
 
 ## 5. Backups and recovery (§5.8)
 
-- Primary: the managed database's point-in-time recovery (DEC-021; RPO and RTO targets DEC-042,
-  DEC-043).
-- Portable copy and rehearsal: `pnpm db:backup --out <file>` (dump and manifest from one snapshot)
-  and `pnpm db:restore --in <file> --operator <name>` into an empty database (verifies migrations,
-  every table's row count and the schema, then records the restore in `database_restores`: backup,
-  instant, operator, build; migration 0026, `docs/runbooks/recovery.md` section 5.3). Rehearsed
-  locally against PostgreSQL 16 on 2026-11-09, before the ledger existed; a rehearsal on the
-  production provider is part of the cutover gate (`docs/runbooks/recovery.md`).
-- After a restore that follows live transactions, start the processes with
-  `RECOVERY_RESTORE_REFERENCE=<backup id>`: the processes look the restore record up and carry it
-  into the recovery exception and audit record, and financial commands stay refused until provider
-  facts are reconciled and a general manager resumes operation.
+**What runs by itself.** Every day at 10:30 UTC the `backup` service writes a copy of the application's data
+and its manifest to the folder `backups` on the server, encrypted with `BACKUP_ENCRYPTION_KEY` (AES-256),
+and records it in the database. It keeps 30 days and never fewer than 7 copies. Once a month it restores the
+newest copy into a throwaway database in memory and compares every table with the manifest. A copy that was
+missed is made up as soon as the service runs. `GET /v1/ready` and the watch report a last copy older than 26
+hours, a failed check, and a stack where nobody makes backups.
+
+| Do this                            | On the server                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| see the copies                     | `./stack.sh run --rm backup node dist/cli/backup-service.js --list`              |
+| make one now                       | `./stack.sh run --rm backup node dist/cli/backup-service.js --once`              |
+| prove that the newest one restores | `./stack.sh run --rm backup node dist/cli/backup-service.js --check`             |
+| restore                            | [recovery runbook](../runbooks/recovery.md) section 5.3, with the exact commands |
+
+**A second copy away from the server** protects against losing the server: set the `BACKUP_S3_*` settings to
+any storage that speaks the S3 protocol, in another account or region if possible. Copies are encrypted
+before they leave the server.
+
+**Keep the key.** Without `BACKUP_ENCRYPTION_KEY` no copy can be read, by anyone. Store it in a password
+manager that two people can open. After changing the key, keep the old one for 30 days.
+
+**What it cannot do:** it loses everything written since the last copy, up to a day of registrations and
+payments. The database provider's own backups close that gap. **Pending decision** (DEC-021, the owner):
+
+| Choice                                                          | What can be lost | Price a month, as listed by the provider on 2026-12-23       |
+| --------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ |
+| Free plan and the copies above                                  | up to a day      | 0, but the provider pauses an idle project; not for real use |
+| Paid plan (daily provider backups, kept 7 days), and the copies | up to a day      | about 30 dollars (25 plan, 15 small compute, less 10 credit) |
+| The same with point-in-time recovery, 7 days                    | a few minutes    | about 130 dollars (100 more)                                 |
+
+Proposed: the paid plan from the first day, in an organization owned by the facility's business, and
+point-in-time recovery before any real money is taken. The copies above stay on in every case: they are the
+way out when the provider's account itself is the problem. Only when the provider's backups are to be the
+only ones, empty `BACKUP_DIR` and set `BACKUP_ARRANGEMENT=managed`; the readiness report then says so.
+
+After a restore that follows live transactions, start the processes with
+`RECOVERY_RESTORE_REFERENCE=<backup id>`: financial commands stay refused until provider facts are reconciled
+and a general manager resumes operation (recovery runbook, sections 5.2 and 7).
 
 ## 6. Security (§4.14)
 
-- Transport: TLS at the load balancer, HSTS on https answers, `DATABASE_SSL`.
-- Identity: managed provider tokens only; multifactor authentication for the roles DEC-091 names
-  is configured at the provider.
-- Rate limits on token minting, claim and invitation acceptance and account relink.
-- CI: dependency advisories (`scripts/audit-gate.mjs`), Dependabot, secret scanning (gitleaks).
-  Turn on GitHub secret scanning with push protection in the repository settings.
-- Database advisors (Supabase, 2026-11-09): row level security is on for every table with no
-  policies, deliberately (only the API's role connects; the Data API roles have no grants).
-  Accepted warnings: 120 trigger functions without a fixed `search_path`, and `btree_gist` in the
-  `public` schema; both need a role that can create objects in the schema to exploit, and only the
-  API's own role connects. 428 foreign keys without a covering index are reported for review
-  against measured query plans (§5.10 workload), not indexed blindly.
+- Transport: TLS at the `web` service with certificates that renew themselves, HSTS, and `DATABASE_SSL`. The
+  server's firewall needs only 80, 443 and SSH; nothing else is published.
+- The processes run as ordinary users without extra privileges (`cap_drop: ALL`, `no-new-privileges`). The API
+  and worker do not receive the backup key, the storage keys or the alert addresses.
+- Identity: managed provider tokens only; multifactor authentication for the roles DEC-091 names is configured
+  at the provider.
+- Rate limits on token minting, claim and invitation acceptance, account relink, the public
+  schedule, the public catalog (1200 a minute for each address) and calendar feeds (120 a minute).
+- CI: dependency advisories (`scripts/audit-gate.mjs`), Dependabot, secret scanning (gitleaks). GitHub's own
+  secret scanning is on (repository settings).
+- Row level security is on for every table with no policy, so only the tables' owner (the role the API, the
+  worker and the migration runner connect as) reads or writes. The provider's data API roles have no grants.
+- Database advisors (2026-11-09), accepted warnings: 120 trigger functions without a fixed `search_path`, and
+  `btree_gist` in the `public` schema; both need a role that can create objects in the schema to exploit, and
+  only the API's own role connects. 428 foreign keys without a covering index are reported for review against
+  measured query plans (§5.10 workload), not indexed blindly.

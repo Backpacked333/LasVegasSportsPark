@@ -1,0 +1,57 @@
+# The reverse proxy in front of everything (spec §4.14, SPK-UX-014): it answers for SITE_ADDRESS,
+# gets and renews the certificate by itself, sends /v1 to the API and serves the built staff site
+# for every other address. For a name under .localhost, .internal or .local, or an IP address, it
+# issues the certificate itself (rehearsals).
+#
+# The security headers below are the ones in apps/staff/vercel.json; a test compares the two lists
+# and scripts/check-staff-headers.mjs checks what a deployed address really sends.
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+# For the container's own health check; not published.
+http://:2080 {
+	respond /healthz 200
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header -Server
+
+	# No access log here: the API writes one with secrets masked, and an address can hold one
+	# (a private calendar feed). Turn a proxy log on only with the path left out.
+	handle /v1/* {
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			# A release replaces the API container: hold requests for the seconds it takes.
+			lb_try_duration 30s
+			lb_try_interval 250ms
+			header_down -Via
+		}
+	}
+
+	handle {
+		root * /srv/staff
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Frame-Options "DENY"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "no-referrer"
+			Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+			Cache-Control "no-cache"
+		}
+
+		# Built files have their content in their name, so they never change; a missing one is a
+		# 404 and never the page.
+		@assets path /assets/*
+		handle @assets {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

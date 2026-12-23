@@ -1,0 +1,154 @@
+# The whole service on one Linux server with Docker (spec §4.1, §4.12, §5.8, §5.11): the reverse
+# proxy with the staff site, the API, the worker, the daily backup and the health watch. The
+# database is outside: a managed PostgreSQL reached over TLS.
+#
+# Staging is this same file with another environment file (.env.staging) on another server.
+#
+# Do not start it by hand: ./release.sh puts a release here, ./stack.sh runs any docker compose
+# command with this server's settings (./stack.sh ps, ./stack.sh logs -f api).
+# docs/deploy/production.md explains every step.
+name: ${STACK_NAME:-sportspark}
+
+x-service: &service
+  init: true
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-app: &app
+  <<: *service
+  image: ${API_IMAGE:?start the stack with ./release.sh or ./stack.sh}
+  # raw: a password is taken exactly as written, with $, # and quotes in it.
+  env_file: &env-file
+    - path: ${ENV_FILE:-.env.production}
+      format: raw
+  environment:
+    &app-environment # Settings of the other services in the same file, which these processes must not hold.
+    BACKUP_ENCRYPTION_KEY: ''
+    BACKUP_S3_ACCESS_KEY_ID: ''
+    BACKUP_S3_SECRET_ACCESS_KEY: ''
+    ALERT_WEBHOOK_URL: ''
+    ALERT_SMTP_URL: ''
+
+services:
+  web:
+    <<: *service
+    image: ${WEB_IMAGE:?start the stack with ./release.sh or ./stack.sh}
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in the environment file}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in the environment file}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+      - '${HTTPS_PORT:-443}:443/udp'
+    volumes:
+      # The certificates and their keys; losing them only means they are issued again.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # So the watch reaches the site by its real name and checks its real certificate.
+        aliases: ['${SITE_HOST:-web}']
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2080/healthz']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-environment
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Exactly one proxy, `web`, is in front of the API and nothing else can reach it.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    stop_grace_period: 30s
+    healthcheck:
+      test: ['CMD', 'node', 'dist/cli/ready.js']
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+      start_interval: 2s
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/worker.js']
+    environment:
+      <<: *app-environment
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # Its own reports and sweeps read more than any request does.
+      DATABASE_STATEMENT_TIMEOUT_MS: ${WORKER_STATEMENT_TIMEOUT_MS:-120000}
+    stop_grace_period: 30s
+    healthcheck:
+      test: ['CMD', 'node', 'dist/cli/worker-health.js']
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 240s
+      start_interval: 5s
+
+  # Run once per release by ./release.sh, never by `up`.
+  migrate:
+    <<: *app
+    profiles: [release]
+    restart: 'no'
+    command: ['node', '/app/packages/db/dist/cli/migrate.js']
+
+  backup:
+    <<: *service
+    image: ${OPERATIONS_IMAGE:?start the stack with ./release.sh or ./stack.sh}
+    command: ['node', 'dist/cli/backup-service.js']
+    env_file: *env-file
+    environment:
+      BACKUP_CHECK_DIR: /scratch
+      ALERT_WEBHOOK_URL: ''
+      ALERT_SMTP_URL: ''
+    volumes:
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    # Where a copy is restored to be checked: in memory, so no unencrypted data reaches the disk.
+    tmpfs:
+      - /scratch:size=${BACKUP_CHECK_SPACE:-2g},mode=0700,uid=999,gid=999
+    stop_grace_period: 30s
+    healthcheck:
+      test: ['CMD-SHELL', 'test -n "$$(find /tmp/backup-heartbeat -mmin -60)"']
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+  watch:
+    <<: *service
+    image: ${OPERATIONS_IMAGE:?start the stack with ./release.sh or ./stack.sh}
+    command: ['node', '/app/scripts/watch.mjs']
+    # Only when the stack starts: a site that is not up yet for the first time is not an alarm.
+    depends_on:
+      web: { condition: service_healthy }
+    environment:
+      WATCH_URL: https://${SITE_HOST:-web}/v1/ready
+      WATCH_METRICS_URL: http://api:3000/v1/metrics
+      WATCH_NAME: ${WATCH_NAME:-${SITE_HOST:-sportspark}}
+      WATCH_EVERY_SECONDS: ${WATCH_EVERY_SECONDS:-60}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_WEBHOOK_FORMAT: ${ALERT_WEBHOOK_FORMAT:-text}
+      ALERT_SMTP_URL: ${ALERT_SMTP_URL:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    healthcheck:
+      test: ['CMD-SHELL', 'test -n "$$(find /tmp/watch-heartbeat -mmin -15)"']
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  caddy-data:
+  caddy-config:
