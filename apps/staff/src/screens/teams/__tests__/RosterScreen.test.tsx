@@ -137,6 +137,28 @@ describe('SCR-S-17 RosterScreen (SPK-COMP-005, SPK-CAP-004)', () => {
     expectDecisions(document.body, 'DEC-066');
   });
 
+  it('SPK-REG-011: says who signed the waiver the season asks for, and nothing when it asks for none', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /team-entries/{id}/roster': {
+          status: 200,
+          body: roster([
+            member({ waiversSigned: true }),
+            member({ id: ID.child, personId: ID.child, waiversSigned: false }),
+            member({ id: ID.entryBlue, personId: ID.entryBlue, waiversSigned: null }),
+          ]),
+        },
+      },
+    });
+    render(app.at(`/teams/entries/${ID.entryRed}/roster`));
+    const list = await screen.findByRole('list', { name: 'Roster' });
+    const [signed, missing, none] = within(list).getAllByRole('listitem') as HTMLElement[];
+    expect(within(signed!).getByText('Waiver signed')).toBeInTheDocument();
+    expect(within(missing!).getByText('Waiver not signed')).toBeInTheDocument();
+    expect(none).not.toHaveTextContent('Waiver');
+  });
+
   it('reads the roster as of a past instant, with history, so a removed player stays on record', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes });

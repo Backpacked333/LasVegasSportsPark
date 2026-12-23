@@ -479,6 +479,14 @@ export function RosterScreen() {
                         {member.statusBeforeRemoval ? (
                           <span className="caption">was {member.statusBeforeRemoval}</span>
                         ) : null}
+                        {/* SPK-REG-011: only whether it is signed, never which waiver or by whom. */}
+                        {typeof member.waiversSigned === 'boolean' &&
+                        member.status !== 'removed' ? (
+                          <StatusBadge
+                            tone={member.waiversSigned ? 'success' : 'warning'}
+                            label={member.waiversSigned ? 'Waiver signed' : 'Waiver not signed'}
+                          />
+                        ) : null}
                       </span>
                       <span className="caption">
                         Effective {formatInstant(member.effectiveFrom, clock.zone)} to{' '}

@@ -18,6 +18,6 @@ absent, and asks nothing of the API, while the capability is off.
 - The rule shown on a waiver (warns or blocks, re-acceptance, renewal) is what the approved waiver
   version says; screens label it "Proposed rule, DEC-095 pending" and invent no value.
 
-**Pending:** drafting and approving a waiver version has no dedicated screen; it is a policy
-version of kind `waiver` and uses the existing policy version commands. No route or navigation
-entry was added by this feature.
+Waivers are written, approved, replaced by a new version and retired under Programs, "Policies and
+waivers" (`screens/programs/PoliciesScreen.tsx`, `features/policies/`). A season names the offering
+whose waivers its players sign on its registration card (`screens/leagues/SeasonRegistration.tsx`).
