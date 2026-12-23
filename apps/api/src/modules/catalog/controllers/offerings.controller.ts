@@ -23,6 +23,7 @@ import {
   CurrentPrincipal,
   Idempotent,
   Public,
+  RateLimited,
   ZodBody,
   ZodParams,
   ZodQuery,
@@ -60,6 +61,7 @@ export class OfferingsController {
    */
   @Get('offerings')
   @Public()
+  @RateLimited('public_catalog')
   listPublic(
     @CurrentPrincipal() principal: Principal,
     @ZodQuery(ListPublicOfferingsQuery) query: ListPublicOfferingsQuery,
@@ -87,6 +89,7 @@ export class OfferingsController {
 
   @Get('offerings/:id')
   @Public()
+  @RateLimited('public_catalog')
   get(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
@@ -202,6 +205,7 @@ export class OfferingsController {
 
   @Get('offerings/:id/sessions')
   @Public()
+  @RateLimited('public_catalog')
   listSessions(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
