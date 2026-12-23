@@ -40,7 +40,7 @@ async function main(): Promise<void> {
     const result = await migrateToLatest(db, { log: (m) => console.warn(m), dryRun });
     console.warn(
       dryRun
-        ? `dry run: ${result.applied.length} migration(s) would be applied; ${result.alreadyApplied} already applied`
+        ? `dry run: ${result.applied.length} migration(s) would be applied; ${result.alreadyApplied} already applied${result.newer ? `; the database also holds ${result.newer.length} of a newer build (${result.newer.join(', ')})` : ''}`
         : `applied ${result.applied.length} migration(s); ${result.alreadyApplied} already applied`,
     );
   } finally {

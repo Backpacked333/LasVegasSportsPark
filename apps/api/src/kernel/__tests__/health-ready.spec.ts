@@ -183,6 +183,21 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
     }
   });
 
+  it('§4.14 / §5.11: a migration table that cannot be read is not ready, and the public answer does not repeat what the database said', async () => {
+    await sql`alter table schema_migrations rename column checksum to checksum_moved`.execute(t.db);
+    try {
+      const res = await t.http.get('/v1/ready');
+      expect(res.status).toBe(503);
+      expect(res.body.reasons).toEqual(['migration status unreadable (see the log of the API)']);
+      expect(JSON.stringify(res.body)).not.toContain('checksum');
+    } finally {
+      await sql`alter table schema_migrations rename column checksum_moved to checksum`.execute(
+        t.db,
+      );
+    }
+    expect((await t.http.get('/v1/ready')).status).toBe(200);
+  });
+
   it('§5.11 worker age and retries: an outbox event due longer than READY_QUEUE_LAG_SECONDS reads degraded, still serving (200)', async () => {
     const id = newId();
     await sql`

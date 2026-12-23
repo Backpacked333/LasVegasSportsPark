@@ -112,7 +112,7 @@ new run --rm --no-deps --quiet-pull api node dist/cli/check-config.js ||
 
 plan=$(new run --rm --no-deps migrate node /app/packages/db/dist/cli/migrate.js --dry-run 2>&1) || {
   printf '%s\n' "$plan" >&2
-  refuse 'the database could not be read (above)'
+  refuse 'the migrations could not be listed (above)'
 }
 printf '%s\n' "$plan"
 summary=$(printf '%s\n' "$plan" | grep -E '^dry run: ' | tail -n 1)

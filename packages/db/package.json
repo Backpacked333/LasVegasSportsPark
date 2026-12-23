@@ -10,7 +10,8 @@
     "test": "vitest run",
     "migrate": "tsx src/cli/migrate.ts",
     "backup": "tsx src/cli/backup.ts",
-    "restore": "tsx src/cli/restore.ts"
+    "restore": "tsx src/cli/restore.ts",
+    "backup-service": "tsx src/cli/backup-service.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.11",

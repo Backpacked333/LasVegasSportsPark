@@ -9,7 +9,7 @@ for name in DEPLOY_HOST DEPLOY_USER DEPLOY_KEY DEPLOY_HOST_KEY; do
   [ -n "${!name:-}" ] || missing+=("$name")
 done
 if [ ${#missing[@]} -gt 0 ]; then
-  echo "::error::Nothing was deployed: the GitHub environment \"$environment\" has no secret ${missing[*]}. Repository settings, Environments, $environment, Add secret; docs/deploy/production.md section 4 says what each one holds."
+  echo "::error::Nothing was deployed: the GitHub environment \"$environment\" has no secret ${missing[*]}. Repository settings, Environments, $environment, Add secret; docs/deploy/production.md section 2 says what each one holds."
   exit 1
 fi
 install -m 700 -d ~/.ssh

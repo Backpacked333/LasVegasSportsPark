@@ -128,6 +128,18 @@ describe('migration runner', () => {
         missingOnDisk: ['0002'],
         current: false,
       });
+      // Going back to that older build: a dry run finds nothing to do and names what is newer; a
+      // real run, and an older build that brings something of its own, are refused.
+      expect(await migrateToLatest(fresh.db, { dir: older, dryRun: true })).toEqual({
+        applied: [],
+        alreadyApplied: 1,
+        newer: ['0002'],
+      });
+      await expect(migrateToLatest(fresh.db, { dir: older })).rejects.toThrow(/missing from disk/);
+      await writeFile(path.join(older, '0009_z.sql'), 'create table status_z (id int);');
+      await expect(migrateToLatest(fresh.db, { dir: older, dryRun: true })).rejects.toThrow(
+        /missing from disk/,
+      );
       await writeFile(path.join(dir, '0002_b.sql'), 'create table status_b (id bigint);');
       expect(await migrationStatus(fresh.db, { dir })).toMatchObject({
         mismatched: ['0002_b.sql'],

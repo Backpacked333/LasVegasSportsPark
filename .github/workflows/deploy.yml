@@ -1,6 +1,6 @@
 name: Deploy
 
-# Puts one commit on a server (spec §4.1, §5.8, §6.8 item 11; docs/deploy/production.md section 4):
+# Puts one commit on a server (spec §4.1, §5.8, §6.8 item 11; docs/deploy/production.md section 2):
 # checks that the commit may go there, builds its three images, and runs deploy/release.sh on the
 # server over SSH, which backs the database up, applies the migrations, starts the new release,
 # waits until it is healthy and puts the previous one back when it is not. The server needs only

@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Res } from '@nestjs/common';
+import { Controller, Get, Inject, Logger, Res } from '@nestjs/common';
 import type { ReadyResponseValue } from '@sportspark/contracts';
 import {
   loadMigrationFiles,
@@ -46,6 +46,7 @@ type BackupActivity = NonNullable<ReadyResponseValue['backups']> & {
 @AnyClientVersion()
 @Controller()
 export class HealthController {
+  private readonly logger = new Logger('Readiness');
   private migrationFiles: Promise<MigrationFile[]> | null = null;
   private readonly startedAt: Date;
 
@@ -113,7 +114,9 @@ export class HealthController {
         }
       } catch (error) {
         this.migrationFiles = null;
-        reasons.push(`migration status unreadable: ${String(error)}`);
+        // Anyone may read this answer, so the database's own words go to the log only (§4.14).
+        this.logger.error(`migration status unreadable: ${String(error)}`);
+        reasons.push('migration status unreadable (see the log of the API)');
       }
       [outbox, inbox, worker, backups] = await Promise.all([
         this.backlog('outbox'),
