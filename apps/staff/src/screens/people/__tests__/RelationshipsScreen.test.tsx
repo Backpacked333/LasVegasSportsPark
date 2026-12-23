@@ -33,6 +33,8 @@ const PATH = `/people/${PERSON_ID}/relationships`;
 
 function baseRoutes(extra: Record<string, unknown> = {}) {
   return {
+    // No extra read unless a test names it (the default harness holds every menu read).
+    'GET /me/permissions': mePermissions({ actions: [] }),
     'GET /people/{id}': (req: { params: Record<string, string> }) =>
       fakeResponse(200, person(req.params['id'])),
     'GET /people/{id}/authority': { status: 200, body: authority() },

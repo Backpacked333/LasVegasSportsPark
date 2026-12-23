@@ -35,6 +35,12 @@ export interface PermissionsState {
   ): ActionPermission | null | undefined;
   /** Allowed outright by a held staff role (in `facilityId`, when given). */
   isPermitted(actionId: string, facilityId?: string | null): boolean | undefined;
+  /**
+   * For a part of a page that needs a read of its own: false while the answer is not known, so the
+   * request is not sent before it is known to be allowed; true when the role view itself could not
+   * be read, so that the part still shows what the API answers.
+   */
+  mayRead(actionId: string, facilityId?: string | null): boolean;
   isAreaVisible(area: NavigationAreaId): boolean | undefined;
   visibleAreas: readonly NavigationAreaId[] | undefined;
   /** Whether the organization's switch is on (DEC-016); undefined until the read answers. */
@@ -56,6 +62,8 @@ export function usePermissions(): PermissionsState {
     data,
     actionPermission: (actionId, options) => view?.actionPermission(actionId, options),
     isPermitted: (actionId, facilityId) => view?.isPermitted(actionId, facilityId),
+    mayRead: (actionId, facilityId) =>
+      view?.isPermitted(actionId, facilityId) ?? query.error !== null,
     isAreaVisible: (area) => view?.isAreaVisible(area),
     visibleAreas: view?.visibleAreas,
     isCapabilityEnabled: (capability) => view?.isCapabilityEnabled(capability),

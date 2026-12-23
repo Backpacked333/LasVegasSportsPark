@@ -8,6 +8,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -223,9 +224,11 @@ function useProgramCapacity() {
     path: '/offerings',
     request: { query: { view: 'staff', limit: 200 } },
   });
+  const { mayRead } = usePermissions();
   const pools = useApiQuery({
     path: '/capacity-pools',
     request: { query: { scopeType: 'offering' } },
+    enabled: mayRead('enrollment.read_capacity'),
   });
   return {
     offerings: offerings.data ?? null,

@@ -182,7 +182,9 @@ describe('SCR-S-21 InvitationsScreen', () => {
   });
 
   it('is not available to roles without the read, without asking, and ACCESS_DENIED likewise', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     const first = render(app.at('/people/invitations'));
     expect(
       await screen.findByText("The organization's invitations are not available to your role."),

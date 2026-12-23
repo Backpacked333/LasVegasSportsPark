@@ -116,7 +116,9 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
   });
 
   it('shows the queue as not available to roles without the read, and still allows flagging', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at('/people/duplicates'));
     expect(
       await screen.findByText(/The candidate list is not available to your role/),

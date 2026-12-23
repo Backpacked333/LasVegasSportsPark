@@ -34,6 +34,7 @@ import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
+import { useReportCatalog } from '../../features/insight-admin/use-report-catalog';
 import { useApiQuery } from '../../api/useApiQuery';
 import { downloadExport, saveFile } from '../../features/insight-admin/download';
 import {
@@ -754,6 +755,7 @@ export function ExportsScreen() {
   const [search, setSearch] = useSearchParams();
   const selectedRun = search.get('run');
   const report = search.get('report') ?? '';
+  const reports = useReportCatalog(ALL_REPORTS);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [handles, setHandles] = useState<ExportHandle[]>([]);
 
@@ -811,7 +813,7 @@ export function ExportsScreen() {
             setSearch(next, { replace: true });
           }}
           placeholder="All reports you may view"
-          options={ALL_REPORTS.map((e) => ({ value: e.key, label: e.title }))}
+          options={reports.map((e) => ({ value: e.key, label: e.title }))}
         />
         {cursors.map((cursor, index) => (
           <RunsPage

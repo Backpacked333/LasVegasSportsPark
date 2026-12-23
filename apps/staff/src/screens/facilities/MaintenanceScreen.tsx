@@ -64,6 +64,7 @@ import {
   ASSETS_KEY,
   EvidenceEditor,
   TASKS_KEY,
+  VIEW_MAINTENANCE,
   evidenceInput,
   useFacilityNames,
   useMyPersonId,
@@ -1233,43 +1234,63 @@ function Preventive({ facility }: { facility: FacilityContext }) {
   );
 }
 
+/**
+ * Every staff member may report a problem; the tasks, assets and schedules need the maintenance
+ * read. A viewer without it gets the report form alone, not a page of refusals (SPK-UX-005).
+ */
+function Maintenance({ facility }: { facility: FacilityContext }) {
+  const mayView = useActionAllowed(VIEW_MAINTENANCE, facility.id);
+  const report = (
+    <div className="card" id="report">
+      <ReportAnchor />
+      <ActionGate
+        action="facilities.report_issue"
+        facilityId={facility.id}
+        what="Reporting maintenance issues"
+      >
+        <ReportIssueForm facility={facility} />
+      </ActionGate>
+    </div>
+  );
+  if (!mayView) {
+    return (
+      <>
+        <ZoneCaption facility={facility} />
+        {report}
+      </>
+    );
+  }
+  return (
+    <>
+      <ZoneCaption facility={facility} />
+      <ActiveRestrictions facility={facility} />
+      <div className="split">
+        <div className="split-main">
+          <div className="card">
+            <TaskList facility={facility} />
+          </div>
+        </div>
+        <div className="split-side">
+          <AssetHealth facility={facility} />
+          {report}
+        </div>
+      </div>
+      <div className="card">
+        <Assets facility={facility} />
+      </div>
+      <div className="card">
+        <Preventive facility={facility} />
+      </div>
+    </>
+  );
+}
+
 export function MaintenanceScreen() {
   return (
     <section aria-labelledby="maintenance-title" className="facilities-screen">
       <h3 id="maintenance-title">Assets and maintenance tasks</h3>
       <FacilityGate purpose="see its assets and maintenance">
-        {(facility) => (
-          <>
-            <ZoneCaption facility={facility} />
-            <ActiveRestrictions facility={facility} />
-            <div className="split">
-              <div className="split-main">
-                <div className="card">
-                  <TaskList facility={facility} />
-                </div>
-              </div>
-              <div className="split-side">
-                <AssetHealth facility={facility} />
-                <div className="card" id="report">
-                  <ReportAnchor />
-                  <ActionGate
-                    action="facilities.report_issue"
-                    facilityId={facility.id}
-                    what="Reporting maintenance issues"
-                  >
-                    <ReportIssueForm facility={facility} />
-                  </ActionGate>
-                </div>
-              </div>
-            </div>
-            <div className="card">
-              <Assets facility={facility} />
-            </div>
-            <div className="card">
-              <Preventive facility={facility} />
-            </div>
-          </>
-        )}
+        {(facility) => <Maintenance facility={facility} />}
       </FacilityGate>
     </section>
   );

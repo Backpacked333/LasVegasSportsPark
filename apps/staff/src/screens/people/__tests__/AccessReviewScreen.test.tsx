@@ -204,7 +204,10 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
 
   it('shows the queue as not available to roles that do not decide reviews, without asking', async () => {
     const app = createTestApp({
-      routes: { 'GET /cases': { status: 200, body: { items: [], nextCursor: null } } },
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['support.read_case'] }),
+        'GET /cases': { status: 200, body: { items: [], nextCursor: null } },
+      },
     });
     render(app.at('/people/access-reviews'));
     expect(await screen.findByText(/The review queue is for review owners/)).toBeInTheDocument();

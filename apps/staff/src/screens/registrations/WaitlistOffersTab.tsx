@@ -196,7 +196,7 @@ export function WaitlistOffersTab() {
       <StateView
         variant="unavailable"
         title="Waitlist offers are not available to you"
-        description="Program, league and general managers manage offers across activities (enrollment.manage_waitlist). Each activity's waitlist stays readable on its page."
+        description="Program, league and general managers manage offers across activities. Each activity's waitlist stays readable on its page."
       />
     );
   }

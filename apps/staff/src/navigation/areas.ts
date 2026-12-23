@@ -4,7 +4,8 @@
  * permissions": the navigation lists the areas `GET /v1/me/permissions` marks visible for this
  * principal (`AreaNav`, K-05; the area mapping is the API's, Proposed), and every area's screens
  * still render the API's ACCESS_DENIED as "not available" when opened directly (the client never
- * decides authorization). The conditional Package G screens (SCR-S-51 to SCR-S-57) sit in the
+ * decides authorization). What each screen reads, and so who is offered it, is `screen-reads.ts`.
+ * The conditional Package G screens (SCR-S-51 to SCR-S-57) sit in the
  * areas the inventory assigns them, behind their capability switches (DEC-016).
  */
 import type { NavigationAreaId } from '@sportspark/api-client';
@@ -26,12 +27,6 @@ export interface StaffArea {
    */
   railTitle?: string;
   path: string;
-  /**
-   * Where the rail opens the area when that is not `path` itself (redesign handoff: rail › Team
-   * opens the staff week, S 5b; rail › Reports opens the manager's week, S 4e). The area stays
-   * marked current on every page under `path`.
-   */
-  landing?: string;
   icon: IconName;
   group: StaffAreaGroup;
   screenIds: string;
@@ -39,13 +34,7 @@ export interface StaffArea {
   /** The area's screen group registers its own routes in App.tsx (no placeholder). */
   ownRoutes?: boolean;
   /** Built screens of an area that still shows its placeholder, linked from the area page. */
-  links?: readonly {
-    path: string;
-    title: string;
-    screenIds: string;
-    /** SPK-UX-005: the API permission required before the client offers this link. */
-    actionId?: string;
-  }[];
+  links?: readonly { path: string; title: string; screenIds: string }[];
   /** With `links`: the screens of the area not built yet, and why (shown as the placeholder). */
   pending?: { screenIds: string; purpose: string };
 }
@@ -143,7 +132,6 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     railTitle: 'Staff & officials',
     title: 'Staff and officials',
     path: '/staff',
-    landing: '/staff/week',
     icon: 'sports',
     group: 'Compete',
     screenIds: 'SCR-S-32 to SCR-S-34',
@@ -186,7 +174,6 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     id: 'reports',
     title: 'Reports',
     path: '/reports',
-    landing: '/reports/week',
     icon: 'monitoring',
     group: 'Business',
     screenIds: 'SCR-S-43 to SCR-S-45',
@@ -221,14 +208,11 @@ export const STAFF_AREAS: readonly StaffArea[] = [
         path: '/support/cases',
         title: 'Support cases',
         screenIds: 'SCR-S-49',
-        actionId: 'support.read_case',
       },
       {
         path: '/admin/access-hardware',
         title: 'Access hardware (conditional)',
         screenIds: 'SCR-S-56',
-        // The administrator opens Administration without reading devices (walkthrough issue 8).
-        actionId: 'entry.read_access_devices',
       },
     ],
   },

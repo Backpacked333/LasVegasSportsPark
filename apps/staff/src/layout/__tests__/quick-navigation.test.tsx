@@ -79,6 +79,7 @@ describe('quick navigation (SPK-UX-005, SPK-UX-009)', () => {
         'GET /me/permissions': mePermissions({
           staffRoles: ['system_administrator'],
           areas: ['today', 'admin'],
+          actions: ['support.read_today', 'core.view_audit'],
         }),
       },
     });

@@ -5,6 +5,7 @@
  * "supporting evidence" is stored by reference; file upload waits on a storage provider, §5.2).
  */
 import type { Schema } from '@sportspark/api-client';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { Button } from '../../ui/Button';
 
@@ -18,11 +19,16 @@ export const RESTRICTION_KEY = ['api', '/maintenance-restrictions/{id}'] as cons
 export const ASSETS_KEY = ['api', '/assets'] as const;
 export const OPERATING_STATUS_KEY = ['api', '/facilities/{id}/operating-status'] as const;
 
+/** Reads assets, tasks, preventive schedules and restrictions; reporting a problem needs none of it. */
+export const VIEW_MAINTENANCE = 'facilities.view_maintenance';
+
 export function useFacilityNames(facilityId: string) {
   const resources = useApiQuery({ path: '/resources', request: { query: { facilityId } } });
+  const { mayRead } = usePermissions();
   const assets = useApiQuery({
     path: '/assets',
     request: { query: { facilityId, includeRetired: 'true' } },
+    enabled: mayRead(VIEW_MAINTENANCE, facilityId),
   });
   const resourceNames = new Map((resources.data ?? []).map((r) => [r.id, r.name]));
   const assetNames = new Map((assets.data ?? []).map((a) => [a.id, a.name]));

@@ -21,7 +21,30 @@ export interface ReportCatalogEntry {
   path: string;
   shape: ReportParameterShape;
   requirement: string;
+  /** The API action that opens the report; a role without it is not offered the report. */
+  view: string;
 }
+
+const VIEW: Readonly<Record<ReportKey, string>> = {
+  daily_schedule: 'reporting.view_operations_reports',
+  expected_arrivals: 'reporting.view_operations_reports',
+  attendance: 'reporting.view_operations_reports',
+  match_readiness: 'reporting.view_operations_reports',
+  uncovered_assignments: 'reporting.view_operations_reports',
+  maintenance_restrictions: 'reporting.view_operations_reports',
+  communication_failures: 'reporting.view_operations_reports',
+  waitlist_demand: 'reporting.view_demand_reports',
+  registration_funnel: 'reporting.view_demand_reports',
+  enrollment_completeness: 'reporting.view_demand_reports',
+  demand: 'reporting.view_demand_reports',
+  outstanding_obligations: 'reporting.view_financial_reports',
+  payment_reconciliation: 'reporting.view_financial_reports',
+  economics: 'reporting.view_financial_reports',
+  sales_by_product_line: 'reporting.view_financial_reports',
+  utilization: 'reporting.view_utilization',
+  utilization_heatmap: 'reporting.view_utilization',
+  retention: 'reporting.view_retention',
+};
 
 /** SPK-REPORT-002 required operating reports (SCR-S-43), in specification order. */
 export const OPERATING_REPORTS: readonly ReportCatalogEntry[] = [
@@ -102,7 +125,14 @@ function r(
   path: string,
   shape: ReportParameterShape,
 ): ReportCatalogEntry {
-  return { key, title, path: `/reports/${path}`, shape, requirement: 'SPK-REPORT-002' };
+  return {
+    key,
+    title,
+    path: `/reports/${path}`,
+    shape,
+    requirement: 'SPK-REPORT-002',
+    view: VIEW[key],
+  };
 }
 
 export const ALL_REPORTS: readonly ReportCatalogEntry[] = [

@@ -29,9 +29,11 @@ type Person = Schema<'PersonDetail'>;
 type Offering = Schema<'Offering'>;
 
 function Places({ offering }: { offering: Offering }) {
+  const { mayRead } = usePermissions();
   const pools = useApiQuery({
     path: '/capacity-pools',
     request: { query: { offeringId: offering.id } },
+    enabled: mayRead('enrollment.read_capacity'),
   });
   const waiting = useApiQuery({
     path: '/waitlist-entries',

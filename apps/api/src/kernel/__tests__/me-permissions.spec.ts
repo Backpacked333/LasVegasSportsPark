@@ -136,6 +136,9 @@ describe('GET /v1/me/permissions (K-05, SPK-UX-005, §4.14)', () => {
     expect(areaOfAction('exceptions.read')).toBe('today');
     expect(areaOfAction('core.view_audit')).toBe('admin');
     expect(areaOfAction('migration.read_authority')).toBeNull();
+    // Asking the assistant is open to every staff member and does not open Today by itself.
+    expect(areaOfAction('automation.ask')).toBeNull();
+    expect(areaOfAction('automation.read_request')).toBeNull();
     expect(areaOfAction('unknown.thing')).toBeNull();
   });
 });

@@ -4,8 +4,8 @@
  * so a person who knows what they want can type it instead of walking the menus.
  *
  * A destination belongs to one of the fourteen areas (or to the coach and referee workspace) and
- * is offered only when `GET /v1/me/permissions` lists that area for the viewer (K-05): the same
- * rule as the sidebar. Listing a destination never grants anything: the screen it opens still
+ * is offered only when `GET /v1/me/permissions` lists that area for the viewer (K-05) and allows
+ * the read the screen opens with (`screen-reads.ts`): the same rule as the sidebar. Listing a destination never grants anything: the screen it opens still
  * renders what the API answers (ACCESS_DENIED as "not available", a capability that is turned off
  * as turned off).
  */
@@ -25,21 +25,11 @@ export interface Destination {
   keywords?: string;
   /** An area's home (or the workspace's): listed before anything is typed. */
   top: boolean;
-  /**
-   * The read the screen needs, when its area is open to roles that may not hold it (the palette
-   * offers the screen only with it, as the area's tiles do; walkthrough issue 8).
-   */
-  actionId?: string;
 }
 
 /** Screens inside an area, as their area's own tabs name them. */
 const AREA_SCREENS: Readonly<
-  Partial<
-    Record<
-      NavigationAreaId,
-      readonly [path: string, title: string, keywords?: string, actionId?: string][]
-    >
-  >
+  Partial<Record<NavigationAreaId, readonly [path: string, title: string, keywords?: string][]>>
 > = {
   schedule: [
     ['/schedule/calendar', 'Calendar and resources', 'fields pitches bookings day week'],
@@ -102,13 +92,8 @@ const AREA_SCREENS: Readonly<
     ['/admin/capabilities', 'Capability switches', 'feature turn on off'],
     ['/admin/provider-events', 'Provider events', 'webhooks'],
     ['/admin/migration', 'Migration imports', 'import batch reconciliation'],
-    ['/admin/cases', 'Support cases', 'help ticket', 'support.read_case'],
-    [
-      '/admin/access-hardware',
-      'Access hardware',
-      'gates readers doors',
-      'entry.read_access_devices',
-    ],
+    ['/admin/cases', 'Support cases', 'help ticket'],
+    ['/admin/access-hardware', 'Access hardware', 'gates readers doors'],
   ],
 };
 
@@ -130,7 +115,7 @@ export const DESTINATIONS: readonly Destination[] = [
       keywords: area.purpose,
       top: true,
     },
-    ...(AREA_SCREENS[area.id] ?? []).map(([path, title, keywords, actionId]): Destination => ({
+    ...(AREA_SCREENS[area.id] ?? []).map(([path, title, keywords]): Destination => ({
       path,
       title,
       area: area.id,
@@ -138,7 +123,6 @@ export const DESTINATIONS: readonly Destination[] = [
       icon: area.icon,
       keywords,
       top: false,
-      ...(actionId ? { actionId } : {}),
     })),
   ]),
   ...WORKSPACE_SCREENS.map(([path, title, keywords]): Destination => ({

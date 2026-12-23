@@ -39,6 +39,7 @@ import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
 import { DemoBar, TourPanel } from '../demo';
 import { OfflineQueueProvider } from '../features/operations/offline/OfflineQueueProvider';
 import { WORKSPACE_PATH } from '../navigation/areas';
+import { landingOf } from '../navigation/screen-reads';
 import { destinationFor } from '../navigation/destinations';
 import { useApp, useNow } from '../providers/AppProviders';
 import { WorkspaceTabBar } from '../screens/workspace/WorkspaceTabBar';
@@ -188,7 +189,7 @@ function ShellFrame() {
 
   // G then T / S / R / A (not while typing, not while locked or in a dialog).
   useGoShortcuts(
-    (area) => permissions.isAreaVisible(area as never) === true,
+    (area) => landingOf(permissions, area as never) !== null,
     !locked && !paletteOpen && !menuOpen,
   );
 

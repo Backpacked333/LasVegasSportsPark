@@ -124,7 +124,9 @@ describe('SCR-S-20 PeopleScreen', () => {
   });
 
   it('shows search as not available to roles without lookup, and ACCESS_DENIED likewise', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at('/people'));
     expect(
       await screen.findByText(/Person search is not available to your role/),

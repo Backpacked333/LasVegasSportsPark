@@ -20,12 +20,14 @@
  * - Export: CSV stores a run of the sales report for the range and downloads its export
  *   (`POST /v1/reports/runs`, `POST /v1/reports/exports`, the one-time download); PDF prints the
  *   page (the browser's "Save as PDF").
- * Every figure the viewer may not read is shown as not available, never as zero (G13).
+ * A figure the viewer's role may not read is left out and not asked for (SPK-UX-005); one that could
+ * not be read is shown as not available, never as zero (G13).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { usePermissions } from '../../../api/permissions';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { useIntentSend } from '../../../api/useIntentSend';
 import { downloadExport, saveFile } from '../../../features/insight-admin/download';
@@ -100,17 +102,32 @@ function Week({ facility }: { facility: FacilityContext }) {
   const period = useMemo(() => periodOf(range, today), [range, today]);
   const before = previousOf(period);
   const base = { facilityId: facility.id };
-  const sales = useReport('/reports/sales-by-product-line', { ...base, ...pick(period) });
-  const salesBefore = useReport('/reports/sales-by-product-line', { ...base, ...before });
-  const util = useReport('/reports/utilization', { ...base, ...pick(period) });
-  const utilBefore = useReport('/reports/utilization', { ...base, ...before });
-  const attendance = useReport('/reports/attendance', { ...base, ...pick(period) });
-  const attendanceBefore = useReport('/reports/attendance', { ...base, ...before });
-  const waitlist = useReport('/reports/waitlist-demand', { ...base, ...pick(period) });
-  const funnel = useReport('/reports/registration-funnel', { ...base, ...pick(period) });
-  const incidents = useApiQuery({ path: '/incidents', staleTime: 5 * 60_000 });
+  const { mayRead } = usePermissions();
+  const may = {
+    money: mayRead('reporting.view_financial_reports', facility.id),
+    utilization: mayRead('reporting.view_utilization', facility.id),
+    operations: mayRead('reporting.view_operations_reports', facility.id),
+    demand: mayRead('reporting.view_demand_reports', facility.id),
+    incidents: mayRead('competition.read_discipline'),
+  };
+  const during = { ...base, ...pick(period) };
+  const then = { ...base, ...before };
+  const sales = useReport('/reports/sales-by-product-line', during, may.money);
+  const salesBefore = useReport('/reports/sales-by-product-line', then, may.money);
+  const util = useReport('/reports/utilization', during, may.utilization);
+  const utilBefore = useReport('/reports/utilization', then, may.utilization);
+  const attendance = useReport('/reports/attendance', during, may.operations);
+  const attendanceBefore = useReport('/reports/attendance', then, may.operations);
+  const waitlist = useReport('/reports/waitlist-demand', during, may.demand);
+  const funnel = useReport('/reports/registration-funnel', during, may.demand);
+  const incidents = useApiQuery({
+    path: '/incidents',
+    enabled: may.incidents,
+    staleTime: 5 * 60_000,
+  });
   const buckets = useQueries({
     queries: period.buckets.map((b) => ({
+      enabled: may.money,
       queryKey: [
         'api',
         '/reports/sales-by-product-line',
@@ -168,28 +185,32 @@ function Week({ facility }: { facility: FacilityContext }) {
               { value: 'season', label: 'Season' },
             ]}
           />
-          <ExportMenu facility={facility} from={period.from} to={period.to} />
+          {may.money ? <ExportMenu facility={facility} from={period.from} to={period.to} /> : null}
         </div>
       </header>
 
       <ul className="mw-kpis" aria-label="The numbers">
-        <Kpi
-          label="Revenue"
-          loading={!sales.data && !sales.error}
-          error={sales.error}
-          value={sales.data ? moneyText(nowSales.total, nowSales.currency) : null}
-          change={salesChange}
-          reason={salesReason(nowSales, beforeSales)}
-          note="Sales as charged, not recognized revenue."
-        />
-        <Kpi
-          label="Fields booked"
-          loading={!util.data && !util.error}
-          error={util.error}
-          value={rate !== null ? `${Math.round(rate * 100)}%` : null}
-          change={rateChange}
-          reason={closureReason(util.data)}
-        />
+        {may.money ? (
+          <Kpi
+            label="Revenue"
+            loading={!sales.data && !sales.error}
+            error={sales.error}
+            value={sales.data ? moneyText(nowSales.total, nowSales.currency) : null}
+            change={salesChange}
+            reason={salesReason(nowSales, beforeSales)}
+            note="Sales as charged, not recognized revenue."
+          />
+        ) : null}
+        {may.utilization ? (
+          <Kpi
+            label="Fields booked"
+            loading={!util.data && !util.error}
+            error={util.error}
+            value={rate !== null ? `${Math.round(rate * 100)}%` : null}
+            change={rateChange}
+            reason={closureReason(util.data)}
+          />
+        ) : null}
         <li className="mw-kpi" data-tone="pending">
           <span className="mw-kpi-label">Check-in at the desk</span>
           <b className="mw-kpi-value">—</b>
@@ -197,84 +218,89 @@ function Week({ facility }: { facility: FacilityContext }) {
             ◷ Proposed · check-in time is not recorded yet
           </span>
         </li>
-        <Kpi
-          label="No-shows"
-          loading={!attendance.data && !attendance.error}
-          error={attendance.error}
-          value={noShows !== null ? `${(noShows * 100).toFixed(1)}%` : null}
-          change={noShowChange}
-          reason={mostAbsent(attendance.data)}
-          alarm={noShowChange?.tone === 'danger'}
-        />
+        {may.operations ? (
+          <Kpi
+            label="No-shows"
+            loading={!attendance.data && !attendance.error}
+            error={attendance.error}
+            value={noShows !== null ? `${(noShows * 100).toFixed(1)}%` : null}
+            change={noShowChange}
+            reason={mostAbsent(attendance.data)}
+            alarm={noShowChange?.tone === 'danger'}
+          />
+        ) : null}
       </ul>
 
       <div className="mw-grid">
-        <section className="mw-card mw-chart" aria-labelledby="mw-chart-title">
-          <header className="mw-card-head">
-            <h2 id="mw-chart-title">Revenue by {range === 'week' ? 'day' : 'week'}</h2>
-            <ul className="mw-legend" aria-label="Series">
-              {SERIES.map((s) => (
-                <li key={s.key} data-series={s.key}>
-                  <i aria-hidden="true" />
-                  {s.label}
-                </li>
-              ))}
-            </ul>
-          </header>
-          <ol className="mw-bars" aria-label={`Revenue by ${range === 'week' ? 'day' : 'week'}`}>
-            {bars.map((b, i) => {
-              const total = b.totals.total;
-              const label = `${b.label}: ${moneyText(total, b.totals.currency)}. ${SERIES.map(
-                (s) => `${s.label} ${moneyText(b.totals.bySeries[s.key], b.totals.currency)}`,
-              ).join(', ')}. Open the bookings.`;
-              return (
-                <li key={b.from}>
-                  <button
-                    type="button"
-                    className="mw-bar"
-                    data-best={best === i || undefined}
-                    aria-label={label}
-                    onClick={() =>
-                      navigate(
-                        range === 'week'
-                          ? `/schedule/calendar?date=${b.from}`
-                          : `/schedule/calendar?date=${b.from}&view=week`,
-                      )
-                    }
-                  >
-                    <span className="mw-bar-stack" aria-hidden="true">
-                      {b.loading ? (
-                        <Skeleton height="40%" radius={8} />
-                      ) : (
-                        SERIES.map((s) => (
-                          <span
-                            key={s.key}
-                            data-series={s.key}
-                            style={{ height: `${(b.totals.bySeries[s.key] / max) * 100}%` }}
-                          />
-                        ))
-                      )}
-                    </span>
-                    <span className="mw-bar-label">
-                      {b.short}
-                      {best === i ? ` · ${moneyText(total, b.totals.currency)}` : ''}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="caption mw-chart-note">
-            Sales by the day an order was fulfilled or a sale paid, in the facility&apos;s time.
-          </p>
-        </section>
+        {may.money ? (
+          <section className="mw-card mw-chart" aria-labelledby="mw-chart-title">
+            <header className="mw-card-head">
+              <h2 id="mw-chart-title">Revenue by {range === 'week' ? 'day' : 'week'}</h2>
+              <ul className="mw-legend" aria-label="Series">
+                {SERIES.map((s) => (
+                  <li key={s.key} data-series={s.key}>
+                    <i aria-hidden="true" />
+                    {s.label}
+                  </li>
+                ))}
+              </ul>
+            </header>
+            <ol className="mw-bars" aria-label={`Revenue by ${range === 'week' ? 'day' : 'week'}`}>
+              {bars.map((b, i) => {
+                const total = b.totals.total;
+                const label = `${b.label}: ${moneyText(total, b.totals.currency)}. ${SERIES.map(
+                  (s) => `${s.label} ${moneyText(b.totals.bySeries[s.key], b.totals.currency)}`,
+                ).join(', ')}. Open the bookings.`;
+                return (
+                  <li key={b.from}>
+                    <button
+                      type="button"
+                      className="mw-bar"
+                      data-best={best === i || undefined}
+                      aria-label={label}
+                      onClick={() =>
+                        navigate(
+                          range === 'week'
+                            ? `/schedule/calendar?date=${b.from}`
+                            : `/schedule/calendar?date=${b.from}&view=week`,
+                        )
+                      }
+                    >
+                      <span className="mw-bar-stack" aria-hidden="true">
+                        {b.loading ? (
+                          <Skeleton height="40%" radius={8} />
+                        ) : (
+                          SERIES.map((s) => (
+                            <span
+                              key={s.key}
+                              data-series={s.key}
+                              style={{ height: `${(b.totals.bySeries[s.key] / max) * 100}%` }}
+                            />
+                          ))
+                        )}
+                      </span>
+                      <span className="mw-bar-label">
+                        {b.short}
+                        {best === i ? ` · ${moneyText(total, b.totals.currency)}` : ''}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="caption mw-chart-note">
+              Sales by the day an order was fulfilled or a sale paid, in the facility&apos;s time.
+            </p>
+          </section>
+        ) : null}
 
         <WorthALook
           facility={facility}
           waitlist={waitlist.data}
           funnel={funnel.data}
           incidents={incidents.data}
-          incidentsError={!!incidents.error}
+          incidentsError={!may.incidents || !!incidents.error}
+          mayReadDemand={may.demand}
           from={period.from}
           to={period.to}
           range={range}
@@ -344,6 +370,7 @@ function WorthALook({
   funnel,
   incidents,
   incidentsError,
+  mayReadDemand,
   from,
   to,
   range,
@@ -353,11 +380,13 @@ function WorthALook({
   funnel: ReportResponse | undefined;
   incidents: Schema<'Incident'>[] | undefined;
   incidentsError: boolean;
+  mayReadDemand: boolean;
   from: string;
   to: string;
   range: Range;
 }) {
   const [slot, setSlot] = useState<BookingSlot | null>(null);
+  const mayCompose = usePermissions().isPermitted('communications.compose') !== false;
   const resources = useApiQuery({
     path: '/resources',
     request: { query: { facilityId: facility.id } },
@@ -439,27 +468,28 @@ function WorthALook({
   }
   const offers = metric(waitlist, 'MET-023');
   const outstanding = metric(waitlist, 'MET-022') ?? 0;
-  items.push({
-    key: 'offers',
-    tone: offers !== null && offers >= 0.5 ? 'success' : 'neutral',
-    glyph: offers !== null && offers >= 0.5 ? '✓' : '●',
-    text:
-      offers !== null ? (
-        <>
-          Waitlist offers: {Math.round(offers * 100)}% accepted, {outstanding} still open.
-        </>
-      ) : (
-        <>
-          Waitlist offers: none answered {range === 'week' ? 'this week' : 'in the period'}
-          {outstanding > 0 ? `, ${outstanding} still open` : ''}.
-        </>
+  if (mayReadDemand)
+    items.push({
+      key: 'offers',
+      tone: offers !== null && offers >= 0.5 ? 'success' : 'neutral',
+      glyph: offers !== null && offers >= 0.5 ? '✓' : '●',
+      text:
+        offers !== null ? (
+          <>
+            Waitlist offers: {Math.round(offers * 100)}% accepted, {outstanding} still open.
+          </>
+        ) : (
+          <>
+            Waitlist offers: none answered {range === 'week' ? 'this week' : 'in the period'}
+            {outstanding > 0 ? `, ${outstanding} still open` : ''}.
+          </>
+        ),
+      action: (
+        <Link className="mw-look-action" to="/registrations/waitlists">
+          Details
+        </Link>
       ),
-    action: (
-      <Link className="mw-look-action" to="/registrations/waitlists">
-        Details
-      </Link>
-    ),
-  });
+    });
   if (!incidentsError) {
     const inRange = (incidents ?? []).filter(
       (i) =>
@@ -490,22 +520,23 @@ function WorthALook({
       ),
     });
   }
-  items.push({
-    key: 'promote',
-    tone: 'neutral',
-    glyph: '●',
-    text: (
-      <>
-        Fill the next season: tell past players what&apos;s coming.{' '}
-        <span className="mw-proposed">◷ A “past players” audience is proposed</span>
-      </>
-    ),
-    action: (
-      <Link className="mw-look-action" to="/communications/compose">
-        Promote
-      </Link>
-    ),
-  });
+  if (mayCompose)
+    items.push({
+      key: 'promote',
+      tone: 'neutral',
+      glyph: '●',
+      text: (
+        <>
+          Fill the next season: tell past players what&apos;s coming.{' '}
+          <span className="mw-proposed">◷ A “past players” audience is proposed</span>
+        </>
+      ),
+      action: (
+        <Link className="mw-look-action" to="/communications/compose">
+          Promote
+        </Link>
+      ),
+    });
 
   return (
     <section className="mw-card mw-look" aria-labelledby="mw-look-title">

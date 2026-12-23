@@ -1,8 +1,9 @@
 /**
  * SPK-UX-005 navigation areas the principal may use, from `GET /v1/me/permissions` `areas` (K-05):
  * an area is listed when the API marks it visible (one of its actions is allowed by a held staff
- * role and not only through a capability that is turned off). The client does not decide which
- * areas a role sees, and a page opened directly still renders the API's ACCESS_DENIED as "not
+ * role and not only through a capability that is turned off) and the viewer may read at least one
+ * of its screens (`navigation/screen-reads.ts`): the link opens the first of them, so no menu entry
+ * leads to a refusal. A page opened directly still renders the API's ACCESS_DENIED as "not
  * available".
  *
  * States (SPK-UX-008): loading; error with the code and "Load areas again" (pages and the
@@ -28,7 +29,8 @@ import { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { usePermissions } from '../api/permissions';
 import { useApiQuery } from '../api/useApiQuery';
-import { STAFF_AREAS, STAFF_AREA_GROUPS, type StaffAreaGroup } from '../navigation/areas';
+import { STAFF_AREA_GROUPS, type StaffArea, type StaffAreaGroup } from '../navigation/areas';
+import { mayOpen, menuAreas } from '../navigation/screen-reads';
 import { useApp } from '../providers/AppProviders';
 import { Button } from '../ui/Button';
 import { Icon, type IconName } from '../ui/Icon';
@@ -149,22 +151,24 @@ function NavState({
 }
 
 /**
- * An area's rail link: it opens the area's landing page (`landing`, else `path`) and is marked
+ * An area's rail link: it opens the first of the area's screens the viewer may read and is marked
  * current on every page under the area's `path`, so the Staff and Reports rail items stay current
  * on their other tabs (tour issue 17).
  */
 function AreaLink({
   area,
+  landing,
   onNavigate,
 }: {
-  area: (typeof STAFF_AREAS)[number];
+  area: StaffArea;
+  landing: string;
   onNavigate?: () => void;
 }) {
   const { pathname } = useLocation();
   const isActive = pathname === area.path || pathname.startsWith(`${area.path}/`);
   return (
     <Link
-      to={area.landing ?? area.path}
+      to={landing}
       onClick={onNavigate}
       title={area.title}
       aria-label={area.railTitle ? area.title : undefined}
@@ -236,11 +240,11 @@ export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
     return <NavState testId="nav-loading" text="Loading your areas…" />;
   }
 
-  const areas = STAFF_AREAS.filter((area) => permissions.isAreaVisible(area.id) === true);
+  const areas = menuAreas(permissions);
   // SPK-UX-005: keep the permitted queue reachable when Administration is not visible.
   const showSupportCases =
     permissions.isPermitted('support.read_case') === true &&
-    permissions.isAreaVisible('admin') !== true;
+    !areas.some(({ area }) => area.id === 'admin');
   if (areas.length === 0 && !showSupportCases) {
     return (
       <NavState
@@ -256,11 +260,12 @@ export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
       {areas.length > 0 ? (
         <ul aria-label="Areas" className="nav-groups">
           {STAFF_AREA_GROUPS.map((group) => {
-            const inGroup = areas.filter((area) => area.group === group);
+            const inGroup = areas.filter(({ area }) => area.group === group);
             const shortcuts = SHORTCUTS.filter(
               (s) =>
                 s.group === group &&
                 permissions.isAreaVisible(s.area) === true &&
+                mayOpen(permissions, s.path) === true &&
                 permissions.isCapabilityEnabled(s.capability) === true,
             );
             if (inGroup.length === 0 && shortcuts.length === 0) return null;
@@ -271,9 +276,9 @@ export function AreaNav({ onNavigate }: { onNavigate: () => void }) {
                   {group}
                 </span>
                 <ul aria-labelledby={labelId}>
-                  {inGroup.map((area) => (
+                  {inGroup.map(({ area, landing }) => (
                     <li key={area.id} className="nav-item">
-                      <AreaLink area={area} onNavigate={onNavigate} />
+                      <AreaLink area={area} landing={landing} onNavigate={onNavigate} />
                       <AttentionPill
                         title={area.title}
                         area={area.id}

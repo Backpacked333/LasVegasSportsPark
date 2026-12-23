@@ -222,16 +222,22 @@ function InviteStaffLink() {
   );
 }
 
+/** Each preview shows only to a role that may read the screen it previews. */
 export function AdminOverview() {
+  const { mayRead } = usePermissions();
+  const accounts = mayRead('identity.read_staff_membership');
+  const integrations = mayRead('core.view_integrations');
+  const capabilities = mayRead('core.view_capabilities');
+  if (!accounts && !integrations && !capabilities) return null;
   return (
     <div className="split adm-overview">
       <div className="split-main">
         <InviteStaffLink />
-        <AccountsCard />
-        <IntegrationsCard />
+        {accounts ? <AccountsCard /> : null}
+        {integrations ? <IntegrationsCard /> : null}
       </div>
       <div className="split-side">
-        <CapabilitiesCard />
+        {capabilities ? <CapabilitiesCard /> : null}
         <DefaultCurrencyCard />
       </div>
     </div>

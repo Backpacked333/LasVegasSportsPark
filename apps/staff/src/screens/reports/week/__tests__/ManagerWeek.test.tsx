@@ -8,7 +8,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setFileSaver, type DownloadedFile } from '../../../../features/insight-admin/download';
-import { createTestApp } from '../../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../../testing/test-app';
 import {
   change,
   closureReason,
@@ -221,6 +221,36 @@ describe('S 4e manager week', () => {
     expect(
       within(kpis).getByText(/Proposed · check-in time is not recorded yet/),
     ).toBeInTheDocument();
+  });
+
+  it('SPK-UX-005: a role gets only the figures it may read, and nothing it may not read is asked for', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /me/permissions': mePermissions({
+          actions: ['reporting.view_operations_reports', 'reporting.view_utilization'],
+        }),
+      },
+    });
+    await open(app);
+    const kpis = await screen.findByRole('list', { name: 'The numbers' });
+    expect(await within(kpis).findByText('71%')).toBeInTheDocument();
+    expect(within(kpis).getByText('10.0%')).toBeInTheDocument();
+    expect(within(kpis).queryByText('Revenue')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Revenue by day' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Export/ })).toBeNull();
+    const look = screen.getByRole('region', { name: 'Worth a look' });
+    expect(within(look).queryByText(/Waitlist offers/)).toBeNull();
+    expect(within(look).queryByRole('link', { name: 'Promote' })).toBeNull();
+    const asked = app.fake.requests.map((r) => r.route);
+    for (const route of [
+      '/reports/sales-by-product-line',
+      '/reports/waitlist-demand',
+      '/reports/registration-funnel',
+      '/incidents',
+    ]) {
+      expect(asked).not.toContain(route);
+    }
   });
 
   it("clicking a day of the chart opens that day's bookings on the schedule", async () => {
