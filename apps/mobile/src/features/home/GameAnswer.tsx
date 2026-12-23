@@ -16,7 +16,7 @@ import { useConnectivity } from '../../providers/AppProviders';
 import { SegmentedControl, type Segment } from '../../ui/SegmentedControl';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, spacing } from '../../ui/theme';
-import { fixtureAcceptsRsvp } from '../today/status';
+import { fixtureAcceptsRsvp, suspendedAnswerNote } from '../today/status';
 import { useTentativeOffered } from '../today/tentative';
 import { ANSWER_WORDS, answerCounts, useGameAnswer, type Answer } from './answers';
 
@@ -79,6 +79,9 @@ export function GameAnswer({
         ? `Only ${personName}'s guardian with permission to register can answer.`
         : null;
   const question = self ? 'Are you going?' : `Is ${personName} going?`;
+  const suspended = (fixture.responses ?? []).some(
+    (response) => response.personId === personId && response.suspended,
+  );
   return (
     <View style={styles.box} testID={testID}>
       <View style={styles.head}>
@@ -106,6 +109,11 @@ export function GameAnswer({
         disabled={reason !== null}
         testID={`${testID}-choices`}
       />
+      {suspended ? (
+        <Text variant="footnote" tone="muted" testID={`${testID}-suspended`}>
+          {suspendedAnswerNote(self ? null : personName)}
+        </Text>
+      ) : null}
       {reason ? (
         <Text variant="footnote" tone="muted" testID={`${testID}-reason`}>
           {reason}

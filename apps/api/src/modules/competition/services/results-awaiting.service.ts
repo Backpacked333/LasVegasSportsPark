@@ -22,6 +22,7 @@ import {
   executorFor,
   snapshotActor,
   type Clock,
+  type Trx,
 } from '../../../kernel';
 import { FieldActions } from '../competition-field.actions';
 import { FieldEvents } from '../competition-field.events';
@@ -34,9 +35,13 @@ import {
   teamNamesOf,
 } from '../competition.queries';
 import { iso, organizationOf, ruleSetContentOf } from '../competition.shared';
+import { ASSIGNMENT_CHECK_PORT, type AssignmentCheckPort } from '../competition-matches.ports';
 import { FixturesService } from './fixtures.service';
 
-function toResultReminder(row: Selectable<ResultRemindersTable>): ResultReminder {
+function toResultReminder(
+  row: Selectable<ResultRemindersTable>,
+  officialCount: number,
+): ResultReminder {
   return {
     id: row.id,
     fixtureId: row.fixture_id,
@@ -44,6 +49,7 @@ function toResultReminder(row: Selectable<ResultRemindersTable>): ResultReminder
     message: row.message,
     requestedAt: iso(row.requested_at),
     recipientCount: row.recipient_count,
+    officialCount,
   };
 }
 
@@ -60,9 +66,11 @@ const REMINDED_ROLES = ['captain', 'co_captain'] as const;
  * forfeit the rule set's forfeit score suggests. The suggestion decides nothing: the forfeit is
  * recorded through the ordinary result submission and publication (§4.7 invariant 8).
  *
- * A reminder to both sides' captains is an append-only fact (migration 0466) with its recipients
- * in the audit record and in `competition.result_reminder_requested`; delivery belongs to
- * communications (no channel is chosen here, DEC-012 / DEC-062).
+ * A reminder is an append-only fact (migration 0466) with its recipients in the audit record and
+ * in `competition.result_reminder_requested`, in two groups: the accepted officials, who submit
+ * the result (`competition.submit_result`), and both sides' captains, who cannot and are asked
+ * for the score. Delivery belongs to communications (no channel is chosen here, DEC-012 /
+ * DEC-062).
  */
 @Injectable()
 export class ResultsAwaitingService {
@@ -74,6 +82,7 @@ export class ResultsAwaitingService {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly fixtures: FixturesService,
+    @Inject(ASSIGNMENT_CHECK_PORT) private readonly assignments: AssignmentCheckPort,
   ) {}
 
   /** `GET /v1/seasons/{id}/results-awaiting`, oldest first, at most RESULTS_AWAITING_MAX. */
@@ -144,6 +153,7 @@ export class ResultsAwaitingService {
             .where('fixture_id', 'in', ids)
             .groupBy('fixture_id')
             .execute();
+    const officials = await this.officialsOf(organizationId, ids);
     const items: ResultAwaiting[] = listed.map((row) => {
       const sideIds = [row.home_entry_id, row.away_entry_id as string];
       const sides = sideIds.map((teamEntryId) => {
@@ -181,12 +191,23 @@ export class ResultsAwaitingService {
         suggestedForfeit,
         reminderCount: reminder ? Number(reminder.n) : 0,
         lastReminderAt: reminder?.last ? iso(reminder.last as Date) : null,
+        acceptedOfficials: officials.get(row.id)?.length ?? 0,
       };
     });
     return { seasonId, evaluatedAt: iso(now), items, truncated };
   }
 
-  /** `POST /v1/fixtures/{id}/result-reminders`: remind both sides' captains. */
+  private async officialsOf(
+    organizationId: string,
+    fixtureIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Map<string, string[]>> {
+    return (
+      (await this.assignments.acceptedOfficials?.(organizationId, fixtureIds, trx)) ?? new Map()
+    );
+  }
+
+  /** `POST /v1/fixtures/{id}/result-reminders`: remind the officials and both sides' captains. */
   async remind(
     principal: Principal,
     fixtureId: string,
@@ -226,7 +247,12 @@ export class ResultsAwaitingService {
           }
         }
       }
-      const recipientPersonIds = [...recipients].sort();
+      const officialPersonIds =
+        (await this.officialsOf(organizationId, [fixtureId], trx)).get(fixtureId) ?? [];
+      // An official who also captains a side can submit the result, so they are asked for that.
+      const recipientPersonIds = [...recipients]
+        .filter((personId) => !officialPersonIds.includes(personId))
+        .sort();
       const id = newId();
       const row = await trx
         .insertInto('result_reminders')
@@ -238,7 +264,7 @@ export class ResultsAwaitingService {
           requested_by_person_id: principal.personId,
           message: input.message ?? null,
           requested_at: now,
-          recipient_count: recipientPersonIds.length,
+          recipient_count: recipientPersonIds.length + officialPersonIds.length,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -251,7 +277,7 @@ export class ResultsAwaitingService {
         afterRevision: 1,
         reason: input.reason ?? null,
         correlationId,
-        details: { fixtureId, teamEntryIds, recipientPersonIds },
+        details: { fixtureId, teamEntryIds, recipientPersonIds, officialPersonIds },
       });
       await this.outbox.enqueue(trx, FieldEvents.resultReminderRequested, {
         organizationId,
@@ -262,12 +288,13 @@ export class ResultsAwaitingService {
           fixtureId,
           teamEntryIds,
           recipientPersonIds,
+          officialPersonIds,
           message: input.message ?? null,
           facilityId,
         },
         correlationId,
       });
-      return toResultReminder(row);
+      return toResultReminder(row, officialPersonIds.length);
     });
   }
 }

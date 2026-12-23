@@ -38,6 +38,8 @@ type Player = MatchSheet['sides'][number]['players'][number];
 function playerExtras(p: Player): { roles: string[]; status: string[] } {
   const roles = p.roles.filter((r) => r !== 'member').map(humanize);
   const status = p.playingStatus && p.playingStatus !== 'active' ? [humanize(p.playingStatus)] : [];
+  // SPK-AT-013: that they may not play is for the referee to know; why stays with the league.
+  if (p.mayPlay === false) status.push('May not play today');
   return { roles, status };
 }
 
@@ -194,8 +196,8 @@ export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
               />
             ) : null}
             <p className="caption">
-              From the effective rosters; names and numbers only. Eligibility and suspension details
-              stay with the league manager.
+              From the effective rosters; names and numbers only. The league office can tell you why
+              a player may not play today.
             </p>
           </>
         )}

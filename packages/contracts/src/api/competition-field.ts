@@ -186,6 +186,8 @@ export const ResultAwaitingSchema = z
       .nullable(),
     reminderCount: z.number().int(),
     lastReminderAt: Instant.nullable(),
+    /** Officials who accepted the fixture and owe its report; 0 when nobody has. */
+    acceptedOfficials: z.number().int(),
   })
   .openapi('ResultAwaiting');
 export type ResultAwaiting = z.infer<typeof ResultAwaitingSchema>;
@@ -213,8 +215,10 @@ export const ResultReminderSchema = z
     requestedBy: ActorSnapshotSchema,
     message: z.string().nullable(),
     requestedAt: Instant,
-    /** Captains (and co-captains) of both sides at the time of the reminder. */
+    /** Everybody reminded: the accepted officials and both sides' captains and co-captains. */
     recipientCount: z.number().int(),
+    /** The accepted officials among them; 0 when nobody has accepted the fixture. */
+    officialCount: z.number().int(),
   })
   .openapi('ResultReminder');
 export type ResultReminder = z.infer<typeof ResultReminderSchema>;
@@ -307,7 +311,7 @@ query(
 );
 command(
   '/fixtures/{id}/result-reminders',
-  'Remind the captains of both sides that the fixture’s result is missing (SPK-RESULT-001)',
+  'Remind the accepted officials to submit the fixture’s result, and the captains to send the score to the league office (SPK-RESULT-001)',
   CreateResultReminderBody,
   ResultReminderSchema,
 );

@@ -12,6 +12,7 @@ import {
   type OperationalExceptionRow,
 } from '../../../kernel';
 import { CommunicationsActions } from '../../communications';
+import { MatchActions } from '../../competition';
 import { FacilitiesActions } from '../../facilities';
 import { FinanceActions } from '../../finance';
 import { WorkforceActions } from '../../workforce';
@@ -114,6 +115,31 @@ export class NextActions {
               },
             ]
           : [];
+      // SPK-RESULT-005: a dispute is decided on its game's disputes; a replay is added from the game.
+      case 'competition.dispute_open':
+      case 'competition.replay_to_schedule': {
+        const fixtureId = typeof details['fixtureId'] === 'string' ? details['fixtureId'] : null;
+        if (!fixtureId) return [];
+        return row.category === 'competition.dispute_open'
+          ? [
+              {
+                definition: MatchActions.reviewDispute,
+                label: 'Open the dispute',
+                method: 'GET',
+                href: `/v1/fixtures/${fixtureId}/disputes`,
+                facilityId,
+              },
+            ]
+          : [
+              {
+                definition: MatchActions.reviewDispute,
+                label: 'Open the game',
+                method: 'GET',
+                href: `/v1/fixtures/${fixtureId}`,
+                facilityId,
+              },
+            ];
+      }
       // SPK-UX-006: people a notice that should not wait cannot reach; the list has who and, for a
       // reader who may see it, their phone number.
       case 'communications.recipients_not_reachable':

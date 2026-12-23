@@ -10,8 +10,15 @@ import {
   type MatchEvents,
   type TeamEntryQueryPort,
 } from '../../competition';
+import {
+  AUTHORITY_LOOKUP_PORT,
+  PERSON_DIRECTORY_PORT,
+  type AuthorityLookupPort,
+  type PersonDirectoryPort,
+} from '../../identity';
 import { noticeTitle, uniqueStrings } from '../communications.shared';
 import { NotificationsService } from './notifications.service';
+import { digestKey } from './schedule-digest';
 
 type InvitationCreatedPayload = EventPayload<typeof CompetitionEvents.teamInvitationCreated>;
 type ResultPublishedPayload = EventPayload<typeof MatchEvents.resultPublished>;
@@ -39,8 +46,9 @@ const ACTOR = 'communications.competition_notices';
  *   holders of `receive_messages`, so a guardian hears about their child), with the fixture start
  *   in the facility's zone (SPK-SCHED-008).
  * - `communications.notify_result_reminder` (SPK-RESULT-001): one protected `result_reminder`
- *   notice to the fixture's captains and co-captains named in the reminder (subjects; whoever holds
- *   `receive_messages` over a youth captain hears too), with league staff's note when given.
+ *   notice asking the accepted officials named in the reminder to submit the result, and one asking
+ *   the captains and co-captains, who cannot, to send the score to the league office (subjects;
+ *   whoever holds `receive_messages` over a youth captain hears too), with league staff's note.
  */
 @Injectable()
 export class CompetitionNotices {
@@ -49,6 +57,8 @@ export class CompetitionNotices {
     private readonly facilities: FacilityDirectory,
     @Inject(TEAM_ENTRY_QUERY_PORT) private readonly entries: TeamEntryQueryPort,
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
+    @Inject(AUTHORITY_LOOKUP_PORT) private readonly authority: AuthorityLookupPort,
   ) {}
 
   async onTeamInvitationCreated(
@@ -152,9 +162,11 @@ export class CompetitionNotices {
     event: DomainEvent<ResultReminderPayload>,
   ): Promise<void> {
     const payload = event.payload;
-    const subjects = uniqueStrings(payload.recipientPersonIds);
-    if (subjects.length === 0) return;
-    if (await this.alreadyComposed(trx, event)) return;
+    const officials = uniqueStrings(payload.officialPersonIds ?? []);
+    const captains = uniqueStrings(payload.recipientPersonIds).filter(
+      (personId) => !officials.includes(personId),
+    );
+    if (officials.length === 0 && captains.length === 0) return;
     const fixture = await this.fixtures.findFixture(event.organizationId, payload.fixtureId, trx);
     const entryIds = uniqueStrings(
       fixture
@@ -168,16 +180,92 @@ export class CompetitionNotices {
     }
     const matchup = names.length > 0 ? names.join(' vs ') : 'your game';
     const note = payload.message ? ` Note from league staff: ${payload.message}` : '';
-    await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
-      kind: 'result_reminder',
+    const groups = [
+      {
+        subjects: officials,
+        body: `Please submit the result of ${matchup} in your workspace.`,
+        sourceEventId: digestKey(event.id, ['officials'], 1),
+      },
+      {
+        // Submitting is the official's and the league's (`competition.submit_result`): a captain
+        // is never told to do what the app refuses them.
+        subjects: captains,
+        body: `We have no result for ${matchup} yet. Please send the score to the league office.`,
+        sourceEventId: event.id,
+      },
+    ];
+    for (const group of groups) {
+      if (group.subjects.length === 0) continue;
+      if (await this.composedFrom(trx, event.organizationId, group.sourceEventId)) continue;
+      await this.notifications.composeAndQueueIn(
+        trx,
+        systemPrincipal(event.organizationId, ACTOR),
+        {
+          kind: 'result_reminder',
+          category: 'operational',
+          ...(payload.facilityId ? { facilityId: payload.facilityId } : {}),
+          subject: { type: 'fixture', id: payload.fixtureId },
+          audience: { subjectPersonIds: group.subjects },
+          title: noticeTitle('Result needed: ', matchup),
+          body: `${group.body}${note}`,
+          detailsAfter: { reminderId: payload.reminderId, fixtureId: payload.fixtureId },
+          // Who captains or officiates what is participant-private: re-checked before dispatch.
+          protected: true,
+          sourceEventId: group.sourceEventId,
+          correlationId: event.correlationId,
+        },
+      );
+    }
+  }
+
+  /**
+   * `communications.notify_injury_report` (S 4d, SPK-DISC-001, SPK-DISC-005, SPK-COMMS-002): an
+   * injury reported about a person is one protected operational `injury_report` notice with that
+   * person as its subject, so the guardians holding `receive_messages` over a child hear about it
+   * (re-checked before dispatch). The notice says that a report was made, when and where it
+   * happened (facility-local, SPK-SCHED-008) and where to ask; the restricted narrative and
+   * anything resembling a diagnosis are never copied into it (SPK-DISC-004, SPK-DISC-005). It is
+   * worded for its reader: "you" for an adult who is the only one told, "your child" for a child's
+   * guardians, and the person's name when someone else hears for an adult. Other incident kinds,
+   * and incidents about nobody, are not messaged.
+   */
+  async onIncidentReported(trx: Trx, event: DomainEvent<IncidentReportedPayload>): Promise<void> {
+    const payload = event.payload;
+    if (payload.kind !== 'injury' || !payload.subjectPersonId) return;
+    if (await this.alreadyComposed(trx, event)) return;
+    const { organizationId } = event;
+    const facility = payload.facilityId
+      ? (await this.facilities.describe(organizationId, [payload.facilityId], trx)).get(
+          payload.facilityId,
+        )
+      : undefined;
+    const zone = facility?.timezone ?? (await soleTimezone(this.facilities, organizationId, trx));
+    const happened = payload.occurredAt ?? event.occurredAt;
+    const on = zone ? ` on ${localDay(happened, zone)}` : '';
+    const audience = { subjectPersonIds: [payload.subjectPersonId] };
+    const person = await this.persons.findPerson(organizationId, payload.subjectPersonId, trx);
+    let whom = 'your child';
+    if (person?.kind === 'adult') {
+      const holders = await this.authority.actorsWithPermission(
+        organizationId,
+        payload.subjectPersonId,
+        'receive_messages',
+        trx,
+      );
+      whom = holders.every((holder) => holder === payload.subjectPersonId)
+        ? 'you'
+        : ((await this.persons.displayNames(organizationId, [payload.subjectPersonId], trx)).get(
+            payload.subjectPersonId,
+          )?.displayName ?? 'you');
+    }
+    await this.notifications.composeAndQueueIn(trx, systemPrincipal(organizationId, ACTOR), {
+      kind: 'injury_report',
       category: 'operational',
-      ...(payload.facilityId ? { facilityId: payload.facilityId } : {}),
-      subject: { type: 'fixture', id: payload.fixtureId },
-      audience: { subjectPersonIds: subjects },
-      title: noticeTitle('Result needed: ', matchup),
-      body: `The result of ${matchup} has not been submitted yet. Please submit it in the app.${note}`,
-      detailsAfter: { reminderId: payload.reminderId, fixtureId: payload.fixtureId },
-      // Who captains which team is participant-private: re-checked before dispatch.
+      ...(facility ? { facilityId: facility.id } : {}),
+      subject: { type: 'incident', id: payload.incidentId },
+      audience,
+      title: zone ? `Injury report from ${localDay(happened, zone)}` : 'Injury report',
+      body: `An injury to ${whom} was recorded${facility ? ` at ${facility.name}` : ''}${on}, with what was done about it. Call the front desk if you have questions or were asked to call.`,
       protected: true,
       sourceEventId: event.id,
       correlationId: event.correlationId,
@@ -185,44 +273,20 @@ export class CompetitionNotices {
   }
 
   /** A replayed event whose notice exists composes nothing (the unique source-event index). */
-  /**
-   * `communications.notify_injury_report` (S 4d, SPK-DISC-001, SPK-DISC-005, SPK-COMMS-002): an
-   * injury reported about a person is one protected operational `injury_report` notice with that
-   * person as its subject, so the guardians holding `receive_messages` over a child hear about it
-   * (re-checked before dispatch). The notice says that a report was made and where to ask; the
-   * restricted narrative and anything resembling a diagnosis are never copied into it
-   * (SPK-DISC-004, SPK-DISC-005). Other incident kinds, and incidents about nobody, are not
-   * messaged.
-   */
-  async onIncidentReported(trx: Trx, event: DomainEvent<IncidentReportedPayload>): Promise<void> {
-    const payload = event.payload;
-    if (payload.kind !== 'injury' || !payload.subjectPersonId) return;
-    if (await this.alreadyComposed(trx, event)) return;
-    const facility = payload.facilityId
-      ? (await this.facilities.describe(event.organizationId, [payload.facilityId], trx)).get(
-          payload.facilityId,
-        )
-      : undefined;
-    await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
-      kind: 'injury_report',
-      category: 'operational',
-      ...(facility ? { facilityId: facility.id } : {}),
-      subject: { type: 'incident', id: payload.incidentId },
-      audience: { subjectPersonIds: [payload.subjectPersonId] },
-      title: 'Injury report from today',
-      body: `A coach recorded an injury to your child and what was done about it${facility ? ` at ${facility.name}` : ''}. Call the front desk if you have questions or the coach asked you to.`,
-      protected: true,
-      sourceEventId: event.id,
-      correlationId: event.correlationId,
-    });
+  private alreadyComposed(trx: Trx, event: DomainEvent<unknown>): Promise<boolean> {
+    return this.composedFrom(trx, event.organizationId, event.id);
   }
 
-  private async alreadyComposed(trx: Trx, event: DomainEvent<unknown>): Promise<boolean> {
+  private async composedFrom(
+    trx: Trx,
+    organizationId: string,
+    sourceEventId: string,
+  ): Promise<boolean> {
     const row = await trx
       .selectFrom('notifications')
       .select('id')
-      .where('organization_id', '=', event.organizationId)
-      .where('source_event_id', '=', event.id)
+      .where('organization_id', '=', organizationId)
+      .where('source_event_id', '=', sourceEventId)
       .executeTakeFirst();
     return row !== undefined;
   }
@@ -253,4 +317,26 @@ export function formatInstant(instant: string | Date, timeZone: string): string 
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(instant));
+}
+
+/** "Sat, Nov 7": the calendar day of an instant in a zone (SPK-SCHED-008). */
+function localDay(instant: string | Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(instant));
+}
+
+/** The zone of an organization whose facilities all share one; null when they do not. */
+export async function soleTimezone(
+  facilities: FacilityDirectory,
+  organizationId: string,
+  trx: Trx,
+): Promise<string | null> {
+  const zones = uniqueStrings(
+    (await facilities.list(organizationId, {}, trx)).map((facility) => facility.timezone),
+  );
+  return zones.length === 1 ? (zones[0] as string) : null;
 }

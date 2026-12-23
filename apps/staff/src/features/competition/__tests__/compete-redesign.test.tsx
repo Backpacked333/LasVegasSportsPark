@@ -224,7 +224,7 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
     'GET /seasons/{id}/result-revisions': ok(page([])),
     'GET /exceptions': ok(page([])),
   };
-  const awaiting = (suggested: boolean) => ({
+  const awaiting = (suggested: boolean, acceptedOfficials = 1) => ({
     seasonId: ID.season,
     evaluatedAt: T0,
     truncated: false,
@@ -249,6 +249,7 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
           : null,
         reminderCount: 0,
         lastReminderAt: null,
+        acceptedOfficials,
       },
     ],
   });
@@ -294,32 +295,58 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
     expect(posts[1]?.body).toEqual({ expectedRevision: 2 });
   });
 
-  it('nudges the captains of a game without a result', async () => {
+  const reminder = (recipientCount: number, officialCount: number) => ({
+    status: 201 as const,
+    body: {
+      id: ID.result2,
+      fixtureId: ID.fixture,
+      requestedBy: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Lee' },
+      message: null,
+      requestedAt: T0,
+      recipientCount,
+      officialCount,
+    },
+  });
+
+  it('SPK-RESULT-001: reminds the referee and the captains of a game without a result', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
         ...base,
         'GET /seasons/{id}/results-awaiting': ok(awaiting(false)),
-        'POST /fixtures/{id}/result-reminders': {
-          status: 201,
-          body: {
-            id: ID.result2,
-            fixtureId: ID.fixture,
-            requestedBy: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Lee' },
-            message: null,
-            requestedAt: T0,
-            recipientCount: 2,
-          },
-        },
+        'POST /fixtures/{id}/result-reminders': reminder(3, 1),
       },
     });
     render(app.at(`/leagues/seasons/${ID.season}`));
     const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
     expect(await within(calls).findByText('Missing result')).toBeInTheDocument();
     expect(within(calls).getByText(/Blue not checked in/)).toBeInTheDocument();
-    await user.click(within(calls).getByRole('button', { name: 'Nudge captains: Red v Blue' }));
-    expect(await within(calls).findByText('Reminder recorded for 2 captains')).toBeInTheDocument();
+    expect(within(calls).queryByText(/No referee has accepted/)).toBeNull();
+    await user.click(
+      within(calls).getByRole('button', { name: 'Remind referee and captains: Red v Blue' }),
+    );
+    expect(await within(calls).findByText('Reminded 1 referee and 2 captains')).toBeInTheDocument();
     expect(within(calls).getByRole('link', { name: 'Enter result' })).toBeInTheDocument();
+  });
+
+  it('SPK-RESULT-001: says so when no referee has accepted the game', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...base,
+        'GET /seasons/{id}/results-awaiting': ok(awaiting(false, 0)),
+        'POST /fixtures/{id}/result-reminders': reminder(2, 0),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    expect(
+      await within(calls).findByText(
+        'No referee has accepted this game. Enter the result yourself.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(calls).getByRole('button', { name: 'Remind captains: Red v Blue' }));
+    expect(await within(calls).findByText('Reminded 2 captains')).toBeInTheDocument();
   });
 
   it('accepts a submitted referee report inline with its revision', async () => {

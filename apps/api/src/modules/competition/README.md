@@ -410,9 +410,21 @@ identifiers only.
   of an earlier fixture never proposes a crossing again), once per person, fixture and rule;
   overturning a decision ends the suspensions it created; appeals mark the appealed suspension (or
   the decision's suspensions) pending, granted or denied.
+- **A suspended player around the game** (SPK-AT-013, SPK-CAP-003; `suspended-player.spec.ts`): the
+  match sheet of league staff and the accepted official says who may not play (`mayPlay`), never
+  why. The player, or their guardian, can still answer for a game; the answer carries
+  `warning: 'suspended'`, `FixtureResponse.suspended` marks it for whoever may give it, and it
+  counts as not available in every count and on the coach's team sheet
+  (`EligibilityService.suspendedFrom`). A suspension of N games covers the entry's next N scheduled
+  games for these counts. `competition.suspension_changed` carries the terms (games, period,
+  competitions), never the basis, for communications' notice to the player and the captains.
 - **Disputes** (SPK-RESULT-005): the window is the rule set's `protestDeadlineHours` from the
   official publication (else the scheduled end); a dispute never changes a result by itself — a
-  `correction_required` consequence is carried out by a correction revision citing the dispute.
+  `correction_required` consequence is carried out by a correction revision citing the dispute. An
+  open dispute is an item of the league manager's queue (`competition.dispute_open`) until it is
+  decided or withdrawn; `replay_ordered` leaves an item (`competition.replay_to_schedule`) that the
+  league manager closes once the game exists. **Pending:** nothing links a new game to the one it
+  replays, so the original result stays in the standings until it is corrected.
 
 ## Stage 3 (CMP-01 … CMP-15)
 
@@ -448,7 +460,7 @@ built, waiting on a decision or another module.
 | GET      | `/fixtures/{id}`                                                                                                                                                           | gains `venue`, `rosterStatus`, `responses` (viewer and people they hold `register` over); `myResponse` deprecated                                                                                                                                             | `team-workspace.spec.ts` (CMP-04)                     |
 | POST     | `/fixtures/{id}/availability`                                                                                                                                              | enforces `expectedRevision` (STALE_REVISION); refused from kickoff (`INVALID_TRANSITION AVAILABILITY_CLOSED`)                                                                                                                                                 | `team-workspace.spec.ts` (CMP-04)                     |
 | GET      | `/disputes`, `/appeals`, `/disciplinary-decisions`, `/divisions/{id}/fixture-specifications`, `/fixture-specifications/{id}/solver-runs`, `/seasons/{id}/result-revisions` | staff holding the single read's action; keyset `created_at desc, id desc`                                                                                                                                                                                     | `league-operations.spec.ts` (CMP-05)                  |
-| GET      | `/fixtures/{id}/match-sheet`                                                                                                                                               | league staff; an official only with an accepted assignment (`ASSIGNMENT_CHECK_PORT`); a captain of either side sees names and numbers only; else protected NOT_FOUND                                                                                          | `team-workspace.spec.ts` (CMP-06)                     |
+| GET      | `/fixtures/{id}/match-sheet`                                                                                                                                               | league staff; an official only with an accepted assignment (`ASSIGNMENT_CHECK_PORT`): who may not play (`mayPlay`, the readiness evaluation), never why; a captain of either side sees names and numbers only; else protected NOT_FOUND                       | `team-workspace.spec.ts` (CMP-06)                     |
 | POST     | `/bracket-nodes/{id}/seed-from-standings`                                                                                                                                  | league administration (`competition.manage_brackets`), `@RecordAuthority('season')`; only final standings (`STANDINGS_NOT_FINAL`), an unresolved tie names the tied entries (`UNRESOLVED_TIE`); division or pool sources                                      | `brackets-pools.spec.ts` (CMP-10, CMP-15)             |
 | POST     | `/fixtures/{id}/results`                                                                                                                                                   | `shootoutWinnerEntryId` for a drawn bracket game under rule set `tiebreak.playoff: shootout` (else `SHOOTOUT_NOT_ALLOWED`); a played result before kickoff is `INVALID_TRANSITION FIXTURE_NOT_STARTED` (forfeit, canceled and postponed are recorded)         | `brackets-pools.spec.ts`, `league-operations.spec.ts` |
 | POST     | `/disputes/{id}/withdraw`                                                                                                                                                  | the submitter or a captain of the submitting entry (`competition.withdraw_dispute`), `@RecordAuthority('result')`                                                                                                                                             | `league-operations.spec.ts` (CMP-12)                  |
@@ -780,7 +792,11 @@ Verified in `__tests__/placement-field.spec.ts` and `__tests__/team-workspace.sp
   and reminder counts. The suggestion decides nothing; the forfeit goes through the ordinary
   submission and publication.
 - `POST /v1/fixtures/{id}/result-reminders` (`competition.remind_result`): an append-only reminder
-  to both sides' captains and co-captains, with `competition.result_reminder_requested`.
+  with `competition.result_reminder_requested`, in two groups: the accepted officials
+  (`AssignmentCheckPort.acceptedOfficials`), who submit the result, and both sides' captains and
+  co-captains, who cannot and are asked to send the score to the league office. The response counts
+  both (`recipientCount`, `officialCount`), and `GET /v1/seasons/{id}/results-awaiting` says how
+  many officials accepted each game (`acceptedOfficials`).
 
 **Pending:** communications does not subscribe to `competition.result_reminder_requested` yet, so a
 reminder is recorded and nothing is delivered (communications imports competition, so competition

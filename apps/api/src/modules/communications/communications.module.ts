@@ -75,6 +75,8 @@ import { CompetitionTeamMembership } from './services/competition-team-membershi
 import { ChangeNoticeCheck } from './services/change-notice-check';
 import { Channels } from './services/channels';
 import { CompetitionNotices } from './services/competition-notices';
+import { DisputeNotices } from './services/dispute-notices';
+import { SuspensionNotices } from './services/suspension-notices';
 import { TeamWaitingNotices } from './services/team-waiting-notices';
 import { DeliveryReconciliationService } from './services/delivery-reconciliation.service';
 import { DeliveryRetryService } from './services/delivery-retry.service';
@@ -159,6 +161,8 @@ const providers: Provider[] = [
   DeliveryRetryService,
   DeliveryReconciliationService,
   CompetitionNotices,
+  DisputeNotices,
+  SuspensionNotices,
   TeamWaitingNotices,
   PersonMergeFollowUp,
   ActivityReminders,
@@ -248,6 +252,8 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
     private readonly impactContributors: ClosureImpactContributors,
     private readonly pushDevices: PushDevicesService,
     private readonly competitionNotices: CompetitionNotices,
+    private readonly suspensionNotices: SuspensionNotices,
+    private readonly disputeNotices: DisputeNotices,
     private readonly teamWaitingNotices: TeamWaitingNotices,
     private readonly mergeFollowUp: PersonMergeFollowUp,
     private readonly waitingNotices: WaitingNotices,
@@ -453,6 +459,26 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       FieldEvents.resultReminderRequested.type,
       'communications.notify_result_reminder',
       (event, ctx) => this.competitionNotices.onResultReminderRequested(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-AT-013: who is kept from playing, and for how long, reaches the player and the captains.
+    this.registry.on<EventPayload<typeof MatchEvents.suspensionChanged>>(
+      MatchEvents.suspensionChanged.type,
+      'communications.notify_suspension',
+      (event, ctx) => this.suspensionNotices.onSuspensionChanged(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-RESULT-005: the captains hear that a dispute arrived, and what the league decided.
+    this.registry.on<EventPayload<typeof MatchEvents.disputeSubmitted>>(
+      MatchEvents.disputeSubmitted.type,
+      'communications.notify_dispute_submitted',
+      (event, ctx) => this.disputeNotices.onDisputeSubmitted(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof MatchEvents.disputeChanged>>(
+      MatchEvents.disputeChanged.type,
+      'communications.notify_dispute_decided',
+      (event, ctx) => this.disputeNotices.onDisputeChanged(ctx.trx, event),
       { failureOwner: 'league_manager' },
     );
     // SPK-COMP-006 (QA M-5, M-7): the captain and co-captains hear about a place offered to their

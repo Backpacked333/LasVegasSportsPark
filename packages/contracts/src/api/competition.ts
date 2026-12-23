@@ -1216,6 +1216,11 @@ export const FixtureResponseSchema = z
     /** Null while no answer is recorded; send it as `expectedRevision` when changing an answer. */
     revision: z.number().int().nullable(),
     respondedAt: Instant.nullable(),
+    /**
+     * True when a suspension keeps the person out of this game (SPK-AT-013): an answer is saved,
+     * and does not count as available. Absent otherwise. Never the reason.
+     */
+    suspended: z.boolean().optional(),
   })
   .openapi('FixtureResponse');
 export type FixtureResponse = z.infer<typeof FixtureResponseSchema>;
@@ -1285,6 +1290,11 @@ export const FixtureAvailabilityResponseSchema = z
     respondedAt: Instant.nullable(),
     note: z.string().nullable(),
     revision: Revision,
+    /**
+     * `suspended`: the answer is saved, but a suspension keeps the person out of this game, so the
+     * team does not count them as available (SPK-CAP-003, SPK-AT-013). Absent otherwise.
+     */
+    warning: z.enum(['suspended']).optional(),
   })
   .openapi('FixtureAvailabilityResponse');
 export type FixtureAvailabilityResponse = z.infer<typeof FixtureAvailabilityResponseSchema>;

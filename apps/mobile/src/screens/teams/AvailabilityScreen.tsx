@@ -56,6 +56,7 @@ import {
   type RsvpState,
 } from '../../features/teams/status';
 import { TeamFrame } from '../../features/teams/TeamFrame';
+import { suspendedAnswerNote } from '../../features/today/status';
 import { CommandError } from '../../ui/CommandError';
 import { AppHeader } from '../../ui/AppHeader';
 import { FieldValue } from '../../ui/Field';
@@ -129,6 +130,11 @@ function AnswerControl({
   return (
     <View style={styles.answer} testID={`answer-${fixtureId}-${name ? response.personId : 'me'}`}>
       <Text variant="body">{`${whose}: ${rsvpStatus(current).label}`}</Text>
+      {response.suspended ? (
+        <Text variant="caption" tone="muted">
+          {suspendedAnswerNote(name)}
+        </Text>
+      ) : null}
       <View style={buttonRowStyles.row}>
         {answers.map((state) => (
           <Button

@@ -11256,6 +11256,13 @@
           "noProvider": {
             "type": "integer",
             "minimum": 0
+          },
+          "noAddress": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "available": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11263,7 +11270,9 @@
           "reachable",
           "optedOut",
           "offByDefault",
-          "noProvider"
+          "noProvider",
+          "noAddress",
+          "available"
         ]
       },
       "AudienceCount": {
@@ -11281,6 +11290,10 @@
             "minimum": 0
           },
           "unreachable": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "noAccount": {
             "type": "integer",
             "minimum": 0
           },
@@ -11302,8 +11315,80 @@
           "category",
           "count",
           "unreachable",
+          "noAccount",
           "channels",
           "pendingDecisions"
+        ]
+      },
+      "NotSeenPerson": {
+        "type": "object",
+        "properties": {
+          "recipientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_account",
+              "not_opened",
+              "on_its_way"
+            ]
+          },
+          "phones": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "recipientId",
+          "personId",
+          "displayName",
+          "reason",
+          "phones"
+        ]
+      },
+      "NotSeenList": {
+        "type": "object",
+        "properties": {
+          "notificationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "worthACall": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotSeenPerson"
+            }
+          }
+        },
+        "required": [
+          "notificationId",
+          "worthACall",
+          "total",
+          "people"
         ]
       },
       "NotificationRecipient": {
@@ -20999,6 +21084,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "suspended": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -21228,6 +21316,12 @@
           "revision": {
             "type": "integer",
             "minimum": 1
+          },
+          "warning": {
+            "type": "string",
+            "enum": [
+              "suspended"
+            ]
           }
         },
         "required": [
@@ -22855,6 +22949,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "acceptedOfficials": {
+            "type": "integer"
           }
         },
         "required": [
@@ -22866,7 +22963,8 @@
           "minimumPlayersToStart",
           "suggestedForfeit",
           "reminderCount",
-          "lastReminderAt"
+          "lastReminderAt",
+          "acceptedOfficials"
         ]
       },
       "ResultsAwaiting": {
@@ -22951,6 +23049,9 @@
           },
           "recipientCount": {
             "type": "integer"
+          },
+          "officialCount": {
+            "type": "integer"
           }
         },
         "required": [
@@ -22959,7 +23060,8 @@
           "requestedBy",
           "message",
           "requestedAt",
-          "recipientCount"
+          "recipientCount",
+          "officialCount"
         ]
       },
       "Formation": {
@@ -26368,6 +26470,12 @@
                           "absent",
                           null
                         ]
+                      },
+                      "mayPlay": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -26376,7 +26484,8 @@
                       "jerseyNumber",
                       "playingStatus",
                       "roles",
-                      "attendance"
+                      "attendance",
+                      "mayPlay"
                     ]
                   }
                 },
@@ -29127,11 +29236,30 @@
             "items": {
               "$ref": "#/components/schemas/AdminFacilitySettings"
             }
+          },
+          "unsetSettings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "effect": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "effect"
+              ]
+            }
           }
         },
         "required": [
           "organization",
-          "facilities"
+          "facilities",
+          "unsetSettings"
         ]
       },
       "OrganizationProfile": {
@@ -35319,6 +35447,25 @@
           "participantPersonIds",
           "items",
           "overlaps"
+        ]
+      },
+      "SessionCancelPreview": {
+        "type": "object",
+        "properties": {
+          "participants": {
+            "type": "integer"
+          },
+          "people": {
+            "type": "integer"
+          },
+          "withoutAccount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "participants",
+          "people",
+          "withoutAccount"
         ]
       },
       "CareNoteKind": {
@@ -72281,6 +72428,101 @@
         ]
       }
     },
+    "/notifications/{id}/not-seen": {
+      "get": {
+        "summary": "People a sent notice has not reached yet, with a phone number for readers who may see it",
+        "description": "Implements SPK-COMMS-004, SPK-UX-006, SPK-IAM-003.",
+        "tags": [
+          "Communications"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSeenList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied or participant authority required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (stale revision, invalid transition, idempotency)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/inbox/{id}/read": {
       "post": {
         "summary": "Mark an in-app notice as read",
@@ -86243,7 +86485,7 @@
     },
     "/fixtures/{id}/result-reminders": {
       "post": {
-        "summary": "Remind the captains of both sides that the fixture’s result is missing (SPK-RESULT-001)",
+        "summary": "Remind the accepted officials to submit the fixture’s result, and the captains to send the score to the league office (SPK-RESULT-001)",
         "tags": [
           "Competition"
         ],
@@ -94357,6 +94599,79 @@
           },
           "409": {
             "description": "STALE_REVISION, or INVALID_TRANSITION when it is already in that state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offerings/{id}/sessions/{sessionId}/cancel-preview": {
+      "get": {
+        "summary": "How many people are told when this session is canceled (SPK-AT-009, SPK-COMMS-004)",
+        "tags": [
+          "Enrollment"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "sessionId",
+            "in": "path"
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts only: no name or contact detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCancelPreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
             "content": {
               "application/json": {
                 "schema": {

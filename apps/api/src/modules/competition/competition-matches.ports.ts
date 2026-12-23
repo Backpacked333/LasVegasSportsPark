@@ -20,6 +20,15 @@ export interface AssignmentCheckPort {
     trx?: Trx,
   ): Promise<boolean>;
   /**
+   * The accepted officials of each fixture (SPK-RESULT-001: they submit its result), for a
+   * reminder of a missing one. Optional: an implementation without it names nobody.
+   */
+  acceptedOfficials?(
+    organizationId: string,
+    fixtureIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Map<string, string[]>>;
+  /**
    * Workforce over catalog (S 4d, SPK-DISC-001, SPK-STAFF-002): a program session's facility, and
    * whether the person holds an accepted (or completed) coach assignment for it. Null when the
    * session is not a scheduled session of the offering.

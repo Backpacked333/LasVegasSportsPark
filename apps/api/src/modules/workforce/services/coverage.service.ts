@@ -398,6 +398,36 @@ export class CoverageService implements AssignmentCheckPort, AssignmentCoverageP
   }
 
   /**
+   * ASSIGNMENT_CHECK_PORT (competition): the people `isAcceptedOfficial` answers yes for, per
+   * fixture (SPK-RESULT-001: a missing result is asked of them).
+   */
+  async acceptedOfficials(
+    organizationId: string,
+    fixtureIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    if (fixtureIds.length === 0) return out;
+    const rows = await (trx ?? this.uow.reader())
+      .selectFrom('assignments as a')
+      .select(['a.target_id', 'a.person_id'])
+      .distinct()
+      .where('a.organization_id', '=', organizationId)
+      .where('a.target_type', '=', 'fixture')
+      .where('a.target_id', 'in', [...fixtureIds])
+      .where('a.kind', '=', 'official')
+      .where('a.status', 'in', [...COVERING_STATUSES])
+      .where(notOfRetiredRequirement('a'))
+      .orderBy('a.target_id')
+      .orderBy('a.person_id')
+      .execute();
+    for (const row of rows) {
+      out.set(row.target_id, [...(out.get(row.target_id) ?? []), row.person_id]);
+    }
+    return out;
+  }
+
+  /**
    * Readiness check `workforce.required_officials` (SPK-READY-001/003, SPK-STAFF-002). Each
    * requirement short of accepted people is a blocking issue (a warning when the requirement does
    * not demand acceptance); proposed and offered assignments are named but never counted.

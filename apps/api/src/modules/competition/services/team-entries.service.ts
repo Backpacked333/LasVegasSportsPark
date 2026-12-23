@@ -1400,6 +1400,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
         id,
         rosterSize,
         principal.personId,
+        row.scheduled_start ? new Date(row.scheduled_start) : null,
       );
       out.push({
         fixture: toFixture(row),
@@ -1420,6 +1421,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
     teamEntryId: string,
     rosterSize: number,
     personId: string | null,
+    startsAt: Date | null,
   ): Promise<{
     summary: AvailabilitySummary;
     mine: TeamEntryWorkspace['upcomingFixtures'][number]['myResponse'];
@@ -1431,10 +1433,20 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       .where('fixture_id', '=', fixtureId)
       .where('team_entry_id', '=', teamEntryId)
       .execute();
+    // SPK-AT-013: a suspended player counts as not available, whatever they answered.
+    const suspended = startsAt
+      ? await this.eligibility.suspendedFrom(
+          organizationId,
+          teamEntryId,
+          startsAt,
+          responses.filter((r) => r.state !== 'no_response').map((r) => r.person_id),
+        )
+      : new Set<string>();
     const summary = emptySummary();
     let mine: TeamEntryWorkspace['upcomingFixtures'][number]['myResponse'] = null;
     for (const r of responses) {
-      if (r.state === 'available') summary.available += 1;
+      if (suspended.has(r.person_id)) summary.unavailable += 1;
+      else if (r.state === 'available') summary.available += 1;
       else if (r.state === 'unavailable') summary.unavailable += 1;
       else if (r.state === 'tentative') summary.tentative += 1;
       if (personId && r.person_id === personId) mine = r.state;

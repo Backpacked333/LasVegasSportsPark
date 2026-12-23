@@ -269,6 +269,8 @@ export interface ActiveSuspension {
   /** e.g. 'competition', 'season', 'organization' */
   scope: string;
   until: string | null;
+  /** Games still to serve; null when the suspension is not a number of games. */
+  matchesLeft?: number | null;
 }
 
 export interface SuspensionScope {

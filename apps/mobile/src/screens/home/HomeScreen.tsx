@@ -56,6 +56,7 @@ import { calendarWindowQuery } from '../../features/today/calendar';
 import {
   entryPersonIds,
   groupOccurrences,
+  isCanceled,
   mergeEntries,
   nextEntry,
   occurrenceKey,
@@ -466,6 +467,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   const contextFor = (personId: string): string | null => {
     const upcoming = allEntries.find(
       (e) =>
+        !isCanceled(e) &&
         new Date(e.end).getTime() > now.getTime() &&
         entryPersonIds(e, teams.data).includes(personId),
     );
