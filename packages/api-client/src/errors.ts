@@ -221,8 +221,8 @@ export class ApiError extends Error {
   /**
    * Whether the next attempt of the same user intent must keep this intent's idempotency key.
    *
-   * The API stores every domain (4xx) answer under the key and replays it for the same key and
-   * payload (apps/api/src/kernel/http/idempotency.interceptor.ts). After such a definitive answer a
+   * The API stores every domain (4xx) answer but RATE_LIMITED under the key and replays it for the
+   * same key and payload (apps/api/src/kernel/http/idempotency.interceptor.ts). After such a definitive answer a
    * retry with the same key can only get the same refusal again, so the intent ends and the next
    * attempt gets a new key. The key is kept only while the outcome is not known: no response
    * (network, timeout), a retryable code (IDEMPOTENCY_IN_PROGRESS, INTEGRATION_UNAVAILABLE,

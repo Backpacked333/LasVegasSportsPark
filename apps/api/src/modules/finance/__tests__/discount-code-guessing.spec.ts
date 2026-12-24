@@ -53,7 +53,18 @@ describe('trying promo codes (§4.14, SPK-PAY-003)', () => {
       totalMinor: 9_000,
     });
 
+    // The app presses the same button again later, with the key of the refused try.
+    const again = () =>
+      t.http
+        .post('/v1/registration-quotes')
+        .set(guesser.header)
+        .set('Idempotency-Key', 'the-same-press')
+        .send({ basketId, discountCodes: [code] });
+    expect((await again()).status).toBe(429);
     t.clock.advance(10 * 60_000);
+    const answered = await again();
+    expect(answered.status, JSON.stringify(answered.body)).toBe(201);
+    expect(answered.body.totalMinor).toBe(9_000);
     const later = await basketFor(t, guesser, [place]);
     expect(await quoteFor(t, guesser, later.basketId, { discountCodes: [code] })).toMatchObject({
       totalMinor: 9_000,

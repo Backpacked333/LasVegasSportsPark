@@ -1,3 +1,4 @@
+import type { DomainError } from '@sportspark/contracts';
 import { pgConstraintName, pgErrorCode } from '@sportspark/db';
 
 /** The integrity violations a caller may turn into a domain outcome (§4.7). */
@@ -21,4 +22,23 @@ export function databaseConstraintOf(
   const code = pgErrorCode(error);
   if (!code || !CODES.includes(code)) return null;
   return { code: code as ConstraintViolationCode, constraint: pgConstraintName(error) ?? null };
+}
+
+/**
+ * What a write answers when it names a record the organization does not have (§4.10). The database
+ * refuses it (23503), and without this the caller only hears that something went wrong. `records`
+ * gives the answer for each foreign key that holds an id the caller sent; any other error passes
+ * unchanged. Used as `.execute().catch(unknownRecord({ ... }))`.
+ */
+export function unknownRecord(
+  records: Readonly<Record<string, () => DomainError>>,
+): (error: unknown) => never {
+  return (error) => {
+    const violation = databaseConstraintOf(error);
+    const answer =
+      violation?.code === '23503' && violation.constraint
+        ? records[violation.constraint]
+        : undefined;
+    throw answer ? answer() : error;
+  };
 }

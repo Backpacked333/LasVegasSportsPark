@@ -440,8 +440,14 @@ export class RelationshipsService {
     organizationId: string,
     input: EnsureAuthorityInput,
   ): Promise<EnsureAuthorityResult> {
-    if (input.kind !== 'self_managed' && input.actorPersonId === input.subjectPersonId) {
+    const samePerson = input.actorPersonId === input.subjectPersonId;
+    if (input.kind !== 'self_managed' && samePerson) {
       throw errors.validation('actorPersonId and subjectPersonId must differ.');
+    }
+    if (input.kind === 'self_managed' && !samePerson) {
+      throw errors.validation(
+        'With self_managed, actorPersonId and subjectPersonId are the same person.',
+      );
     }
     const now = this.clock.now();
     const effectiveFrom = input.effectiveFrom ?? now;

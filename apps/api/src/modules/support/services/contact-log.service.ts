@@ -21,6 +21,7 @@ import {
   listFacilityScope,
   snapshotActor,
   UnitOfWork,
+  unknownRecord,
   type Clock,
   type Trx,
 } from '../../../kernel';
@@ -158,7 +159,13 @@ export class ContactLogService {
           recorded_by_person_id: recorder,
           recorded_by: json(snapshotActor(principal)),
         })
-        .execute();
+        .execute()
+        .catch(
+          unknownRecord({
+            contact_log_entries_organization_id_facility_id_fkey: () =>
+              errors.notFound('facility', input.facilityId),
+          }),
+        );
       await this.audit.record(trx, {
         organizationId,
         actor: principal,

@@ -413,8 +413,8 @@ export class InboxService {
    * as recipient and as their own subject.
    *
    * One addressed to a staff role is part of that role: a sign-in that does not carry the role
-   * (its second step is missing, §4.14, DEC-091) is not served it. The membership itself is
-   * checked with the rest below.
+   * (its second step is missing, §4.14, DEC-091) is not served it. The recipient keeps the first
+   * role that reached them; for a notice to several roles, any of them they hold will do.
    */
   private async stillEntitled(
     principal: Principal,
@@ -423,26 +423,28 @@ export class InboxService {
     trx?: Trx,
   ): Promise<boolean> {
     if (!row.protected) return true;
-    if (
-      row.resolved_basis === 'staff_role' &&
-      !principal.staffRoles.some((role) => role === row.basis_detail)
-    ) {
-      return false;
-    }
     const audience = AudienceSchema.parse(row.audience);
     const merged = row.recipient_person_id !== readerPersonId ? row.recipient_person_id : null;
-    return this.resolver.isStillAuthorized(
-      organizationOf(principal),
-      {
-        personId: readerPersonId,
-        basis: row.resolved_basis,
-        basisDetail: row.basis_detail,
-        subjectPersonIds: row.subject_person_ids.map((s) => (s === merged ? readerPersonId : s)),
-        audience,
-      },
-      audience.facilityId,
-      trx,
-    );
+    const holds = (basisDetail: string | null): Promise<boolean> =>
+      this.resolver.isStillAuthorized(
+        organizationOf(principal),
+        {
+          personId: readerPersonId,
+          basis: row.resolved_basis,
+          basisDetail,
+          subjectPersonIds: row.subject_person_ids.map((s) => (s === merged ? readerPersonId : s)),
+          audience,
+        },
+        audience.facilityId,
+        trx,
+      );
+    if (row.resolved_basis !== 'staff_role') return holds(row.basis_detail);
+    for (const role of new Set([row.basis_detail, ...audience.staffRoles])) {
+      if (principal.staffRoles.some((carried) => carried === role) && (await holds(role))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Read and acknowledge act only on a notice the person may still be served (§4.10 not found). */

@@ -26,6 +26,7 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  unknownRecord,
   assertExpectedRevision,
   type Clock,
   type Trx,
@@ -360,7 +361,11 @@ export class ApplicationsService {
           },
         );
       }
-      throw error;
+      return unknownRecord({
+        applications_organization_id_payer_person_id_fkey: () => errors.protectedNotFound('person'),
+        applications_organization_id_team_entry_id_fkey: () =>
+          errors.protectedNotFound('team_entry'),
+      })(error);
     }
     await this.audit.record(trx, {
       organizationId,

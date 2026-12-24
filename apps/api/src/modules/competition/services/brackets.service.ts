@@ -21,6 +21,8 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  unknownRecord,
+  databaseConstraintOf,
   assertExpectedRevision,
   snapshotActor,
   type Clock,
@@ -301,7 +303,35 @@ export class BracketsService {
           created_by: json(snapshotActor(principal)),
         })
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirstOrThrow()
+        .catch((error: unknown) => {
+          const constraint = databaseConstraintOf(error)?.constraint;
+          if (constraint === 'bracket_nodes_slot_idx') {
+            throw errors.resourceConflict('This place in the bracket already has a game.', {
+              code: 'BRACKET_PLACE_TAKEN',
+              round: input.round,
+              slot: input.slot,
+            });
+          }
+          if (constraint === 'bracket_nodes_fixture_idx') {
+            throw errors.resourceConflict('The fixture already stands in the bracket.', {
+              code: 'FIXTURE_IN_BRACKET',
+              fixtureId: input.fixtureId,
+            });
+          }
+          throw error;
+        })
+        .catch(
+          // Each belongs to this season, or it is not known here.
+          unknownRecord({
+            bracket_nodes_organization_id_season_id_division_id_fkey: () =>
+              errors.notFound('division', input.divisionId),
+            bracket_nodes_organization_id_season_id_home_entry_id_fkey: () =>
+              errors.notFound('team_entry', input.homeEntryId),
+            bracket_nodes_organization_id_season_id_away_entry_id_fkey: () =>
+              errors.notFound('team_entry', input.awayEntryId),
+          }),
+        );
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
