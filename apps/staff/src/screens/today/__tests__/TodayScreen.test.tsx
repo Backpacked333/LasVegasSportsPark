@@ -544,6 +544,29 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
 });
 
 describe('S 1a Needs action, resolved in place', () => {
+  it('SPK-STAFF-003: a missing referee of a game on another day names the game and its day', async () => {
+    const item = uncoveredItem();
+    const later = {
+      ...item,
+      details: {
+        ...item.details,
+        targetTitle: 'Desert Foxes vs Lions',
+        startsAt: '2026-10-31T12:15:00.000Z',
+      },
+    };
+    render(
+      createTestApp({
+        routes: routes({
+          'GET /today': feed([later]),
+          'GET /events': { status: 200, body: { items: [], nextCursor: null } },
+        }) as never,
+      }).at('/today'),
+    );
+    const list = await needsAction();
+    expect(await list.findByText('No referee for Desert Foxes vs Lions')).toBeInTheDocument();
+    expect(list.getByText('Before Sat, Oct 31, 5:15 AM')).toBeInTheDocument();
+  });
+
   it('SPK-STAFF-003: a missing referee shows who declined and the ranked candidates', async () => {
     render(createTestApp({ routes: routes() as never }).at('/today'));
     const list = await needsAction();

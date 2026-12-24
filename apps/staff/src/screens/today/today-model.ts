@@ -77,6 +77,19 @@ export function shortTime(iso: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
+/** "7:00 PM" on the facility's day it is now, "Mon, Jan 11, 7:00 PM" on another one. */
+export function startWords(iso: string, now: Date, timeZone: string): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone,
+  });
+  const date = day.format(new Date(iso));
+  const time = shortTime(iso, timeZone);
+  return date === day.format(now) ? time : `${date}, ${time}`;
+}
+
 /**
  * The field board's time axis for a facility day: from 8 AM (or the first activity, if earlier)
  * to 8 PM (or the last end, if later), whole hours, in the facility's zone. Returned as instants.
