@@ -19,7 +19,6 @@ import { formatMoney, humanize } from '../../features/registration-finance/forma
 import { CHECKOUT_STATUS, PAYMENT_STATUS } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -111,8 +110,8 @@ function RecoveryActions({ checkout }: { checkout: Checkout }) {
             ]}
           />
           <p className="caption">
-            Compensation rules are pending a decision (owner: {PENDING.refundsCreditsCash.owner}). A
-            refund reserves the amount before it runs.
+            A refund goes back to the payment it came from. A credit stays with the family for
+            later.
           </p>
           <div className="rf-actions">
             <Button

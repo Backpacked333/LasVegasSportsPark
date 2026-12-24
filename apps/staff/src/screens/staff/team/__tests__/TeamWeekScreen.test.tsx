@@ -288,7 +288,9 @@ describe('S 5b staff shifts week', () => {
     expect(within(card).getByText(/Family thing Sunday/)).toBeInTheDocument();
     expect(await within(card).findByText(/Alex is free and qualified/)).toBeInTheDocument();
     expect(within(card).getByText(/Under 40 h this week/)).toBeInTheDocument();
-    expect(within(card).getByText(/Families are not told/)).toBeInTheDocument();
+    expect(
+      within(card).getByText('Tell the families yourself if the coach changes'),
+    ).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: 'Approve' }));
     await waitFor(() =>
       expect(app.fake.requests.some((r) => r.route === '/assignments/{id}/offer')).toBe(true),

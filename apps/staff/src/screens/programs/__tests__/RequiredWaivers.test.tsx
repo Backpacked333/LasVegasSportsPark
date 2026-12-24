@@ -14,6 +14,7 @@ import {
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const VERSION = '0192f1a0-0000-7000-8000-0000000006a1';
 
@@ -89,6 +90,7 @@ describe('SCR-S-14 requires waiver', () => {
     expect(
       within(panel).getByText(/Whether a missing waiver warns or blocks.*is what the approved/),
     ).toBeInTheDocument();
+    expectNothingUndecided(panel);
     const liability = await within(panel).findByRole('checkbox', {
       name: 'Liability waiver (version 4): a missing waiver warns',
     });

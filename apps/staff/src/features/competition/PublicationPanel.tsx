@@ -152,8 +152,7 @@ function Controls({ publication }: { publication: Publication }) {
           <span className="caption">
             {isPublic
               ? 'A season is shown publicly only when every division of it states a minimum age of 18 or more and no name suggests players under 18.'
-              : 'A competition is made public only when every division states a minimum age of 18 or more and no name suggests players under 18.'}{' '}
-            Proposed rule, waiting on a decision about public adult competitions.
+              : 'A competition is made public only when every division states a minimum age of 18 or more and no name suggests players under 18.'}
           </span>
           <ul className="list" aria-label="Why it cannot be public">
             {publication.blockers.map((blocker, index) => (

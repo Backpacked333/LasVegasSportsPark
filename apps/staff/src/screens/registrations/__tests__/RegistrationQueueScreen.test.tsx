@@ -581,7 +581,7 @@ describe('S 2c waitlist offers', () => {
       'href',
       'tel:+1 702 555 0101',
     );
-    expect(dialog).toHaveTextContent('Proposed: the call note is kept on this device only');
+    expect(dialog).toHaveTextContent('The call note is kept on this device only.');
     await user.click(within(dialog).getByRole('button', { name: 'Log the call' }));
     expect(row).toHaveTextContent(/Called/);
   });
@@ -635,7 +635,7 @@ describe('S 2c waitlist offers', () => {
     const toggle = screen.getByRole('switch', { name: 'Offer the next family by itself' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByText(/a general manager or system administrator sets it/)).toBeVisible();
+    expect(screen.getByText('A general manager or system administrator sets it.')).toBeVisible();
   });
 
   it('SPK-REG-013 (PA-19): an offer at its limit and a switched-off rule both leave Extend disabled and say why', async () => {
@@ -673,10 +673,10 @@ describe('S 2c waitlist offers', () => {
     );
     await second.user.click(await screen.findByRole('button', { name: 'Extend' }));
     const offMenu = screen.getByRole('menu', { name: 'Extend the offer' });
-    await waitFor(() => expect(offMenu).toHaveTextContent('Proposed · turned off'));
+    await waitFor(() => expect(offMenu).toHaveTextContent('More time is turned off'));
     expect(within(offMenu).getByRole('menuitem', { name: '+24 h' })).toBeDisabled();
     expect(posts(second.app, '/waitlist-offers/{id}/extend')).toHaveLength(0);
-    expect(screen.getByText(/changing it is turned off/)).toBeVisible();
+    expect(screen.getByText(/Changing it is turned off/)).toBeVisible();
   });
 
   it('SPK-REG-013 (PA-19): a general manager turns offering by itself off with a reason; the switch shows the stored rule', async () => {

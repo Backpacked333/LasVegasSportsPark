@@ -6,6 +6,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../../testing/test-app';
+import { expectNothingUndecided } from '../../../../testing/decisions';
 
 const CASE = '0192f1a0-0000-7000-8000-00000000ca5e';
 const ENROLLMENT = '0192f1a0-0000-7000-8000-00000000e001';
@@ -174,8 +175,9 @@ describe('S 4b refund request', () => {
     expect(screen.getByText('−$11.60')).toBeInTheDocument();
     expect(screen.getByText(/full refund until Dec 8/)).toBeInTheDocument();
     expect(await screen.findByText(/Ava Kim is next/)).toBeInTheDocument();
-    // The credit bonus has no policy: proposed, never added.
-    expect(screen.getByText(/bonus proposed/)).toBeInTheDocument();
+    // A credit is the amount worked out: no bonus is shown that nobody would get.
+    expect(screen.queryByText(/bonus/)).toBeNull();
+    expectNothingUndecided();
 
     await user.click(await screen.findByRole('button', { name: 'Refund $104.40' }));
     expect(await screen.findByText(/Refund of \$104.40 sent to the card/)).toBeInTheDocument();
@@ -236,11 +238,11 @@ describe('S 4b refund request', () => {
     expect(app.fake.requests.filter((r) => r.method === 'POST')).toEqual([]);
   });
 
-  it('S 4b: over $200 needs a manager (proposed threshold), and a role without finance.refund is told to ask one', async () => {
+  it('S 4b: over $200 needs a manager, and a role without finance.refund is told to ask one', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes: routes({ refundMinor: 25_000 }) });
     render(app.at(`/finance/refund-requests/${CASE}`));
-    expect(await screen.findByText('Over $200 needs a manager (proposed rule).')).toBeVisible();
+    expect(await screen.findByText('Over $200 needs a manager.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Refund $250.00' })).toBeDisabled();
     await user.click(screen.getByRole('radio', { name: /Family credit/ }));
     expect(screen.getByRole('button', { name: 'Credit $250.00' })).toBeDisabled();

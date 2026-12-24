@@ -2,7 +2,7 @@
  * Staff sign-in (§4.13, §4.14 MFA for privileged staff). A build that names an identity provider
  * (`VITE_AUTH_ISSUER`, `VITE_AUTH_CLIENT_ID`) offers managed sign-in (`ManagedSignInPanel`). Which
  * provider that is remains DEC-018 (Technical lead/account owners), so a build that names none
- * shows the pending state. Development builds also offer the development sign-in, which
+ * says that sign-in is not connected. Development builds also offer the development sign-in, which
  * production bundles do not contain.
  *
  * The page around the card is `SignInFrame`, shared with the return page (`SignInCallbackScreen`).
@@ -46,10 +46,10 @@ export function SignInScreen() {
         </Suspense>
       ) : managedSignIn ? null : (
         <StateView
-          variant="pending-decision"
-          subject="Staff sign-in"
+          variant="not-set-up"
+          title="Staff sign-in is not connected"
+          today="Nobody can sign in on this site yet. Ask whoever runs the system to connect it."
           decisions={['DEC-018']}
-          owner="Technical lead/account owners"
         />
       )}
       {managedSignIn && !DemoRolePicker ? (

@@ -41,7 +41,6 @@ import {
   CommandError,
   CommandSuccess,
   InsightQueryBoundary,
-  PendingNote,
   detailCodeOf,
 } from '../../features/insight-admin/feedback';
 import { RadioGroup, SelectField, TextField } from '../../features/insight-admin/fields';
@@ -49,7 +48,6 @@ import { formatInstant, localDateOf } from '../../features/insight-admin/format'
 import {
   ALL_REPORTS,
   badgeOptions,
-  DECISIONS,
   EXPORT_BADGES,
   POINT_IN_TIME_LABELS,
   reportTitle,
@@ -60,6 +58,7 @@ import { Button } from '../../ui/Button';
 import { SecretWithheldNotice } from '../../ui/CommandOutcome';
 import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { StateView } from '../../ui/StateView';
 import { actionLabel, withoutCodes } from '../../ui/codes';
 
 import { PageHeader } from '../../ui/Page';
@@ -161,14 +160,12 @@ function ExportForm({
       </Button>
       {!online ? <p className="caption">Exports need a connection.</p> : null}
       {detailCodeOf(create.error) === 'EXPORT_LIFETIME_UNCONFIGURED' ? (
-        <PendingNote
-          decisions={DECISIONS.exportRetention.ids}
-          owner={DECISIONS.exportRetention.owner}
-        >
-          <span data-setting="REPORTING_EXPORT_LIFETIME_MINUTES">
-            No export can be made yet: how long an export stays downloadable is not configured.
-          </span>
-        </PendingNote>
+        <StateView
+          variant="not-set-up"
+          title="Exports are not set up"
+          today="Read the figures on the report itself. Ask whoever runs the system to set how long an export can be downloaded; exports work from then on."
+          decisions={['DEC-060']}
+        />
       ) : withheld && create.error ? (
         <SecretWithheldNotice
           error={create.error}

@@ -1,7 +1,7 @@
 /**
- * What a rendered screen asked the API for: every path in order, with record ids as `{id}`. A
- * request the test has no answer for is named too. `FakeRequest.route` is null for one of those, so
- * "this route is not among the requests" would hold even when the screen did ask.
+ * What a rendered screen asked the API for: every path in order, with record ids as `{id}`, whether
+ * or not the test had an answer for it. (`FakeRequest.route` names one request by the API's own
+ * template, `answered` says whether the test answered it.)
  */
 import type { FakeFetch } from '@sportspark/api-client/testing';
 

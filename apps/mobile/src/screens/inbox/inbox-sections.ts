@@ -29,11 +29,21 @@ const CHANGE_KINDS: ReadonlySet<string> = new Set([
 ]);
 const RESULT_KINDS: ReadonlySet<string> = new Set(['result_published', 'result_reminder']);
 
-/** Whether a notice belongs to a segment: To do asks for something; Changes; Results. */
-export function inTab(item: InboxItem, tab: InboxTab, now: Date): boolean {
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Whether a notice belongs to a segment: To do asks for something; Changes; Results. `settled`
+ * are the notices whose matter is done (`useSettledNotices`): they leave To do, as on Home.
+ */
+export function inTab(
+  item: InboxItem,
+  tab: InboxTab,
+  now: Date,
+  settled: ReadonlySet<string> = NONE,
+): boolean {
   switch (tab) {
     case 'todo':
-      return needsAction(item, now);
+      return needsAction(item, now) && !settled.has(item.attemptId);
     case 'changes':
       return CHANGE_KINDS.has(item.kind);
     case 'results':
@@ -104,10 +114,11 @@ export function inboxSections(
   tab: InboxTab,
   now: Date,
   zone: string,
+  settled: ReadonlySet<string> = NONE,
 ): InboxDay[] {
   const days = new Map<string, InboxDay>();
   for (const item of items) {
-    if (!inTab(item, tab, now)) continue;
+    if (!inTab(item, tab, now, settled)) continue;
     const at = noticeTime(item);
     const title = dayTitle(at, now, zone);
     const key = title;

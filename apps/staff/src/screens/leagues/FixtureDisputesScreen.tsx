@@ -18,7 +18,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import { SelectField, TextAreaField } from '../../features/competition/fields';
 import { formatInstant } from '../../features/competition/format';
 import {
@@ -29,7 +29,6 @@ import {
 } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
 import { EntryName, useSeasonEntries, type EntryNames } from '../../features/competition/names';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
@@ -381,7 +380,6 @@ export function FixtureDisputesScreen() {
       <p>
         <Link to={`/leagues/fixtures/${fixtureId}`}>Back to the fixture</Link>
       </p>
-      <PendingNote decision={PENDING.discipline} />
       <QueryBoundary
         query={disputes}
         label="disputes"

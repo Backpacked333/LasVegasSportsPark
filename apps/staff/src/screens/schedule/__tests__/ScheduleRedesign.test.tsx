@@ -312,10 +312,8 @@ describe('S 1b day timeline', () => {
     });
     render(app.at('/schedule/calendar'));
     const more = await screen.findByRole('navigation', { name: 'Schedule sections' });
-    expect(within(more).getByRole('link', { name: 'Rentals' })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(within(more).queryByRole('link', { name: 'Drafts and publication' })).toBeNull(),
-    );
+    expect(await within(more).findByRole('link', { name: 'Rentals' })).toBeInTheDocument();
+    expect(within(more).queryByRole('link', { name: 'Drafts and publication' })).toBeNull();
   });
 
   it('INTERACTIONS 1b row 2: a free gap opens New booking with the space and the whole gap', async () => {
@@ -798,6 +796,7 @@ describe('S 2b Find a free slot and S 5a New booking', () => {
       'href',
       '/registrations/assisted/basket-1',
     );
-    expect(within(drawer).getByRole('button', { name: /Text a pay link/ })).toBeDisabled();
+    // Nothing sends a pay link by text, so it is not offered.
+    expect(within(drawer).queryByRole('button', { name: /Text a pay link/ })).toBeNull();
   });
 });

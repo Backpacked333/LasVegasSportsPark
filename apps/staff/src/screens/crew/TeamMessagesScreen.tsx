@@ -16,8 +16,8 @@
  *   "Message withdrawn".
  * - Capability `coach_messaging` off: the turned-off state, with what was already written still
  *   readable and nothing to send.
- * - "Text them" (an SMS for families who have not opened the app) is a **Pending decision**
- *   (DEC-020, DEC-062) and stays disabled with that tag. Polls are not built.
+ * - No text message (SMS) is offered (DEC-020, DEC-062) and no poll is built; the note under the
+ *   composer says to call whoever must know today.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -34,7 +34,7 @@ import { Skeleton, SkeletonGroup } from '../../ui/Skeleton';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { captainedEntries, type FixtureDetail, type MyTeamEntry } from './coach-model';
-import { clockOf, CrewHero, dayLabelOf, ProposedTag } from './crew-ui';
+import { clockOf, CrewHero, dayLabelOf } from './crew-ui';
 import './crew.css';
 
 type MessageThread = Schema<'MessageThread'>;
@@ -43,7 +43,6 @@ type ThreadReply = Schema<'ThreadReply'>;
 type EventCard = Schema<'ThreadEventCard'>;
 
 export const COACH_MESSAGING = 'coach_messaging' as const;
-export const TEXT_THEM_DECISIONS = 'DEC-020, DEC-062';
 
 /** The reads a message, a read mark or a withdrawal changes. */
 const MESSAGE_READS: readonly (readonly unknown[])[] = [
@@ -183,7 +182,6 @@ function Conversation({
   const now = useNow(30_000);
   const inputId = useId();
   const reasonId = useId();
-  const pendingId = useId();
   const titleId = useId();
   const kind = thread?.kind ?? 'team';
   const teamEntryId = thread?.contextId ?? team?.teamEntry.id ?? '';
@@ -401,9 +399,6 @@ function Conversation({
             </label>
           ) : null}
           <div className="composer-tools">
-            <Button variant="secondary" disabled aria-describedby={pendingId}>
-              <Icon name="sms" size={18} /> Text them
-            </Button>
             <Button
               busy={post.isProcessing || open.isProcessing}
               disabled={!text || tooLong || !online || !canPost}
@@ -430,9 +425,7 @@ function Conversation({
             />
           ) : null}
           <p className="crew-note">
-            <ProposedTag id={pendingId} label="Pending decision" decisions={TEXT_THEM_DECISIONS} />{' '}
-            Text them (an SMS to families who have not opened the app) waits for the messaging
-            decisions. Messages here reach families in the app and its inbox.
+            Families read this in the app. Call anyone who must know today and has not opened it.
           </p>
         </section>
       ) : null}

@@ -675,7 +675,6 @@ function AssistantSwitchedOff() {
         variant="turned-off"
         subject={presentation.label}
         decisions={presentation.decisions}
-        owner={presentation.owner}
         stillAvailable="Recommendations already proposed stay listed and can still be rejected; an apply whose outcome is unknown can still be reconciled."
       />
     </div>

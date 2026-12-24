@@ -20,7 +20,7 @@ import {
   createTestApp,
   facilityDirectoryOf,
 } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const COACH = '0192f1a0-0000-7000-8000-000000000002';
 
@@ -97,7 +97,7 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     const list = await screen.findByRole('list', { name: 'Qualification evidence' });
     expect(within(list).getByText('Awaiting verification')).toBeInTheDocument();
     expect(within(list).getByText(/Certificate 8812/)).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-011');
+    expectNothingUndecided();
     await user.click(
       await within(list).findByRole('button', { name: 'Verify Referee grade 8 for Jordan Lee' }),
     );

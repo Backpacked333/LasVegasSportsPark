@@ -113,11 +113,6 @@
   color: var(--ink);
   box-shadow: var(--shadow-chip);
 }
-.rr-proposed {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--tone-pending);
-}
 .rr-waitlist {
   display: flex;
   align-items: center;

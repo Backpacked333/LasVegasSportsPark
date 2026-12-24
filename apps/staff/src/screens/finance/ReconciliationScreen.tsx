@@ -34,7 +34,6 @@ import {
   TENDER_KIND,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import {
@@ -44,7 +43,6 @@ import {
 } from '../../features/registration-finance/sameRequest';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
@@ -486,15 +484,9 @@ export function ReconciliationScreen() {
       )}
       <DeskCount />
       <RecordSettlement />
-      <StateView
-        variant="pending-decision"
-        subject={PENDING.accounting.subject}
-        decisions={PENDING.accounting.ids}
-        owner={PENDING.accounting.owner}
-      />
       <p className="caption">
-        Export batches to an accounting system are a conditional screen (in the Finance navigation),
-        used only when the organization turns that capability on.
+        For your books, copy the figures from this report. Export batches for an accounting system
+        are under Accounting export batches, once that is turned on.
       </p>
     </section>
   );

@@ -55,14 +55,14 @@ afterEach(() => {
 });
 
 describe('managed staff sign-in screens (§4.13, §4.14, DEC-018, SPK-UX-008)', () => {
-  it('a build that names a provider offers managed sign-in, not the pending decision, and returns to the page first asked for', async () => {
+  it('a build that names a provider offers managed sign-in, not the setup notice, and returns to the page first asked for', async () => {
     const service = managed();
     const app = createTestApp({ session: null, managedSignIn: service });
     render(app.at('/finance'));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Continue to sign-in' }));
     expect(service.start).toHaveBeenCalledWith('/finance');
-    expect(screen.queryByTestId('state-pending-decision')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('state-not-set-up')).not.toBeInTheDocument();
   });
 
   it('a build that names no provider still says sign-in is pending', async () => {

@@ -25,7 +25,7 @@ import {
   duplicateSide,
   person,
 } from './fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
 const DETAIL = `/people/duplicates/${CANDIDATE_ID}`;
@@ -85,7 +85,7 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
       status: 'open',
       limit: '25',
     });
-    expectDecisions(document.body, 'DEC-014', 'DEC-067', 'DEC-068');
+    expectNothingUndecided();
   });
 
   it('filters by status through the API and pages with its cursor; says when there are none', async () => {
@@ -143,7 +143,9 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
     await user.click(within(form).getByRole('button', { name: 'Flag for review' }));
     expect(within(form).getByText('Choose two different records.')).toBeInTheDocument();
     expect(within(form).getByText('Give at least one reason, one per line.')).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/duplicate-candidates')).toBe(false);
+    expect(
+      app.fake.requests.some((r) => r.method === 'POST' && r.route === '/duplicate-candidates'),
+    ).toBe(false);
   });
 
   it('flags a pair, leaves the score to the API and opens the candidate it returns', async () => {
@@ -162,7 +164,9 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
     await user.type(within(form).getByLabelText(/Why they may be the same person/), 'Same name');
     await user.click(within(form).getByRole('button', { name: 'Flag for review' }));
     expect(await screen.findByRole('region', { name: 'Candidate' })).toBeInTheDocument();
-    const flag = app.fake.requests.find((r) => r.route === '/duplicate-candidates');
+    const flag = app.fake.requests.find(
+      (r) => r.method === 'POST' && r.route === '/duplicate-candidates',
+    );
     expect(flag?.body).toEqual({
       personAId: PERSON_ID,
       personBId: OTHER_ID,

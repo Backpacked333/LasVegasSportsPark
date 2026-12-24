@@ -1260,16 +1260,19 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
     expect(screen.queryByRole('button', { name: 'More for Blake Rivera' })).toBeNull();
   });
 
-  it('with the switch off "Mark not coming" stays proposed and disabled', async () => {
+  it('with the switch off "Mark not coming" is not offered', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ now: DESK_NOW, routes: expectedRoutes({ enabled: false }) });
     render(app.at('/arrival'));
     const list = await screen.findByRole('list', { name: 'Still expected' });
     await within(list).findByText('Alex Rivera');
     await user.click(within(list).getByRole('button', { name: 'More for Alex Rivera' }));
-    const item = screen.getByRole('button', { name: /Mark not coming/ });
-    expect(item).toBeDisabled();
-    expect(item).toHaveTextContent('◷ Proposed');
+    // The menu is open, and offers what the desk can do.
+    expect(screen.getByRole('button', { name: 'More for Alex Rivera' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: /Mark not coming/ })).toBeNull();
     expect(app.fake.requests.filter((r) => r.route === '/expected-absences')).toHaveLength(0);
   });
 

@@ -11,6 +11,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   CREDIT_ID,
@@ -513,7 +514,7 @@ describe('SCR-S-37 CreditsScreen', () => {
       .getAllByRole('listitem')
       .filter((li) => li.parentElement === list);
     expect(within(pending!).getByText('pending approval')).toBeInTheDocument();
-    expect(within(pending!).getByText('No date set (expiry rules pending)')).toBeInTheDocument();
+    expect(within(pending!).getByText('No end date')).toBeInTheDocument();
     expect(within(pending!).getByText(/overpayment/)).toBeInTheDocument();
     expect(
       within(active!).getByRole('link', { name: /Credit \$4\.00 remaining of \$10\.00/ }),
@@ -570,9 +571,7 @@ describe('SCR-S-37 CreditsScreen', () => {
       reason: 'Field closure',
       expiresAt: '2027-07-01T00:00:00.000Z',
     });
-    expect(
-      screen.getByText(/Credit expiry and permitted uses are pending a decision/),
-    ).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
+    expectNothingUndecided();
   });
 
   it('shows a credit the viewer may not see as not available', async () => {

@@ -876,3 +876,49 @@ describe('SCR-S-20 account and claims', () => {
     expect(askedFor(app.fake)).not.toContain('/people/{id}/authority');
   });
 });
+
+describe('SCR-S-20 for a role without the customer timeline (SPK-UX-005, §4.14)', () => {
+  const person20 = { status: 200, body: person() };
+
+  it('league staff: the enrollments are read, the timeline and the attendance are not asked for', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_person', 'enrollment.read_enrollment'],
+        }),
+        'GET /people/{id}': person20,
+        'GET /enrollments': { status: 200, body: { items: [], nextCursor: null } },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const card = await screen.findByRole('region', { name: 'Activities' });
+    expect(
+      await within(card).findByText('Not enrolled in any program or league.'),
+    ).toBeInTheDocument();
+    const routes = app.fake.requests.map((r) => r.route);
+    expect(routes).toContain('/enrollments');
+    expect(routes).not.toContain('/customers/{personId}/timeline');
+    expect(routes).not.toContain('/participants/{personId}/activities');
+    expect(screen.queryByRole('region', { name: 'Customer timeline' })).toBeNull();
+  });
+
+  it('finance staff: the money summary stands alone, and nothing the role may not read is sent', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_person_money'] }),
+        'GET /people/{id}': person20,
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const card = await screen.findByRole('region', { name: 'Activities' });
+    expect(
+      await within(card).findByText('Activities are not available to you.'),
+    ).toBeInTheDocument();
+    const money = screen.getByRole('region', { name: 'Money' });
+    expect(within(money).queryByText(/timeline|Loading money entries/)).toBeNull();
+    const routes = app.fake.requests.map((r) => r.route);
+    expect(routes).not.toContain('/customers/{personId}/timeline');
+    expect(routes).not.toContain('/participants/{personId}/activities');
+    expect(routes).not.toContain('/enrollments');
+  });
+});

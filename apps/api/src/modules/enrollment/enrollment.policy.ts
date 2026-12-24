@@ -62,6 +62,10 @@ export interface DeskReservationPolicy {
   minimumMinutes: number;
   /** The most places one account has reserved and not paid at once. */
   maxPlacesPerAccount: number;
+  /** The family is reminded once, this long before the deadline; 0 sends no reminder. */
+  reminderHoursBefore: number;
+  /** The same when the whole reservation is shorter than that. */
+  shortReminderHoursBefore: number;
 }
 
 export const ENROLLMENT_POLICY = Symbol('ENROLLMENT_POLICY');
@@ -83,6 +87,8 @@ export const DEFAULT_ENROLLMENT_POLICY: EnrollmentPolicy = {
     releaseHoursBeforeFirstSession: 24,
     minimumMinutes: 60,
     maxPlacesPerAccount: 4,
+    reminderHoursBefore: 24,
+    shortReminderHoursBefore: 3,
   },
 };
 
@@ -100,6 +106,9 @@ export function enrollmentPolicyWith(settings: EnrollmentSettingsValue): Enrollm
         settings.DESK_RELEASE_HOURS_BEFORE_SESSION ?? desk.releaseHoursBeforeFirstSession,
       minimumMinutes: settings.DESK_MINIMUM_MINUTES ?? desk.minimumMinutes,
       maxPlacesPerAccount: settings.DESK_MAX_PLACES ?? desk.maxPlacesPerAccount,
+      reminderHoursBefore: settings.DESK_REMINDER_HOURS_BEFORE ?? desk.reminderHoursBefore,
+      shortReminderHoursBefore:
+        settings.DESK_SHORT_REMINDER_HOURS_BEFORE ?? desk.shortReminderHoursBefore,
     },
   };
 }

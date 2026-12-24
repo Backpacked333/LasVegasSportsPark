@@ -31,25 +31,6 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.team-add {
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--track);
-  color: var(--muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.team-proposed {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--tone-pending);
-}
 .team-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;

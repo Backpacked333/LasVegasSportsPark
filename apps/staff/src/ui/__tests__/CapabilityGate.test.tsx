@@ -41,7 +41,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     expect(screen.queryByTestId('state-turned-off')).toBeNull();
   });
 
-  it('shows "turned off" naming DEC-016 and the capability decision while the switch is off (the default)', async () => {
+  it('SPK-UX-010: shows "turned off" and who turns it on, with the decisions on the element, while the switch is off (the default)', async () => {
     const app = createTestApp();
     render(
       <CapabilityGate capability="rentals">
@@ -53,7 +53,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     expect(state).toHaveAttribute('aria-live', 'polite');
     expect(state).toHaveTextContent('Rentals turned off');
     expect(state).toHaveTextContent(
-      'This is turned off for this organization. Whether it is used is decided by the product owner; a system administrator turns it on in Capability switches once it is decided. Everything else works without it.',
+      'This is turned off for your park. A system administrator can turn it on in Capability switches. Everything else works without it.',
     );
     // The decisions stay on the element, never in the words (tour issue 4-4).
     expectDecisions(state, 'DEC-016', 'DEC-076');

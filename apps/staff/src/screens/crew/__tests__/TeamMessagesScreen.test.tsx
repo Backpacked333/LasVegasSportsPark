@@ -8,7 +8,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
 const ME = '0192f1a0-0000-7000-8000-0000000000dd';
@@ -219,14 +219,13 @@ describe('Coach · Messages (SPK-COMMS-010, proposed)', () => {
     expect(sent?.headers['idempotency-key']).toBeTruthy();
   });
 
-  it('"Text them" stays a pending decision (DEC-020, DEC-062): disabled, and it says so', async () => {
+  it('SPK-UX-010: no "Text them" button that cannot work; the screen says families read this in the app', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/workspace/messages'));
     await userEvent.click(await screen.findByRole('button', { name: /Dana Sample · about/ }));
-    const text = await screen.findByRole('button', { name: /Text them/ });
-    expect(text).toBeDisabled();
-    expect(text).toHaveAccessibleDescription(/Pending decision/);
-    expectDecisions(document.body, 'DEC-020', 'DEC-062');
+    expect(await screen.findByText(/Families read this in the app\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Text them/ })).toBeNull();
+    expectNothingUndecided();
     expect(screen.queryByRole('button', { name: /Poll/ })).toBeNull();
   });
 

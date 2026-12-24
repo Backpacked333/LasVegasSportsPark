@@ -244,12 +244,10 @@ export function ImpactParties({ impact }: { impact: ClosureImpact }) {
         </ul>
       )}
       {impact.obligations.length > 0 ? (
-        <StateView
-          variant="pending-decision"
-          subject="A financial adjustment for these obligations"
-          decisions={['POL-041', 'DEC-009']}
-          owner="Operations; Finance"
-        />
+        <p className="caption">
+          Closing does not change these amounts. Cancel the place or the booking, or refund its
+          payment, once you know what happens to the event.
+        </p>
       ) : null}
       <h6>Messages not yet sent</h6>
       {impact.messages.length === 0 ? (

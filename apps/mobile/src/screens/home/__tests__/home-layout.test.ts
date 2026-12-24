@@ -22,6 +22,22 @@ describe('"To do" row verbs (SPK-UX-003, PA-11)', () => {
     }
   });
 
+  it('SPK-PAY-012: a share no longer needed, and a place paid at the front desk, never say "Pay"', () => {
+    expect(noticeVerb({ kind: 'payment_attention', detailsAfter: { nothingToPay: true } })).toBe(
+      'View',
+    );
+    expect(
+      noticeVerb({
+        kind: 'payment_attention',
+        subject: { type: 'desk_reservation', id: 'r1' },
+        detailsAfter: { basketId: 'b1' },
+      }),
+    ).toBe('View');
+    expect(
+      noticeVerb({ kind: 'payment_attention', subject: { type: 'obligation', id: 'o1' } }),
+    ).toBe('Pay');
+  });
+
   it.each([
     ['payment', 'Pay'],
     ['forms', 'Sign form'],

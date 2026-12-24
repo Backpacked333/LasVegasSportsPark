@@ -15,15 +15,13 @@ import { useApiPages } from '../../../api/useApiPages';
 import { useApp } from '../../../providers/AppProviders';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
-import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
-import type { PackageGScreen } from '../registry';
 import { DefinitionView } from '../participation/DefinitionView';
 import { formatMoney } from '../participation/format';
 import { BookingTermsView } from './BookingTermsView';
 import { KIND_WORDS, type BookingKind } from './labels';
 
-export function BookingOfferings({ kind, meta }: { kind: BookingKind; meta: PackageGScreen }) {
+export function BookingOfferings({ kind }: { kind: BookingKind }) {
   const { facilityId } = useApp();
   const words = KIND_WORDS[kind];
   const pages = useApiPages({
@@ -39,14 +37,6 @@ export function BookingOfferings({ kind, meta }: { kind: BookingKind; meta: Pack
         Read-only: terms and definitions are set up with the offering in Programs and camps, and
         booking terms are approved by the finance operator.
       </p>
-      {meta.pending ? (
-        <StateView
-          variant="pending-decision"
-          subject={meta.pending.subject}
-          decisions={[...meta.pending.decisions]}
-          owner={meta.pending.owner}
-        />
-      ) : null}
       <QueryBoundary
         query={pages}
         label={`${words.one} offerings`}

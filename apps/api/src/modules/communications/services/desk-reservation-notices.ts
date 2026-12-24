@@ -11,10 +11,12 @@ import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
 // Types only: enrollment imports this module, so its events are named by type below.
 import type { EnrollmentEvents } from '../../enrollment/enrollment.events';
 import { noticeTitle, uniqueStrings } from '../communications.shared';
+import { DESK_RESERVATION_STATE_PORT, type DeskReservationStatePort } from '../ports';
 import { formatInstant } from './competition-notices';
 import { NotificationsService } from './notifications.service';
 
 type Reserved = EventPayload<typeof EnrollmentEvents.deskReserved>;
+type DueSoon = EventPayload<typeof EnrollmentEvents.deskPaymentDueSoon>;
 type Ended = EventPayload<typeof EnrollmentEvents.deskReservationEnded>;
 
 /** The actor communications composes these notices as (an audit label, no authority). */
@@ -28,6 +30,9 @@ const ACTOR = 'communications.desk_reservation_notices';
  *
  * - `communications.notify_desk_reserved`: the code, where to pay and until when, in the
  *   facility's own time (SPK-SCHED-008).
+ * - `communications.notify_desk_payment_due_soon`: once before the deadline, only while the place
+ *   is still unpaid (enrollment decides, when the timer runs and again when this is written;
+ *   SPK-REG-006).
  * - `communications.notify_desk_reservation_ended`: the place was released because the deadline
  *   passed, or by staff. A family that gave the place up itself is not told what it just did, and
  *   a paid registration has its own confirmation (enrollment's `registration_outcome` notice).
@@ -39,14 +44,21 @@ export class DeskReservationNotices {
     private readonly notifications: NotificationsService,
     private readonly facilities: FacilityDirectory,
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
+    @Inject(DESK_RESERVATION_STATE_PORT) private readonly reservations: DeskReservationStatePort,
   ) {}
 
-  /** Subscribes both notices; the module calls it once at start. */
+  /** Subscribes the notices; the module calls it once at start. */
   register(registry: EventHandlerRegistry): void {
     registry.on<Reserved>(
       'enrollment.desk_reserved',
       'communications.notify_desk_reserved',
       (event, ctx) => this.onReserved(ctx.trx, event),
+      { failureOwner: 'front_desk' },
+    );
+    registry.on<DueSoon>(
+      'enrollment.desk_payment_due_soon',
+      'communications.notify_desk_payment_due_soon',
+      (event, ctx) => this.onDueSoon(ctx.trx, event),
       { failureOwner: 'front_desk' },
     );
     registry.on<Ended>(
@@ -58,19 +70,50 @@ export class DeskReservationNotices {
   }
 
   async onReserved(trx: Trx, event: DomainEvent<Reserved>): Promise<void> {
+    await this.askToPay(
+      trx,
+      event,
+      'Reserved: ',
+      ({ what, place, by, code }) =>
+        `Pay at the front desk${place} by ${by} to keep the place in ${what}. Your code is ${code}. If it is not paid by then, the place is released.`,
+    );
+  }
+
+  /** SPK-REG-006: the one reminder before the deadline. */
+  async onDueSoon(trx: Trx, event: DomainEvent<DueSoon>): Promise<void> {
+    const { organizationId, payload } = event;
+    if (!(await this.reservations.isWaiting(trx, organizationId, payload.reservationId))) return;
+    await this.askToPay(
+      trx,
+      event,
+      'Not paid yet: ',
+      ({ what, place, by, code }) =>
+        `Your place in ${what} is kept until ${by}. Pay at the front desk${place} with the code ${code}. After that the place is released.`,
+    );
+  }
+
+  private async askToPay(
+    trx: Trx,
+    event: DomainEvent<Reserved | DueSoon>,
+    title: string,
+    body: (words: { what: string; place: string; by: string; code: string }) => string,
+  ): Promise<void> {
     const payload = event.payload;
     if (await this.alreadyComposed(trx, event)) return;
     const { what, place, zone } = await this.facts(trx, event.organizationId, payload);
-    const by = formatInstant(payload.payBy, zone);
-    const code = `${payload.code.slice(0, 3)}-${payload.code.slice(3)}`;
     await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
       kind: 'payment_attention',
       category: 'operational',
       facilityId: payload.facilityId,
       subject: { type: 'desk_reservation', id: payload.reservationId },
       audience: { subjectPersonIds: this.subjects(payload) },
-      title: noticeTitle('Reserved: ', what),
-      body: `Pay at the front desk${place ? ` of ${place}` : ''} by ${by} to keep the place in ${what}. Your code is ${code}. If it is not paid by then, the place is released.`,
+      title: noticeTitle(title, what),
+      body: body({
+        what,
+        place: place ? ` of ${place}` : '',
+        by: formatInstant(payload.payBy, zone),
+        code: `${payload.code.slice(0, 3)}-${payload.code.slice(3)}`,
+      }),
       detailsAfter: {
         reservationId: payload.reservationId,
         basketId: payload.basketId,

@@ -24,12 +24,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { ForfeitScoreNote } from '../../features/competition/ForfeitScoreNote';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import {
-  PendingNote,
-  RESULT_READS,
-  SuccessNote,
-  useRefetch,
-} from '../../features/competition/feedback';
+import { RESULT_READS, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
   NumberField,
   SelectField,
@@ -45,7 +40,6 @@ import {
 import { PersonName } from '../../features/competition/names';
 import { LeaguesNav } from '../../features/competition/nav';
 import { OperationStatus } from '../../features/competition/OperationStatus';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
@@ -849,7 +843,6 @@ export function ResultsReviewScreen() {
       <p>
         <Link to={`/leagues/fixtures/${fixtureId}`}>Back to the fixture</Link>
       </p>
-      <PendingNote decision={PENDING.publicationAuthority} />
       <QueryBoundary
         query={results}
         label="result revisions"

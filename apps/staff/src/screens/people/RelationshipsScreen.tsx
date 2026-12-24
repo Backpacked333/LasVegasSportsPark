@@ -404,12 +404,6 @@ function RelationshipForm({ personId }: { personId: string }) {
   return (
     <section className="panel" aria-labelledby="relationship-form-title">
       <h3 id="relationship-form-title">Record a relationship</h3>
-      <StateView
-        variant="pending-decision"
-        subject="Verifying a guardian relationship"
-        decisions={['DEC-004']}
-        owner="Operator/privacy owner"
-      />
       <form
         noValidate
         className="form"

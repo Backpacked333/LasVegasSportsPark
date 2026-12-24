@@ -24,7 +24,6 @@ import { CommandError } from '../../features/competition/CommandError';
 import {
   keys,
   PageButtons,
-  PendingNote,
   SuccessNote,
   useCursorStack,
   useRefetch,
@@ -39,10 +38,8 @@ import { formatDateOnly, shortRef } from '../../features/competition/format';
 import { CAPACITY_CONSTRAINT, humanizeCode } from '../../features/competition/labels';
 import { TeamsNav } from '../../features/competition/nav';
 import { PersonName, usePersonNames } from '../../features/competition/names';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { ProgressionRecommendations } from './ProgressionRecommendations';
 
@@ -318,11 +315,10 @@ function OfferingGroups({ offeringId }: { offeringId: string }) {
       </section>
       <section className="panel" aria-labelledby="children-title">
         <h3 id="children-title">Enrolled children</h3>
-        <StateView
-          variant="unavailable"
-          title="Assigning a child to a group: not available"
-          description="Group places are capacity, not a membership record, so children are not placed in a named group from here. Whether they should be waits on a decision by the program manager."
-        />
+        <p className="caption">
+          Children are enrolled in the program, not in a named group. Agree the groups with the
+          coaches; the attendance list of each session shows who is expected.
+        </p>
         <QueryBoundary
           query={enrollments}
           label="enrollments"
@@ -361,7 +357,6 @@ function OfferingGroups({ offeringId }: { offeringId: string }) {
       </section>
       <section className="panel" aria-labelledby="progression-title">
         <h3 id="progression-title">Progression recommendations</h3>
-        <PendingNote decision={PENDING.progression} />
         <p className="caption">
           A recommendation explains eligibility and suitability from approved information and never
           guarantees acceptance, availability or purchase.
@@ -392,7 +387,6 @@ export function YouthGroupsScreen() {
       <span className="eyebrow">Compete · Teams and placement</span>
       <h2 id="youth-title">Youth group placement</h2>
       <TeamsNav />
-      <PendingNote decision={PENDING.youthGroups} />
       <div className="actions">
         <SelectField
           label="Offering kind"

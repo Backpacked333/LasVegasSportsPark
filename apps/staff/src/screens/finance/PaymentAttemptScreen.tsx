@@ -33,7 +33,6 @@ import {
 } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -243,14 +242,6 @@ export function PaymentAttemptScreen() {
                     : providerLabel(data.provider)}
                 </Link>
               </section>
-              {isStandInProvider(data.provider) ? (
-                <StateView
-                  variant="pending-decision"
-                  subject="Evidence from a selected payment processor"
-                  decisions={PENDING.paymentProvider.ids}
-                  owner={PENDING.paymentProvider.owner}
-                />
-              ) : null}
             </>
           );
         }}

@@ -20,7 +20,6 @@ import { TEMPLATE_STATUS } from '../../../features/operations/labels';
 import { useApp } from '../../../providers/AppProviders';
 import { Button } from '../../../ui/Button';
 import { CommandButton } from '../../../ui/CommandButton';
-import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ProgramPicker } from './programs';
 import { ACTIONS, SKILL_KEY, YOUTH_CAPABILITY, type AssessmentTemplate } from './subject';
@@ -49,12 +48,6 @@ export function Templates({
   return (
     <section className="ops-section" aria-labelledby="templates-title">
       <h3 id="templates-title">Assessment templates</h3>
-      <StateView
-        variant="pending-decision"
-        subject="The approved templates, scales and which feedback families see"
-        decisions={['DEC-054']}
-        owner="Program manager; Operator/privacy owner"
-      />
       {templates.length > 0 ? (
         <ul className="list" aria-label="Templates on this page">
           {templates.map((t) => (

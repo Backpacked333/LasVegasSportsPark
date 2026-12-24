@@ -612,18 +612,6 @@ kbd {
   font-size: 18px;
   font-weight: 700;
 }
-.tri-screen .proposed-tag,
-.wl .proposed-tag,
-.ui-dialog .proposed-tag {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 11.5px;
-  font-weight: 600;
-}
 
 @media (max-width: 1099px) {
   .tri-rail {

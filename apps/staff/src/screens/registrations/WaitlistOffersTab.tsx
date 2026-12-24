@@ -505,8 +505,9 @@ export function WaitlistOffersTab() {
                                       : 'Reading the extension rule…'}
                                   </span>
                                 ) : !rules.rulesEnabled ? (
-                                  <span className="proposed-tag">
-                                    ◷ Proposed · turned off (waitlist offer rules)
+                                  <span className="caption">
+                                    More time is turned off (Waitlist offer rules in Capability
+                                    switches).
                                   </span>
                                 ) : !rules.extension.stepsHours.some((h) => stepFits(offer, h)) ? (
                                   <span className="caption">
@@ -569,10 +570,10 @@ export function WaitlistOffersTab() {
                   ? 'The setting could not be read.'
                   : 'Reading the setting…'
                 : !rules.rulesEnabled
-                  ? '◷ Proposed · changing it is turned off (waitlist offer rules)'
+                  ? 'Changing it is turned off (Waitlist offer rules in Capability switches).'
                   : rules.canChange
-                    ? '◷ Proposed · you may change it'
-                    : '◷ Proposed · a general manager or system administrator sets it'}
+                    ? 'You may change it.'
+                    : 'A general manager or system administrator sets it.'}
             </span>
           </span>
           <button
@@ -765,7 +766,7 @@ function CallDialog({
           record. Nothing that was said is kept.
         </p>
       ) : (
-        <span className="proposed-tag">◷ Proposed: the call note is kept on this device only</span>
+        <p className="caption">The call note is kept on this device only.</p>
       )}
     </Dialog>
   );

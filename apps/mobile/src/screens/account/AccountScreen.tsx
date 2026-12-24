@@ -47,7 +47,7 @@
  */
 import { presentationForError, type CapabilityId } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -60,6 +60,7 @@ import { useFacilityContact } from '../../features/support/facility-contact';
 import { RECOVERY_PHRASE } from '../../features/today/status';
 import { useApp } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
+import { SignOutButton } from '../../session/SignOutButton';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
@@ -433,26 +434,9 @@ function AccountHub({ me }: { me: MeData }) {
       </Group>
       <Group title="Help">{HELP_ROWS.map((r) => row(r))}</Group>
       <View style={styles.actions}>
-        <SignOut />
+        <SignOutButton />
       </View>
     </View>
-  );
-}
-
-/** Signing out tells the API first (this phone's notices end), so it can take a few seconds. */
-function SignOut() {
-  const { signOut } = useApp();
-  const [leaving, setLeaving] = useState(false);
-  return (
-    <Button
-      label="Sign out"
-      variant="secondary"
-      busy={leaving}
-      onPress={() => {
-        setLeaving(true);
-        void signOut().finally(() => setLeaving(false));
-      }}
-    />
   );
 }
 

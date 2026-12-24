@@ -19,9 +19,4 @@ export const POINT_OF_SALE = {
   purpose:
     'Products, prices, approved taxes, tenders, receipts, returns, permissions, reconciliation; tenders bypass no registration or capacity check.',
   requirements: 'SPK-PAY-002, SPK-PAY-012, §3.16 POS',
-  pending: {
-    subject: 'Approved taxes and fees on sales, card tenders and the cash procedure',
-    decisions: ['DEC-057', 'DEC-019', 'POL-018'],
-    owner: 'Finance; Technical lead/account owners',
-  },
 } as const satisfies PackageGScreen;

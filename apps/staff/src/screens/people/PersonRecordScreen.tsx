@@ -14,6 +14,9 @@
  *   for confirmation; the API refuses removing the only verified contact of a person with an
  *   account (VALIDATION_FAILED `LAST_VERIFIED_CONTACT`), shown with that reason; STALE_REVISION
  *   offers "Reload". A child's contacts are kept, not shown, so none is offered.
+ * - The timeline, the money entries taken from it and the activities are asked for only when the
+ *   viewer's role may read them (`support.read_timeline`, `enrollment.read_participant_activity`):
+ *   league and finance staff get the record without a refused request.
  * - Corrections (PersonEditing): "Edit details", "Add phone or email" and "Confirmed with the
  *   customer", each for the roles holding its action.
  * - Account and claims (`GET /v1/people/{id}/authority`, `identity.read_authority`): whether an
@@ -410,12 +413,14 @@ function TimelinePage({
   isLast: boolean;
 }) {
   const facilities = useFacilityDirectory();
+  const permissions = usePermissions();
   const page = useApiQuery({
     path: '/customers/{personId}/timeline',
     request: {
       path: { personId },
       query: { limit: TIMELINE_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
     },
+    enabled: permissions.mayRead(READ_TIMELINE_ACTION),
   });
   return (
     <QueryBoundary
@@ -506,7 +511,9 @@ function TimelineScope({ timeline }: { timeline: CustomerTimeline }) {
 }
 
 function CustomerTimelineSection({ personId }: { personId: string }) {
+  const permissions = usePermissions();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  if (permissions.isPermitted(READ_TIMELINE_ACTION) === false) return null;
   return (
     <section className="card person-timeline" aria-labelledby="timeline-title">
       <h3 id="timeline-title">Customer timeline</h3>
@@ -695,6 +702,7 @@ function HouseholdCard({ personId }: { personId: string }) {
 
 const MONEY_CATEGORIES = new Set(['payment', 'refund', 'credit', 'obligation', 'order']);
 
+const READ_TIMELINE_ACTION = 'support.read_timeline';
 const READ_PERSON_MONEY = 'finance.read_person_money';
 
 const amounts = (list: readonly { amountMinor: number; currency: string }[], none: string) =>
@@ -760,13 +768,15 @@ function MoneySummary({ personId }: { personId: string }) {
 
 /**
  * Money: the account summary (MoneySummary) and the latest money entries of the person's scoped
- * timeline (the same read the timeline below makes).
+ * timeline (the same read the timeline below makes; without it the summary stands alone).
  */
 function MoneyCard({ personId }: { personId: string }) {
   const facilities = useFacilityDirectory();
+  const permissions = usePermissions();
   const page = useApiQuery({
     path: '/customers/{personId}/timeline',
     request: { path: { personId }, query: { limit: TIMELINE_PAGE_SIZE } },
+    enabled: permissions.mayRead(READ_TIMELINE_ACTION),
   });
   const money = (page.data?.entries ?? []).filter((e) => MONEY_CATEGORIES.has(e.category));
   return (
@@ -776,7 +786,7 @@ function MoneyCard({ personId }: { personId: string }) {
         <Link to="/finance">Finance</Link>
       </div>
       <MoneySummary personId={personId} />
-      {!page.data ? (
+      {permissions.isPermitted(READ_TIMELINE_ACTION) === false ? null : !page.data ? (
         <p className="caption">
           {page.error ? 'Money entries are shown with the timeline.' : 'Loading money entries…'}
         </p>

@@ -399,9 +399,6 @@ function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
               Supervised release
             </Tile>
           ) : null}
-          <Tile to={`${base}/message`} icon="chat" note="Not offered yet">
-            Message participants
-          </Tile>
           {item.availableActions.includes('submit_fee') || item.fee ? (
             <Tile to="/workspace/fees" icon="payments" note="Submit hours or a fee">
               Hours and fees

@@ -262,18 +262,6 @@ a.crew-row-title:hover {
   color: var(--muted);
   font-size: 14px;
 }
-.crew-proposed {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
 .crew-note {
   margin: 0;
   padding: 10px 12px;

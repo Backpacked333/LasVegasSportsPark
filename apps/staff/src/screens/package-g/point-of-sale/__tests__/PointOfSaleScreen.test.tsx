@@ -393,7 +393,7 @@ describe('SCR-S-55 PointOfSaleScreen: registers, products and sessions', () => {
     expect(within(facts).getByText(/PDT/)).toBeInTheDocument();
     expect(within(facts).getByText('Oct 24, 2026')).toBeInTheDocument();
     const form = screen.getByRole('form', { name: 'Close the session' });
-    expect(form).toHaveTextContent('no tolerance is approved');
+    expect(form).toHaveTextContent('Any difference from the expected cash, however small');
     await user.type(within(form).getByLabelText(/^Counted cash \(USD\)/), '122.10');
     await user.click(within(form).getByRole('button', { name: 'Close with this count' }));
     expect(await screen.findByText('short by $5.00: raised for finance')).toBeInTheDocument();

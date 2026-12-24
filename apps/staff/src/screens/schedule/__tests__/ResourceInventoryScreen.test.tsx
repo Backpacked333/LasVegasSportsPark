@@ -21,7 +21,7 @@ import {
   oneFacilityRoutes,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 function routes(overrides: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
@@ -146,7 +146,7 @@ describe('SCR-S-07 ResourceInventoryScreen', () => {
     expect(north).toHaveTextContent('Conflicts with Pitch 1');
     expect(north).not.toHaveTextContent('Pitch 1 South');
     expect(within(pitch).getByText('Inventory status: active')).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-001');
+    expectNothingUndecided();
     expect(await screen.findByRole('list', { name: 'Arrangements' })).toHaveTextContent(
       'Pitch 1 North + Pitch 1 South',
     );

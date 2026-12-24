@@ -27,6 +27,7 @@ import {
 } from '../../features/insight-admin/ReportParameters';
 import { useReportCatalog } from '../../features/insight-admin/use-report-catalog';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { formatInstant } from '../../features/insight-admin/format';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -149,11 +150,16 @@ const REPORT_ICON: Record<string, IconName> = {
 /** The latest stored runs (`GET /v1/reports/runs`): saved reports, only when runs exist. */
 function SavedRuns() {
   const runs = useApiQuery({ path: '/reports/runs', request: { query: { limit: 5 } } });
+  const mayOpen = useMayOpen();
+  // Like the tabs: the link waits for the permissions instead of showing and going away again.
+  const held = useTabsHeld();
   return (
     <section className="card ia-saved" aria-labelledby="saved-runs-title">
       <div className="card-head">
         <h3 id="saved-runs-title">Saved reports</h3>
-        <Link to="/reports/exports">All stored runs</Link>
+        {!held && mayOpen('/reports/exports') ? (
+          <Link to="/reports/exports">All stored runs</Link>
+        ) : null}
       </div>
       <div className="ia-saved-body">
         <QueryBoundary

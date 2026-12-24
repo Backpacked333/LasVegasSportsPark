@@ -1,47 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  formatMoney,
-  money,
-  type DomainEvent,
-  type EventPayload,
-  type Principal,
-} from '@sportspark/contracts';
+import type { DomainEvent, EventPayload, Principal } from '@sportspark/contracts';
 import { isUniqueViolation } from '@sportspark/db';
-import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel';
+import {
+  APP_CONFIG,
+  CLOCK,
+  FacilityDirectory,
+  type AppConfig,
+  type Clock,
+  type Trx,
+} from '../../../kernel';
 import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
-import { TEAM_ENTRY_QUERY_PORT, type TeamEntryQueryPort } from '../../competition';
 import { NotificationsService, type ComposeInput } from '../../communications';
 import type { FinanceEvents } from '../finance.events';
 import { HOSTED_PAGE_METHOD_REF } from '../finance.ports';
 import { financeSystem, withSavepoint } from '../finance.shared';
 import { PAGE_CLOSED_ON_REQUEST } from './payments.service';
-
-/** An instant as a facility-local date and time with the zone named (SPK-SCHED-008). */
-function localDateTime(instant: Date, timezone: string | null): string {
-  if (!timezone) return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const text = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(instant);
-  return `${text} (${timezone})`;
-}
-
-function amount(amountMinor: number, currency: string): string {
-  try {
-    return formatMoney(money(amountMinor, currency));
-  } catch {
-    return `${amountMinor} ${currency} (minor units)`;
-  }
-}
-
-/**
- * What a notice says about money going back, for the app: `payment_attention` otherwise asks for a
- * payment, and nobody is asked to pay because they were refunded (SPK-UX-003).
- */
-function moneyBack(refund: 'made' | 'credited' | 'failed') {
-  return { refund };
-}
+import { amount, howToPay, localDateTime, moneyBack } from './notice-words';
 
 /**
  * Finance-owned customer notices (FIN-05; SPK-COMMS-002 `payment_attention`, SPK-PAY-004,
@@ -63,10 +37,11 @@ export class FinanceNotices {
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
     private readonly facilities: FacilityDirectory,
     private readonly notifications: NotificationsService,
-    @Inject(TEAM_ENTRY_QUERY_PORT) private readonly teamEntries: TeamEntryQueryPort,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  private async compose(
+  /** One notice per event: a replay composes nothing new. */
+  async compose(
     trx: Trx,
     principal: Principal,
     event: DomainEvent<unknown>,
@@ -88,7 +63,7 @@ export class FinanceNotices {
   }
 
   /** The facility (and its zone) of an order's first line, for local times in copy. */
-  private async facilityOfOrder(
+  async facilityOfOrder(
     trx: Trx,
     organizationId: string,
     orderId: string | null,
@@ -116,106 +91,7 @@ export class FinanceNotices {
     return { facilityId, timezone: facility?.timezone ?? null };
   }
 
-  /**
-   * finance.obligation_created → whoever is asked to pay it (SPK-COMMS-002 payment attention,
-   * SPK-PAY-003, SPK-PAY-004): a team fee or another charge finance staff recorded. The responsible
-   * payer when one is named, else the person charged, else (a team fee shared by contributions) the
-   * team's captain, who asks the players. An obligation of a checkout or an installment plan was
-   * agreed by the payer in the app and says nothing here; an opening balance brought over by an
-   * import says nothing either (§5.4: an import sends no notice). Settled or canceled before the
-   * notice went out: nothing is owed, so nothing is said.
-   */
-  async obligationCreated(
-    trx: Trx,
-    event: DomainEvent<EventPayload<typeof FinanceEvents.obligationCreated>>,
-  ): Promise<void> {
-    const organizationId = event.organizationId;
-    const obligation = await trx
-      .selectFrom('obligations')
-      .select([
-        'debtor_person_id',
-        'debtor_team_entry_id',
-        'responsible_payer_person_id',
-        'source_kind',
-        'description',
-        'amount_minor',
-        'currency',
-        'due_at',
-        'status',
-        'created_by',
-      ])
-      .where('organization_id', '=', organizationId)
-      .where('id', '=', event.payload.obligationId)
-      .executeTakeFirst();
-    if (!obligation || obligation.status !== 'open') return;
-    if (obligation.source_kind !== 'team_fee' && obligation.source_kind !== 'manual') return;
-    if ((obligation.created_by as { kind?: string }).kind === 'system') return;
-    const entry = obligation.debtor_team_entry_id
-      ? await this.teamEntries.findTeamEntry(organizationId, obligation.debtor_team_entry_id, trx)
-      : null;
-    const now = this.clock.now();
-    const payer = obligation.responsible_payer_person_id ?? obligation.debtor_person_id;
-    const recipients = payer
-      ? [payer]
-      : entry
-        ? (await this.teamEntries.roleHolders(organizationId, entry.id, ['captain'], now, trx)).map(
-            (holder) => holder.personId,
-          )
-        : [];
-    if (recipients.length === 0) return;
-    const division = entry?.divisionId
-      ? await this.teamEntries.findDivision(organizationId, entry.divisionId, trx)
-      : null;
-    const facility = await this.facilityOfCharge(trx, organizationId, division?.facilityId ?? null);
-    const dueAt = new Date(obligation.due_at);
-    const due =
-      dueAt.getTime() <= now.getTime()
-        ? 'is due now'
-        : `is due on ${localDateTime(dueAt, facility.timezone)}`;
-    const shared = entry && !payer;
-    await this.compose(
-      trx,
-      financeSystem(organizationId, 'finance.notify_obligation_created'),
-      event,
-      {
-        kind: 'payment_attention',
-        facilityId: facility.facilityId ?? undefined,
-        subject: { type: 'obligation', id: event.payload.obligationId },
-        audience: { subjectPersonIds: [...new Set(recipients)] },
-        protected: true,
-        title: entry ? `A fee for ${entry.teamName}`.slice(0, 200) : 'A payment is requested',
-        body: `${amount(obligation.amount_minor, obligation.currency)} for ${obligation.description} ${due}. ${
-          shared
-            ? 'You can pay it in the app, or ask your players for a share.'
-            : 'You can review and pay it in the app.'
-        }`,
-      },
-    );
-  }
-
-  /**
-   * The zone a charge's due date is said in (SPK-SCHED-008): the facility of the team's division,
-   * else the zone every facility of the organization shares; null (the date is then said in UTC)
-   * when they differ.
-   */
-  private async facilityOfCharge(
-    trx: Trx,
-    organizationId: string,
-    facilityId: string | null,
-  ): Promise<{ facilityId: string | null; timezone: string | null }> {
-    if (facilityId) {
-      const own = (await this.facilities.describe(organizationId, [facilityId], trx)).get(
-        facilityId,
-      );
-      if (own) return { facilityId, timezone: own.timezone };
-    }
-    const zones = new Set(
-      (await this.facilities.list(organizationId, {}, trx)).map((f) => f.timezone),
-    );
-    return { facilityId: null, timezone: zones.size === 1 ? ([...zones][0] as string) : null };
-  }
-
-  /** finance.contribution_requested → the requested player (SPK-PAY-004). */
+  /** finance.contribution_requested → the player a share is asked of (SPK-PAY-004). */
   async contributionRequested(
     trx: Trx,
     event: DomainEvent<EventPayload<typeof FinanceEvents.contributionRequested>>,
@@ -223,17 +99,19 @@ export class FinanceNotices {
     const organizationId = event.organizationId;
     const obligation = await trx
       .selectFrom('obligations')
-      .select(['description', 'due_at'])
+      .select(['description', 'status'])
       .where('organization_id', '=', organizationId)
       .where('id', '=', event.payload.obligationId)
       .executeTakeFirst();
+    // Paid or canceled before the notice went out: nothing is asked any more.
+    if (obligation && obligation.status !== 'open') return;
     await this.compose(trx, financeSystem(organizationId, 'finance.notify_contribution'), event, {
       kind: 'payment_attention',
       subject: { type: 'contribution_request', id: event.payload.contributionRequestId },
       audience: { subjectPersonIds: [event.payload.requestedPersonId] },
       protected: true,
-      title: 'A team contribution is requested',
-      body: `A contribution of ${amount(event.payload.amountMinor, event.payload.currency)} is requested toward ${obligation?.description ?? 'the team fee'}. You can review and pay it in the app.`,
+      title: 'Your share of a team fee',
+      body: `Your team asks you to pay ${amount(event.payload.amountMinor, event.payload.currency)} toward ${obligation?.description ?? 'the team fee'}. ${howToPay(this.config)}`,
     });
   }
 
@@ -597,7 +475,7 @@ export class FinanceNotices {
         audience: { subjectPersonIds: [event.payload.recipientPersonId] },
         protected: true,
         title: 'A payment is past due',
-        body: `${amount(event.payload.remainingMinor, event.payload.currency)} toward ${obligation.description} was due on ${localDateTime(new Date(event.payload.dueAt), facility?.timezone ?? null)}. You can review and pay it in the app.`,
+        body: `${amount(event.payload.remainingMinor, event.payload.currency)} toward ${obligation.description} was due on ${localDateTime(new Date(event.payload.dueAt), facility?.timezone ?? null)}. ${howToPay(this.config)}`,
       },
     );
   }

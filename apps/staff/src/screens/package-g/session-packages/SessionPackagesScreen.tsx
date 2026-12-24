@@ -456,16 +456,8 @@ function Entitlements() {
 }
 
 function Overview() {
-  const meta = SESSION_PACKAGES;
   return (
     <>
-      {meta.pending ? (
-        <StateView
-          variant="pending-decision"
-          subject={meta.pending.subject}
-          decisions={[...meta.pending.decisions]}
-        />
-      ) : null}
       <Entitlements />
       <PackageOfferings />
     </>

@@ -328,6 +328,11 @@ describe('SPK-UX-003 notices on Home', () => {
     expect(section('failed')).toBe('actions');
   });
 
+  it('SPK-PAY-004, SPK-UX-003: a share that is no longer needed asks for nothing', () => {
+    const closed = notice({ kind: 'payment_attention', detailsAfter: { nothingToPay: true } });
+    expect(noticeSection(asItem(closed), NOW)).toBeNull();
+  });
+
   it('SPK-UX-003, SPK-COMMS-005: a change without a date of its own leaves Home once it was opened', () => {
     // One message about several games, and a registration that ended.
     for (const o of [

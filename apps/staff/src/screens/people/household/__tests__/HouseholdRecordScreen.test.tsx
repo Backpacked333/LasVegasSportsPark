@@ -7,6 +7,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../../testing/test-app';
+import { expectNothingUndecided } from '../../../../testing/decisions';
 
 const HOUSEHOLD = '0192f1a0-0000-7000-8000-0000000000f9';
 const DANA = '0192f1a0-0000-7000-8000-00000000da11';
@@ -338,8 +339,9 @@ describe('S 4c household record', () => {
       'href',
       `/finance/point-of-sale/desk?household=${HOUSEHOLD}`,
     );
-    // A staff note on a household has no API: proposed, not offered.
-    expect(screen.getByRole('button', { name: /Add a staff note/ })).toBeDisabled();
+    // A staff note on a household has no API: not offered.
+    expect(screen.queryByRole('button', { name: /staff note/ })).toBeNull();
+    expectNothingUndecided();
   });
 
   it("DEC-075: while staff do not check who collects a child, a child's card says nothing about it", async () => {

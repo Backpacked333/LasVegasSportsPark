@@ -22,7 +22,7 @@ import {
   task,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
 const ACTIVE = restriction({
@@ -173,7 +173,7 @@ describe('SCR-S-42 RestrictionsScreen', () => {
     expect(
       await within(form).findByRole('link', { name: 'Torn net on north goal' }),
     ).toBeInTheDocument();
-    expectDecisions(form, 'DEC-001');
+    expectNothingUndecided(form);
     await user.click(within(form).getByRole('button', { name: 'Propose for approval' }));
     const problems = within(form).getByRole('list', { name: 'Problems to correct' });
     expect(problems).toHaveTextContent('Choose the kind of restriction.');
@@ -223,7 +223,7 @@ describe('Facilities sections (walkthrough issue 2)', () => {
     render(app.at('/facilities/restrictions'));
     const sections = await screen.findByRole('navigation', { name: 'Facilities sections' });
     expect(
-      within(sections).getByRole('link', { name: 'Assets and maintenance tasks' }),
+      await within(sections).findByRole('link', { name: 'Assets and maintenance tasks' }),
     ).toHaveAttribute('href', '/facilities/maintenance');
     expect(within(sections).getByRole('link', { name: 'Gates and walk times' })).toHaveAttribute(
       'href',

@@ -37,7 +37,6 @@ import {
   CommandError,
   CommandSuccess,
   InsightQueryBoundary,
-  PendingNote,
   fieldErrorsOf,
 } from '../../features/insight-admin/feedback';
 import { CheckboxGroup, SelectField, TextField } from '../../features/insight-admin/fields';
@@ -47,7 +46,6 @@ import {
   UUID_PATTERN,
 } from '../../features/insight-admin/format';
 import {
-  DECISIONS,
   MEMBERSHIP_BADGES,
   STAFF_ROLES,
   roleLabel,
@@ -854,13 +852,10 @@ export function AccountsRolesScreen() {
       />
       <AdminNav />
       <YourAccess />
-      <PendingNote
-        decisions={DECISIONS.identityProvider.ids}
-        owner={DECISIONS.identityProvider.owner}
-      >
-        Multifactor status for privileged staff is not shown: it is enforced by the managed identity
-        provider, which is not selected, and which roles count as privileged is not decided.
-      </PendingNote>
+      <p className="caption">
+        Two-step sign-in is set in the sign-in service, not here. Ask whoever runs the system which
+        staff must use it.
+      </p>
       <AccessSummaryLine />
       <ManageAccess>
         {(canManage) => (

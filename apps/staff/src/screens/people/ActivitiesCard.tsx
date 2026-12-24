@@ -3,13 +3,14 @@
  * person's enrollments as a participant, newest first, each with the attendance of its last 8
  * started sessions from `GET /v1/participants/{personId}/activities` (observed attendance as
  * recorded, never inferred; a session under review says so). Roles that may read enrollments but
- * not attendance (the API refuses the combined read) still see the enrollments
- * (`GET /v1/enrollments`), without attendance. Each opens its registration, where it is changed or
- * a makeup is given.
+ * not attendance still see the enrollments (`GET /v1/enrollments`), without attendance; the read a
+ * role does not hold is not sent. Each opens its registration, where it is changed or a makeup is
+ * given.
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { formatDate } from '../../features/registration-finance/format';
 import { ENROLLMENT_STATUS, OFFERING_KIND } from '../../features/registration-finance/labels';
@@ -122,16 +123,21 @@ function EnrollmentRow({ enrollment, children }: { enrollment: Enrollment; child
 }
 
 export function ActivitiesCard({ personId }: { personId: string }) {
+  const permissions = usePermissions();
   const activities = useApiQuery({
     path: '/participants/{personId}/activities',
     request: { path: { personId }, query: { limit: PAGE } },
+    enabled: permissions.mayRead('enrollment.read_participant_activity'),
   });
   // Without the combined read (attendance is entry's record), the enrollments alone.
-  const fallback = activities.error !== null && activities.data === undefined;
+  const fallback =
+    permissions.isPermitted('enrollment.read_participant_activity') === false ||
+    (activities.error !== null && activities.data === undefined);
+  const refused = fallback && permissions.isPermitted('enrollment.read_enrollment') === false;
   const enrollments = useApiQuery({
     path: '/enrollments',
     request: { query: { participantPersonId: personId, limit: PAGE } },
-    enabled: fallback,
+    enabled: fallback && permissions.mayRead('enrollment.read_enrollment'),
   });
   const source = fallback ? enrollments : activities;
   let body;
@@ -139,11 +145,11 @@ export function ActivitiesCard({ personId }: { personId: string }) {
     const error = fallback ? enrollments.error : null;
     body = (
       <p className="caption">
-        {error
-          ? presentationForError(error) === 'unavailable'
-            ? 'Activities are not available to you.'
-            : `Activities could not load (${error.code}).`
-          : 'Loading activities…'}
+        {refused || (error && presentationForError(error) === 'unavailable')
+          ? 'Activities are not available to you.'
+          : error
+            ? `Activities could not load (${error.code}).`
+            : 'Loading activities…'}
       </p>
     );
   } else if (activities.data) {

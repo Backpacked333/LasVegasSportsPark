@@ -15,8 +15,7 @@
  * - The log is the family's own timeline (`GET /v1/customers/{personId}/timeline`), the same one
  *   they see as receipts and messages.
  * - Each tile opens its detail. "Take payment" opens the front desk sale (S 4a) with this family
- *   chosen. "Add a staff note" needs a staff note on a household, which the API does not have:
- *   shown as proposed.
+ *   chosen. The API has no staff note on a household, so none is offered.
  */
 import { apiQueryKey, type ApiError, type Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
@@ -524,14 +523,6 @@ function ActivityLog({ person }: { person: Person | null }) {
       ) : (
         <div className="hh-skeleton hh-skeleton-tile" aria-busy="true" />
       )}
-      <button
-        type="button"
-        className="hh-note"
-        disabled
-        title="Staff notes on a household are proposed."
-      >
-        Add a staff note <span className="hh-proposed">◷ Proposed</span>
-      </button>
     </section>
   );
 }

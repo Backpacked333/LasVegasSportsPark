@@ -35,13 +35,11 @@ import {
   REFUND_STATUS,
   purposeWords,
 } from '../../features/registration-finance/labels';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kpi, KpiRow, PageHeader } from '../../ui/Page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { PACKAGE_G_LIST } from '../package-g/registry';
 import { Debtor } from './ObligationsScreen';
@@ -439,8 +437,8 @@ function PastDueCard({
           }}
         </QueryBoundary>
         <p className="caption fin-remind-note">
-          A reminder is an essential payment notice; which channels carry it is pending the
-          operator&apos;s channel approval.
+          A reminder is a payment notice in the app. One person gets at most one a day for the same
+          amount.
         </p>
       </div>
     </section>
@@ -726,12 +724,6 @@ export function FinanceScreen() {
           ))}
         </ul>
       </section>
-      <StateView
-        variant="pending-decision"
-        subject={PENDING.accounting.subject}
-        decisions={PENDING.accounting.ids}
-        owner={PENDING.accounting.owner}
-      />
     </section>
   );
 }

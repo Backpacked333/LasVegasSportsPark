@@ -38,7 +38,7 @@ import { ClosureApplied, ClosureLifted, ClosureWithdrawn } from '../scheduling.e
 import { ClosureMachine } from '../scheduling.state-machines';
 import { ClosureImpactContributors } from './closure-impact-contributors';
 import { ClosureLiftGuards } from './closure-lift-guards';
-import { EventWriter } from './event-writer';
+import { EventWriter, type ChangeNotice } from './event-writer';
 import { organizationOf } from './organization';
 
 type ClosureRow = Selectable<ClosuresTable> & { start: string; end: string };
@@ -242,6 +242,7 @@ export class ClosuresService implements ClosurePort {
       );
       const canceled: string[] = [];
       const unresolved: string[] = [];
+      const notices: ChangeNotice[] = [];
       for (const affected of impact.affectedEvents) {
         if (input.mode === 'cancel_affected' && affected.status === 'published') {
           const event = await this.writer.loadEvent(trx, organizationId, affected.eventId, {
@@ -251,7 +252,7 @@ export class ClosuresService implements ClosurePort {
           const before = await this.writer.details(trx, event);
           const reason = input.reason ?? `Closure: ${closure.reason}`;
           const row = await this.writer.cancel(trx, event, reason);
-          await this.writer.notifyChanged(trx, {
+          notices.push({
             organizationId,
             event: row,
             change: 'canceled',
@@ -266,6 +267,9 @@ export class ClosuresService implements ClosurePort {
           unresolved.push(affected.eventId);
         }
       }
+      // SPK-COMMS-002, SPK-COMMS-005: one closure is one decision, so people are told once about
+      // everything it called off.
+      await this.writer.notifyChangedTogether(trx, notices);
       const resolution = {
         mode: input.mode,
         canceledEventIds: canceled,

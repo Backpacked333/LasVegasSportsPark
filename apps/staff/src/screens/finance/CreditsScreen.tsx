@@ -37,7 +37,6 @@ import {
 import { CREDIT_STATUS, REFUND_STATUS } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { RefundList } from '../../features/registration-finance/RefundList';
 import {
   LockedNote,
@@ -215,11 +214,8 @@ function CreditCard({ credit }: { credit: Credit }) {
             ['Owner', <PersonName key="owner" id={credit.ownerPersonId} fallback="Owner" />],
             ['Currency', credit.currency],
             ['Permitted uses', credit.permittedUses.map(humanize).join(', ')],
-            // Credit expiry rules are pending (SPK-PAY-009): no expiry date makes no policy claim.
-            [
-              'Expiry',
-              credit.expiresAt ? instant(credit.expiresAt) : 'No date set (expiry rules pending)',
-            ],
+            // SPK-PAY-009: a credit has the end date finance entered, or none.
+            ['Expiry', credit.expiresAt ? instant(credit.expiresAt) : 'No end date'],
             ['Source', humanize(credit.sourceKind)],
             ['Reason', withoutCodes(credit.reason)],
             ['Approved', instant(credit.approvedAt)],
@@ -262,8 +258,7 @@ function IssueCredit({ ownerId }: { ownerId: string }) {
     <details className="rf-panel">
       <summary>Issue a credit</summary>
       <p className="caption">
-        Credit expiry and permitted uses are pending a decision (owner:{' '}
-        {PENDING.refundsCreditsCash.owner}); enter what finance approved.
+        Enter what finance approved: the amount, what it may be used for and when it ends.
       </p>
       <form
         noValidate

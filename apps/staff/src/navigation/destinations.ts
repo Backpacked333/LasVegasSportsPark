@@ -102,6 +102,7 @@ const AREA_SCREENS: Readonly<
     ['/admin/integrations', 'Integrations and settings', 'configuration providers'],
     ['/admin/capabilities', 'Capability switches', 'feature turn on off'],
     ['/admin/provider-events', 'Provider events', 'webhooks'],
+    ['/admin/decisions', 'Open decisions', 'policy settle owner questions'],
     ['/admin/migration', 'Migration imports', 'import batch reconciliation'],
     ['/admin/cases', 'Support cases', 'help ticket'],
     ['/admin/access-hardware', 'Access hardware', 'gates readers doors'],

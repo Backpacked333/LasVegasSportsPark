@@ -48,9 +48,10 @@ export function noticeSection(item: InboxItem, now: Date): NoticeSection | null 
       return 'urgent';
     }
     case 'payment_attention': {
-      // Money that came back asks for nothing; it is read in the inbox.
+      // Money that came back, and a share nobody has to pay any more, ask for nothing; they are
+      // read in the inbox.
       const refund = refundOf(item);
-      return refund === 'made' || refund === 'credited' ? null : 'actions';
+      return refund === 'made' || refund === 'credited' || asksForNothing(item) ? null : 'actions';
     }
     case 'registration_outcome':
       return 'actions';
@@ -84,6 +85,20 @@ export type RefundOutcome = 'made' | 'credited' | 'failed';
 export function refundOf(item: Partial<Pick<InboxItem, 'detailsAfter'>>): RefundOutcome | null {
   const refund = isRecord(item.detailsAfter) ? item.detailsAfter.refund : null;
   return refund === 'made' || refund === 'credited' || refund === 'failed' ? refund : null;
+}
+
+/** The cart of a place reserved for paying at the front desk, which a notice about it names. */
+export function reservedBasketOf(
+  item: Partial<Pick<InboxItem, 'subject' | 'detailsAfter'>>,
+): string | null {
+  if (item.subject?.type !== 'desk_reservation' || !isRecord(item.detailsAfter)) return null;
+  const id = item.detailsAfter.basketId;
+  return typeof id === 'string' ? id : null;
+}
+
+/** Finance says in the details that nothing is to be paid (a share no longer needed, §4.14). */
+export function asksForNothing(item: Partial<Pick<InboxItem, 'detailsAfter'>>): boolean {
+  return isRecord(item.detailsAfter) && item.detailsAfter.nothingToPay === true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

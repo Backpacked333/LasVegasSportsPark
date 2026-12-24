@@ -28,6 +28,7 @@ import {
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { codeOf, tiersOf } from '../OfferingExtras';
 
 function priceRule(overrides: Partial<Schema<'PriceRule'>> = {}): Schema<'PriceRule'> {
@@ -111,8 +112,7 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     const form = screen.getByRole('form', { name: 'New price rule version' });
     const f = within(form);
     await user.click(await f.findByRole('button', { name: 'Add a price tier' }));
-    // The proposed rule is named with its decision record.
-    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided();
     await user.type(f.getByLabelText(/^Base price/), '300.00');
     await user.type(f.getByLabelText(/^Currency/), 'usd');
     await user.selectOptions(f.getByLabelText('This price starts'), 'later');
@@ -294,7 +294,7 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     render(app.at(at));
     expect(await screen.findByRole('heading', { name: 'Uniform' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Add-ons' })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided();
     expect(screen.getByRole('link', { name: 'Uniforms ordered and hand-over' })).toHaveAttribute(
       'href',
       `/programs/offerings/${OFFERING_ID}/uniforms`,

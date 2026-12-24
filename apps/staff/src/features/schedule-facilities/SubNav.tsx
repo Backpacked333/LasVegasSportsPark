@@ -3,7 +3,7 @@
  * with `aria-current` by React Router and a visible border (not colour alone, SPK-UX-009).
  */
 import { NavLink } from 'react-router';
-import { useMayOpen } from '../../navigation/screen-reads';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
 export interface SubNavItem {
@@ -13,9 +13,10 @@ export interface SubNavItem {
 
 export function SubNav({ label, items }: { label: string; items: readonly SubNavItem[] }) {
   const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
     <nav aria-label={label} className="sub-nav">
-      <TabTrack>
+      <TabTrack held={held}>
         <ul>
           {items
             .filter((item) => mayOpen(item.to))

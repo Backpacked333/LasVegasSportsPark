@@ -25,7 +25,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { setFileSaver, type DownloadedFile } from '../../../features/insight-admin/download';
 import { formatInstant } from '../../../features/insight-admin/format';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
@@ -510,7 +510,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     expect(within(section).getByText(/Exporting needs its own permission/)).toBeInTheDocument();
   });
 
-  it('REP-03: an unconfigured export lifetime is shown as waiting on DEC-060, not as a failure', async () => {
+  it('REP-03: an unconfigured export lifetime says exports are not set up and what to do, not that something failed', async () => {
     const user = userEvent.setup();
     render(
       app({
@@ -529,9 +529,9 @@ describe('SCR-S-45 ExportsScreen', () => {
       }).at('/reports/exports'),
     );
     await createExport(user);
-    const note = await screen.findByTestId('pending-note');
-    expect(note).toHaveTextContent('how long an export stays downloadable is not configured');
-    expect(note.querySelector('[data-setting="REPORTING_EXPORT_LIFETIME_MINUTES"]')).not.toBeNull();
+    const note = await screen.findByTestId('state-not-set-up');
+    expect(note).toHaveTextContent('Exports are not set up');
+    expect(note).toHaveTextContent('Read the figures on the report itself');
     expect(note).not.toHaveTextContent(/REPORTING_|DEC-/);
     expectDecisions(note, 'DEC-060');
     expect(screen.queryByText('Something went wrong')).toBeNull();
@@ -549,6 +549,21 @@ describe('SCR-S-45 ReportRunScreen', () => {
     expect(screen.getByRole('link', { name: 'Export or reproduce this run' })).toHaveAttribute(
       'href',
       `/reports/exports?run=${RUN_1}`,
+    );
+  });
+
+  it('SPK-UX-005: a role that may not open the exports reads the run without a link there', async () => {
+    render(
+      app({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_operations_reports'] }),
+        'GET /reports/runs/{id}': ok(reportRun(RUN_1)),
+      }).at(`/reports/runs/${RUN_1}`),
+    );
+    expect(await screen.findByRole('article', { name: 'Daily schedule' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('link', { name: 'Export or reproduce this run' }),
+      ).not.toBeInTheDocument(),
     );
   });
 

@@ -92,6 +92,8 @@ export class DeskReservationStore {
     input: {
       facilityId: string;
       payBy: Date;
+      /** When the family is reminded once, or null for a reservation too short for it. */
+      remindAt: Date | null;
       actor: Principal;
       offeringIds: readonly string[];
       correlationId: string | null;
@@ -143,9 +145,102 @@ export class DeskReservationStore {
           offeringIds: [...new Set(input.offeringIds)],
         },
       });
+      if (input.remindAt) {
+        await this.outbox.enqueue(trx, EnrollmentEvents.deskReminderDue, {
+          organizationId,
+          aggregateType: 'desk_reservation',
+          aggregateId: id,
+          correlationId: input.correlationId,
+          availableAt: input.remindAt,
+          payload: {
+            organizationId,
+            reservationId: id,
+            basketId: basket.id,
+            payBy: input.payBy.toISOString(),
+          },
+        });
+      }
       return row;
     }
     throw errors.internal('no free front-desk code was found');
+  }
+
+  /**
+   * SPK-REG-006, SPK-COMMS-002: the reminder before the deadline. Only a reservation that still
+   * waits is reminded: not one that was paid or given up, and not while its payment is being taken
+   * (the basket is checking out). The timer runs once per reservation, so there is one reminder.
+   */
+  async remindIfWaiting(
+    trx: Trx,
+    organizationId: string,
+    reservationId: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    const row = await this.waitingFor(trx, organizationId, reservationId)
+      .select([
+        'desk_reservations.basket_id',
+        'desk_reservations.facility_id',
+        'desk_reservations.code',
+        'desk_reservations.pay_by',
+        'baskets.owner_person_id',
+        'baskets.payer_person_id',
+      ])
+      // The row a payment or a release writes: whichever comes first decides.
+      .forUpdate('desk_reservations')
+      .executeTakeFirst();
+    if (!row) return;
+    await this.outbox.enqueue(trx, EnrollmentEvents.deskPaymentDueSoon, {
+      organizationId,
+      aggregateType: 'desk_reservation',
+      aggregateId: reservationId,
+      correlationId,
+      payload: {
+        organizationId,
+        reservationId,
+        basketId: row.basket_id,
+        facilityId: row.facility_id,
+        code: row.code,
+        payBy: iso(row.pay_by),
+        ownerPersonId: row.owner_person_id,
+        payerPersonId: row.payer_person_id,
+        offeringIds: await this.offeringIds(trx, organizationId, row.basket_id),
+      },
+    });
+  }
+
+  /** Whether the place still waits for its money: not paid, not being paid, not given up, not late. */
+  async isWaiting(trx: Trx, organizationId: string, reservationId: string): Promise<boolean> {
+    const row = await this.waitingFor(trx, organizationId, reservationId)
+      .select('desk_reservations.id')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  private waitingFor(trx: Trx, organizationId: string, reservationId: string) {
+    return trx
+      .selectFrom('desk_reservations')
+      .innerJoin('baskets', (join) =>
+        join
+          .onRef('baskets.id', '=', 'desk_reservations.basket_id')
+          .onRef('baskets.organization_id', '=', 'desk_reservations.organization_id'),
+      )
+      .where('desk_reservations.organization_id', '=', organizationId)
+      .where('desk_reservations.id', '=', reservationId)
+      .where('desk_reservations.status', '=', 'waiting')
+      .where('desk_reservations.pay_by', '>', this.clock.now())
+      .where('baskets.status', '=', 'held');
+  }
+
+  /** The activities of a basket, in the order of its lines. */
+  private async offeringIds(trx: Trx, organizationId: string, basketId: string): Promise<string[]> {
+    const lines = await trx
+      .selectFrom('basket_lines')
+      .select('offering_id')
+      .where('organization_id', '=', organizationId)
+      .where('basket_id', '=', basketId)
+      .orderBy('sequence')
+      .execute();
+    return [...new Set(lines.map((line) => line.offering_id))];
   }
 
   /**
@@ -187,13 +282,6 @@ export class DeskReservationStore {
       .where('revision', '=', live.revision)
       .execute();
     if (status !== 'released' && status !== 'expired') return;
-    const lines = await trx
-      .selectFrom('basket_lines')
-      .select('offering_id')
-      .where('organization_id', '=', organizationId)
-      .where('basket_id', '=', basket.id)
-      .orderBy('sequence')
-      .execute();
     await this.outbox.enqueue(trx, EnrollmentEvents.deskReservationEnded, {
       organizationId,
       aggregateType: 'desk_reservation',
@@ -207,7 +295,7 @@ export class DeskReservationStore {
         payBy: iso(live.pay_by),
         ownerPersonId: basket.owner_person_id,
         payerPersonId: basket.payer_person_id,
-        offeringIds: [...new Set(lines.map((l) => l.offering_id))],
+        offeringIds: await this.offeringIds(trx, organizationId, basket.id),
         outcome: status,
         closedBy,
       },

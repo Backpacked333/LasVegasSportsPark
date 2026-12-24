@@ -17,6 +17,7 @@
  * | `makeup_entitlement`   | makeup          | `/credits/makeup/{id}`          |
  * | `offering`             | activity        | `/registration/offering/{id}`   |
  * | `message_thread`       | conversation    | `/messages/thread/{id}`         |
+ * | `desk_reservation`     | reserved place  | `/registration/basket/{cart}`   |
  *
  * An availability request (COM-06) opens its game, from the subject or from its details. A waitlist
  * offer opens the place on the waitlist its details name (SPK-REG-008), where it is accepted. Anything
@@ -26,7 +27,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import type { Href } from 'expo-router';
-import { availabilityRequestOf } from './notices';
+import { availabilityRequestOf, reservedBasketOf } from './notices';
 
 type InboxItem = Schema<'InboxItem'>;
 
@@ -47,6 +48,8 @@ const ROUTES: Readonly<Record<string, (id: string) => string>> = {
   offering: (id) => `/registration/offering/${id}`,
   // A conversation with a coach or a team's thread (SPK-COMMS-010, proposed).
   message_thread: (id) => `/messages/thread/${id}`,
+  // A place to pay at the front desk opens its cart, with the code and the deadline (SPK-REG-006).
+  basket: (id) => `/registration/basket/${id}`,
 };
 
 /** The subject types a notice row opens directly (the rest open the inbox). */
@@ -68,6 +71,8 @@ export function noticeSubject(item: NoticeFacts): { type: string; id: string } {
   if (item.subject?.type === 'waitlist_offer' && typeof entryId === 'string') {
     return { type: 'waitlist_entry', id: entryId };
   }
+  const basketId = reservedBasketOf(item);
+  if (basketId) return { type: 'basket', id: basketId };
   return item.subject ?? { type: '', id: '' };
 }
 

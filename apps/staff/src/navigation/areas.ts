@@ -199,6 +199,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
       },
       { path: '/admin/capabilities', title: 'Capability switches', screenIds: 'SCR-S-47' },
       { path: '/admin/provider-events', title: 'Provider events', screenIds: 'SCR-S-47' },
+      { path: '/admin/decisions', title: 'Open decisions', screenIds: 'SCR-S-47' },
       {
         path: '/admin/migration',
         title: 'Migration imports and reconciliation',

@@ -975,7 +975,7 @@ export class EventWriter {
   }
 
   /**
-   * Records changes made in one decision (a published draft, a whole series): one
+   * Records changes made in one decision (a published draft, a whole series, a closure): one
    * `scheduling.event_changed` each, as always, and, when there are several, one
    * `scheduling.events_changed_together` naming them all, so that people are told once instead of
    * once per event (SPK-COMMS-002, SPK-COMMS-005). Returns the single changes in the order given.

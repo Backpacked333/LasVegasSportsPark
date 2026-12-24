@@ -170,12 +170,6 @@ function ResolutionBuilder({
         Choose what happens to each affected event. Your choices become one schedule draft; it is
         validated and then published together, so customers are told once, with old and new details.
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="The closure resolution policy (which relocation, rescheduling and cancellation options apply) and the policy-governed financial adjustment that follows"
-        decisions={['POL-041', 'DEC-009']}
-        owner="Operations; Finance"
-      />
       <ul className="list" aria-label="Affected events to resolve">
         {events.map((e) => {
           const c = choices[e.eventId] as ResolutionChoice;

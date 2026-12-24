@@ -36,7 +36,7 @@ import {
   sessionBooking,
   suspension,
 } from '../../participation/__tests__/fixtures';
-import { expectDecisions } from '../../../../testing/decisions';
+import { expectDecisions, expectNothingUndecided } from '../../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
@@ -101,12 +101,8 @@ describe('SCR-S-53 Memberships', () => {
     expect(within(first).getByText('365 days from confirmation')).toBeInTheDocument();
     expect(within(first).getByText('30 days before the term ends')).toBeInTheDocument();
     expect(within(first).queryByText(/Unlimited/)).toBeNull();
-    expect(
-      within(first).getByText(
-        /\$120\.00 \(as the catalog prices it; member pricing is not built\)/,
-      ),
-    ).toBeInTheDocument();
-    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-038', 'DEC-007');
+    expect(within(first).getByText('Price: $120.00')).toBeInTheDocument();
+    expectNothingUndecided();
 
     await user.click(
       within(first).getByRole('button', { name: 'Show members of Adult membership' }),

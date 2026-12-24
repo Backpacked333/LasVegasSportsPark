@@ -15,14 +15,12 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
-import { PendingNote } from '../../features/competition/feedback';
 import { SelectField } from '../../features/competition/fields';
 import { formatInstant, shortRef } from '../../features/competition/format';
 import { RESULT_CLASSIFICATION, RESULT_STATUS } from '../../features/competition/labels';
 import { FixtureReadFailure } from '../../features/competition/names';
 import { SeasonLinks } from '../../features/competition/nav';
 
-import { PENDING } from '../../features/competition/pending';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -133,7 +131,6 @@ export function SeasonResultsScreen() {
         Result revisions{season.data ? `: ${season.data.name}` : ''}
       </h2>
       <SeasonLinks seasonId={seasonId} />
-      <PendingNote decision={PENDING.publicationAuthority} />
       <SelectField
         label="Result status"
         value={status}

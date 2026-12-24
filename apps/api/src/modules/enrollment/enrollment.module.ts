@@ -11,7 +11,11 @@ import {
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import { CompetitionModule, FORMS_CHECK_IMPL, TEAM_PLAYER_COMMITMENTS_IMPL } from '../competition';
-import { CommunicationsModule, SESSION_AUDIENCE_IMPL } from '../communications';
+import {
+  CommunicationsModule,
+  DESK_RESERVATION_STATE_IMPL,
+  SESSION_AUDIENCE_IMPL,
+} from '../communications';
 import { IdentityEvents, IdentityModule } from '../identity';
 import { FacilitiesModule } from '../facilities';
 import { ClosureImpactContributors, EventChanged, SchedulingModule } from '../scheduling';
@@ -180,6 +184,8 @@ const providers: Provider[] = [
   SessionRetimedFollowUp,
   // SPK-AT-009: communications addresses session change notices to the sessions' participants.
   { provide: SESSION_AUDIENCE_IMPL, useExisting: SessionParticipants },
+  // SPK-REG-006: communications asks before it writes the reminder of an unpaid place.
+  { provide: DESK_RESERVATION_STATE_IMPL, useExisting: DeskReservationStore },
   { provide: ENROLLMENT_PORT, useExisting: EnrollmentsService },
   { provide: CAPACITY_PORT, useExisting: CapacityService },
   { provide: BASKET_PORT, useExisting: BasketsService },
@@ -279,6 +285,7 @@ export class EnrollmentModule implements OnModuleInit {
     private readonly youthProgression: YouthProgressionService,
     private readonly sessionCanceled: SessionCanceledFollowUp,
     private readonly sessionRetimed: SessionRetimedFollowUp,
+    private readonly deskReservationStore: DeskReservationStore,
   ) {}
 
   onModuleInit(): void {
@@ -335,6 +342,21 @@ export class EnrollmentModule implements OnModuleInit {
           }
         }),
       { failureOwner: 'program_manager' },
+    );
+    // SPK-REG-006, SPK-COMMS-002: one reminder before the deadline of a place that is not paid.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.deskReminderDue>>(
+      EnrollmentEvents.deskReminderDue.type,
+      'enrollment.remind_desk_payment',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.deskReservationStore.remindIfWaiting(
+            ctx.trx,
+            event.organizationId,
+            event.payload.reservationId,
+            event.correlationId,
+          ),
+        ),
+      { failureOwner: 'front_desk' },
     );
     // SPK-REG-008: freed capacity is offered to the waitlist by priority, each offer holding its place.
     this.registry.on<EventPayload<typeof CapacityReleased>>(

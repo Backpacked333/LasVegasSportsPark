@@ -25,7 +25,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
 function app(batch: ReturnType<typeof importBatch>, routes: Record<string, FakeHandler> = {}) {
@@ -325,7 +325,7 @@ describe('SCR-S-48 ImportBatchScreen', () => {
       'AMOUNT_MISMATCH',
     );
     expect(within(discrepancies).getByText('-$1.00')).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-067');
+    expectNothingUndecided();
     expect(
       screen.getByRole('link', { name: 'Open the reconciliation report' }),
     ).toBeInTheDocument();

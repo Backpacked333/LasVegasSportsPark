@@ -68,6 +68,9 @@ describe('SPK-PAY-012: paying for a place that was reserved in the app', () => {
       const basket = await t.http.get(`/v1/baskets/${basketId}`).set(parent.header);
       expect(basket.body.status).toBe('fulfilled');
       expect(basket.body.deskReservation).toMatchObject({ code, status: 'paid' });
+      // SPK-REG-006: nobody is reminded of a place that is paid, up to and past its deadline.
+      t.clock.advance(20 * 3_600_000);
+      await drain(t);
       // Paid is not "released": nobody is told the place is gone.
       const told = await t.db
         .selectFrom('notifications')
@@ -75,7 +78,7 @@ describe('SPK-PAY-012: paying for a place that was reserved in the app', () => {
         .where('subject_type', '=', 'desk_reservation')
         .where('subject_id', '=', basket.body.deskReservation.id as string)
         .execute();
-      expect(told.filter((n) => n.title.startsWith('Place released'))).toEqual([]);
+      expect(told.map((n) => n.title.split(':')[0])).toEqual(['Reserved', 'Not paid yet']);
       const after = await t.http.get('/v1/desk-reservations').query({ q: code }).set(desk.header);
       expect(after.body.items).toEqual([]);
     },

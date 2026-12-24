@@ -23,11 +23,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
-import {
-  CommandError,
-  InsightQueryBoundary,
-  PendingNote,
-} from '../../features/insight-admin/feedback';
+import { CommandError, InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField } from '../../features/insight-admin/fields';
 import {
   formatInstant,
@@ -38,8 +34,6 @@ import {
 import {
   ADAPTER_KIND_LABELS,
   badgeOptions,
-  decisionOwner,
-  DECISIONS,
   EVIDENCE_LEVELS,
   FACILITY_STATUS_BADGES,
   gateTitle,
@@ -162,15 +156,14 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
           {title}
         </span>
         {gate.status === 'pending_decision' ? (
-          <StatusBadge tone="pending" label="Waiting on a decision" />
+          <StatusBadge tone="neutral" label="No provider chosen" />
         ) : (
-          <StatusBadge tone="info" label="Decision recorded" />
+          <StatusBadge tone="info" label="Provider chosen" />
         )}
         <span className="caption" data-decisions={gate.decisionRef}>
           {gate.status === 'pending_decision'
-            ? `Provider not chosen yet: waiting on ${decisionWords(gate.decisionRef)}`
-            : `Provider chosen by ${decisionWords(gate.decisionRef)}`}{' '}
-          (owner: {decisionOwner(gate.decisionRef)}).
+            ? 'Whoever runs the system connects one once the park has an account with it.'
+            : `Chosen by ${decisionWords(gate.decisionRef)}.`}
         </span>
         <span className="caption">
           Evidence ({EVIDENCE_LEVELS.join(' → ')}):{' '}
@@ -309,7 +302,7 @@ function UnsetSettings({ settings }: { settings: Schema<'AdminSettings'>['unsetS
     <>
       <h4 id="unset-settings-title">Settings without a value</h4>
       <p className="caption">
-        Each one waits on a decision of the park. Ask whoever runs the system to set it.
+        Tell whoever runs the system which value the park wants, and they set it.
       </p>
       <ul className="list" aria-labelledby="unset-settings-title">
         {settings.map((setting) => (
@@ -546,9 +539,6 @@ export function IntegrationsConfigScreen() {
         titleId="integrations-title"
       />
       <AdminNav />
-      <PendingNote decisions={DECISIONS.providers.ids} owner={DECISIONS.providers.owner}>
-        Every external provider and the ownership of every production account.
-      </PendingNote>
       <ProviderGates />
       <ApiConnection />
       <OrganizationSettings />

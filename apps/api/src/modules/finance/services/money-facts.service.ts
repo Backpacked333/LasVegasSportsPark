@@ -560,7 +560,8 @@ export class MoneyFacts {
    * it. A share is asked for again when what is left no longer reaches its amount, also when the
    * payment was only one part of it. The shares that ended because the fee was settled are asked
    * for again: the fee is not settled any more. One open request per player and fee: when another
-   * one was asked meanwhile, that one stands.
+   * one was asked meanwhile, that one stands. A player who is asked again is told so (SPK-COMMS-002),
+   * except the payer, whose own notice about the money taken back says it.
    */
   private async reopenShares(
     trx: Trx,
@@ -666,6 +667,21 @@ export class MoneyFacts {
         correlationId,
         details: { obligationId: obligation.id, receiptId },
       });
+      if (asked || payer.includes(share.requested_person_id)) continue;
+      await this.outbox.enqueue(trx, FinanceEvents.contributionRequested, {
+        organizationId,
+        aggregateType: 'contribution_request',
+        aggregateId: share.id,
+        correlationId,
+        payload: {
+          organizationId,
+          contributionRequestId: share.id,
+          obligationId: obligation.id,
+          requestedPersonId: share.requested_person_id,
+          amountMinor: share.amount_minor,
+          currency: obligation.currency,
+        },
+      });
     }
   }
 
@@ -689,7 +705,7 @@ export class MoneyFacts {
       .where('organization_id', '=', obligation.organization_id)
       .where('obligation_id', '=', obligation.id)
       .where('status', '=', 'requested')
-      .returning(['id', 'revision'])
+      .returning(['id', 'revision', 'requested_person_id', 'amount_minor'])
       .execute();
     for (const request of closed) {
       await this.audit.record(trx, {
@@ -703,6 +719,21 @@ export class MoneyFacts {
         reason,
         correlationId,
         details: { obligationId: obligation.id },
+      });
+      await this.outbox.enqueue(trx, FinanceEvents.contributionRequestClosed, {
+        organizationId: obligation.organization_id,
+        aggregateType: 'contribution_request',
+        aggregateId: request.id,
+        correlationId,
+        payload: {
+          organizationId: obligation.organization_id,
+          contributionRequestId: request.id,
+          obligationId: obligation.id,
+          requestedPersonId: request.requested_person_id,
+          amountMinor: request.amount_minor,
+          currency: obligation.currency,
+          reason,
+        },
       });
     }
   }

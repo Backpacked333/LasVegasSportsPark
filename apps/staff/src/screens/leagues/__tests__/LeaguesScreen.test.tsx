@@ -221,7 +221,7 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     });
   });
 
-  it('lists seasons and offers no season copy, which the API does not have', async () => {
+  it('SPK-UX-009: lists seasons, and offers no copy of a season, which the system cannot make', async () => {
     const app = createTestApp({ routes });
     render(app.at(`/leagues/competitions/${ID.competition}`));
     const seasons = await screen.findByRole('list', { name: 'Seasons' });

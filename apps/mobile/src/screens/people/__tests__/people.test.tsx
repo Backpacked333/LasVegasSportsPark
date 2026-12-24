@@ -316,7 +316,7 @@ describe('handoff M 2f You', () => {
     const sheet = await screen.findByTestId('sign-sheet');
     await within(sheet).findByText(/Assumption of risk/);
     fireEvent.press(within(sheet).getByRole('button', { name: /^Sign for / }));
-    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByTestId('sign-sheet')).toHaveLength(0));
     expect(await screen.findByRole('button', { name: 'Forms' })).toBeOnTheScreen();
     expect(app.fake.requests.filter((r) => r.route === '/waiver-acceptances')).toHaveLength(1);
   });
@@ -351,7 +351,7 @@ describe('handoff M 2f You', () => {
     await within(sheet).findByText(/Assumption of risk/);
     const reads = app.fake.requests.filter((r) => r.route === '/people/{id}/waivers').length;
     fireEvent.press(within(sheet).getByRole('button', { name: /^Sign for / }));
-    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByTestId('sign-sheet')).toHaveLength(0));
     expect(
       app.fake.requests.filter((r) => r.route === '/people/{id}/waivers').length,
     ).toBeGreaterThan(reads);

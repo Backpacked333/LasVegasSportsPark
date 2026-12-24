@@ -20,6 +20,7 @@
  * The summary carries only where and what was done (it is the Today title, read by staff); the
  * concussion signs and the coach's note go in the restricted narrative (SPK-DISC-004).
  *
+ * No voice note is offered: the API stores no attachments.
  * A field or equipment problem is still reported from here (`/workspace/report-problem`).
  */
 import { useMemo, useState } from 'react';

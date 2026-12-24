@@ -2,10 +2,10 @@
  * Staff S 4e "Manager · this week at a glance" (desktop 1440, rail › Reports; SPK-REPORT-001
  * definitions, SPK-REPORT-002, SPK-REPORT-004, SPK-REPORT-007 exports, SPK-PAY-011).
  *
- * - Four numbers with a plain-words reason under each, against the previous period of the same
+ * - Three numbers with a plain-words reason under each, against the previous period of the same
  *   length: sales (`GET /v1/reports/sales-by-product-line`, "sales as charged, not recognized
  *   revenue"), fields booked (`/reports/utilization`, the utilization rate, with the longest
- *   closure as the reason), desk check-in time (proposed: no check-in timing is recorded) and
+ *   closure as the reason) and
  *   no-shows (`/reports/attendance`, observed absences over attended plus absent).
  * - Sales by day as stacked bars (programs, rentals, desk sales; the schedule's kind colours,
  *   glyph-free but every bar labelled and readable as text). Clicking a day opens its bookings on
@@ -15,8 +15,7 @@
  *   the first free hour of a space tomorrow (`GET /v1/resource-availability`); applications
  *   waiting for a decision (`/reports/registration-funnel`) → Review; offers accepted → Details;
  *   injury reports of the period (`GET /v1/incidents`, managers who may read them) → Open.
- *   "Promote" opens the message composer; a "past players" audience is not in the API (a
- *   bulk-message composer is not specified yet), so it says so.
+ *   "Promote" opens the message composer.
  * - Export: CSV stores a run of the sales report for the range and downloads its export
  *   (`POST /v1/reports/runs`, `POST /v1/reports/exports`, the one-time download); PDF prints the
  *   page (the browser's "Save as PDF").
@@ -211,13 +210,6 @@ function Week({ facility }: { facility: FacilityContext }) {
             reason={closureReason(util.data)}
           />
         ) : null}
-        <li className="mw-kpi" data-tone="pending">
-          <span className="mw-kpi-label">Check-in at the desk</span>
-          <b className="mw-kpi-value">—</b>
-          <span className="mw-kpi-reason" data-tone="pending">
-            ◷ Proposed · check-in time is not recorded yet
-          </span>
-        </li>
         {may.operations ? (
           <Kpi
             label="No-shows"
@@ -525,12 +517,7 @@ function WorthALook({
       key: 'promote',
       tone: 'neutral',
       glyph: '●',
-      text: (
-        <>
-          Fill the next season: tell past players what&apos;s coming.{' '}
-          <span className="mw-proposed">◷ A “past players” audience is proposed</span>
-        </>
-      ),
+      text: <>Fill the next season: tell your players what&apos;s coming.</>,
       action: (
         <Link className="mw-look-action" to="/communications/compose">
           Promote

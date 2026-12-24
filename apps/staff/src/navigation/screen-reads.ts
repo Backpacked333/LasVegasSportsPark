@@ -32,6 +32,7 @@ const ADMIN_READS: readonly (readonly [path: string, reads: Reads])[] = [
   ['/admin/integrations', ['core.view_integrations']],
   ['/admin/capabilities', ['core.view_capabilities']],
   ['/admin/provider-events', ['core.view_provider_events']],
+  ['/admin/decisions', ['core.view_capabilities']],
   ['/admin/migration', ['migration.read_batch']],
   ['/admin/migration/review', ['migration.read_exceptions']],
   ['/admin/migration/authority', ['migration.read_batch']],
@@ -201,6 +202,16 @@ export function useScreenInUse(): (path: string) => boolean {
     const capability = SCREEN_CAPABILITIES.get(path);
     return !capability || permissions.isCapabilityEnabled(capability) === true;
   };
+}
+
+/**
+ * For an area's tabs: true until the first permission read settles, so that the row waits for it
+ * instead of showing every tab and then taking some away. A read that failed, or that waits for a
+ * connection, holds nothing back: every tab is shown and the API decides.
+ */
+export function useTabsHeld(): boolean {
+  const { data, query } = usePermissions();
+  return data === undefined && query.fetchStatus === 'fetching';
 }
 
 /** For an area's tabs: hides the screens the viewer's role may not read, once that is known. */

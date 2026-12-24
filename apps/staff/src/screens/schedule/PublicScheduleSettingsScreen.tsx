@@ -80,10 +80,6 @@ function Switch({ view, facility }: { view: View; facility: FacilityContext }) {
         </li>
         <li>A title typed by a person is never shown; the kind of activity is shown instead.</li>
       </ul>
-      <p className="caption">
-        Proposed rules, waiting on a decision (what is public, the wording for private bookings,
-        what a lobby display shows).
-      </p>
       {paths ? (
         <ul className="list" aria-label="Public schedule links">
           <li>

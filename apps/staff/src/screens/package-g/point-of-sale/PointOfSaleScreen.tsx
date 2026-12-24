@@ -71,14 +71,6 @@ export function PointOfSaleScreen() {
           <Route path="sales/:saleId/receipt" element={<ReceiptPage />} />
           <Route path="*" element={<StateView variant="unavailable" />} />
         </Routes>
-        {POINT_OF_SALE.pending ? (
-          <StateView
-            variant="pending-decision"
-            subject={POINT_OF_SALE.pending.subject}
-            decisions={[...POINT_OF_SALE.pending.decisions]}
-            owner={POINT_OF_SALE.pending.owner}
-          />
-        ) : null}
       </CapabilityGate>
     </section>
   );

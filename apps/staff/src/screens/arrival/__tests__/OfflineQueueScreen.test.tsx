@@ -23,7 +23,7 @@ import {
   syncBatch,
 } from '../../../features/operations/testing';
 import { FACILITY_A, TEST_SESSION, createTestApp, mePermissions } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const OBS_MINE = '0192f1a0-0000-7000-8000-0000000000c1';
@@ -99,7 +99,7 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     expect(await within(rows[1] as HTMLElement).findByText('Alex Rivera')).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByText('Taken 30 minutes ago')).toBeInTheDocument();
     expect(screen.getByText(/1 observation queued by another account/)).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-032');
+    expectNothingUndecided();
   });
 
   it('SPK-AT-018: synchronises once and keeps a conflict for review', async () => {
@@ -126,7 +126,9 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     const kept = await screen.findByRole('list', { name: 'Observations kept for review' });
     expect(within(kept).getByText('Recorded with a conflict: kept for review')).toBeInTheDocument();
     expect(screen.getByTestId('sync-summary')).toHaveTextContent('0 synchronised, 1 for review');
-    const syncs = app.fake.requests.filter((r) => r.route === '/offline-sync');
+    const syncs = app.fake.requests.filter(
+      (r) => r.method === 'POST' && r.route === '/offline-sync',
+    );
     expect(syncs).toHaveLength(1);
     const body = syncs[0]?.body as { deviceId: string; items: { clientObservationId: string }[] };
     expect(body.deviceId).toBe('staff-web-device-1');
@@ -168,7 +170,9 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     await waitFor(() =>
       expect(screen.getByTestId('sync-summary')).toHaveTextContent('1 synchronised'),
     );
-    const [first, second] = app.fake.requests.filter((r) => r.route === '/offline-sync');
+    const [first, second] = app.fake.requests.filter(
+      (r) => r.method === 'POST' && r.route === '/offline-sync',
+    );
     expect((second?.body as { clientBatchId: string }).clientBatchId).toBe(
       (first?.body as { clientBatchId: string }).clientBatchId,
     );
@@ -200,7 +204,9 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     expect(getErrorCode(review, 'ACCESS_DENIED')).toBeInTheDocument();
     // It left the queue, so a later run does not replay the stored refusal.
     expect(screen.getByRole('heading', { name: 'Nothing queued' })).toBeInTheDocument();
-    expect(app.fake.requests.filter((r) => r.route === '/offline-sync')).toHaveLength(1);
+    expect(
+      app.fake.requests.filter((r) => r.method === 'POST' && r.route === '/offline-sync'),
+    ).toHaveLength(1);
   });
 
   it('§4.15: a batch refused because the device clock was ahead says the stored times are sent unchanged; queued again it goes under a new batch with the original times', async () => {
@@ -243,7 +249,9 @@ describe('SCR-S-31 OfflineQueueScreen', () => {
     await user.click(within(review).getByRole('button', { name: /^Queue again:/ }));
     await user.click(await screen.findByRole('button', { name: 'Synchronise 1 now' }));
     await waitFor(() => expect(calls).toBe(2));
-    const [first, second] = app.fake.requests.filter((r) => r.route === '/offline-sync');
+    const [first, second] = app.fake.requests.filter(
+      (r) => r.method === 'POST' && r.route === '/offline-sync',
+    );
     expect((second?.body as { clientBatchId: string }).clientBatchId).not.toBe(
       (first?.body as { clientBatchId: string }).clientBatchId,
     );

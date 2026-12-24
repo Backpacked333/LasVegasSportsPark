@@ -21,7 +21,7 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 const NOTICE = '0192f1a0-0000-7000-8000-0000000003a1';
@@ -288,7 +288,7 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     render(app.at('/communications/compose'));
     const form = await screen.findByRole('form', { name: 'Compose a message' });
-    expectDecisions(form, 'DEC-012', 'DEC-062');
+    expectNothingUndecided(form);
 
     await user.click(within(form).getByRole('button', { name: 'Preview recipients' }));
     expect(within(form).getByText('Choose essential or promotional.')).toBeInTheDocument();
@@ -1013,6 +1013,8 @@ describe('SCR-S-39 audience by name (ID-02)', () => {
     expect(await within(participants).findByText('Alex Rivera')).toBeInTheDocument();
     expect(within(participants).getByRole('listitem')).toHaveAttribute('data-person-id', CHILD_2);
     // The search did not submit the composer.
-    expect(app.fake.requests.some((r) => r.route === '/notifications')).toBe(false);
+    expect(app.fake.requests.some((r) => r.method === 'POST' && r.route === '/notifications')).toBe(
+      false,
+    );
   });
 });

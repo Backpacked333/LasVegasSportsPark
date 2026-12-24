@@ -55,12 +55,6 @@ export function AccessHardwareScreen() {
           <Route path="facilities/:facilityId/devices/:deviceId" element={<DevicePage />} />
           <Route path="*" element={<StateView variant="unavailable" />} />
         </Routes>
-        <StateView
-          variant="pending-decision"
-          subject={ACCESS_HARDWARE.pending.subject}
-          decisions={[...ACCESS_HARDWARE.pending.decisions]}
-          owner={ACCESS_HARDWARE.pending.owner}
-        />
       </CapabilityGate>
     </section>
   );

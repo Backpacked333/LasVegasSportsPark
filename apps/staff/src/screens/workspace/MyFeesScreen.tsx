@@ -320,12 +320,6 @@ function SubmitFee({ item }: { item: WorkspaceAssignment }) {
         submit();
       }}
     >
-      <StateView
-        variant="pending-decision"
-        subject="Fee rates"
-        decisions={['DEC-011']}
-        owner="Operations/finance"
-      />
       <TextField
         label="Currency"
         value={currency}

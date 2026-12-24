@@ -55,10 +55,12 @@ import {
 import { PaymentWebhooksController } from './controllers/payment-webhooks.controller';
 import { PaymentsController } from './controllers/payments.controller';
 import {
+  CashTenderReversed,
   CheckoutCompensated,
   CheckoutExpiryDue,
   CheckoutPaymentReceived,
   CheckoutRecoveryRequired,
+  ContributionRequestClosed,
   ContributionRequested,
   InstallmentFailed,
   InstallmentNotice,
@@ -104,6 +106,7 @@ import { CreditsService } from './services/credits.service';
 import { FinanceCustomerScope } from './services/customer-scope';
 import { PersonMergeMoneyFollowUp } from './services/person-merge-follow-up';
 import { FinanceDeskService } from './services/finance-desk.service';
+import { DeskMoneyNotices } from './services/desk-money-notices.service';
 import { FinanceNotices } from './services/finance-notices.service';
 import { FinancialStandingService } from './services/financial-standing.service';
 import { MoneyReadsService } from './services/money-reads.service';
@@ -242,6 +245,7 @@ const providers: Provider[] = [
   MoneyReadsService,
   // FIN-05: finance-owned customer notices (IF-22).
   FinanceNotices,
+  DeskMoneyNotices,
   // Park UI redesign: payment reminders, person money summary, basket prices.
   FinanceDeskService,
   // FIN-06: point of sale (capability point_of_sale, DEC-016, DEC-079).
@@ -339,6 +343,7 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     private readonly worker: FinanceWorker,
     private readonly recoveryChecks: RecoveryChecks,
     private readonly notices: FinanceNotices,
+    private readonly deskMoneyNotices: DeskMoneyNotices,
     private readonly posSales: PosSaleFinalizer,
     private readonly accounting: AccountingExportService,
     private readonly periodicJobs: PeriodicJobRegistry,
@@ -462,12 +467,29 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
         runWithTransaction(ctx.trx, () => this.notices.contributionRequested(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
-    // SPK-COMMS-002, SPK-PAY-004: a team fee or a charge staff recorded is told to its payer.
+    // SPK-PAY-004, SPK-PAY-012, SPK-COMMS-002: a team fee or another charge was recorded by staff, a
+    // share is no longer needed, a desk payment was taken back or its check came back.
     this.registry.on<EventPayload<typeof ObligationCreated>>(
       ObligationCreated.type,
       'finance.notify_obligation_created',
       (event, ctx) =>
-        runWithTransaction(ctx.trx, () => this.notices.obligationCreated(ctx.trx, event)),
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.charged(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof ContributionRequestClosed>>(
+      ContributionRequestClosed.type,
+      'finance.notify_contribution_closed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.deskMoneyNotices.shareNoLongerNeeded(ctx.trx, event),
+        ),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof CashTenderReversed>>(
+      CashTenderReversed.type,
+      'finance.notify_desk_payment_reversed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.deskMoneyTakenBack(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
     // Park UI redesign (SPK-COMMS-002 payment attention): a reminder finance staff requested.

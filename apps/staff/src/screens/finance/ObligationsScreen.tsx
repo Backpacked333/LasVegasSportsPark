@@ -33,7 +33,6 @@ import {
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
 import { PersonName, TeamEntryName } from '../../features/registration-finance/names';
 import { ObligationFigures } from '../../features/registration-finance/ObligationFigures';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
@@ -151,10 +150,6 @@ function ObligationList() {
         />
       </div>
       <AddCharge />
-      <p className="caption">
-        Team liability and balance consequences are pending a decision (owner:{' '}
-        {PENDING.teamLiability.owner}).
-      </p>
       <QueryBoundary
         query={obligations}
         label="obligations"

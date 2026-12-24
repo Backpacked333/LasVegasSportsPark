@@ -33,7 +33,6 @@ import { CommandError, ReasonList } from '../../features/competition/CommandErro
 import {
   keys,
   PageButtons,
-  PendingNote,
   SuccessNote,
   useCursorStack,
   useRefetch,
@@ -52,7 +51,6 @@ import {
 } from '../../features/competition/names';
 import { OperationStatus } from '../../features/competition/OperationStatus';
 import { CompeteHeader, initials } from '../../features/competition/page';
-import { PENDING } from '../../features/competition/pending';
 import { SeasonEyebrow } from '../../features/competition/season-context';
 import { Button } from '../../ui/Button';
 import { BalanceBadges, ProfileEditor, usePlayerProfiles } from './PlayerProfile';
@@ -630,7 +628,6 @@ export function PlacementBoardScreen() {
         }
       />
       <SeasonLinks seasonId={seasonId} />
-      <PendingNote decision={PENDING.placementModel} />
       {profiles.error && !profiles.data ? (
         <p className="caption" role="note">
           Keeper and skill checks are not available to you: staff player profiles could not be read

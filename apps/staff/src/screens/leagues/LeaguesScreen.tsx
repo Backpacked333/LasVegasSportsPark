@@ -95,7 +95,6 @@ function CreateCompetitionForm() {
         onChange={setKind}
         options={KIND_OPTIONS}
         error={errors.kind}
-        hint="Tournament use by the complex waits on a decision by the product owner."
       />
       <SelectField
         label="Soccer format"

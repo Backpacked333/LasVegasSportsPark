@@ -20,7 +20,6 @@ import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { ReportsNav } from '../../features/insight-admin/nav';
 import { useFacilityChoices } from '../../features/insight-admin/facilities';
-import { PendingNote } from '../../features/insight-admin/feedback';
 import {
   CheckboxField,
   RadioGroup,
@@ -28,11 +27,7 @@ import {
   TextField,
 } from '../../features/insight-admin/fields';
 import { UUID_PATTERN } from '../../features/insight-admin/format';
-import {
-  DECISIONS,
-  INSIGHT_REPORTS,
-  type ReportCatalogEntry,
-} from '../../features/insight-admin/labels';
+import { INSIGHT_REPORTS, type ReportCatalogEntry } from '../../features/insight-admin/labels';
 import { ReportPanel, type ReportParams } from '../../features/insight-admin/ReportPanel';
 import {
   BaseParameterFields,
@@ -249,13 +244,9 @@ function ExtraFields({
             error={errors.allocationMethod}
             hint="No method is preselected: per-hour figures appear only under the method you name."
           />
-          <PendingNote
-            decisions={DECISIONS.allocationMethod.ids}
-            owner={DECISIONS.allocationMethod.owner}
-          >
-            Which allocation method is agreed for reporting, and the cost inputs behind any margin,
-            are not decided yet; the method names come from the proposed metric dictionary (E1).
-          </PendingNote>
+          <p className="caption">
+            Use the same allocation method every time you compare two periods.
+          </p>
           <CheckboxField
             label="Include contribution margin"
             checked={extras.includeMargin}
@@ -276,7 +267,7 @@ function ExtraFields({
               { value: 'none', label: 'No forecast' },
               {
                 value: 'trailing_mean',
-                label: 'Trailing mean (an engineering baseline, not an approved forecast)',
+                label: 'Average of the periods before (a rough guide)',
               },
             ]}
             hint="A forecast is a separate series and is never combined with observed demand."
@@ -371,14 +362,11 @@ function ExtraFields({
             </>
           ) : null}
           {extras.cohort === 'rental_customers' ? (
-            <PendingNote
-              decisions={DECISIONS.rentalApplicability.ids}
-              owner={DECISIONS.rentalApplicability.owner}
-            >
+            <p className="caption">
               Rental customers are the bookers of confirmed or completed rentals and parties in each
               period, counted whether or not rentals and parties are turned on. Whether a customer
               could not return (not offered) is not computed for them.
-            </PendingNote>
+            </p>
           ) : (
             <CheckboxField
               label="Leave out members who could not return"
@@ -444,12 +432,6 @@ export function InsightReportsScreen() {
         titleId="insight-reports-title"
       />
       <ReportsNav />
-      <PendingNote
-        decisions={DECISIONS.benchmarkTargets.ids}
-        owner={DECISIONS.benchmarkTargets.owner}
-      >
-        No improvement target or benchmark is shown beside these figures.
-      </PendingNote>
       <form className="ia-form" onSubmit={onSubmit} aria-label="Report parameters" noValidate>
         <SelectField
           label="Report"

@@ -26,7 +26,7 @@ import {
   season,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 function member(overrides: Record<string, unknown> = {}) {
@@ -136,7 +136,7 @@ describe('SCR-S-17 RosterScreen (SPK-COMP-005, SPK-CAP-004)', () => {
     expect(await screen.findByTestId('roster-policy')).toHaveTextContent(
       'guests allowed (at most 2 at once); substitutes allowed',
     );
-    expectDecisions(document.body, 'DEC-066');
+    expectNothingUndecided();
   });
 
   it('SPK-REG-011: says who signed the waiver the season asks for, and nothing when it asks for none', async () => {

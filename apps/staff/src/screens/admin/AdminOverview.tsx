@@ -197,9 +197,13 @@ function IntegrationsCard() {
                       {g.evidenceLevel ? ` · evidence ${g.evidenceLevel}` : ''}
                     </span>
                   </span>
-                  {/* The register's only status: the provider is not chosen (§5.2). */}
+                  {/* §5.2: the register says whether the provider of each gate is chosen. */}
                   <span data-decisions={g.decisionRef}>
-                    <StatusBadge tone="pending" label="Provider not chosen yet" />
+                    {g.status === 'pending_decision' ? (
+                      <StatusBadge tone="neutral" label="No provider chosen" />
+                    ) : (
+                      <StatusBadge tone="info" label="Provider chosen" />
+                    )}
                   </span>
                 </li>
               ))}

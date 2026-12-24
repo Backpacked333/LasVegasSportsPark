@@ -132,10 +132,15 @@ recorded decision; **Not verified** names what this environment could not check.
   reference; a record reference reads as its kind ("Enrollment"; `ui/RecordRef.tsx`, the id kept
   on the element for support); a membership is named by its roles; a state name offered in a
   dropdown reads as words like its badge. Inventory screen ids are neither drawn nor in a link's
-  name. A pending decision or a requirement is said in words, as the customer app does (PA-11
-  applied to staff screens): "it waits on a decision that has not been made (owner: Finance)",
-  "Proposed, decision pending"; the decision and requirement codes stay on the element
-  (`data-decisions`) and in the documentation, never in the text. A guard
+  name. A staff screen says what to do today, never what the park has not settled (SPK-UX-011): a
+  feature that works with what staff entered shows no notice, a control that cannot work is
+  absent, and where something is really missing `StateView variant="not-set-up"` names it and what
+  staff do instead ("Take cash, or record a check as External with its number."). The open
+  questions are listed on one page, `/admin/decisions`, for the system administrator
+  (`features/insight-admin/open-decisions.ts`). `src/ui/__tests__/staff-words.test.ts` reads every
+  screen source for undecided wording and names the files that may use `not-set-up`; decision and
+  requirement codes stay on the element (`data-decisions`) and in the documentation, never in the
+  text. A guard
   (`src/ui/__tests__/staff-codes.test.tsx`) reads every screen's visible text; its ratchet
   (`src/ui/staff-copy.baseline.json`) holds only the Capability switches screen, where an
   administrator records the decision that turns a switch on. Times are written month first on a 12-hour clock with the facility zone ("Fri, Dec 18,
@@ -233,11 +238,11 @@ disabled in the pending tone; "Coming after all" on a note already recorded stay
 taking a note back is a correction and is never gated. **Verified**:
 `arrival/desk/__tests__/ArrivalDesk.test.tsx` ("Not coming").
 
-**Proposed behaviour** (shown in the purple pending tone, never faked): the "+10%" bonus on a
-family credit (no policy decides one: DEC-009; the credit is issued without it); "Over $200 needs
-a manager" (a constant, `MANAGER_REFUND_THRESHOLD_MINOR`, not an approved policy: no approved
-refund or approval policy exists, and the refund command does not enforce a threshold); a staff
-note on a household. Not offered at the desk: a saved card on file (a customer's saved cards exist
+**Not offered** (the screens do not show them): the "+10%" bonus on a family credit (no policy
+decides one: DEC-009; the credit is issued without it); a staff note on a household. "Over $200
+needs a manager" is a constant (`MANAGER_REFUND_THRESHOLD_MINOR`), not an approved policy: no
+approved refund or approval policy exists, and the refund command does not enforce a threshold.
+Also not offered at the desk: a saved card on file (a customer's saved cards exist
 in the API for the customer's own payments only, SPK-PAY-017 **Proposed**; charging one from the
 staff side is part of DEC-116).
 
@@ -253,9 +258,8 @@ family opened before the drop can still be checked in.
 
 State: **Implemented and tested** = built and asserted by vitest and Testing Library in jsdom
 against a mocked API client (the fake fetch of `@sportspark/api-client/testing`); **Partial** =
-built and tested, with the part a named API gap or pending decision blocks shown as "not
-available" or as the pending state; **Pending decision** = only the pending state is shown. This
-is verified only by automated tests and the production build; staff acceptance on the actual
+built and tested, with the part a named API gap or pending decision blocks left out or shown as
+"not available". This is verified only by automated tests and the production build; staff acceptance on the actual
 workstation, tablet and scanner configurations (§6.3) has not happened for any screen. Rows are as
 of stage 4 (2026-10-30), from the screen groups' verified coverage. Details per group are in
 `src/screens/schedule/README.md`, `src/screens/package-g/participation/README.md` and
@@ -465,8 +469,8 @@ random salt, constant-time compare) in this browser's storage (`layout/lock/pin.
   check-in.
 - **Pending decision**: Assign. Only the assignee accepts an assignment (§4.8), so "Assign" sends
   the offer and the slot counts as covered once they accept; a manager assigning directly needs a
-  product decision. "Send reminder" for missing waivers waits on DEC-012 (shown disabled with the
-  proposed tag).
+  product decision. There is no "Send reminder" button for missing waivers
+  (DEC-012): the card offers "Flag at arrival", so the desk asks for the waiver at check-in.
 - **Proposed**: the weather cancellation's 2-minute Undo is a delayed send
   (`pending-cancellations.ts`): games, sessions and events cannot be un-cancelled in the API, so
   nothing is cancelled and nobody is told until the window closes (the page warns before it is
@@ -539,8 +543,7 @@ Status words follow §6.7 (Verified = asserted by a jsdom test here; Proposed; P
   **Verified**: `ScheduleRedesign.test.tsx`.
 - **Pending decision 5 (staff-side prices):** no price is shown before booking; the price shown
   after is the API's quote.
-  Add-ons on a booking are not in the API (shown as proposed). "Text a pay link" is proposed
-  (no payment links in the API). A card on file cannot be charged by staff: saved cards are the customer's
+  Add-ons on a booking and payment links by text are not in the API, so neither is offered. A card on file cannot be charged by staff: saved cards are the customer's
   own (SPK-PAY-017 **Proposed**, DEC-116; provider DEC-019), so "Charge card" opens the checkout.
 - The drag engine (`useBlockDrag`) and the move control (`useMoveControl`) are shared with
   Today's field board (INTERACTIONS 1a row 4), which moves bookings by the same rules.
@@ -613,7 +616,8 @@ The workspace phone tabs are one list (`screens/workspace/workspace-tabs.ts`); a
 issue (competition, migration 0472; workforce implements the `sessionCoverage` port); the
 `injury_report` notice (communications, migration 1072).
 
-**Proposed behaviour** (purple pending tone, never faked):
+**Proposed behaviour and what is not offered** (nothing is faked, and no screen shows a control for
+it):
 
 - Assigned coaches read the operational care notes of their own session's participants (each read
   audited). Identity's care-note readers stay the desk and the managers; whether coaches should
@@ -683,7 +687,8 @@ language of the drawn phone screens (S 1d, S 2d, S 3g, S 4d, S 5c): a night head
   what was typed and shows the error with "Try again" (same idempotency key). Names only: phone
   numbers and email addresses are never read or shown. Off (the default): the turned-off state,
   history readable, nothing to send (`CrewScreens.test.tsx`). **Pending decision** DEC-020,
-  DEC-062: "Text them" stays disabled with its pending tag. **Not built:** polls; a screen for the
+  DEC-062: texting families, so there is no "Text them" button and the screen says to call anyone
+  who must know today. **Not built:** polls; a screen for the
   safeguarding review (`POST /v1/message-thread-reviews` exists, with no screen).
 - **Referee home** (`/workspace/referee`): requests with Accept (at once, so Today's "no referee"
   issue clears on its next read; Undo withdraws) and Can't (one-tap reason, `POST
@@ -764,8 +769,10 @@ workstation or a phone (§6.2, §6.3).
 - **Status.** `StatusBadge` with the staff label from `docs/package-a/journeys.md` section 3 (machine
   state names), never colour alone.
 - **Privacy.** No child data in logs, analytics or URLs; route parameters are opaque ids.
-- **Pending values.** A pending policy value comes from configuration or shows
-  `StateView variant="pending-decision"`.
+- **Open questions.** A value the park has not decided comes from configuration with a safe
+  default. Add the question to `features/insight-admin/open-decisions.ts`, not to the screen; use
+  `StateView variant="not-set-up"` only where a control is really missing (and add the file to the
+  list in `src/ui/__tests__/staff-words.test.ts`).
 - **Tests.** `createTestApp({ routes, session, online, now, config })` from
   `src/testing/test-app.tsx`; `render(app.at('/today'))` renders the whole dashboard at a path with a
   fake API (`GET /me` and `GET /today` have defaults; override with `routes`), memory session,

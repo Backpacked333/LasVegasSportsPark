@@ -23,7 +23,7 @@ import {
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { OfferingUniformsScreen } from '../OfferingUniformsScreen';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectDecisions, expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
 const TEAM_ENTRY_ID = '0192f1a0-0000-7000-8000-000000004501';
@@ -92,10 +92,10 @@ const rowOf = async (name: string) => {
 };
 
 describe('Uniforms of a class or team (SPK-REG-012)', () => {
-  it('SPK-REG-012: lists each uniform with its size, paid state and hand-over, and names the pending decision', async () => {
+  it('SPK-REG-012: lists each uniform with its size, paid state and hand-over', async () => {
     const app = setup();
     expect(await screen.findByRole('heading', { name: 'Uniforms' })).toBeInTheDocument();
-    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided();
     const alex = await rowOf('Alex Rivera');
     expect(within(alex).getByText('Club kit, size YM')).toBeInTheDocument();
     expect(within(alex).getByText('paid')).toBeInTheDocument();

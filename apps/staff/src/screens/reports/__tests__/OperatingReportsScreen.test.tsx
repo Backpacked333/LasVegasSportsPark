@@ -53,6 +53,41 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     );
   });
 
+  it('SPK-UX-005: a role that may not open the exports, such as the front desk, gets no link there', async () => {
+    const user = userEvent.setup();
+    render(
+      app({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_operations_reports'] }),
+        'POST /reports/runs': { status: 201, body: reportRun(RUN_1) },
+      }).at('/reports'),
+    );
+    await within(await screen.findByLabelText('Facility (required)')).findByRole('option', {
+      name: 'North Park 1',
+    });
+    expect(screen.getByRole('heading', { name: 'Saved reports' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All stored runs' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show report' }));
+    await user.click(await screen.findByRole('button', { name: 'Store this run: Daily schedule' }));
+    expect(await screen.findByRole('link', { name: 'Open the stored run' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Export it' })).not.toBeInTheDocument();
+  });
+
+  it('SPK-UX-005: the link to the stored runs waits for the permissions and then stays', async () => {
+    const waiting: ((answer: Response) => void)[] = [];
+    render(
+      app({
+        'GET /me/permissions': () => new Promise<Response>((resolve) => waiting.push(resolve)),
+      }).at('/reports'),
+    );
+    expect(await screen.findByRole('heading', { name: 'Saved reports' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All stored runs' })).not.toBeInTheDocument();
+    const { body } = mePermissions({
+      actions: ['reporting.view_operations_reports', 'reporting.read_exports'],
+    }) as { body: unknown };
+    act(() => waiting.forEach((resolve) => resolve(fakeResponse(200, body))));
+    expect(await screen.findByRole('link', { name: 'All stored runs' })).toBeInTheDocument();
+  });
+
   it('SPK-REPORT-002: offers the twelve required operating reports', async () => {
     render(app().at('/reports'));
     const select = await screen.findByLabelText('Report (required)');
@@ -243,7 +278,7 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     render(app().at('/reports'));
     expect(await screen.findByRole('form', { name: 'Report parameters' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Reports screens' });
-    expect(within(nav).getByRole('link', { name: 'Operating reports' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Operating reports' })).toHaveAttribute(
       'aria-current',
       'page',
     );

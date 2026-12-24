@@ -179,8 +179,8 @@ export function ReportProblemScreen() {
             </div>
           </fieldset>
           <p className="caption">
-            Closing the space until it is fixed is decided by facilities staff. Photos cannot be
-            attached yet: no evidence store is set up.
+            Facilities staff decide whether to close the space until it is fixed. Photos cannot be
+            attached: describe what you see.
           </p>
           <div className="ops-actions ws-report-send">
             <Button busy={report.isProcessing} disabled={!ready} onClick={send}>

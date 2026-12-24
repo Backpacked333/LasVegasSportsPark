@@ -35,7 +35,7 @@ import {
   page,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
-import { expectDecisions } from '../../../../testing/decisions';
+import { expectDecisions, expectNothingUndecided } from '../../../../testing/decisions';
 import { findErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
@@ -103,7 +103,7 @@ describe('SCR-S-52 Parties', () => {
     const app = createTestApp({ routes: { ...routes(), 'GET /me/permissions': mePermissions() } });
     render(app.at('/schedule/calendar'));
     const nav = await screen.findByRole('navigation', { name: 'Schedule sections' });
-    await user.click(within(nav).getByRole('link', { name: 'Parties' }));
+    await user.click(await within(nav).findByRole('link', { name: 'Parties' }));
     const pageEl = await screen.findByTestId('package-g-parties');
     expect(pageEl).toHaveAccessibleName('Parties');
     const off = await within(pageEl).findByTestId('state-turned-off');
@@ -177,7 +177,7 @@ describe('SCR-S-52 Parties', () => {
     const consequence = await screen.findByRole('group', { name: 'Financial consequence' });
     expect(within(consequence).getByText('Refund')).toBeInTheDocument();
     expect(within(consequence).getByText(/\$150\.00/)).toBeInTheDocument();
-    expectDecisions(consequence, 'DEC-009', 'DEC-030');
+    expectNothingUndecided(consequence);
     const form = screen.getByRole('form', { name: 'Cancel the party' });
     const submit = within(form).getByRole('button', { name: 'Cancel the party' });
     expect(submit).toBeDisabled();

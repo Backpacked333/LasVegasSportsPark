@@ -22,7 +22,7 @@ import {
   restriction,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode, queryErrorCode } from '../../../testing/error-code';
 
 function affected(id: string, title: string, over: Record<string, unknown> = {}) {
@@ -161,9 +161,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     expect(screen.getByRole('list', { name: 'Affected financial obligations' })).toHaveTextContent(
       'enrollment charge',
     );
-    expect(
-      screen.getByText(/A financial adjustment for these obligations is not available yet/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Closing does not change these amounts/)).toBeInTheDocument();
     expect(
       screen.getByRole('list', { name: 'Unsent messages about affected events' }),
     ).toHaveTextContent('schedule reminderAbout Adult 7v7 final · status queued');
@@ -262,8 +260,8 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
       }),
     });
     render(app.at('/schedule/closures/c1'));
-    expectDecisions(await screen.findByTestId('state-pending-decision'), 'POL-041', 'DEC-009');
-    const first = screen.getByRole('group', { name: /^U12 Red v Blue:/ });
+    const first = await screen.findByRole('group', { name: /^U12 Red v Blue:/ });
+    expectNothingUndecided();
     await user.click(within(first).getByLabelText('Relocate to another space'));
     const spaces = within(first).getByRole('group', { name: 'Spaces for U12 Red v Blue' });
     await user.click(within(spaces).getByLabelText(/Party room/));

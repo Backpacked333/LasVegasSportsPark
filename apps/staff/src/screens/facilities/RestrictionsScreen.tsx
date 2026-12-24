@@ -23,7 +23,6 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import {
@@ -220,8 +219,7 @@ function ApplyRestrictionForm({ facility }: { facility: FacilityContext }) {
             checked={kind === 'limited'}
             onChange={() => setKind('limited')}
           />{' '}
-          limited (partial-use rules are not decided yet, so it currently closes the area like
-          closed)
+          limited (closes the area like closed)
         </label>
       </fieldset>
       <LocalDateTimeField
@@ -266,12 +264,6 @@ function ApplyRestrictionForm({ facility }: { facility: FacilityContext }) {
           Leave them for resolution on Closures
         </label>
       </fieldset>
-      <StateView
-        variant="pending-decision"
-        subject="The restriction approval rule (who may approve, and whether a second approver is needed)"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
       {attempted && problems.length > 0 ? (
         <ul className="field-issues" aria-label="Problems to correct">
           {problems.map((p) => (

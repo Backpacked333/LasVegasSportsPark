@@ -283,7 +283,7 @@ describe('related standing, checkout operation and finance notices (FIN-03, FIN-
     expect(recipients.map((r) => r.person_id)).toContain(player.personId);
   });
 
-  it('SPK-COMMS-002 / SPK-PAY-004: a team fee is told to its responsible payer, a shared one to the captain, a personal charge to the person, and a checkout’s own obligation to nobody', async () => {
+  it('SPK-COMMS-002 / SPK-PAY-004: a team fee is told to its captain and responsible payer, a personal charge to the person, and a checkout’s own obligation to nobody', async () => {
     const operator = await staff(t, ['finance_operator']);
     const captain = await adult(t);
     const payer = await adult(t);
@@ -339,24 +339,26 @@ describe('related standing, checkout operation and finance notices (FIN-03, FIN-
       {
         kind: 'payment_attention',
         protected: true,
-        title: 'A fee for Bravo FC',
+        title: 'Team fee to pay',
         body: expect.stringMatching(
-          /^\$800\.00 for Spring team fee is due on Mar 1, 2027, 5:00.PM \(America\/Los_Angeles\)\. You can review and pay it in the app\.$/,
+          /^Bravo FC owes \$800\.00 for Spring team fee, due by Mar 1, 2027, 5:00.PM \(America\/Los_Angeles\)\. Pay it in the app or at the front desk\.$/,
         ),
-        audience: expect.objectContaining({ subjectPersonIds: [payer.personId] }),
+        audience: expect.objectContaining({
+          subjectPersonIds: [captain.personId, payer.personId],
+        }),
       },
     ]);
     expect(await noticeOf(shared)).toMatchObject([
       {
-        title: 'A fee for Bravo FC',
-        body: expect.stringContaining('ask your players for a share'),
+        title: 'Team fee to pay',
+        body: expect.stringContaining('The captain can ask players for a share in the app.'),
         audience: { subjectPersonIds: [captain.personId] },
       },
     ]);
     expect(await noticeOf(personal)).toMatchObject([
       {
         title: 'A payment is requested',
-        body: '$25.00 for Replacement shirt is due now. You can review and pay it in the app.',
+        body: 'You owe $25.00 for Replacement shirt, due now. Pay it in the app or at the front desk.',
         audience: { subjectPersonIds: [payer.personId] },
       },
     ]);

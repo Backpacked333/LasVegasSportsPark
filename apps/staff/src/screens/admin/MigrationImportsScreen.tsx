@@ -17,7 +17,6 @@ import { useApiQuery } from '../../api/useApiQuery';
 import {
   CommandError,
   InsightQueryBoundary,
-  PendingNote,
   fieldErrorsOf,
 } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
@@ -28,12 +27,7 @@ import {
   readFileText,
   type StagingDocument,
 } from '../../features/insight-admin/staging';
-import {
-  badgeOptions,
-  BATCH_BADGES,
-  DECISIONS,
-  sourceSystemLabel,
-} from '../../features/insight-admin/labels';
+import { badgeOptions, BATCH_BADGES, sourceSystemLabel } from '../../features/insight-admin/labels';
 import { MigrationNav } from '../../features/insight-admin/nav';
 import { ActionGate } from '../../features/insight-admin/permission';
 import { useApp } from '../../providers/AppProviders';
@@ -326,10 +320,10 @@ export function MigrationImportsScreen() {
         titleId="migration-title"
       />
       <MigrationNav />
-      <PendingNote decisions={DECISIONS.migrationScope.ids} owner={DECISIONS.migrationScope.owner}>
-        Which record categories are migrated from which sources, and which system writes each during
-        transition. The file format for staged snapshots is proposed.
-      </PendingNote>
+      <p className="caption">
+        Agree which records come from which old system before you import. Nothing changes in the
+        live records until a batch is applied.
+      </p>
       <section className="ia-section" aria-labelledby="batches-title">
         <h3 id="batches-title">Import batches</h3>
         <SelectField

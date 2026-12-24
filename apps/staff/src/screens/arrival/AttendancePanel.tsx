@@ -255,14 +255,6 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                 description="This roster is older than the configured maximum roster age. Reconnect to refresh it before recording."
               />
             ) : null}
-            {!online && maxAge === null ? (
-              <StateView
-                variant="pending-decision"
-                subject="A maximum roster age for offline queuing"
-                decisions={['DEC-033']}
-                owner="Operations"
-              />
-            ) : null}
             <ul className="list attendance-list" aria-label="Participants">
               {sorted.map(({ personId, record: rec }) => (
                 <AttendanceRow

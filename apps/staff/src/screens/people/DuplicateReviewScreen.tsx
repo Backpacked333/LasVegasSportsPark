@@ -205,12 +205,6 @@ export function DuplicateReviewScreen() {
       <section className="panel" aria-labelledby="queue-title">
         <h3 id="queue-title">Candidates</h3>
         <Candidates />
-        <StateView
-          variant="pending-decision"
-          subject="Reviewing duplicates found by data migration"
-          decisions={['DEC-014', 'DEC-067', 'DEC-068']}
-          owner="Migration owner/operator"
-        />
       </section>
       <FlagForm />
     </section>

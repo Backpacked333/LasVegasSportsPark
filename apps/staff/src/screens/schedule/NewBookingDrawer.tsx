@@ -24,8 +24,8 @@
  *   decision 5, so none is shown before.
  * - Charge card: no card on file exists in the API (proposed; DEC-019 provider behaviour pending),
  *   so payment is taken at the desk checkout of the booking's basket (assisted registration:
- *   the provider's own card entry or a desk tender). "Text a pay link" is proposed: the API sends
- *   no payment links yet.
+ *   the provider's own card entry or a desk tender). The API sends no payment links, so none is
+ *   offered.
  */
 import { apiQueryKey, type Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
@@ -397,10 +397,6 @@ export function NewBookingDrawer({
       footer={
         booked ? (
           <div className="nb-foot">
-            <Button variant="secondary" disabled title="Proposed: pay links are not available yet">
-              <Icon name="sms" size={18} />
-              Text a pay link
-            </Button>
             {booked.basketId && booked.outstanding.includes('payment') ? (
               <Link
                 className="button button-primary"
@@ -412,17 +408,10 @@ export function NewBookingDrawer({
             ) : (
               <Button onClick={onClose}>Done</Button>
             )}
-            <p className="caption nb-foot-note">
-              ◷ A pay link that keeps the hold is proposed. A card on file is not available: take
-              the card at checkout.
-            </p>
+            <p className="caption nb-foot-note">Payment is taken at checkout.</p>
           </div>
         ) : (
           <div className="nb-foot">
-            <Button variant="secondary" disabled title="Proposed: pay links are not available yet">
-              <Icon name="sms" size={18} />
-              Text a pay link
-            </Button>
             <Button busy={busy} disabled={!online || busy} onClick={() => void book()}>
               <Icon name="credit_card" size={18} />
               Book and take payment
@@ -686,12 +675,6 @@ export function NewBookingDrawer({
               ) : null}
             </div>
           ) : null}
-          <div className="nb-field">
-            <span>Add-ons</span>
-            <span className="proposed-tag">
-              ◷ Proposed: extras on a booking are not available yet
-            </span>
-          </div>
           <dl className="nb-price">
             <div>
               <dt>

@@ -2,7 +2,7 @@
  * Camera scanning at the desk (SPK-ENTRY-002: a pass carries an opaque reference; the scan opens the
  * selection flow and records nothing). Uses the browser's own BarcodeDetector API and the device
  * camera when both exist; no library is added. Where the browser has neither, nothing is offered
- * and the desk keeps the connected reader or the typed reference. Which scanning hardware the desk
+ * and the desk uses a connected reader or finds the person by name. Which scanning hardware the desk
  * uses and the pass code format are pending (DEC-023): this reads whatever QR code the pass shows
  * and hands its text to the same scan command as the reader.
  *
@@ -98,7 +98,7 @@ export function CameraScanner({
       })
       .catch(() => {
         setProblem(
-          'The camera could not be opened. Allow camera access, or use the reader or type the reference.',
+          'The camera could not be opened. Allow camera access, use a reader, or search by name.',
         );
         setOpen(false);
       });
@@ -108,7 +108,8 @@ export function CameraScanner({
   if (!supported) {
     return (
       <p className="caption" data-testid="camera-unsupported">
-        Camera scanning is not available in this browser; use the reader or type the reference.
+        This browser cannot scan with the camera. Use a USB or Bluetooth reader, or search by name.
+        Chrome on an Android tablet can scan.
       </p>
     );
   }

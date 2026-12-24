@@ -80,3 +80,22 @@ export function deskPayBy(input: {
   const short = closingToday && closingToday > minimum ? closingToday : minimum;
   return short < firstSessionStart ? short : firstSessionStart;
 }
+
+/**
+ * When the family is reminded of an unpaid reservation (SPK-REG-006, SPK-COMMS-002): once, a day
+ * before the deadline, or three hours before when the deadline is within a day (the policy's
+ * hours). Null when neither leaves an hour since the reservation was made, which told the family
+ * the same thing, and when the policy sends none.
+ */
+export function deskReminderAt(
+  now: Date,
+  payBy: Date,
+  policy: Pick<DeskReservationPolicy, 'reminderHoursBefore' | 'shortReminderHoursBefore'>,
+): Date | null {
+  if (policy.reminderHoursBefore === 0) return null;
+  for (const hours of [policy.reminderHoursBefore, policy.shortReminderHoursBefore]) {
+    const at = new Date(payBy.getTime() - hours * HOUR);
+    if (hours > 0 && at.getTime() >= now.getTime() + HOUR) return at;
+  }
+  return null;
+}

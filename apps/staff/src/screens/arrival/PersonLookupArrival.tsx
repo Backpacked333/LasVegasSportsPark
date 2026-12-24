@@ -175,7 +175,6 @@ function LookedUpPerson({
             onChange={(v) => setCategory(v as Category | '')}
             options={CATEGORY_OPTIONS}
             placeholder="Choose a category"
-            hint="Which categories this facility uses is pending."
             error={categoryMissing ? 'Choose a visitor category.' : undefined}
           />
           <div className="ops-actions">

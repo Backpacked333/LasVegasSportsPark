@@ -174,7 +174,7 @@ export function RecordAccessReview({
         value={due}
         onChange={setDue}
         required
-        hint="You choose it: no review interval is an approved policy yet."
+        hint="Choose when to look at this access again."
         error={errors.nextReviewDueAt ?? apiFields.nextReviewDueAt}
       />
       <TextField label="Notes" value={notes} onChange={setNotes} hint="Kept with the review." />

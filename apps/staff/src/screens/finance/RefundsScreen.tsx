@@ -23,7 +23,6 @@ import { RefundList } from '../../features/registration-finance/RefundList';
 import { formatMoney, parseMoneyInput } from '../../features/registration-finance/format';
 import { PAYMENT_STATUS } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { RefundView } from '../../features/registration-finance/RefundView';
 import {
   LockedNote,
@@ -89,9 +88,7 @@ function RequestRefund({
     <section className="rf-panel" aria-labelledby="request-refund-title">
       <h3 id="request-refund-title">Request a refund</h3>
       <p className="caption">
-        The amount is reserved before the refund runs; a concurrent request cannot reserve the same
-        funds. Refund eligibility and amounts are pending a decision (owner:{' '}
-        {PENDING.refundsCreditsCash.owner}).
+        The amount is set aside before the refund runs, so the same money is never refunded twice.
       </p>
       <form
         noValidate

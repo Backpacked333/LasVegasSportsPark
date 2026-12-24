@@ -33,7 +33,6 @@ import {
   mePermissions,
   staffMe,
 } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const MANAGER = mePermissions({
@@ -144,11 +143,11 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('DEC-018: multifactor status waits on the identity provider; the audit is linked', async () => {
+  it('DEC-018: says where two-step sign-in is set; the audit is linked', async () => {
     render(app().at('/admin/accounts'));
-    const note = await screen.findByTestId('pending-note');
-    expect(note).toHaveTextContent('Multifactor status for privileged staff is not shown');
-    expectDecisions(note, 'DEC-018');
+    expect(
+      await screen.findByText(/Two-step sign-in is set in the sign-in service, not here/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'audit records' })).toHaveAttribute(
       'href',
       '/admin/audit',

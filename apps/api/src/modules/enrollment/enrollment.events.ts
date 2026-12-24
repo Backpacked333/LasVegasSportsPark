@@ -79,6 +79,29 @@ export const EnrollmentEvents = {
       offeringIds: z.array(z.uuid()),
     }),
   ),
+  /** Timer (SPK-REG-006): the moment to remind the family of a reservation, once. */
+  deskReminderDue: defineEvent(
+    'enrollment.desk_reminder_due',
+    z.object({ ...Ref, reservationId: z.uuid(), basketId: z.uuid(), payBy: z.string() }),
+  ),
+  /**
+   * SPK-REG-006, SPK-COMMS-002: the deadline of a reservation comes near and it is not paid.
+   * Written once per reservation and only while it waits, so nobody is reminded after paying.
+   */
+  deskPaymentDueSoon: defineEvent(
+    'enrollment.desk_payment_due_soon',
+    z.object({
+      ...Ref,
+      reservationId: z.uuid(),
+      basketId: z.uuid(),
+      facilityId: z.uuid(),
+      code: z.string(),
+      payBy: z.string(),
+      ownerPersonId: z.uuid(),
+      payerPersonId: z.uuid().nullable(),
+      offeringIds: z.array(z.uuid()),
+    }),
+  ),
   /** The reservation ended without payment: past its deadline, or released by a person. */
   deskReservationEnded: defineEvent(
     'enrollment.desk_reservation_ended',

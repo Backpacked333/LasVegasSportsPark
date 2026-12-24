@@ -14,9 +14,4 @@ export const RENTALS = {
   purpose:
     'Availability, request or instant confirmation, recurring bookings, deposits, cancellation, setup, access conditions; all required resources reserved together.',
   requirements: 'SPK-COND-003, §3.16 Rentals',
-  pending: {
-    subject: 'Rental terms, and whether approval reserves a booking or takes a deposit first',
-    decisions: ['POL-040', 'DEC-029', 'DEC-030'],
-    owner: 'Product and operations; Finance for refund rules',
-  },
 } as const satisfies PackageGScreen;

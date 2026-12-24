@@ -62,6 +62,34 @@ describe('SCR-C-06 InboxScreen', () => {
     expect(request?.query).toEqual({ limit: '50' });
   });
 
+  it('SPK-REG-006, SPK-UX-003: a reserved place that is paid leaves To do and stays under All', async () => {
+    const BASKET = '0192f1a0-0000-7000-8000-00000000c801';
+    const reserved = {
+      ...ITEM,
+      kind: 'payment_attention',
+      title: 'Reserved: Junior Skills',
+      subject: { type: 'desk_reservation', id: '0192f1a0-0000-7000-8000-00000000c802' },
+      detailsAfter: { basketId: BASKET },
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/inbox': page([reserved]),
+        'GET /baskets/{id}': ok({
+          id: BASKET,
+          status: 'fulfilled',
+          lines: [],
+          deskReservation: { id: reserved.subject.id, status: 'paid' },
+        }),
+      },
+    });
+    render(<InboxScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByText('Reserved: Junior Skills')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('tab', { name: /^To do/ }));
+    await waitFor(() => expect(screen.queryByText('Reserved: Junior Skills')).toBeNull());
+    fireEvent.press(screen.getByRole('tab', { name: /^All/ }));
+    expect(await screen.findByText('Reserved: Junior Skills')).toBeOnTheScreen();
+  });
+
   it('shows a loading state first', async () => {
     const app = createTestApp({ routes: { 'GET /me/inbox': page([]) } });
     render(<InboxScreen />, { wrapper: app.wrapper });

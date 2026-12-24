@@ -114,8 +114,10 @@ export const TODAY_READS: readonly string[] = [
 const PART_READS: readonly string[] = [
   ...TODAY_READS,
   'enrollment.read_enrollment_summary',
+  'enrollment.read_participant_activity',
   'enrollment.manage_waitlist',
   'finance.read_quote',
+  'support.read_timeline',
   'workforce.trigger_replacement',
 ];
 

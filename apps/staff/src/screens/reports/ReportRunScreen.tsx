@@ -15,7 +15,7 @@ import { formatInstant, formatScalar } from '../../features/insight-admin/format
 import { POINT_IN_TIME_LABELS, reportTitle } from '../../features/insight-admin/labels';
 import { ReportsNav } from '../../features/insight-admin/nav';
 import { ReportView } from '../../features/insight-admin/ReportView';
-
+import { useMayOpen } from '../../navigation/screen-reads';
 import { PageHeader } from '../../ui/Page';
 /** Parameter names in words (walkthrough wording: never `facilityId: <uuid>`). */
 const PARAMETER_LABELS: Readonly<Record<string, string>> = {
@@ -47,6 +47,7 @@ function sentence(text: string): string {
 export function ReportRunScreen() {
   const { runId = '' } = useParams();
   const { choices } = useFacilityChoices();
+  const mayOpen = useMayOpen();
   const facilityName = (id: string) => choices.find((c) => c.id === id)?.label ?? 'A facility';
   const run = useApiQuery({
     path: '/reports/runs/{id}',
@@ -109,11 +110,13 @@ export function ReportRunScreen() {
                 </>
               ) : null}
             </dl>
-            <p>
-              <Link to={`/reports/exports?run=${data.id}`}>
-                {data.pointInTime === 'none' ? 'Export this run' : 'Export or reproduce this run'}
-              </Link>
-            </p>
+            {mayOpen('/reports/exports') ? (
+              <p>
+                <Link to={`/reports/exports?run=${data.id}`}>
+                  {data.pointInTime === 'none' ? 'Export this run' : 'Export or reproduce this run'}
+                </Link>
+              </p>
+            ) : null}
             <ReportView report={data.result} />
           </>
         )}

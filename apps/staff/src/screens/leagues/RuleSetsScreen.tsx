@@ -11,12 +11,11 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import { keys, PendingNote, SuccessNote } from '../../features/competition/feedback';
+import { keys, SuccessNote } from '../../features/competition/feedback';
 import { CheckboxField, SelectField, TextField } from '../../features/competition/fields';
 import { formatInstant } from '../../features/competition/format';
 import { SPORT_FORMAT, humanizeCode } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { FORMAT_OPTIONS } from './LeaguesScreen';
@@ -167,7 +166,6 @@ export function RuleSetsScreen() {
       <span className="eyebrow">Compete · Leagues and tournaments</span>
       <h2 id="rule-sets-title">Rule sets</h2>
       <LeaguesNav />
-      <PendingNote decision={PENDING.ruleSets} />
       <div className="actions">
         <CheckboxField label="Show every version" checked={allVersions} onChange={setAllVersions} />
         <Button variant="secondary" onClick={() => setEditing({ base: null })}>

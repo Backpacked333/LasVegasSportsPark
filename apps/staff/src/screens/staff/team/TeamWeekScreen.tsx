@@ -19,10 +19,10 @@
  *   offers the replacement to the person (`POST /v1/assignments/{id}/offer`): the session's coach
  *   changes when they accept. Decline withdraws the proposal with a reason.
  *
- * Proposed (pending tone): the 40-hour weekly limit is a constant, not a policy; telling the
- * families about a coach change has no notice in the API; "Add shift" (a shift without an
- * activity) does not exist in the API; a coach asking for a swap from their phone is not in the
- * API (the request is the decline reason and the manager's proposal).
+ * The 40-hour weekly limit is a constant, not a policy. The API sends families no notice of a
+ * coach change, so the approval says to tell them. A shift without an activity does not exist in
+ * the API, and neither does a coach asking for a swap from their phone (the request is the decline
+ * reason and the manager's proposal): neither is offered.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
@@ -284,13 +284,6 @@ function TeamWeek({ facility }: { facility: FacilityContext }) {
         </div>
         <div className="team-head-actions">
           <AreaTabs label="Staff and officials screens" tabs={STAFF_TABS} />
-          <button type="button" className="team-add" disabled aria-describedby="team-add-why">
-            <Icon name="add" size={18} />
-            Add shift
-            <span className="team-proposed" id="team-add-why">
-              ◷ Proposed
-            </span>
-          </button>
         </div>
       </header>
       <div className="team-grid">
@@ -536,9 +529,9 @@ function SwapCard({
           </li>
           <li data-tone={underLimit ? 'success' : 'danger'}>
             {underLimit ? '✓' : '✕'} {underLimit ? 'Under' : 'Over'} {WEEKLY_HOURS_LIMIT} h this
-            week ({Math.round(hours)} h) <span className="team-proposed">◷ limit proposed</span>
+            week ({Math.round(hours)} h)
           </li>
-          <li data-tone="pending">◷ Families are not told of the coach change yet (proposed)</li>
+          <li data-tone="pending">Tell the families yourself if the coach changes</li>
         </ul>
       )}
       <div className="team-swap-actions">

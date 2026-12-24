@@ -15,7 +15,9 @@ import {
 import { createPersonFixture } from '../../identity';
 import { CompetitionFormsCheck } from '../services/competition-forms-check';
 import {
+  acknowledge,
   adult,
+  basketWith,
   child,
   enrollmentTestApp,
   key,
@@ -163,6 +165,122 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
     const current = await apply(setup, accepted);
     expect(current.eligibility.eligible).toBe(true);
     expect(waiverReasons(current)).toEqual([]);
+  });
+
+  it('SPK-REG-002, SPK-REG-009: an open basket the desk is reading shows a form and a waiver as soon as the parent signs them, and the places can be held', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'block' });
+    const setup = await offeringRequiring(policyKey);
+    const desk = await staff(t, ['front_desk']);
+    const kid = await child(t, [parent]);
+    const basket = await basketWith(
+      t,
+      parent,
+      [{ participantPersonId: kid, offeringId: setup.offeringId }],
+      { header: desk.header },
+    );
+    const read = async () => {
+      const res = await t.http.get(`/v1/baskets/${basket.id}`).set(desk.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const line = res.body.lines[0] as {
+        eligibility: { eligible: boolean; evaluatedAt: string; reasons: Reason[] };
+      };
+      return { revision: res.body.revision as number, ...line.eligibility };
+    };
+    const before = await read();
+    expect(before.eligible).toBe(false);
+    expect(before.reasons.map((r) => r.code).sort()).toEqual([
+      'acknowledgment_missing',
+      'waiver_missing',
+    ]);
+
+    // The parent signs both in the app while the desk has the basket open.
+    await acknowledge(t, setup, kid, parent.personId);
+    const accepted = await t.http
+      .post('/v1/waiver-acceptances')
+      .set(parent.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId: kid, policyKey });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+
+    const after = await read();
+    expect(after).toMatchObject({ eligible: true, reasons: [] });
+    // Reading changes nothing: the same revision, and the stored result is the one of the add.
+    expect(after.revision).toBe(before.revision);
+    const stored = await t.db
+      .selectFrom('basket_lines')
+      .select('eligibility_result')
+      .where('basket_id', '=', basket.id)
+      .executeTakeFirstOrThrow();
+    expect((stored.eligibility_result as { eligible?: boolean }).eligible).toBe(false);
+
+    const held = await post(t, `/v1/baskets/${basket.id}/hold`, desk.header, {
+      expectedRevision: after.revision,
+    });
+    expect(held.status, JSON.stringify(held.body)).toBeLessThan(300);
+    expect(held.body.status).toBe('held');
+  });
+
+  it('SPK-REG-009, SPK-REG-006: a held basket stops naming the form and the waiver once the parent signs them, and nothing else about the held places changes', async () => {
+    // Rules that warn let the places be held first: the family signs before paying at the desk.
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'warn' });
+    const setup = await offeringRequiring(policyKey);
+    const desk = await staff(t, ['front_desk']);
+    const kid = await child(t, [parent]);
+    const other = await child(t, [parent]);
+    const basket = await basketWith(
+      t,
+      parent,
+      [kid, other].map((id) => ({ participantPersonId: id, offeringId: setup.offeringId })),
+      { header: desk.header },
+    );
+    await acknowledge(t, setup, kid, parent.personId);
+    await acknowledge(t, setup, other, parent.personId);
+    const held = await post(t, `/v1/baskets/${basket.id}/hold`, desk.header, {
+      expectedRevision: basket.revision,
+    });
+    expect(held.status, JSON.stringify(held.body)).toBeLessThan(300);
+    expect(held.body.status).toBe('held');
+    const read = async () => {
+      const res = await t.http.get(`/v1/baskets/${basket.id}`).set(desk.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const lines = res.body.lines as Array<{
+        participantPersonId: string;
+        eligibility: {
+          eligible: boolean;
+          reasons: Reason[];
+          alternatives: Array<{ kind: string }>;
+        };
+      }>;
+      return {
+        revision: res.body.revision as number,
+        of: (id: string) => lines.find((l) => l.participantPersonId === id)!.eligibility,
+      };
+    };
+    const before = await read();
+    for (const id of [kid, other]) {
+      expect(before.of(id).reasons.map((r) => r.code)).toEqual(['waiver_missing']);
+    }
+
+    const accepted = await t.http
+      .post('/v1/waiver-acceptances')
+      .set(parent.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId: kid, policyKey });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    // Registration closes meanwhile: a place already held is not affected and does not say so.
+    await t.db
+      .updateTable('offerings')
+      .set({ publication_state: 'closed' })
+      .where('id', '=', setup.offeringId)
+      .execute();
+
+    const after = await read();
+    expect(after.revision).toBe(before.revision);
+    expect(after.of(kid)).toMatchObject({ eligible: true, reasons: [], alternatives: [] });
+    // The other child's waiver is still not signed: the desk keeps seeing it.
+    expect(after.of(other)).toEqual(before.of(other));
   });
 
   it('SPK-REG-011: registration shows a lapsed waiver under both renewal rules (a new version that requires re-acceptance; periodic renewal)', async () => {

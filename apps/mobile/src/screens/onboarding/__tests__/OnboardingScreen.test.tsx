@@ -5,6 +5,7 @@
 import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Image } from 'expo-image';
+import { useEffect } from 'react';
 import { onboardingArtwork } from '../../../artwork/manifest';
 import { clearLinkSecrets, holdLinkSecret, readLinkSecret } from '../../../links/link-secrets';
 import { useApp, type AppContextValue } from '../../../providers/AppProviders';
@@ -707,6 +708,26 @@ describe('SCR-C-01 someone new makes their own record (SPK-IAM-001, SPK-IAM-002,
     createMyRecord();
     fireEvent.press(await screen.findByRole('button', { name: 'Enter a claim code' }));
     expect(screen.getByLabelText('Claim code')).toBeOnTheScreen();
+  });
+
+  it('SPK-UX-008: signing out during account setup says it is under way while the API is still being told', async () => {
+    const app = createTestApp({ routes: { 'GET /me': ok(me({ person: null })) } });
+    let told = () => undefined as void;
+    function Leaving() {
+      const { beforeSignOut } = useApp();
+      useEffect(
+        () => beforeSignOut(() => new Promise<void>((resolve) => (told = resolve))),
+        [beforeSignOut],
+      );
+      return <OnboardingScreen />;
+    }
+    render(<Leaving />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeBusy();
+    expect(await app.sessionStore.load()).not.toBeNull();
+    await act(async () => told());
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeOnTheScreen();
+    expect(await app.sessionStore.load()).toBeNull();
   });
 
   it('§4.13: an account with no record, or one that cannot be read, can always sign out; a linked one is not asked', async () => {

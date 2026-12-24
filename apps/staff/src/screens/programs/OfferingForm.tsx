@@ -35,7 +35,6 @@ import {
 } from '../../features/registration-finance/fields';
 import { instantToLocal, localToInstant } from '../../features/registration-finance/format';
 import { CAPACITY_UNIT, OFFERING_KIND } from '../../features/registration-finance/labels';
-import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { CommandError } from '../../ui/CommandFeedback';
 import { optionalInt } from './ProgramsScreen';
@@ -624,8 +623,7 @@ export function OfferingForm({
           How many can register: choose Offering seats for a class or term program, Camp-group
           places for a camp and Team entries for a league. Registrations and places held in a
           checkout both count. Group size and the staffing ratio limit what commercial capacity can
-          sell. Approved youth values are pending a decision (owner: {PENDING.youthStaffing.owner});
-          nothing is preset.
+          sell. Nothing is preset: enter the numbers you run with.
         </p>
         {err('capacityUnits') ? <p className="rf-error">{err('capacityUnits')}</p> : null}
         <ul className="list" aria-label="Capacity units">

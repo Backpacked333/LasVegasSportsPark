@@ -34,7 +34,7 @@ import {
   page,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
-import { expectDecisions } from '../../../../testing/decisions';
+import { expectDecisions, expectNothingUndecided } from '../../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const STAFF_ACTIONS = [
@@ -115,7 +115,7 @@ describe('SCR-S-51 Rentals', () => {
     });
     render(app.at('/schedule/calendar'));
     const nav = await screen.findByRole('navigation', { name: 'Schedule sections' });
-    await user.click(within(nav).getByRole('link', { name: 'Rentals' }));
+    await user.click(await within(nav).findByRole('link', { name: 'Rentals' }));
     const pageEl = await screen.findByTestId('package-g-rentals');
     expect(pageEl).toHaveAccessibleName('Rentals');
     const off = await within(pageEl).findByTestId('state-turned-off');
@@ -310,7 +310,7 @@ describe('SCR-S-51 Rentals', () => {
     });
     render(app.at(DETAIL));
     const decision = await screen.findByRole('group', { name: 'Approve the rental' });
-    expectDecisions(screen.getByTestId('state-pending-decision'), 'DEC-029', 'DEC-030');
+    expectNothingUndecided();
     await user.click(within(decision).getByRole('button', { name: 'Approve the rental' }));
     expect(await screen.findByText('Approved: now held')).toBeInTheDocument();
     const call = app.fake.requests.find((r) => r.route === '/bookings/{id}/approve');
@@ -481,7 +481,7 @@ describe('SCR-S-51 Rentals', () => {
     expect(screen.getByRole('button', { name: 'Cancel the rental' })).toBeDisabled();
   });
 
-  it('POL-040: shows the offerings with their approved terms and definitions read-only, and what stays pending', async () => {
+  it('POL-040: shows the offerings with their approved terms and definitions read-only', async () => {
     const app = createTestApp({
       routes: routes({ 'GET /offerings': page([offering()]) }),
     });
@@ -500,7 +500,7 @@ describe('SCR-S-51 Rentals', () => {
     expect(await within(list).findByText(/1 of/)).toBeInTheDocument();
     expect(within(list).getByText('No staff required by the definition')).toBeInTheDocument();
     expect(within(list).getByText('Price: Not priced')).toBeInTheDocument();
-    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-040', 'DEC-029', 'DEC-030');
+    expectNothingUndecided();
     expect(screen.queryByRole('button', { name: /Save|Edit|Approve/ })).toBeNull();
   });
 

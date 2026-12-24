@@ -15,13 +15,12 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
-import { CommandError, CommandSuccess, PendingNote } from './feedback';
+import { CommandError, CommandSuccess } from './feedback';
 import { ActionGate } from './permission';
 import { CheckboxGroup, RadioGroup, SelectField, TextField } from './fields';
 import { formatInstant, formatMinor, formatScalar } from './format';
 import {
   APPROVAL_BADGES,
-  DECISIONS,
   ENTITY_TYPE_LABELS,
   EXCEPTION_KIND_LABELS,
   EXCEPTION_STATUS_BADGES,
@@ -448,13 +447,10 @@ export function ReconciliationReportView({ report }: { report: Report }) {
       ) : null}
       <section className="ia-section" aria-label="Area sign-offs">
         <h4>Area sign-offs</h4>
-        <PendingNote
-          decisions={DECISIONS.reconciliationSignOff.ids}
-          owner={DECISIONS.reconciliationSignOff.owner}
-        >
-          Who signs off each area at cutover is proposed (finance approves opening balances, program
-          and league owners approve participation, operations approves the schedule).
-        </PendingNote>
+        <p className="caption">
+          Finance signs off opening balances, program and league managers sign off participation,
+          and operations signs off the schedule.
+        </p>
         <p className="caption">
           Required:{' '}
           {report.requiredAreas.map((a) => RECONCILIATION_AREA_LABELS[a]).join(', ') || 'None'}

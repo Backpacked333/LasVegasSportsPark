@@ -29,7 +29,7 @@ import {
   personMatch,
   providerEvent,
 } from '../../../features/registration-finance/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const UNKNOWN = paymentAttempt({
   status: 'unknown',
@@ -93,7 +93,7 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(
       within(unmatched).getByRole('link', { name: 'Open the provider events' }),
     ).toHaveAttribute('href', '/finance/payments?view=events');
-    expectDecisions(document.body, 'DEC-039');
+    expectNothingUndecided();
     // SCR-S-36: the default is the API's active set (open and acknowledged), so no status.
     const query = app.fake.requests.find((r) => r.route === '/exceptions')?.query;
     expect(query).toMatchObject({ queue: 'finance_operator' });

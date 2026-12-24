@@ -138,7 +138,7 @@ export function MembershipOfferings() {
                     <span>
                       Price:{' '}
                       {o.price
-                        ? `${formatMoney(o.price.basePriceMinor, o.price.currency)} (as the catalog prices it; member pricing is not built)`
+                        ? `${formatMoney(o.price.basePriceMinor, o.price.currency)}`
                         : 'Not priced'}
                     </span>
                     <DefinitionView definitionId={o.entitlementDefinitionId} />

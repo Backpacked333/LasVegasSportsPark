@@ -282,8 +282,8 @@ function NextCard({
           {sheet?.lineup ? (
             <p className="crew-meta">
               {sheet.lineup.sharedAt
-                ? `Lineup shared${sheet.lineup.changedSinceShared ? ', changed since' : ''}`
-                : 'Lineup saved, not shared yet'}
+                ? `Lineup marked as shared${sheet.lineup.changedSinceShared ? ', changed since' : ''}`
+                : 'Lineup saved, not marked as shared'}
             </p>
           ) : null}
           <div className="crew-actions">

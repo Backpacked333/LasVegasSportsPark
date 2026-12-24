@@ -208,7 +208,7 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
 
 ## Durable work
 
-- Outbox handlers (all fifteen registered in `finance.module.ts`; the cross-module consumer
+- Outbox handlers (all registered in `finance.module.ts`; the cross-module consumer
   inventory is `docs/architecture/overview.md` §7.1; R3-DOCS-TRUTH-3-08):
   - `finance.finalize_checkout` on `finance.checkout_payment_received` (§4.11 step 8, SPK-AT-023);
   - `finance.abort_expired_checkout` on its timer `finance.checkout_expiry_due`;
@@ -217,10 +217,13 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     point-of-sale return is owned by the finance operator, FIN-06);
   - `finance.record_installment_notice` on its timer `finance.installment_notice_due`;
   - finance notices (FIN-05, R2-JOURNEYS-04): `finance.notify_contribution_requested` on
-    `finance.contribution_requested`, `finance.notify_obligation_created` on
-    `finance.obligation_created` (a team fee or a charge staff recorded, to its responsible payer,
-    the person charged, or the captain of a team that shares the fee; not for a checkout or
-    installment obligation, nor an imported opening balance), `finance.notify_payment_reminder` on
+    `finance.contribution_requested` (also when a share is asked for again after money was taken
+    back), `finance.notify_contribution_closed` on `finance.contribution_request_closed` (the share
+    is no longer needed), `finance.notify_obligation_created` on `finance.obligation_created` (a
+    team fee, to its captain and the responsible payer, or a charge staff recorded for a person, to
+    whoever pays it; not for a checkout or installment obligation, nor an imported opening balance),
+    `finance.notify_desk_payment_reversed` on `finance.cash_tender_reversed` (the payer: a voided
+    desk payment, a returned check, money handed back), `finance.notify_payment_reminder` on
     `finance.payment_reminder_requested` (park UI redesign payment reminders), `finance.notify_checkout_recovery` on
     `finance.checkout_recovery_required`, `finance.notify_checkout_compensated` on
     `finance.checkout_compensated`, `finance.notify_payment_failed` on `finance.payment_failed`,
@@ -232,6 +235,7 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     the counter, not a refund that failed),
     `finance.notify_refund_reversed` on `finance.refund_reversed` (R4-PROVIDER-OUTCOMES-02: the
     payer who was told a refund was made is told that it did not go through after all);
+
   - `finance.follow_person_merge` on `identity.persons_merged` (R2-LIFECYCLES-02, below).
 
   All are idempotent under replay. A change to the payload of `finance.refund_settled` reaches three
@@ -251,7 +255,8 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
 `payment_received`, `payment_failed`, `payment_outcome_unknown`, `order_paid`,
 `enrollment_fulfilled`, `checkout_recovery_required`, `checkout_compensated`, `checkout_aborted`,
 `refund_requested`, `refund_settled`, `refund_reversed`, `credit_issued`, `credit_redeemed`, `overpayment_recorded`,
-`obligation_created`, `obligation_settled`, `contribution_requested`, `installment_paid`,
+`obligation_created`, `obligation_settled`, `contribution_requested`,
+`contribution_request_closed`, `installment_paid`,
 `installment_failed`, `installment_notice_due`, `installment_notice`, `cash_tender_recorded`,
 `cash_tender_reversed`, `settlement_reconciled`. Payloads carry identifiers and amounts only (§4.14).
 
@@ -587,7 +592,12 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   money, a refund, a credit or staff contact) and its compensation
   (`finance.notify_checkout_compensated` on `finance.checkout_compensated`: the refund made or the
   credit added, with the amount; `__tests__/finalization.spec.ts` "§4.11 step 10: staff may
-  compensate an unfulfillable checkout with a credit instead"). Each is keyed by its source event,
+  compensate an unfulfillable checkout with a credit instead"). `DeskMoneyNotices` adds what staff
+  do at the desk (SPK-PAY-004, SPK-PAY-012, `__tests__/desk-money-notices.spec.ts`): a team fee was
+  charged (amount, due date, how to pay), a share is no longer needed, a desk payment was taken
+  back or its check came back, with what is owed again. A notice says "in the app" only when a card
+  provider is connected (`howToPay`). One that asks for nothing carries `nothingToPay` (or
+  `refund`) in its details, so the app does not list it as a payment. Each is keyed by its source event,
   so a replay queues nothing new. Kind `payment_attention`; the wording is not a policy value
   (communication policy DEC-012 **Pending decision**).
 

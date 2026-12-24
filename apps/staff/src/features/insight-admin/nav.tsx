@@ -5,7 +5,7 @@
  * opens with (`navigation/screen-reads.ts`). Links carry no personal data.
  */
 import { NavLink } from 'react-router';
-import { useMayOpen } from '../../navigation/screen-reads';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
 type Screen = { to: string; label: string; end?: boolean };
@@ -30,14 +30,16 @@ const ADMIN: readonly Screen[] = [
   { to: '/admin/integrations', label: 'Integrations and settings' },
   { to: '/admin/capabilities', label: 'Capability switches' },
   { to: '/admin/provider-events', label: 'Provider events' },
+  { to: '/admin/decisions', label: 'Open decisions' },
   { to: '/admin/migration', label: 'Migration' },
 ];
 
 function AreaScreens({ label, screens }: { label: string; screens: readonly Screen[] }) {
   const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
     <nav aria-label={label} className="ia-subnav">
-      <TabTrack>
+      <TabTrack held={held}>
         <ul>
           {screens
             .filter((screen) => mayOpen(screen.to))

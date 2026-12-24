@@ -46,7 +46,6 @@ import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { AudienceCount } from './AudienceCount';
 import { TeamsPicker } from './TeamsPicker';
@@ -403,12 +402,6 @@ export function Composer({
             </span>
             How and when
           </span>
-          <StateView
-            variant="pending-decision"
-            subject="Which channels each kind of message may use"
-            decisions={['DEC-012', 'DEC-062']}
-            owner="Operator/privacy owner"
-          />
           <TextField
             label="Deliver no earlier than (optional)"
             type="datetime-local"

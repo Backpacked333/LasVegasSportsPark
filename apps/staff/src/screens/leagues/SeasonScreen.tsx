@@ -15,13 +15,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
-import {
-  ConfirmMove,
-  keys,
-  PendingNote,
-  SuccessNote,
-  useRefetch,
-} from '../../features/competition/feedback';
+import { ConfirmMove, keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import { useFacilityDirectory } from '../../features/competition/facilities';
 import { formatDateOnly, formatInstant } from '../../features/competition/format';
 import {
@@ -34,7 +28,6 @@ import {
 import { SeasonLinks } from '../../features/competition/nav';
 import { Chip, CompeteHeader, localDay, seasonProgress } from '../../features/competition/page';
 import { RuleSetLabel } from '../../features/competition/names';
-import { PENDING } from '../../features/competition/pending';
 import { useMayManageCompetitions } from '../../features/competition/permissions';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -216,7 +209,6 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
         <h3 id="divisions-title">Divisions</h3>
       </CardHead>
       <div className="card-body">
-        <PendingNote decision={PENDING.divisionCombinations} />
         {creating && adds ? <DivisionForm season={season} isPublic={isPublic} /> : null}
         {saved ? <SuccessNote>{`${saved} saved`}</SuccessNote> : null}
         <QueryBoundary

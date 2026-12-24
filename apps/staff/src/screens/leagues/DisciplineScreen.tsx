@@ -18,7 +18,7 @@ import { useMayList } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
   CheckboxField,
   NumberField,
@@ -39,7 +39,6 @@ import {
 import { LeaguesNav } from '../../features/competition/nav';
 import { PersonName, usePersonNames } from '../../features/competition/names';
 import { PersonSearchField } from '../../features/competition/PersonSearchField';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
@@ -493,7 +492,6 @@ function DisciplineLists() {
   }
   return (
     <>
-      <PendingNote decision={PENDING.discipline} />
       <Incidents />
       <Suspensions />
       <Decisions />

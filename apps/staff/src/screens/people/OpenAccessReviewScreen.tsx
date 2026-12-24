@@ -20,7 +20,6 @@ import { Button } from '../../ui/Button';
 import { CommandError, fieldErrorsOf } from '../../ui/CommandFeedback';
 import { SelectField, TextAreaField, TextField } from '../../ui/FormFields';
 import { isUuid } from '../../ui/RecordRef';
-import { StateView } from '../../ui/StateView';
 import { inputZoneHint, localInputToIso } from '../../ui/time';
 import '../../features/grow/grow.css';
 
@@ -119,12 +118,6 @@ export function OpenAccessReviewScreen() {
       <p>
         <Link to="/people/access-reviews">Back to access reviews</Link>
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="The guardian verification and disputed-access policy"
-        decisions={['DEC-004']}
-        owner="Operator/privacy owner"
-      />
       <form
         noValidate
         className="form"
