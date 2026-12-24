@@ -9,7 +9,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setFileSaver, type DownloadedFile } from '../../../../features/insight-admin/download';
 import { askedFor } from '../../../../testing/asked';
-import { createTestApp, mePermissions } from '../../../../testing/test-app';
+import {
+  FACILITY_A,
+  createTestApp,
+  facilityDirectoryOf,
+  mePermissions,
+} from '../../../../testing/test-app';
 import {
   change,
   closureReason,
@@ -230,8 +235,11 @@ describe('S 4e manager week', () => {
   });
 
   it('SPK-REPORT-004: the page says what the figure counts, team fees included, and where the money taken and given back is', async () => {
-    const app = createTestApp({ routes: routes() });
-    await open(app);
+    const one = createTestApp({
+      routes: { ...routes(), 'GET /facilities': facilityDirectoryOf([FACILITY_A]) },
+      facilityId: FACILITY_A,
+    });
+    const { unmount } = render(one.at('/reports/week'));
     const kpis = await screen.findByRole('list', { name: 'The numbers' });
     expect(
       await within(kpis).findByText('Sales as charged. Money given back is not taken off.'),
@@ -242,6 +250,12 @@ describe('S 4e manager week', () => {
       'href',
       '/finance/reconciliation',
     );
+    unmount();
+    // With several facilities a charge nobody can place is in no figure, and the page says so.
+    await open(createTestApp({ routes: routes() }));
+    expect(
+      await screen.findByText(/A charge for which no facility is known is not included\./),
+    ).toBeInTheDocument();
   });
 
   it('SPK-UX-005: a role gets only the figures it may read, and nothing it may not read is asked for', async () => {

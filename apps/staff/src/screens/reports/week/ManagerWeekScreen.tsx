@@ -26,6 +26,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useFacilityDirectory } from '../../../api/facility-directory';
 import { usePermissions } from '../../../api/permissions';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { useIntentSend } from '../../../api/useIntentSend';
@@ -102,6 +103,8 @@ function Week({ facility }: { facility: FacilityContext }) {
   const before = previousOf(period);
   const base = { facilityId: facility.id };
   const { mayRead } = usePermissions();
+  // The only facility has every charge; with several, one of no known facility is in no sales.
+  const several = (useFacilityDirectory().data?.items.length ?? 0) > 1;
   const may = {
     money: mayRead('reporting.view_financial_reports', facility.id),
     utilization: mayRead('reporting.view_utilization', facility.id),
@@ -282,7 +285,9 @@ function Week({ facility }: { facility: FacilityContext }) {
             </ol>
             <p className="caption mw-chart-note">
               Sales by the day an order was fulfilled, a sale paid or a fee charged, in the
-              facility&apos;s time. What was paid and what was given back is under{' '}
+              facility&apos;s time.
+              {several ? ' A charge for which no facility is known is not included.' : ''} What was
+              paid and what was given back is under{' '}
               <Link to="/finance/reconciliation">Reconciliation</Link>.
             </p>
           </section>

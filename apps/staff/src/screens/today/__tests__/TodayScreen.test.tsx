@@ -488,7 +488,7 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     });
   });
 
-  it('SPK-PAY-001: somebody who sees one facility only reads its sales, as Sold today, with POS and online apart', async () => {
+  it('SPK-PAY-001: somebody who sees one facility only reads its sales, as Sold today, with POS, online and the fees staff charged apart', async () => {
     const app = createTestApp({
       routes: routes({
         'GET /me/permissions': mePermissions({
@@ -499,7 +499,8 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
           body: {
             rows: [
               { source: 'point_of_sale', salesMinor: 4_550, currency: 'USD' },
-              { source: 'online', salesMinor: 12_000, currency: 'USD' },
+              { source: 'registration', salesMinor: 12_000, currency: 'USD' },
+              { source: 'charge', productLine: 'team_fee', salesMinor: 60_000, currency: 'USD' },
             ],
             columns: [],
             values: [],
@@ -509,8 +510,8 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     });
     render(app.at('/today'));
     const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
-    expect(await kpis.findByText('$165.50')).toBeInTheDocument();
-    expect(kpis.getByText('POS $45.50 · online $120')).toBeInTheDocument();
+    expect(await kpis.findByText('$765.50')).toBeInTheDocument();
+    expect(kpis.getByText('POS $45.50 · online $120 · fees charged $600')).toBeInTheDocument();
   });
 
   it('SPK-READY-001: every start in the next hour shows its checks; a failed check marks the card and opens its fix', async () => {
