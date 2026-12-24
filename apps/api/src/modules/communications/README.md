@@ -283,7 +283,13 @@ dispatch creates the attempts or suppresses the notice.
   retry of their earlier failed attempt is refused (`NOTICE_SUPERSEDED`), the hand-off refuses an
   attempt still queued, the database refuses any new attempt for them, and their inbox item shows
   the notice that replaced it. A composed staff draft covered only in part is left alone (it has
-  no recipients yet). **Verified**: `__tests__/supersede-coverage.spec.ts`.
+  no recipients yet). **Verified**: `__tests__/supersede-coverage.spec.ts`. A module that tells
+  people their own record behind an event is over (`GroupedNotice.endsEventId`: enrollment, for a
+  canceled session) withdraws in the same way what they were told of the event and did not get
+  yet, but only where everyone the older notice was sent to them for is a subject of the newer
+  one: a parent whose other child still takes part keeps the new time. An unsent grouped notice
+  that names the event among others is not replaced by it. **Verified**:
+  `../enrollment/__tests__/session-cancel-notice.spec.ts`.
 - **Preferences** (SPK-COMMS-007): operational and promotional choices are separate rows; defaults
   come from `COMMUNICATIONS_POLICY`; the operational in-app notice is locked on. They are read
   before every send, not only at dispatch (R4-COMMS-AUTOMATION-05): a staff retry on a channel

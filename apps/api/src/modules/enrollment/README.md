@@ -88,7 +88,8 @@ redemption_limit)` is the final guarantee.
   session decides two concurrent issues; a revoked makeup may be given again. The unique index
   `makeup_entitlements_one_per_session_idx` (0535) refuses a second one from any writer. Makeups
   that already repeated another when 0535 ran are kept, marked `duplicate_of_makeup_id` and still
-  redeemable; staff may revoke them. To list them:
+  redeemable; staff may revoke them, and while one stands no other is accepted for that session,
+  also when the first was revoked. To list them:
   `select id, participant_person_id, duplicate_of_makeup_id from makeup_entitlements where duplicate_of_makeup_id is not null and status = 'active'`.
   **Verified**, `__tests__/youth.spec.ts`, `__tests__/enrollment-schema.spec.ts`.
 - **SPK-YOUTH-004 / R3-TRACE-B-02:** `makeup_entitlements_origin_referenced` (0520) refuses a
