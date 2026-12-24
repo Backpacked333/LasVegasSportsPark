@@ -3,7 +3,7 @@
  * lifecycle and seasons (SPK-COMP-001, SPK-COMP-002, SPK-UX-008, §4.9 Idempotency-Key and
  * expectedRevision, §4.10 error contract).
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
@@ -11,6 +11,7 @@ import {
   ID,
   competition,
   created,
+  facilities,
   fail,
   ok,
   page,
@@ -243,15 +244,15 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     });
     render(app.at(`/leagues/competitions/${ID.competition}`));
     await user.click(await screen.findByRole('button', { name: 'New season' }));
-    const form = screen.getByRole('form', { name: 'New season' });
+    const form = await screen.findByRole('form', { name: 'New season' });
     await user.type(within(form).getByLabelText(/^Season name/), 'Autumn 2026');
     await user.selectOptions(within(form).getByLabelText(/^Rule-set version/), ID.ruleSet);
     await user.type(within(form).getByLabelText(/^First day/), '2026-11-01');
     await user.type(within(form).getByLabelText(/^Last day/), '2026-12-20');
-    // SPK-SCHED-008: a season names no facility; its registration window names the device zone.
+    // SPK-SCHED-008: the organization's only facility decides the clock, not the device.
     for (const label of ['Registration opens', 'Registration closes']) {
       expect(within(form).getByLabelText(label)).toHaveAccessibleDescription(
-        /^Your device's time zone \(.+\)\.$/,
+        'Facility time (America/Los_Angeles).',
       );
     }
     await user.click(within(form).getByRole('button', { name: 'Create season (draft)' }));
@@ -270,6 +271,46 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
       startsOn: '2026-11-01',
       endsOn: '2026-12-20',
     });
+  });
+
+  it('SPK-SCHED-008: the registration window of a new season is read in the organization’s facility time, whatever zone the device is in', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /facilities': ok(facilities()),
+        'POST /seasons': created(season()),
+        'GET /seasons/{id}': ok(season()),
+        'GET /divisions': ok([]),
+        'GET /rule-sets/{id}': ok(ruleSet()),
+      },
+    });
+    render(app.at(`/leagues/competitions/${ID.competition}`));
+    await user.click(await screen.findByRole('button', { name: 'New season' }));
+    const form = await screen.findByRole('form', { name: 'New season' });
+    await user.type(within(form).getByLabelText(/^Season name/), 'Autumn 2026');
+    await user.selectOptions(within(form).getByLabelText(/^Rule-set version/), ID.ruleSet);
+    await user.type(within(form).getByLabelText(/^First day/), '2026-11-01');
+    await user.type(within(form).getByLabelText(/^Last day/), '2026-12-20');
+    const opens = within(form).getByLabelText('Registration opens');
+    expect(opens).toHaveAccessibleDescription('Facility time (America/Los_Angeles).');
+    // The hour that happens twice when the clocks go back is asked about, never guessed.
+    fireEvent.change(opens, { target: { value: '2026-11-01T01:30' } });
+    await user.click(within(form).getByRole('button', { name: 'Create season (draft)' }));
+    expect(opens).toHaveAccessibleDescription(/01:30 happens twice on this date/);
+    fireEvent.change(opens, { target: { value: '2026-10-01T09:00' } });
+    fireEvent.change(within(form).getByLabelText('Registration closes'), {
+      target: { value: '2026-11-15T23:59' },
+    });
+    await user.click(within(form).getByRole('button', { name: 'Create season (draft)' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/seasons' && r.method === 'POST')?.body,
+      ).toMatchObject({
+        registrationOpensAt: '2026-10-01T16:00:00.000Z',
+        registrationClosesAt: '2026-11-16T07:59:00.000Z',
+      }),
+    );
   });
 
   it('shows a competition the API will not show as not available', async () => {
