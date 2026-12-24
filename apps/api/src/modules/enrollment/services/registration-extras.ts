@@ -25,7 +25,7 @@ import {
 } from '../../catalog';
 import { BOOKING_INTENTS } from '../enrollment.policy';
 import type { Reader } from '../enrollment.shared';
-import { CapacityService, type PoolRow } from './capacity.service';
+import { CapacityService, hasSessionSeats, type PoolRow } from './capacity.service';
 import { CatalogSessions } from './catalog-sessions';
 import { MembershipPricing } from './membership-pricing';
 
@@ -1075,10 +1075,6 @@ export function countedSessions(
 export function countsPerSession(rule: PriceRule | null): boolean {
   return !!rule && rule.tiers.some((tier) => tier.attendance === 'chosen_sessions');
 }
-
-/** Whether the offering's sessions have seats of their own beside its places. */
-const hasSessionSeats = (units: readonly { unit: string }[]): boolean =>
-  units.some((u) => u.unit === 'session_seats');
 
 /** What to do about a missing tier, on the path that was refused (`details.nextAction`). */
 type TierNextAction = 'choose_price_tier' | 'remove_line_and_choose_tier' | 'name_tier';

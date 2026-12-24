@@ -196,6 +196,11 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   intent, a makeup intent, or a session seat that owes money) is `removed` with reason
   `booking_required`, `makeup_redemption_required` or `session_payment_unavailable` and is never
   offered (CAPABILITIES-04, SPK-YOUTH-004, GAPS-TRIAGE-01).
+- `enrollment.count_session_seats` on `enrollment.enrollment_confirmed` and
+  `enrollment.enrollment_transferred` (SPK-REG-008, SPK-YOUTH-004): everybody registered is seated
+  in the sessions of the offering that were booked before, so a session with more people than
+  seats is raised for program staff (`enrollment.capacity_below_commitments`). Nothing for an
+  offering none of whose sessions was booked. **Verified**, `__tests__/session-seats.spec.ts`.
 - `enrollment.retire_redundant_waitlist_entries` on `enrollment.enrollment_confirmed`,
   `enrollment.enrollment_transferred` (the new enrollment), and `enrollment.session_booked` /
   `enrollment.session_booking_changed` when confirmed: the participant's live entries for what
@@ -1337,13 +1342,18 @@ not a participant's registration and is not checked. Free-agent placement create
 required a uniform…"; the transfer test).
 
 **Session seats count everyone who attends** (migration 0525). Where the price rule lets customers
-choose days, and where the offering has no `session_seats` and its sessions so use its places, a session's seats are shared by everyone who attends that day: a full class has no seat
-for a makeup, a trial or a pickup booking (`youth.spec.ts`: "nor on a class that is full"). An
-offering with `session_seats` keeps those beside the places it sells. Nobody books a
-session they are already registered for (`ALREADY_REGISTERED_FOR_SESSION`), so a makeup or a
-package credit is never spent on it. A registration for the whole class taken afterwards does not
-look at makeups already booked: the next booking counts everybody and raises
-`enrollment.capacity_below_commitments` when a session is over its seats. Before a seat of a
+choose days, and where the offering has no `session_seats` and its sessions so use its places, a
+session's seats are shared by everyone who attends that day: a full class has no seat for a makeup,
+a trial or a pickup booking (`youth.spec.ts`: "nor on a class that is full"). An offering with
+`session_seats` keeps those beside the places it sells. A session that uses the offering's places
+follows them: its pool starts as they stand and changes with the catalog limit, the staff count
+and a place given by staff, except where staff set that day's pool themselves
+(`CapacityService.followPlaces`, `session-seats.spec.ts`). Nobody books a session they are already
+registered for (`ALREADY_REGISTERED_FOR_SESSION`), so a makeup or a package credit is never spent
+on it; a child who booked a day and registers afterwards takes one seat that day. A registration
+for the whole class is not refused because of a makeup already booked: once it is confirmed
+everybody is counted and `enrollment.capacity_below_commitments` tells program staff of a session
+over its seats (`enrollment.count_session_seats`). Before a seat of a
 session pool is reserved (a basket hold, a waitlist entry and its offer, a transfer, a pickup,
 trial or makeup booking), every live enrollment of the offering that attends the session and has
 no place in its pool is committed to it, under the locks of the offering's pools
