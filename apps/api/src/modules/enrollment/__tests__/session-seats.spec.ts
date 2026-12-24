@@ -217,7 +217,9 @@ describe('the seats of a class session, shared by everybody who comes that day (
     await drain(t);
     expect((await alerts(setup)).map((a) => [a.title, a.details])).toEqual([
       [
-        'A session has 3 registered or held participants for 2 seats',
+        expect.stringMatching(
+          /^Offering .+ on Tuesday, November 24 at 3:00 PM PST has 3 participants for 2 places$/,
+        ),
         expect.objectContaining({ sessionId: day }),
       ],
     ]);

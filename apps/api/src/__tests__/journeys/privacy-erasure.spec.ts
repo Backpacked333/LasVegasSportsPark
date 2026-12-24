@@ -38,6 +38,7 @@ const TRACES = [
   '5550187',
   '555-0187',
   '2017-04-09',
+  '1984-02-19',
   // What they wrote themselves, and what was written about them.
   'blue inhaler',
   'late on Friday',

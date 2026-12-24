@@ -828,3 +828,16 @@ export function toTrialParticipation(
     createdAt: iso(row.created_at),
   };
 }
+
+/** "Tuesday, November 3 at 5:00 PM PST": a moment as people say it, on the facility's clock. */
+export function spokenDateTime(instant: Date, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(instant);
+}

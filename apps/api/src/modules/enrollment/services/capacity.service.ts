@@ -28,6 +28,7 @@ import {
   AuthorizationService,
   CLOCK,
   DATABASE,
+  FacilityDirectory,
   OperationalExceptions,
   Outbox,
   UnitOfWork,
@@ -48,6 +49,7 @@ import type { AcquireHoldInput, CapacityPort } from '../enrollment.ports';
 import {
   enrollmentSystem,
   organizationOf,
+  spokenDateTime,
   toCapacityPool,
   toHold,
   type Reader,
@@ -87,6 +89,7 @@ export class CapacityService implements CapacityPort {
     private readonly exceptions: OperationalExceptions,
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
     private readonly scope: EnrollmentFacilityScope,
+    private readonly facilities: FacilityDirectory,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -1242,6 +1245,29 @@ export class CapacityService implements CapacityPort {
     }
   }
 
+  /** The day in words, for staff who read the task: "Youth soccer on Tuesday, March 3 at 5:00 PM PST". */
+  private async sessionInWords(trx: Trx, organizationId: string, pool: PoolRow): Promise<string> {
+    const offering = pool.offering_id
+      ? (await this.offerings.getOffering(organizationId, pool.offering_id, this.clock.now(), trx))
+          ?.offering
+      : null;
+    if (!offering) return 'A session';
+    const booked = await trx
+      .selectFrom('session_bookings')
+      .select('scheduled_start')
+      .where('organization_id', '=', organizationId)
+      .where('session_id', '=', pool.scope_id)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const facility = (
+      await this.facilities.describe(organizationId, [offering.facilityId], trx)
+    ).get(offering.facilityId);
+    return booked && facility
+      ? `${offering.name} on ${spokenDateTime(new Date(booked.scheduled_start), facility.timezone)}`
+      : `A session of ${offering.name}`;
+  }
+
   private async raiseSessionOverSeats(
     trx: Trx,
     organizationId: string,
@@ -1253,7 +1279,7 @@ export class CapacityService implements CapacityPort {
       organizationId,
       category: 'enrollment.capacity_below_commitments',
       severity: 'high',
-      title: `A session has ${used} registered or held participants for ${seats} seats`,
+      title: `${await this.sessionInWords(trx, organizationId, pool)} has ${used} participants for ${seats} places`,
       affectedType: 'capacity_pool',
       affectedId: pool.id,
       ownerQueue: 'program_manager',
