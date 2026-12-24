@@ -9,7 +9,8 @@
  *   … -- --pictures <folder>                         # also keeps pictures of the pages
  *
  * It is not part of `pnpm test`: it needs containers, a browser and minutes. Without Docker it says
- * so and ends well. Nothing leaves this machine, and everything it starts is removed at the end.
+ * so and ends well, but with CI set it fails. Nothing leaves this machine, and everything it starts
+ * is removed at the end.
  */
 import { execFile, spawn } from 'node:child_process';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
@@ -33,6 +34,13 @@ const APP_ADDRESS = 'sportspark://sign-in';
 const TOKEN_SECONDS = 90;
 
 if (!dockerWorks()) {
+  // On a build server a rehearsal that did not run must not look like one that passed.
+  if (process.env.CI) {
+    console.error(
+      'The sign-in rehearsal did not run: it needs Docker, and Docker does not answer.',
+    );
+    process.exit(1);
+  }
   console.log('Skipped: the sign-in rehearsal needs Docker, and Docker does not answer here.');
   process.exit(0);
 }
