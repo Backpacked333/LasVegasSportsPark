@@ -17117,6 +17117,28 @@
           "underReview": {
             "type": "boolean"
           },
+          "invitedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "personId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "displayName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "personId",
+              "displayName"
+            ]
+          },
+          "mayRevoke": {
+            "type": "boolean"
+          },
           "revision": {
             "type": "integer",
             "minimum": 1
@@ -82659,7 +82681,8 @@
               "type": "string",
               "enum": [
                 "held",
-                "over_me"
+                "over_me",
+                "over_my_children"
               ]
             },
             "required": false,

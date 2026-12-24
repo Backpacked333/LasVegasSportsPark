@@ -29570,7 +29570,7 @@ export type paths = {
             parameters: {
                 query?: {
                     cursor?: string;
-                    direction?: "held" | "over_me";
+                    direction?: "held" | "over_me" | "over_my_children";
                     limit?: number;
                 };
                 header?: {
@@ -73086,6 +73086,12 @@ export type components = {
             effectiveTo: string | null;
             /** Format: uuid */
             grantId: string;
+            invitedBy?: {
+                displayName: string;
+                /** Format: uuid */
+                personId: string;
+            } | null;
+            mayRevoke?: boolean;
             permission: components["schemas"]["GrantPermission"];
             /** Format: uuid */
             relationshipId: string;
