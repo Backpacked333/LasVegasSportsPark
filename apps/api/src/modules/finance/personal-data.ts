@@ -69,12 +69,35 @@ export const financePersonalData: PersonalDataMap = {
       about: `exists (select 1 from payment_attempts p where p.organization_id = t.organization_id
                 and p.id = t.payment_attempt_id and p.payer_person_id = any ($1))`,
       redact: ['reason', 'failure_reason'],
+      copy: {
+        title: 'Refunds of card payments',
+        columns: {
+          returnedAt: 't.resolved_at',
+          amountMinor: 't.amount_minor',
+          currency: 't.currency',
+        },
+        rows: `t.status = 'succeeded' and t.reversed_at is null
+          and exists (select 1 from payment_attempts p where p.organization_id = t.organization_id
+            and p.id = t.payment_attempt_id and p.payer_person_id = any ($1))`,
+      },
     },
     {
       table: 'cash_tender_reversals',
       about: `exists (select 1 from cash_tenders c where c.organization_id = t.organization_id
                 and c.id = t.cash_tender_id and c.payer_person_id = any ($1))`,
       redact: ['evidence', 'reason'],
+      // Without these the copy would say that everything paid at the desk was kept.
+      copy: {
+        title: 'Desk payments returned or corrected',
+        columns: {
+          date: 't.reversed_at',
+          amountMinor: 't.amount_minor',
+          currency: 't.currency',
+          what: `case t.kind when 'refund' then 'Money given back'
+            when 'returned_check' then 'The bank returned the check'
+            else 'Payment entered by mistake and taken back' end`,
+        },
+      },
     },
     {
       table: 'installments',
