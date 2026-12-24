@@ -84,7 +84,10 @@ export interface AccountService {
    */
   createAccount(email: string, password: string): Promise<void>;
   sendConfirmationCode(email: string): Promise<void>;
-  /** The typed code proves the address. Whoever proves it sets the password (`setPassword`). */
+  /**
+   * The typed code proves the address. Whoever proves it sets the password (`setPassword`); one that
+   * was typed before the proof, by whoever that was, no longer opens the account.
+   */
   confirmAddress(email: string, code: string): Promise<AccountSession>;
   sendPasswordCode(email: string): Promise<void>;
   checkPasswordCode(email: string, code: string): Promise<AccountSession>;

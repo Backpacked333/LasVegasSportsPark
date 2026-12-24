@@ -14,7 +14,8 @@ export const APP_CODE = '246810';
 interface User {
   id: string;
   email: string;
-  password: string;
+  /** Null after the address was proven, until its owner chooses one (deploy/sign-in). */
+  password: string | null;
   confirmed: boolean;
   factors: { id: string; status: 'verified' | 'unverified'; factor_type: 'totp' }[];
   code: { type: 'signup' | 'recovery'; value: string } | null;
@@ -137,6 +138,7 @@ export function createSignInService() {
         throw new Refusal(403, 'otp_expired');
       }
       known.code = null;
+      if (!known.confirmed) known.password = null;
       known.confirmed = true;
       return begin(known);
     }

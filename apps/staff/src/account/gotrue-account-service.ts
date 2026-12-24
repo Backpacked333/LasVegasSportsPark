@@ -8,6 +8,7 @@
  *   which project is meant and gives no rights (production.md section 3d closes what it could open).
  * - A second `signup` for an address that waits for its code answers as the first one, but keeps the
  *   first password; one for a confirmed address answers with a made-up person. Neither is told.
+ *   `deploy/sign-in/access-token-hook.sql` ends that first password when the address is confirmed.
  * - A `logout` after an approval does not take the code back that the app is about to exchange.
  */
 import {

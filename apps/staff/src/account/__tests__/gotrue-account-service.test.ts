@@ -63,6 +63,9 @@ describe('the sign-in service behind AccountService (§4.14, SPK-IAM-001, DEC-01
     const session = await accounts.confirmAddress(EMAIL, service.code(EMAIL));
     // A code works once.
     expect(await codeOf(accounts.confirmAddress(EMAIL, service.code(EMAIL)))).toBe('wrong_code');
+    // Once the address is proven the password typed before is gone, so its owner can choose it again.
+    expect(await codeOf(accounts.signIn(EMAIL, PASSWORD))).toBe('wrong_password');
+    expect(await codeOf(accounts.setPassword(session, PASSWORD))).toBe('done');
     expect(await codeOf(accounts.setPassword(session, PASSWORD))).toBe('same_password');
     service.refuseWith(429, 'over_request_rate_limit');
     expect(await codeOf(accounts.signIn(EMAIL, PASSWORD))).toBe('too_many');

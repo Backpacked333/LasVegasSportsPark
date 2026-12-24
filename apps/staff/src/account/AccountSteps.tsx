@@ -9,7 +9,9 @@
  * password and an unknown address are one answer.
  *
  * Whoever proves an address with a code sets the password in the same step: an account somebody
- * else began with this address, with a password of their own, is never handed over with it.
+ * else began with this address, with a password of their own, is never handed over with it. The
+ * service forgets that first password by itself (`AccountService.confirmAddress`), because this page
+ * can be closed, or lose its connection, between the two.
  *
  * States (SPK-UX-008): ready; processing; offline (submitting is disabled); validation failure per
  * field; refused, in words that say what to do. Passwords and codes live in this component's state

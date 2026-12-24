@@ -323,13 +323,13 @@ async function rehearse() {
     return Promise.race([opened, late]);
   };
   /** The app exchanges the code it was given; the calls leave from the app, not from the page. */
-  const serviceCall = (where, body, headers = {}) =>
+  const serviceCall = (where, body, headers = {}, method = 'POST') =>
     new Promise((resolve, reject) => {
       const form = body instanceof URLSearchParams;
       const call = https.request(
         `${service.issuer}${where}`,
         {
-          method: 'POST',
+          method,
           ca: readFileSync(service.tls.ca),
           headers: {
             apikey: service.publishableKey,
@@ -612,6 +612,57 @@ async function rehearse() {
     await expect(phone.getByRole('heading', { name: 'Check your email' })).toBeVisible();
     expect(service.mails.length).toBe(mails);
   });
+  await step(
+    'SPK-IAM-002: a password typed before the address was proven opens nothing after the proof',
+    async () => {
+      // A stranger, straight at the service: somebody else's address, a password of their own.
+      const claimed = { email: 'olga.owner@example.test', password: password() };
+      expect((await serviceCall('/signup', claimed)).status).toBe(200);
+      // The owner's code, and no further: the page was closed before it set the owner's password.
+      const { email } = claimed;
+      const token = secret(await service.code(email));
+      kept(await serviceCall('/verify', { type: 'signup', email, token }));
+      const stranger = await serviceCall('/token?grant_type=password', claimed);
+      expect([stranger.status, stranger.body.error_code]).toEqual([400, 'invalid_credentials']);
+      // "Forgot your password?" is the owner's way on.
+      const request = await appRequest();
+      await phone.goto(request.address);
+      await phone.getByRole('button', { name: 'Forgot your password?' }).click();
+      await phone.getByLabel('Email address').fill(email);
+      await phone.getByRole('button', { name: 'Send me a code' }).click();
+      await phone.getByRole('textbox', { name: 'Code' }).fill(secret(await service.code(email)));
+      await phone.getByRole('button', { name: 'Continue' }).click();
+      const opened = appOpened(phone);
+      await phone.getByLabel('New password', { exact: true }).fill(password());
+      await phone.getByRole('button', { name: 'Save and sign in' }).click();
+      await exchange(await opened, request);
+    },
+  );
+  await step(
+    '§4.14: no email the public key can have sent holds a link, whatever the service is asked for',
+    async () => {
+      const before = service.mails.length;
+      const asked = await serviceCall('/otp', { email: parentEmail, create_user: false });
+      expect(asked.status).toBe(200);
+      const { access_token: token } = kept(
+        await serviceCall('/token?grant_type=password', {
+          email: parentEmail,
+          password: newPassword,
+        }),
+      );
+      const change = await serviceCall(
+        '/user',
+        { email: 'someone.else@example.test' },
+        { authorization: `Bearer ${token}` },
+        'PUT',
+      );
+      expect(change.status, JSON.stringify(change.body)).toBe(200);
+      await expect
+        .poll(() => new Set(service.mails.slice(before).map((mail) => mail.to)).size)
+        .toBeGreaterThanOrEqual(2);
+      for (const mail of service.mails) expect(mail.text).not.toMatch(/https?:|href|token/i);
+    },
+  );
   await step(
     "§4.14: an app that is not ours gets nothing, though its sign-in is the service's",
     async () => {

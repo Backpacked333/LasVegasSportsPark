@@ -220,7 +220,7 @@ the database.
 | 1   | Project settings, JWT keys             | An asymmetric signing key (ES256), made the **current** key; then revoke the old shared secret                                                                                                                     | The API refuses every sign-in: it never accepts a secret both sides share                             |
 | 2   | Authentication, Sign in and providers  | New users may sign up: on. Anonymous sign-ins: off. Email: on, with **Confirm email on**. Smallest password 10 characters, email code 6 digits, valid for one hour. Refuse leaked passwords: on. Phone: off        | With confirmation off anyone could take over a family's records by typing their address               |
 | 3   | Authentication, Emails, SMTP settings  | A real sender: the mail service of DEC-020, with the park's own address. Then Rate limits: at least 100 emails an hour                                                                                             | The built-in sender sends only a few messages an hour, so on the first evening nobody gets their code |
-| 4   | Authentication, Emails, Templates      | "Confirm signup" and "Reset password": the two texts below                                                                                                                                                         | The standard texts hold a link and no code, and the page asks for a code                              |
+| 4   | Authentication, Emails, Templates      | "Confirm signup" and "Reset password": the first two texts below. "Magic link", "Change email address" and "Invite user": the third                                                                                | The standard texts hold a link and no code. Anybody can have the last three sent to anybody           |
 | 5   | Authentication, URL configuration      | Site URL: `https://<site>`, without anything behind it                                                                                                                                                             | The app's sign-in opens another page                                                                  |
 | 6   | Authentication, OAuth server           | On. Authorization path: `/sign-in/provider`. Dynamic client registration: **off**                                                                                                                                  | The app cannot sign in; with registration on, anybody could add an app                                |
 | 7   | Authentication, OAuth apps             | One app: the customer app, **public** client, return address `sportspark://sign-in`. Its client id goes into `VITE_AUTH_APP_CLIENT_IDS` below and into the app's build ([app release](../runbooks/app-release.md)) | The page approves no app that is not in the list                                                      |
@@ -251,6 +251,21 @@ The text of "Reset password" (`deploy/sign-in/email-new-password.html`; subject 
 <p>
   It works for one hour and only once. If you did not ask for this, ignore this email: your password
   stays as it is. Nobody from the park will ever ask you for the code.
+</p>
+```
+
+The text of "Magic link", "Change email address" and "Invite user" (`deploy/sign-in/email-not-used.html`;
+subject "Nothing for you to do"). The product uses none of the three:
+
+```html
+<h2>Nothing for you to do</h2>
+<p>
+  Somebody asked for a way to sign in that the park does not use, or wanted to use this email
+  address for another account. Nothing was changed, and this email holds no code and no link.
+</p>
+<p>
+  Was it you? Sign in with your email address and password, or choose "Forgot your password?" on the
+  sign-in page.
 </p>
 ```
 
@@ -297,8 +312,16 @@ shows whether the hook of line 8 and the authenticator app of line 9 work. The c
   the API reads it on every request.
 - Whoever loses the phone with the authenticator app: [first-run setup](../runbooks/first-run-setup.md)
   section 5.
-- The page tells a stranger nothing about who has an account. The service itself, asked directly many times,
-  gives a little away by when it says "too many"; that cannot be turned off from here.
+- The page tells a stranger nothing about who has an account. The service itself does: asked directly, with
+  the public key, it answers differently for a known and an unknown address. That cannot be turned off from
+  here.
+- The standard texts of the three emails nobody uses (line 4) hold a link that puts a whole session into the
+  address of a page, where the browser keeps it, or gives a stranger's account the reader's address.
+- Our file of line 8 ends the password an account was opened with when its address is confirmed by a code. Did
+  somebody lose the page right after the code, or did you confirm their address in the console? Then "Forgot
+  your password?" is their way on. An account you make in the console with a password keeps it. The file puts a
+  trigger on the service's own table: **verified** as a role that does not own that table, **not verified** in a
+  hosted project.
 
 ## 4. Watching it (§5.11)
 
@@ -388,10 +411,11 @@ and a general manager resumes operation (recovery runbook, sections 5.2 and 7).
   the API itself asks for the second step: a token without it carries none of them (**Verified**:
   `apps/api/src/modules/identity/__tests__/second-step.spec.ts`; section 3d). An email address or phone
   number counts as proven only when the provider says so at the top level of the token.
-- A database host's own data interface has no rights here: every run of the migrate command takes every right
-  on schema `public` away from the roles `anon`, `authenticated` and `service_role`, also for tables made
-  later (**Verified**: `packages/db/src/data-interface.spec.ts`), and `GET /v1/ready` and the health watch
-  (`data_interface`) report it when one of them has a right again. Turn that interface off all the same.
+- A database host's own data interface has no rights here: every run of the migrate command, and every
+  restore, takes every right on schema `public` away from the roles `anon`, `authenticated` and
+  `service_role`, also for tables made later (**Verified**: `packages/db/src/data-interface.spec.ts`), and
+  `GET /v1/ready` and the health watch (`data_interface`) report it when one of them has a right again. Turn
+  that interface off all the same.
 - Rate limits on token minting, claim and invitation acceptance, account relink, the public
   schedule, the public catalog (1200 a minute for each address) and calendar feeds (120 a minute).
 - CI: dependency advisories (`scripts/audit-gate.mjs`), Dependabot, secret scanning (gitleaks). GitHub's own
