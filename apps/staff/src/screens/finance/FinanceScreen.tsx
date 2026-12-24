@@ -24,11 +24,18 @@ import type { Schema } from '@sportspark/api-client';
 import { formatAge } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useHomeTimeZone } from '../../api/facility-directory';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages, type ApiPagesResult } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
-import { dateToInstant, formatMoney, humanize } from '../../features/registration-finance/format';
+import { useFacilities } from '../../features/registration-finance/facilities';
+import {
+  formatMoney,
+  humanize,
+  localDay,
+  localDayToInstant,
+} from '../../features/registration-finance/format';
 import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
@@ -503,19 +510,26 @@ function RefundsCard({ refunds }: { refunds: ApiPagesResult<Schema<'Refund'>> })
 
 /** This month's reconciliation, in the currency the loaded money records carry. */
 function ReconciliationCard({ currency, now }: { currency: string | null; now: Date }) {
-  const today = now.toISOString().slice(0, 10);
-  const from = dateToInstant(`${today.slice(0, 8)}01`);
-  const to = dateToInstant(today, true);
+  // The same days as the Reconciliation screen: the facility's (SPK-SCHED-008).
+  const home = useHomeTimeZone();
+  const zone = home ?? 'UTC';
+  const { ready } = useFacilities();
+  const today = localDay(now, zone);
+  const from = localDayToInstant(`${today.slice(0, 8)}01`, zone);
+  const to = localDayToInstant(today, zone, true);
   const report = useApiQuery({
     path: '/finance/reconciliation-report',
     request: { query: { from: from ?? '', to: to ?? '', currency: currency ?? '' } },
-    enabled: currency !== null && from !== null && to !== null,
+    enabled: ready && currency !== null && from !== null && to !== null,
   });
   return (
     <GlassCard tone="night" className="fin-recon" aria-labelledby="fin-recon-title">
       <div className="fin-recon-head">
         <h3 id="fin-recon-title">Reconciliation</h3>
-        <span className="caption">Month to date (UTC){currency ? ` · ${currency}` : ''}</span>
+        <span className="caption">
+          Month to date{home ? '' : ' (UTC)'}
+          {currency ? ` · ${currency}` : ''}
+        </span>
       </div>
       {currency === null ? (
         <p className="caption">

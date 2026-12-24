@@ -9,7 +9,8 @@
  * - a payment that did not go through (`payment_attention`, subject the payment): what it was for
  *   is paid since (`GET /v1/payments/{id}`, then its fee `GET /v1/obligations/{id}` no longer
  *   open, or its order `GET /v1/orders/{id}` paid);
- * - an amount due (`payment_attention`, subject the fee): the fee is no longer open;
+ * - an amount due (`payment_attention`, subject the fee): the fee is no longer open; while it is,
+ *   its row says what is left to pay now (`useFeeNoticesNow`);
  * - a share of a team fee (subject the share): no longer asked for
  *   (`GET /v1/contribution-requests/{id}`);
  * - a place to pay at the front desk (subject the reservation, SPK-REG-006): paid, given up or
@@ -23,10 +24,11 @@
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
+import { feeName, formatMoney } from '../money/format';
 import { waitingReservation } from '../registration/desk-words';
 import { useMyOffers } from '../registration/in-progress';
 import { useApiRecords } from '../registration/queries';
-import { postponedFixtureOf, reservedBasketOf } from './notices';
+import { asksForNothing, postponedFixtureOf, refundOf, reservedBasketOf } from './notices';
 
 type InboxItem = Schema<'InboxItem'>;
 
@@ -145,6 +147,38 @@ export function useSettledNotices(items: readonly InboxItem[]): Set<string> {
       return undefined;
     },
   });
+}
+
+/**
+ * A fee's notice as Home shows it once the fee changed (SPK-UX-003, SPK-PAY-004): the notice keeps
+ * the words it was sent with, "The Sparks owe $600.00", also after a part of it was paid. Its row
+ * says what is left now instead. Pure: `fee` is the fee as the API answered it, if it did. The
+ * notice names what was left when it was written (`leftMinor`); one without it asked for the whole
+ * fee.
+ */
+export function feeNoticeNow(
+  item: InboxItem,
+  fee: Pick<Schema<'Obligation'>, 'status' | 'description' | 'totals'> | undefined,
+): InboxItem {
+  if (fee?.status !== 'open' || refundOf(item) !== null || asksForNothing(item)) return item;
+  const { remainingMinor, amountMinor, currency } = fee.totals;
+  const told = item.detailsAfter?.leftMinor;
+  if ((typeof told === 'number' ? told : amountMinor) === remainingMinor) return item;
+  return {
+    ...item,
+    body: `${formatMoney(remainingMinor, currency)} is still to pay for ${feeName(fee.description)}.`,
+  };
+}
+
+/** The notices with those about a fee renewed where the fee has changed since. */
+export function useFeeNoticesNow(items: readonly InboxItem[]): InboxItem[] {
+  const ids = dueIds(items, 'obligation');
+  const fees = useApiRecords('/obligations/{id}', ids, ids.length > 0);
+  return items.map((item) =>
+    item.kind === 'payment_attention' && item.subject?.type === 'obligation'
+      ? feeNoticeNow(item, fees[item.subject.id]?.data)
+      : item,
+  );
 }
 
 type Booking = Schema<'Booking'>;

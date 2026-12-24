@@ -9,7 +9,9 @@
  * settlement, or counts the desk for whole facility days (`DeskCount.tsx`: cash, checks and card
  * terminal payments each on their own line, never netted, SPK-PAY-011). A mismatch is raised to
  * the finance operator queue. Money is taken on the balance itself (SCR-S-35, `TakePayment`), not
- * here. Accounting export is pending DEC-022. The report's dates are UTC calendar days, and the
+ * here. Accounting export is pending DEC-022. The days of the report and of a
+ * settlement are days at the facility the viewer works in (SPK-SCHED-008), and the currency starts
+ * as the organization's own (SPK-PAY-001), the desk's while none is set. Without one known time zone they are UTC days, and the
  * form says so. Unknown payment and refund outcomes open their
  * lists (`GET /v1/payments?status=unknown`, `GET /v1/refunds?status=unknown`, FIN-02); export
  * batches are SCR-S-57, used only when the `accounting` switch is on (DEC-016, DEC-081).
@@ -18,14 +20,16 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { useHomeTimeZone } from '../../api/facility-directory';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
-import { useFacilities } from '../../features/registration-finance/facilities';
+import { useCurrencyField } from '../../features/registration-finance/currency';
+import { useFacilities, useInstant } from '../../features/registration-finance/facilities';
 import { Facts, TextArea, TextField } from '../../features/registration-finance/fields';
 import {
-  dateToInstant,
-  formatInstant,
   formatMoney,
+  localDay,
+  localDayToInstant,
   parseMoneyInput,
 } from '../../features/registration-finance/format';
 import {
@@ -46,9 +50,18 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
-import { CountedKinds, DeskCount } from './DeskCount';
+import { CountedKinds, DESK_CURRENCY, DeskCount } from './DeskCount';
 import { providerLabel } from '../../ui/codes';
 type Report = Schema<'ReconciliationReport'>;
+
+/** The zone whose days are counted here, and what a date field says about it. */
+function useDayZone(): { zone: string; hint: string | undefined; ready: boolean } {
+  const home = useHomeTimeZone();
+  const { ready } = useFacilities();
+  if (home) return { zone: home, hint: `A day at the facility (${home}).`, ready };
+  const hint = ready ? 'A day in UTC: your facilities share no known time zone.' : undefined;
+  return { zone: 'UTC', hint, ready };
+}
 
 /** True when the period has no movement in any category. */
 export function reportIsEmpty(report: Report): boolean {
@@ -74,7 +87,8 @@ export function reportIsEmpty(report: Report): boolean {
 }
 
 function SettlementRow({ settlement }: { settlement: Schema<'SettlementReconciliation'> }) {
-  // A desk count covers whole days at its facility (SPK-SCHED-008); a processor settlement is UTC.
+  const instant = useInstant();
+  // A desk count covers whole days at its own facility (SPK-SCHED-008).
   const zone = useFacilities().timeZoneOf(settlement.facilityId);
   return (
     <li>
@@ -85,9 +99,8 @@ function SettlementRow({ settlement }: { settlement: Schema<'SettlementReconcili
             : 'Desk count'}
         </span>
         <span className="caption">
-          {formatInstant(settlement.periodStart, zone)} to{' '}
-          {formatInstant(settlement.periodEnd, zone)} · expected{' '}
-          {formatMoney(settlement.expectedMinor, settlement.currency)} ·{' '}
+          {instant(settlement.periodStart, zone)} to {instant(settlement.periodEnd, zone)} ·
+          expected {formatMoney(settlement.expectedMinor, settlement.currency)} ·{' '}
           {settlement.kind === 'cash_drawer' ? 'counted' : 'reported'}{' '}
           {formatMoney(settlement.reportedMinor, settlement.currency)} · difference{' '}
           {formatMoney(settlement.differenceMinor, settlement.currency)}
@@ -108,6 +121,7 @@ function SettlementRow({ settlement }: { settlement: Schema<'SettlementReconcili
 
 function ReportView({ report }: { report: Report }) {
   const c = report.currency;
+  const instant = useInstant();
   return (
     <>
       <p className="caption">
@@ -189,9 +203,10 @@ function ReportView({ report }: { report: Report }) {
               ['Lost', formatMoney(report.disputes.lostMinor, c)],
               ['Dispute fees', formatMoney(report.disputes.feesMinor, c)],
               ...(report.disputes.nextReplyBy
-                ? ([
-                    ['Next answer due (UTC)', formatInstant(report.disputes.nextReplyBy, 'UTC')],
-                  ] as [string, string][])
+                ? ([['Next answer due', instant(report.disputes.nextReplyBy)]] as [
+                    string,
+                    string,
+                  ][])
                 : []),
             ]}
           />
@@ -285,10 +300,11 @@ function ReportView({ report }: { report: Report }) {
 
 function RecordSettlement() {
   const online = useOnline();
+  const { zone, hint } = useDayZone();
   const [provider, setProvider] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [currency, setCurrency] = useState('');
+  const [currency, setCurrency] = useCurrencyField(null, DESK_CURRENCY);
   const [reported, setReported] = useState('');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
@@ -313,8 +329,8 @@ function RecordSettlement() {
           const errors: Record<string, string> = {};
           const code = currency.trim().toUpperCase();
           if (!provider.trim()) errors.provider = 'Name the processor.';
-          const periodStart = dateToInstant(from);
-          const periodEnd = dateToInstant(to, true);
+          const periodStart = localDayToInstant(from, zone);
+          const periodEnd = localDayToInstant(to, zone, true);
           if (!periodStart) errors.periodStart = 'Enter the first day.';
           if (!periodEnd) errors.periodEnd = 'Enter the last day.';
           if (periodStart && periodEnd && periodStart >= periodEnd)
@@ -359,17 +375,19 @@ function RecordSettlement() {
               error={local.provider ?? server.provider}
             />
             <TextField
-              label="First day (UTC)"
+              label="First day"
               type="date"
               required
+              hint={hint}
               value={from}
               onChange={setFrom}
               error={local.periodStart ?? server.periodStart}
             />
             <TextField
-              label="Last day (UTC)"
+              label="Last day"
               type="date"
               required
+              hint="The same day for one day."
               value={to}
               onChange={setTo}
               error={local.periodEnd ?? server.periodEnd}
@@ -426,15 +444,16 @@ function RecordSettlement() {
 }
 
 export function ReconciliationScreen() {
-  const now = useNow();
-  const today = now.toISOString().slice(0, 10);
-  const monthStart = `${today.slice(0, 8)}01`;
-  const [from, setFrom] = useState(monthStart);
-  const [to, setTo] = useState(today);
-  const [currency, setCurrency] = useState('');
+  const { zone, hint, ready } = useDayZone();
+  const today = localDay(useNow(), zone);
+  const [chosenFrom, setFrom] = useState<string | null>(null);
+  const [chosenTo, setTo] = useState<string | null>(null);
+  const from = chosenFrom ?? `${today.slice(0, 8)}01`;
+  const to = chosenTo ?? today;
+  const [currency, setCurrency] = useCurrencyField(null, DESK_CURRENCY);
   const code = currency.trim().toUpperCase();
-  const fromInstant = dateToInstant(from);
-  const toInstant = dateToInstant(to, true);
+  const fromInstant = localDayToInstant(from, zone);
+  const toInstant = localDayToInstant(to, zone, true);
   const valid =
     fromInstant !== null &&
     toInstant !== null &&
@@ -443,7 +462,7 @@ export function ReconciliationScreen() {
   const report = useApiQuery({
     path: '/finance/reconciliation-report',
     request: { query: { from: fromInstant ?? '', to: toInstant ?? '', currency: code } },
-    enabled: valid,
+    enabled: valid && ready,
   });
   return (
     <section aria-labelledby="reconciliation-title">
@@ -454,8 +473,14 @@ export function ReconciliationScreen() {
       />
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <div className="rf-grid">
-        <TextField label="From (UTC date)" type="date" value={from} onChange={setFrom} />
-        <TextField label="To (UTC date, inclusive)" type="date" value={to} onChange={setTo} />
+        <TextField label="From" type="date" hint={hint} value={from} onChange={setFrom} />
+        <TextField
+          label="To"
+          type="date"
+          hint="This day is included."
+          value={to}
+          onChange={setTo}
+        />
         <TextField
           label="Report currency"
           hint="Three letters; amounts in other currencies are reported separately."

@@ -9,17 +9,20 @@
  * - When a line does not match, the person counts again (the new count replaces the first, which
  *   stays on record) or accepts the difference with a reason. Until then nothing counts as
  *   counted, so a recount still expects everything. A difference always reaches the finance queue.
+ * - Days whose payments were all counted before are not counted twice: the form says when and by
+ *   whom they were counted, never "too much". With newer payments, only those are expected.
  * - The expected amounts are shown only after the count is sent, so the count is a real one.
  */
-import type { Schema } from '@sportspark/api-client';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { DeskPayments } from '../../features/registration-finance/DeskPayments';
-import { useFacilities } from '../../features/registration-finance/facilities';
+import { useFacilities, useInstant } from '../../features/registration-finance/facilities';
 import { SelectField, TextArea, TextField } from '../../features/registration-finance/fields';
 import {
   formatMoney,
+  localDay,
   localDayToInstant,
   parseMoneyInput,
 } from '../../features/registration-finance/format';
@@ -30,13 +33,14 @@ import {
   outcomePending,
   useSameRequest,
 } from '../../features/registration-finance/sameRequest';
-import { useOperatingFacility } from '../../features/operations/context';
+import { useOperatingFacility, usePersonNames } from '../../features/operations/context';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 type Count = Schema<'SettlementReconciliation'>;
 type Kind = Schema<'CashTenderKind'>;
+type CountedBefore = NonNullable<Count['countedBefore']>;
 
 const KINDS: readonly { kind: Kind; label: string; hint: string }[] = [
   {
@@ -51,7 +55,8 @@ const KINDS: readonly { kind: Kind; label: string; hint: string }[] = [
     hint: 'The day total the terminal prints, after refunds. With a minus sign when it is below zero.',
   },
 ];
-const CURRENCY = 'USD';
+/** The currency of the desk, and of this screen's other forms until the organization sets one. */
+export const DESK_CURRENCY = 'USD';
 
 /** What was counted, in minor units; "-600" on a day that gave back more than it took. */
 function countedMinor(text: string): number | null {
@@ -60,7 +65,7 @@ function countedMinor(text: string): number | null {
     string,
     string,
   ];
-  const minor = parseMoneyInput(amount, CURRENCY, true);
+  const minor = parseMoneyInput(amount, DESK_CURRENCY, true);
   return minus && minor ? -minor : minor;
 }
 
@@ -110,9 +115,22 @@ export function CountedKinds({ count }: { count: Count }) {
   );
 }
 
-/** The calendar day at the facility, "2027-03-05". */
-function localDay(now: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
+/** The earlier count of days that hold nothing new to count (`DESK_ALREADY_COUNTED`). */
+function alreadyCounted(error: ApiError | null | undefined): CountedBefore | null {
+  const details = error?.details as (CountedBefore & { code?: string }) | null | undefined;
+  return details?.code === 'DESK_ALREADY_COUNTED' ? details : null;
+}
+
+function CountedBeforeNote({ count, zone }: { count: CountedBefore; zone: string | null }) {
+  const instant = useInstant();
+  const id = count.countedByPersonId;
+  const name = usePersonNames(id ? [id] : [], id !== null).get(id ?? '');
+  return (
+    <>
+      These days were counted before: {instant(count.countedAt, zone)} by{' '}
+      {name?.status === 'ok' ? name.name : 'a colleague'}.
+    </>
+  );
 }
 
 export function DeskCount() {
@@ -149,7 +167,8 @@ export function DeskCount() {
   const same = useSameRequest(count.submit);
   const locked = outcomePending(count.error);
   const server = fieldErrorsOf(count.error);
-  const result = count.data;
+  const before = alreadyCounted(count.error);
+  const result = before ? undefined : count.data;
   // What the result on the screen compared: only that difference may be accepted.
   const [comparedDraft, setComparedDraft] = useState('');
   const draft = JSON.stringify([facilityId, from, to, KINDS.map(({ kind }) => counted[kind])]);
@@ -184,7 +203,7 @@ export function DeskCount() {
           facilityId,
           periodStart,
           periodEnd,
-          currency: CURRENCY,
+          currency: DESK_CURRENCY,
           counted: amounts,
           ...(notes.trim() ? { notes: notes.trim() } : {}),
           ...(accept ? { acceptDifference: true, reason: reason.trim() } : {}),
@@ -249,7 +268,7 @@ export function DeskCount() {
             {KINDS.map(({ kind, label, hint }) => (
               <TextField
                 key={kind}
-                label={`${label} (${CURRENCY})`}
+                label={`${label} (${DESK_CURRENCY})`}
                 inputMode="decimal"
                 required
                 hint={hint}
@@ -288,6 +307,12 @@ export function DeskCount() {
                 <span className="caption">This count replaces the one before it.</span>
               ) : null}
             </p>
+            {result.countedBefore ? (
+              <p>
+                <CountedBeforeNote count={result.countedBefore} zone={zone} /> Only payments not
+                counted yet are expected.
+              </p>
+            ) : null}
             <CountedKinds count={result} />
             {open ? (
               <p>
@@ -334,7 +359,20 @@ export function DeskCount() {
             same.forget();
           }}
         />
-        <CommandError error={count.error} currency={CURRENCY} onRetry={same.retry} />
+        {before ? (
+          <div role="status">
+            <p>
+              <StatusBadge tone="info" label="Counted before" />
+            </p>
+            <p>
+              <CountedBeforeNote count={before} zone={zone} /> All their payments are counted, so
+              there is nothing left to count. If there is more money than payments, record the
+              missing payment first.
+            </p>
+          </div>
+        ) : (
+          <CommandError error={count.error} currency={DESK_CURRENCY} onRetry={same.retry} />
+        )}
       </form>
       {facilityId && periodStart && periodEnd && periodStart < periodEnd ? (
         <DeskPayments

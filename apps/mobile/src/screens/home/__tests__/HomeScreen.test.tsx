@@ -39,6 +39,7 @@ import {
   LA,
   myTeamEntry,
 } from '../../../features/today/__tests__/fixtures';
+import { obligation } from '../../../features/money/testing/fixtures';
 import { FakePush } from '../../../push/testing';
 import { createTestApp } from '../../../testing/test-app';
 import { HomeScreen } from '../HomeScreen';
@@ -697,6 +698,37 @@ describe('SCR-C-03 / SCR-C-04 Home: fixtures, facility clock, reasons and partic
     // Names come from the names-only read, never from the full person record (§4.14).
     expect(app.fake.requests.some((r) => r.route === '/people/{id}')).toBe(false);
     expect(app.fake.requests.find((r) => r.route === '/person-names')?.query.ids).toBe(CHILD);
+  });
+
+  it('SPK-UX-003, SPK-PAY-004: the notice of a team fee says what is left after a part was paid', async () => {
+    const FEE = '0192f1a0-0000-7000-8000-00000000c803';
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/inbox': inboxPage([
+          notice({
+            kind: 'payment_attention',
+            title: 'Team fee to pay',
+            body: 'Sparks owes $600.00 for Fall league fee, due now. Pay it at the front desk.',
+            subject: { type: 'obligation', id: FEE },
+            detailsAfter: { leftMinor: 60_000 },
+          }),
+        ]),
+        'GET /obligations/{id}': ok(
+          obligation({
+            id: FEE,
+            description: 'Fall league fee',
+            totals: { ...obligation().totals, amountMinor: 60_000, remainingMinor: 35_000 },
+          }),
+        ),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByRole('button', {
+        name: 'Team fee to pay, $350.00 is still to pay for Fall league fee., Pay, Unread',
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/\$600/)).toBeNull();
   });
 
   it('SPK-REG-006, SPK-UX-003: "Reserved, pay by" stays in To do while the place waits and leaves once it is paid', async () => {

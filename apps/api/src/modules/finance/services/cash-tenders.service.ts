@@ -38,6 +38,7 @@ import {
 } from '../finance.shared';
 import { loadTenderFacts, tenderView, tenderViews, type TenderFacts } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
+import { DeskPaymentNotices } from './desk-payment-notices.service';
 import { MoneyFacts, type ObligationRow } from './money-facts.service';
 import { PaymentsService } from './payments.service';
 
@@ -82,6 +83,7 @@ export class CashTendersService {
     private readonly scope: FinanceCustomerScope,
     private readonly payments: PaymentsService,
     @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
+    private readonly paymentNotices: DeskPaymentNotices,
   ) {}
 
   /**
@@ -336,6 +338,7 @@ export class CashTendersService {
           currency: input.currency,
         },
       });
+      await this.paymentNotices.announce(trx, organizationId, id, correlationId);
       const row = await trx
         .selectFrom('cash_tenders')
         .selectAll()

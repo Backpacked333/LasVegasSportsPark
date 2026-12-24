@@ -296,10 +296,10 @@ export class SessionsService {
     );
     const unknown = ids.filter((id) => !known.has(id));
     if (unknown.length > 0) {
-      throw errors.validation(
-        "A session location names resources of the offering's facility (SPK-CAT-001).",
-        { path: 'location.resourceIds', unknownResourceIds: unknown },
-      );
+      throw errors.validation("A session location names resources of the offering's facility.", {
+        path: 'location.resourceIds',
+        unknownResourceIds: unknown,
+      });
     }
   }
 
@@ -766,7 +766,7 @@ export class SessionsService {
       !body.reason
     ) {
       throw errors.validation(
-        "This session capacity override bypasses the offering's staffing requirement; provide a reason confirming staffing is arranged (SPK-YOUTH-002).",
+        "This session capacity override bypasses the offering's staffing requirement; provide a reason confirming staffing is arranged.",
         {
           path: 'reason',
           requiredStaffOffering,
@@ -802,7 +802,7 @@ export class SessionsService {
     }
     if (event.status === 'canceled') {
       throw errors.validation(
-        'The scheduling event is canceled; link the session to a live event (SPK-AT-009).',
+        'The scheduling event is canceled; link the session to a live event.',
         { path: 'schedulingEventId', eventStatus: event.status },
       );
     }
@@ -811,7 +811,7 @@ export class SessionsService {
       new Date(body.scheduledEnd).getTime() === new Date(event.scheduledEnd).getTime();
     if (!sameTimes) {
       throw errors.validation(
-        "A session linked to a scheduling event takes the event's start and end; it then follows the event's changes (SPK-AT-009).",
+        "A session linked to a scheduling event takes the event's start and end; it then follows the event's changes.",
         {
           path: 'scheduledStart',
           eventScheduledStart: event.scheduledStart,

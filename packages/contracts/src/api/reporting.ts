@@ -359,7 +359,7 @@ export const UtilizationHeatmapReportQuery = z.object({
   includeBuffers: QueryBoolean.optional(),
 });
 
-/** Park UI redesign: sales by product line (offering kind, point-of-sale product kind). */
+/** Park UI redesign: sales by product line (offering kind, kind of charge, product kind). */
 export const SalesByProductLineReportQuery = z.object({
   facilityId: FacilityParam,
   ...DateRange,
@@ -710,7 +710,7 @@ const REPORT_SUMMARIES: Readonly<Record<ReportKey, string>> = {
   utilization_heatmap:
     'Utilization by facility-local weekday and hour: available and reserved unit-hours per cell, no double counting (SPK-REPORT-003, SPK-REPORT-006)',
   sales_by_product_line:
-    'Sales by product line (registration offering kinds and point-of-sale product kinds), per currency; refunds and returns shown apart, never netted (SPK-REPORT-004, SPK-PAY-011)',
+    'Sales by product line (registration offering kinds, team fees and other charges, and point-of-sale product kinds), per currency; refunds and returns shown apart, never netted (SPK-REPORT-004, SPK-PAY-011)',
 };
 
 for (const key of REPORT_KEYS) {

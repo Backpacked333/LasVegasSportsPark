@@ -10,10 +10,10 @@
  *   oldest one's age;
  * - Taken today: the money received today (`GET /v1/reports/payment-reconciliation`, MET-050:
  *   customer payments, at the desk and online, and the register), with what was taken back beside
- *   it and payment outcomes still unknown from the Today feed. A team fee paid at the desk is no
- *   sale of an order line, so the sales report never held it. That report is for the whole
+ *   it and payment outcomes still unknown from the Today feed. That report is for the whole
  *   organization, and the tile says so where there is more than one facility: somebody who sees one
- *   facility only reads its sales, as "Sold today" (`GET /v1/reports/sales-by-product-line`).
+ *   facility only reads its sales, as "Sold today" (`GET /v1/reports/sales-by-product-line`), with
+ *   the fees charged today apart: they are no order, and a fee staff charged was not sold online.
  *
  * A figure the viewer's role does not read has no tile, and its read is never made, so the screen
  * causes no refusal (SPK-UX-005; tour issue 15: the front desk and the sales, a financial report).
@@ -66,20 +66,23 @@ export function salesOf(report: Report | undefined): {
   total: number;
   pos: number;
   online: number;
+  fees: number;
   currency: string;
 } | null {
   if (!report) return null;
   let pos = 0;
   let online = 0;
+  let fees = 0;
   let currency = 'USD';
   for (const row of report.rows) {
     const minor = typeof row['salesMinor'] === 'number' ? row['salesMinor'] : 0;
     if (typeof row['currency'] === 'string') currency = row['currency'];
     if (typeof row['source'] === 'string' && row['source'].startsWith('point_of_sale'))
       pos += minor;
+    else if (row['source'] === 'charge') fees += minor;
     else online += minor;
   }
-  return { total: pos + online, pos, online, currency };
+  return { total: pos + online + fees, pos, online, fees, currency };
 }
 
 /** Money received in the period, per MET-050's own series; register returns and refunds stay apart. */
@@ -327,6 +330,7 @@ export function TodayKpis({
             ) : sold ? (
               <span className="kpi-foot">
                 POS {money(sold.pos, sold.currency)} · online {money(sold.online, sold.currency)}
+                {sold.fees > 0 ? ` · fees charged ${money(sold.fees, sold.currency)}` : ''}
               </span>
             ) : null
           }

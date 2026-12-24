@@ -12,7 +12,7 @@
  *   opening the fee or the share. "All paid" is said only when every read answered and there are
  *   none; a read that failed is said so.
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
- *   and Paid this year (`paidThisYear`); "Tax summary" opens a sheet offering this year's and
+ *   and Paid this year (`paidThisYear` less `refundedThisYear`, saying so); "Tax summary" opens a sheet offering this year's and
  *   last year's payments as a PDF (`features/money/documents`; SPK-PAY-019 **Proposed**, PA-17;
  *   capability `money_documents`); with the capability off the link is absent.
  * - Saved cards (SPK-PAY-017 **Proposed**, PA-16; capability `saved_payment_methods`): a row that
@@ -37,7 +37,12 @@ import { useTodoReads } from '../../features/home/todo';
 import { useMoneyDocuments, YearSummaryDocumentButton } from '../../features/money/documents';
 import { dueInAll, openFees } from '../../features/money/due';
 import { useTeamDues, type TeamDue } from '../../features/money/team-dues';
-import { creditsTileWords, feeName, formatMoney } from '../../features/money/format';
+import {
+  creditsTileWords,
+  feeName,
+  formatMoney,
+  paidThisYearWords,
+} from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
 import { moneyRoutes } from '../../features/money/routes';
@@ -321,7 +326,7 @@ function PaymentsHome() {
   const payRef = useRef<View>(null);
   // Never "$0.00" before the summary answered (tour issue 4-2).
   const creditWords = creditsTileWords(summary, formatMoney, '$0.00');
-  const paid = summary.data?.paidThisYear[0];
+  const paid = paidThisYearWords(summary.data);
   // The year "Paid this year" counts from, on the clock the API counted it on.
   const summaryYear = summary.data
     ? Number(
@@ -377,9 +382,12 @@ function PaymentsHome() {
         </Pressable>
         <View style={[elevation(theme, 'card'), styles.tile]} testID="payments-paid-year">
           <Text style={styles.tileLabel}>Paid this year</Text>
-          <Text style={styles.tileValue}>
-            {paid ? formatMoney(paid.amountMinor, paid.currency).replace(/\.00$/u, '') : '$0'}
-          </Text>
+          <Text style={styles.tileValue}>{paid.value}</Text>
+          {paid.note ? (
+            <Text variant="footnote" tone="muted">
+              {paid.note}
+            </Text>
+          ) : null}
           {documentsOn ? (
             <Pressable
               onPress={() => setTax(true)}

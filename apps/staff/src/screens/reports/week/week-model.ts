@@ -99,7 +99,10 @@ export const SERIES: ReadonlyArray<{ key: Series; label: string }> = [
 
 const RENTAL_LINES = new Set(['rental', 'party']);
 
-/** The chart series of one sales line (registration offering kind, or point of sale). */
+/**
+ * The chart series of one sales line: a registration offering kind, a charge without an order (a
+ * team fee is a program's, SPK-PAY-004), or point of sale.
+ */
 export function seriesOf(source: string, productLine: string): Series {
   if (source.startsWith('point_of_sale')) return 'desk';
   return RENTAL_LINES.has(productLine) ? 'rentals' : 'programs';
@@ -138,6 +141,8 @@ const LINE_WORDS: Record<string, string> = {
   term: 'class sign-ups',
   camp: 'camp sign-ups',
   league: 'league fees',
+  team_fee: 'team fees',
+  manual: 'other charges',
   rental: 'rentals',
   party: 'parties',
   membership: 'memberships',

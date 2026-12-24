@@ -97,6 +97,7 @@
     "finance.checkout_recovery_required": ["finance.notify_checkout_recovery"],
     "finance.contribution_request_closed": ["finance.notify_contribution_closed"],
     "finance.contribution_requested": ["finance.notify_contribution_requested"],
+    "finance.desk_payment_notice_due": ["finance.notify_desk_payment"],
     "finance.installment_failed": ["finance.notify_installment_failed"],
     "finance.installment_notice": ["finance.notify_installment_due"],
     "finance.installment_notice_due": ["finance.record_installment_notice"],

@@ -4,12 +4,12 @@
  * bookings; Worth a look carries next actions; Export stores a run and downloads its CSV.
  */
 import { fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setFileSaver, type DownloadedFile } from '../../../../features/insight-admin/download';
 import { askedFor } from '../../../../testing/asked';
-import { createTestApp, mePermissions } from '../../../../testing/test-app';
+import { createTestApp, facilityDirectoryOf, mePermissions } from '../../../../testing/test-app';
 import {
   change,
   closureReason,
@@ -79,6 +79,11 @@ describe('week model', () => {
     expect(seriesOf('registration', 'camp')).toBe('programs');
     expect(seriesOf('registration', 'rental')).toBe('rentals');
     expect(seriesOf('point_of_sale_open_amount', 'lost_key')).toBe('desk');
+    // SPK-PAY-004: a team fee is a program's money, though no order carries it.
+    expect(seriesOf('charge', 'team_fee')).toBe('programs');
+    const fees = salesOf(report([sale('team_fee', 420_000, 'charge')]) as never);
+    expect(fees.bySeries).toEqual({ programs: 420_000, rentals: 0, desk: 0 });
+    expect(salesReason(fees, salesOf(report([]) as never))).toBe('team fees');
     const now = salesOf(
       report([
         sale('camp', 50_000),
@@ -224,19 +229,27 @@ describe('S 4e manager week', () => {
     expectNothingUndecided();
   });
 
-  it('SPK-REPORT-004: the page says that team fees are not in the figure, and where the money taken is', async () => {
-    const app = createTestApp({ routes: routes() });
-    await open(app);
+  it('SPK-REPORT-004: the page says what the figure counts, team fees included, and where the money taken and given back is', async () => {
+    // One facility in use: an archived one has no charges, so nothing is left out.
+    const directory = facilityDirectoryOf();
+    directory.body.items[1]!.status = 'archived';
+    await open(createTestApp({ routes: { ...routes(), 'GET /facilities': directory } }));
     const kpis = await screen.findByRole('list', { name: 'The numbers' });
     expect(
-      await within(kpis).findByText(
-        'Sales as charged. Without team fees and other charges entered by staff.',
-      ),
+      await within(kpis).findByText('Sales as charged. Money given back is not taken off.'),
     ).toBeInTheDocument();
+    expect(screen.getByText(/a fee charged, in the facility's time/)).toBeInTheDocument();
+    expect(screen.queryByText(/not included/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Reconciliation' })).toHaveAttribute(
       'href',
       '/finance/reconciliation',
     );
+    cleanup();
+    // With several facilities a charge nobody can place is in no figure, and the page says so.
+    await open(createTestApp({ routes: routes() }));
+    expect(
+      await screen.findByText(/A charge for which no facility is known is not included\./),
+    ).toBeInTheDocument();
   });
 
   it('SPK-UX-005: a role gets only the figures it may read, and nothing it may not read is asked for', async () => {

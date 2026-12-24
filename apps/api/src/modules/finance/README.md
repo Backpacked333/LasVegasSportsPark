@@ -223,6 +223,10 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     is no longer needed), `finance.notify_obligation_created` on `finance.obligation_created` (a
     team fee, to its captain and the responsible payer, or a charge staff recorded for a person, to
     whoever pays it; not for a checkout or installment obligation, nor an imported opening balance),
+    `finance.notify_obligation_canceled` on `finance.obligation_canceled` (those told of such a
+    charge hear that it was canceled),
+    `finance.notify_desk_payment` on its timer `finance.desk_payment_notice_due` (the payer: what the
+    front desk received, once per payment),
     `finance.notify_desk_payment_reversed` on `finance.cash_tender_reversed` (the payer: a voided
     desk payment, a returned check, money handed back), `finance.notify_payment_reminder` on
     `finance.payment_reminder_requested` (park UI redesign payment reminders), `finance.notify_checkout_recovery` on
@@ -236,6 +240,8 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     the counter, not a refund that failed),
     `finance.notify_refund_reversed` on `finance.refund_reversed` (R4-PROVIDER-OUTCOMES-02: the
     payer who was told a refund was made is told that it did not go through after all);
+  - `finance.flag_withdrawn_team_money` on `competition.team_entry_status_changed` (a team left the
+    season: finance decides about what it paid and owes, SPK-UX-006);
 
   - `finance.follow_person_merge` on `identity.persons_merged` (R2-LIFECYCLES-02, below).
 
@@ -259,7 +265,7 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
 `obligation_created`, `obligation_settled`, `contribution_requested`,
 `contribution_request_closed`, `installment_paid`,
 `installment_failed`, `installment_notice_due`, `installment_notice`, `cash_tender_recorded`,
-`cash_tender_reversed`, `settlement_reconciled`. Payloads carry identifiers and amounts only (§4.14).
+`desk_payment_notice_due`, `cash_tender_reversed`, `settlement_reconciled`. Payloads carry identifiers and amounts only (§4.14).
 
 ## Behaviour notes — verified
 
@@ -456,7 +462,11 @@ external_terminal}`; the API compares each kind on its own (never netted) with w
   less what was taken off or handed back in the period. The count holds its payments only when
   every kind matches or the difference is accepted with a reason (`acceptDifference`); otherwise a
   new count of the period replaces it (`supersedesId`) and expects everything again. A payment is
-  held by at most one count. A difference raises `finance.settlement_discrepancy`; a recount
+  held by at most one count. Counting days again whose payments are all held answers 409 with
+  `details {code: DESK_ALREADY_COUNTED, countedAt, countedByPersonId}` and keeps nothing (with
+  `acceptDifference` and a reason, money that belongs to no payment is still written down); a count
+  that finds newer payments expects only those and names the earlier count in `countedBefore`. A
+  difference raises `finance.settlement_discrepancy`; a recount
   resolves the one before. Only finance roles count (`finance.reconcile`); the front desk answers
   403 by design. **Verified**, `__tests__/drawer-counts.spec.ts`.
 - **Reconciliation (SPK-PAY-010/011):** balances are computed from journal entries; the report
@@ -599,8 +609,17 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   do at the desk (SPK-PAY-004, SPK-PAY-012, `__tests__/desk-money-notices.spec.ts`): a team fee was
   charged (amount, due date, how to pay), a share is no longer needed, a desk payment was taken
   back or its check came back, with what is owed again. A notice says "in the app" only when a card
-  provider is connected (`howToPay`). One that asks for nothing carries `nothingToPay` (or
-  `refund`) in its details, so the app does not list it as a payment. Each is keyed by its source event,
+  provider is connected (`howToPay`). `DeskPaymentNotices` is its counterpart for money received
+  (SPK-PAY-012, same spec): what was paid, for whom, how much, how, and what is left of the fee, of
+  the payer's share, or of the registration. A payment that covers several fees is recorded as one
+  tender each, so the notice waits 90 seconds, and tenders of one payer, taken by one person the
+  same way with the same reference within a minute of each other, are told as one payment. A tender
+  taken back meanwhile, or whose registration could not be completed, is left to its own notice. A
+  sale at the counter tells nobody (the receipt is in the hand). One that asks for nothing carries
+  `nothingToPay` or `refund` in its details, so the app does not list it as a
+  payment; one that asks for a fee carries `leftMinor`, what was left when it was written, so Home
+  says what is left now once that changed; one that names a child it is not addressed by lists the
+  child in `aboutPersonIds`, which keeps the name off a locked screen (§4.14). Each is keyed by its source event,
   so a replay queues nothing new. Kind `payment_attention`; the wording is not a policy value
   (communication policy DEC-012 **Pending decision**).
 - **A team that leaves the season** (SPK-PAY-004, SPK-UX-006; `services/withdrawn-team-money.service.ts`,

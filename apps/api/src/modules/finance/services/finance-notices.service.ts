@@ -15,7 +15,7 @@ import type { FinanceEvents } from '../finance.events';
 import { HOSTED_PAGE_METHOD_REF } from '../finance.ports';
 import { financeSystem, withSavepoint } from '../finance.shared';
 import { PAGE_CLOSED_ON_REQUEST } from './payments.service';
-import { amount, howToPay, localDateTime, moneyBack } from './notice-words';
+import { amount, howToPay, localDateTime, moneyBack, stillToPay } from './notice-words';
 
 /**
  * Finance-owned customer notices (FIN-05; SPK-COMMS-002 `payment_attention`, SPK-PAY-004,
@@ -476,6 +476,7 @@ export class FinanceNotices {
         protected: true,
         title: 'A payment is past due',
         body: `${amount(event.payload.remainingMinor, event.payload.currency)} toward ${obligation.description} was due on ${localDateTime(new Date(event.payload.dueAt), facility?.timezone ?? null)}. ${howToPay(this.config)}`,
+        detailsAfter: stillToPay(event.payload.remainingMinor),
       },
     );
   }

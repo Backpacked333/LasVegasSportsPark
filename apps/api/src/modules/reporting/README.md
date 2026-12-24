@@ -260,6 +260,9 @@ Verified by `__tests__/redesign-reports.spec.ts`:
 - `sales_by_product_line` (`GET /v1/reports/sales-by-product-line`, MET-109, MET-110): fulfilled
   registration order lines by offering kind and POS lines in effect by product kind (views of
   migration 1309), per currency; POS returns shown apart; sales, not revenue (SPK-PAY-011).
+  Team fees and other charges that belong to no order are the source `charge` (views of migration 1312) on the day they were charged: a canceled one counts what had been paid of it, money given
+  back is shown beside it, and a charge for which no facility is known is in no facility's figures.
+  **Verified** by `charges-in-sales.spec.ts`.
   Registration refunds are not split by product line (proposed follow-up).
 - `GET /v1/me/attention` (`AttentionService`): per navigation area, the first page (cap 99) of each
   owning module's exported list read with the viewer's principal: open exceptions (support),

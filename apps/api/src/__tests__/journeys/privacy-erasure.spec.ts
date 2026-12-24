@@ -1,9 +1,17 @@
-import { newId, type PersonErased, type PrivacyRequestDetail } from '@sportspark/contracts';
+import {
+  newId,
+  systemPrincipal,
+  type PersonErased,
+  type PrivacyRequestDetail,
+} from '@sportspark/contracts';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CodeMailSenderWorker } from '../../modules/communications/services/code-mail-sender';
 import { DeliveryWorker } from '../../modules/communications/services/delivery-worker';
-import { fakeProviders } from '../../modules/communications/testing/communications-fixtures';
+import {
+  composeAndDispatch,
+  fakeProviders,
+} from '../../modules/communications/testing/communications-fixtures';
 import { createTeamEntryFixture, addRosterMemberFixture } from '../../modules/competition';
 import { createSeasonFixture } from '../../modules/competition';
 import { FakePaymentTokens } from '../../modules/finance';
@@ -285,6 +293,16 @@ describe('a family asks for their account to be deleted (assembled application)'
         }),
       );
     }
+
+    // Somebody else paid for the child: their receipt names the child it is not addressed by.
+    await composeAndDispatch(t.app, systemPrincipal(t.organizationId, 'test'), {
+      kind: 'payment_attention',
+      audience: { subjectPersonIds: [coach.personId] },
+      protected: true,
+      title: 'Your payment was received',
+      body: 'The front desk received your cash payment of $20.00 for Camp (Zéphine).',
+      detailsAfter: { nothingToPay: true, aboutPersonIds: [child] },
+    });
 
     // A question to the front desk, with staff notes that repeat who it is.
     const question = await ok<{ id: string }>(

@@ -243,7 +243,7 @@ export class ProgramsService {
           .map((o) => o.id);
         if (offeringIds.length > 0) {
           throw errors.resourceConflict(
-            'The age band of a program cannot change while it has published offerings; give the offering an eligibility policy version with explicit age limits instead (SPK-REG-002).',
+            'The age band of a program cannot change while it has published offerings; give the offering an eligibility policy version with explicit age limits instead.',
             { code: 'PROGRAM_AGE_BAND_IN_USE', offeringIds: offeringIds.slice(0, 20) },
           );
         }

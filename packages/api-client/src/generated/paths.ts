@@ -56680,7 +56680,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Sales by product line (registration offering kinds and point-of-sale product kinds), per currency; refunds and returns shown apart, never netted (SPK-REPORT-004, SPK-PAY-011) */
+        /** Sales by product line (registration offering kinds, team fees and other charges, and point-of-sale product kinds), per currency; refunds and returns shown apart, never netted (SPK-REPORT-004, SPK-PAY-011) */
         get: {
             parameters: {
                 query: {
@@ -61668,7 +61668,7 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Reconcile a processor settlement or count a desk drawer by kind of tender (SPK-PAY-011) */
+        /** Reconcile a processor settlement or count a desk drawer by kind of tender; days counted before with nothing new to count are refused with `details.code` DESK_ALREADY_COUNTED, when and by whom (SPK-PAY-011) */
         post: {
             parameters: {
                 query?: never;
@@ -81680,6 +81680,12 @@ export type components = {
             breakdown: {
                 [key: string]: unknown;
             };
+            countedBefore?: {
+                /** Format: date-time */
+                countedAt: string;
+                /** Format: uuid */
+                countedByPersonId: string | null;
+            } | null;
             currency: string;
             differenceMinor: number;
             expectedMinor: number;

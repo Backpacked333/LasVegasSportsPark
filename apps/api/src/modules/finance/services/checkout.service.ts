@@ -71,6 +71,7 @@ import {
 import { takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
+import { DeskPaymentNotices } from './desk-payment-notices.service';
 import { MoneyFacts } from './money-facts.service';
 import { PaymentMethodsService } from './payment-methods.service';
 import { PaymentsService } from './payments.service';
@@ -127,6 +128,7 @@ export class CheckoutService {
     private readonly policy: FinancePolicyResolver,
     private readonly scope: FinanceCustomerScope,
     private readonly methods: PaymentMethodsService,
+    private readonly paymentNotices: DeskPaymentNotices,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -311,7 +313,7 @@ export class CheckoutService {
       }
       throw new DomainError(
         'PARTICIPANT_AUTHORITY_REQUIRED',
-        'Paying for this quote needs pay authority over every participant (SPK-IAM-003).',
+        'Paying for this quote needs pay authority over every participant.',
         { details: { permission: 'pay', participantPersonIds: lacking } },
       );
     }
@@ -1139,6 +1141,7 @@ export class CheckoutService {
         currency: quote.currency,
       },
     });
+    await this.paymentNotices.announce(trx, organizationId, tenderId, correlationId);
     await this.markPaymentReceived(
       trx,
       organizationId,

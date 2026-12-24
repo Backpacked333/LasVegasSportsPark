@@ -160,7 +160,7 @@ export function resolveCustomerPayer(
   if (staff) return requested;
   if (!allowed.includes(requested)) {
     throw errors.participantAuthorityRequired(
-      'A customer may name only themselves as payer; staff may name another payer (SPK-REG-009).',
+      'A customer may name only themselves as payer; staff may name another payer.',
     );
   }
   return requested;

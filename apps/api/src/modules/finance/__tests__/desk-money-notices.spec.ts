@@ -6,15 +6,20 @@ import {
   createSeasonFixture,
   createTeamEntryFixture,
 } from '../../competition';
+import { createPersonFixture, createRelationshipFixture } from '../../identity';
 import { createObligationFixture } from '../testing/finance-fixtures';
 import {
+  MINUTE,
   adult,
   balanceOf,
+  basketFor,
   drain,
   financeTestApp,
   ledgerTotals,
+  offering,
   post,
   rejectsWith,
+  quoteFor,
   staff,
   type Actor,
 } from './support';
@@ -68,6 +73,7 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
     const { teamEntryId } = await createTeamEntryFixture(t, {
       seasonId,
       captainPersonId: captain.personId,
+      teamName: 'Sparks',
     });
     const players: Actor[] = [];
     for (let i = 0; i < (options.players ?? 0); i += 1) {
@@ -143,6 +149,8 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
         title: 'Team fee to pay',
         subjectType: 'obligation',
         subjectId: obligationId,
+        // What was left when it was written: the app says so once that changed (SPK-UX-003).
+        detailsAfter: { leftMinor: 60_000 },
       });
       expect(notice?.body).toContain('owes $600.00 for Fall league fee, due by');
       // The facility's own time (SPK-SCHED-008).
@@ -232,7 +240,7 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
       protected: true,
       subjectType: 'obligation',
       subjectId: obligationId,
-      body: 'The front desk took back the cash payment of $600.00 for Fall league fee, so it no longer counts. $600.00 is due again. Pay it at the front desk. Ask the front desk if you did not expect this.',
+      body: 'The front desk took back the cash payment of $600.00 for Fall league fee (Sparks), so it no longer counts. $600.00 is due again. Pay it at the front desk. Ask the front desk if you did not expect this.',
     });
     // The staff member's own words stay inside (§4.14).
     expect(told[1]?.body).not.toContain('wrong team');
@@ -253,7 +261,7 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
     const last = (await noticesOf(captain.personId)).at(-1);
     expect(last?.title).toBe('A payment was taken back');
     expect(last?.body).toBe(
-      'The front desk took back the cash payment of $600.00 for Fall league fee, so it no longer counts. $600.00 is due again, and your share of it is $200.00. Pay it at the front desk. Ask the front desk if you did not expect this.',
+      'The front desk took back the cash payment of $600.00 for Fall league fee (Sparks), so it no longer counts. $600.00 is due again, and your share of it is $200.00. Pay it at the front desk. Ask the front desk if you did not expect this.',
     );
   });
 
@@ -277,7 +285,7 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
     expect(told[1]).toMatchObject({
       subjectType: 'contribution_request',
       subjectId: share,
-      body: 'The bank returned your check of $200.00 for Fall league fee, so it no longer counts. Your share of $200.00 is asked for again. Pay it at the front desk.',
+      body: 'The bank returned your check of $200.00 for Fall league fee (Sparks), so it no longer counts. Your share of $200.00 is asked for again. Pay it at the front desk.',
     });
   });
 
@@ -317,6 +325,178 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
       body: expect.stringContaining('The front desk gave back $20.00 of your cash payment for '),
       detailsAfter: { refund: 'made' },
     });
+  });
+
+  /** Everything a person heard, once the notices of the payments so far are due. */
+  const heard = async (personId: string) => {
+    t.clock.advance(2 * MINUTE);
+    return (await noticesOf(personId)).filter((n) => n.title === 'Your payment was received');
+  };
+
+  it('SPK-COMMS-002, SPK-PAY-012: a payment at the desk is told to its payer once: for what and whom, how much, how, and what is left', async () => {
+    const { captain, obligationId } = await team();
+    await pay(obligationId, 25_000, { payerPersonId: captain.personId });
+    // Not before the desk had time to record the next fee of the same payment.
+    expect(await noticesOf(captain.personId)).toHaveLength(1);
+    const told = await heard(captain.personId);
+    expect(told).toMatchObject([
+      {
+        kind: 'payment_attention',
+        protected: true,
+        subjectType: 'obligation',
+        subjectId: obligationId,
+        body: 'The front desk received your cash payment of $250.00 for Fall league fee (Sparks). $350.00 is still to pay.',
+        // Asks for nothing in the words every version of the app knows: Home never says "Pay" to it.
+        detailsAfter: { nothingToPay: true },
+      },
+    ]);
+    await pay(obligationId, 40_000, {
+      payerPersonId: captain.personId,
+      tenderKind: 'check',
+      evidence: { reference: 'Check 1043' },
+      acceptExcess: true,
+    });
+    expect((await heard(captain.personId)).map((n) => n.body).slice(1)).toEqual([
+      'The front desk received your check payment of $400.00 for Fall league fee (Sparks). Nothing is left to pay for this. You paid $50.00 more than was owed. It is kept for you as a credit until the facility decides about it.',
+    ]);
+    await t.db
+      .updateTable('outbox_events')
+      .set({ status: 'pending', available_at: t.clock.now(), dispatched_at: null })
+      .where('id', '=', told[0]?.sourceEventId as string)
+      .execute();
+    expect(await heard(captain.personId)).toHaveLength(2);
+  });
+
+  it('SPK-COMMS-002: one payment for several fees is one notice that names each; the next payment is another', async () => {
+    const parent = await adult(t);
+    const maya = await createPersonFixture(t, { kind: 'child', givenName: 'Maya' });
+    const leo = await createPersonFixture(t, { kind: 'child', givenName: 'Leo' });
+    for (const childId of [maya, leo]) {
+      await createRelationshipFixture(t, {
+        actorPersonId: parent.personId,
+        subjectPersonId: childId,
+      });
+    }
+    const fee = (debtorPersonId: string, description: string) =>
+      createObligationFixture(t, { debtorPersonId, amountMinor: 5_000, description });
+    const fees = [
+      await fee(maya, 'Goalkeeper camp'),
+      await fee(leo, 'Fall soccer'),
+      await fee(parent.personId, 'Replacement shirt'),
+    ];
+    // The desk records them one after the other, the last in part.
+    for (const [i, obligationId] of fees.entries()) {
+      await pay(obligationId, i === 2 ? 2_000 : 5_000, { payerPersonId: parent.personId });
+      t.clock.advance(20_000);
+      await drain(t);
+    }
+    const told = await heard(parent.personId);
+    expect(told).toMatchObject([
+      {
+        subjectId: fees[0],
+        body: 'The front desk received your cash payment of $120.00: $50.00 for Goalkeeper camp (Maya), $50.00 for Fall soccer (Leo) and $20.00 for Replacement shirt. $30.00 is still to pay for Replacement shirt.',
+        // The names of children stay off a locked screen and go when a child's data is erased.
+        detailsAfter: { nothingToPay: true, aboutPersonIds: [maya, leo] },
+      },
+    ]);
+    await pay(fees[2] as string, 3_000, { payerPersonId: parent.personId });
+    expect((await heard(parent.personId)).map((n) => n.body).slice(1)).toEqual([
+      'The front desk received your cash payment of $30.00 for Replacement shirt. Nothing is left to pay for this.',
+    ]);
+  });
+
+  it("SPK-COMMS-002, §4.14: a child's own fee paid with nobody named as payer tells the parent which child; two children's are not the same notice twice", async () => {
+    const parent = await adult(t);
+    for (const givenName of ['Maya', 'Leo']) {
+      const childId = await createPersonFixture(t, { kind: 'child', givenName });
+      await createRelationshipFixture(t, {
+        actorPersonId: parent.personId,
+        subjectPersonId: childId,
+      });
+      await pay(
+        await createObligationFixture(t, {
+          debtorPersonId: childId,
+          amountMinor: 5_000,
+          description: 'Replacement shirt',
+        }),
+        5_000,
+      );
+    }
+    expect((await heard(parent.personId)).map((n) => n.body).sort()).toEqual(
+      ['Leo', 'Maya'].map(
+        (name) =>
+          `The front desk received your cash payment of $50.00 for Replacement shirt (${name}). Nothing is left to pay for this.`,
+      ),
+    );
+  });
+
+  it('SPK-PAY-004: a player who pays a share hears what is left of the share, not of the team fee', async () => {
+    const { captain, players, obligationId } = await team({ players: 1 });
+    const player = players[0] as Actor;
+    const share = await askShare(obligationId, captain, player);
+    t.clock.advance(MINUTE);
+    await pay(obligationId, 5_000, {
+      payerPersonId: player.personId,
+      contributionRequestId: share,
+    });
+    await heard(player.personId);
+    await pay(obligationId, 15_000, { payerPersonId: player.personId });
+    expect(await heard(player.personId)).toMatchObject([
+      {
+        subjectType: 'contribution_request',
+        subjectId: share,
+        body: 'The front desk received your cash payment of $50.00 for Fall league fee (Sparks). $150.00 of your share is still to pay.',
+      },
+      {
+        body: 'The front desk received your cash payment of $150.00 for Fall league fee (Sparks). Your share is paid.',
+      },
+    ]);
+  });
+
+  it('SPK-PAY-012: a payment recorded wrong and taken back at once is told only as taken back; without a payer nothing is recorded or told', async () => {
+    const { captain, obligationId } = await team();
+    await takeBack(await pay(obligationId, 60_000, { payerPersonId: captain.personId }));
+    expect(await heard(captain.personId)).toEqual([]);
+    expect((await noticesOf(captain.personId)).map((n) => n.title)).toEqual([
+      'Team fee to pay',
+      'A payment was taken back',
+    ]);
+    const nobody = await post(t, '/v1/cash-tenders', desk.header, {
+      obligationId,
+      facilityId: t.facilityId,
+      tenderKind: 'cash',
+      amountMinor: 1_000,
+      currency: 'USD',
+      evidence: { reference: 'Drawer 1' },
+    });
+    expect(nobody.status).toBe(400);
+  });
+
+  it('SPK-COMMS-002, SPK-REG-006: a registration paid at the desk is told as one payment, with the child it is for', async () => {
+    const parent = await adult(t);
+    const setup = await offering(t, { basePriceMinor: 4_000 });
+    const maya = await createPersonFixture(t, { kind: 'child', givenName: 'Maya' });
+    await createRelationshipFixture(t, {
+      actorPersonId: parent.personId,
+      subjectPersonId: maya,
+    });
+    const { basketId } = await basketFor(t, parent, [setup], { participants: [maya] });
+    const quote = await quoteFor(t, desk, basketId);
+    const paid = await post(t, '/v1/registration-checkouts', desk.header, {
+      quoteId: quote.id,
+      payment: {
+        method: 'cash',
+        tenderKind: 'external_terminal',
+        facilityId: t.facilityId,
+        evidence: { reference: 'Slip 88' },
+      },
+    });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    const [told, ...more] = await heard(parent.personId);
+    expect(more).toEqual([]);
+    expect(told?.body).toMatch(
+      /^The front desk received your card payment of \$40\.00 for .+ \(Maya\)\. Nothing is left to pay for this\.$/,
+    );
   });
 
   const cancel = async (

@@ -119,7 +119,7 @@ export class PreferencesService {
     for (const pref of input.preferences) {
       if (isLockedPreference(pref.category, pref.channel) && !pref.enabled) {
         throw errors.validation(
-          'Essential operational notices are always shown in the app; only external channels can be switched off (SPK-COMMS-007).',
+          'Essential operational notices are always shown in the app; only external channels can be switched off.',
           { path: 'preferences', channel: pref.channel, category: pref.category },
         );
       }

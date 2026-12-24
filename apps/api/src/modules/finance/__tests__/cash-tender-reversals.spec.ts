@@ -465,12 +465,15 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
       returnedAt: expect.any(String),
       orderId: expect.any(String),
     });
-    // SPK-COMMS-002: the notice names the activity, never the internal name of its balance.
+    // SPK-COMMS-002: the notice names the activity and the child, never the internal name of its
+    // balance.
     await drain(t);
-    const { name } = await t.db
-      .selectFrom('offerings')
-      .select('name')
-      .where('id', '=', setup.offeringId)
+    const { name, given_name: child } = await t.db
+      .selectFrom('enrollments')
+      .innerJoin('offerings', 'offerings.id', 'enrollments.offering_id')
+      .innerJoin('persons', 'persons.id', 'enrollments.participant_person_id')
+      .select(['offerings.name', 'persons.given_name'])
+      .where('enrollments.id', '=', enrollmentId)
       .executeTakeFirstOrThrow();
     const told = await t.db
       .selectFrom('notifications')
@@ -480,7 +483,7 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
       .where('notifications.title', '=', 'Your refund was made')
       .execute();
     expect(told.map((n) => n.body)).toEqual([
-      `The front desk gave back $125.00 of your cash payment for ${name}.`,
+      `The front desk gave back $125.00 of your cash payment for ${name} (${child}).`,
     ]);
   });
 

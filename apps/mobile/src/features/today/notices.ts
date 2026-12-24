@@ -99,7 +99,10 @@ export function reservedBasketOf(
   return typeof id === 'string' ? id : null;
 }
 
-/** Finance says in the details that nothing is to be paid (a share no longer needed, §4.14). */
+/**
+ * Finance says in the details that nothing is to be paid (a share no longer needed, §4.14, or the
+ * receipt of a payment made at the front desk).
+ */
 export function asksForNothing(item: Partial<Pick<InboxItem, 'detailsAfter'>>): boolean {
   return isRecord(item.detailsAfter) && item.detailsAfter.nothingToPay === true;
 }
