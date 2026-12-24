@@ -1,6 +1,7 @@
 {
   "outbox": {
     "automation.recommendation_expiry_due": ["automation.expire_recommendation"],
+    "catalog.acknowledgment_recorded": ["enrollment.settle_applications_signed"],
     "catalog.offering_archived": ["communications.cancel_archived_offering_messages"],
     "catalog.offering_published": ["communications.schedule_offering_messages"],
     "catalog.offering_updated": [
@@ -38,7 +39,8 @@
     "competition.team_entry_placed": ["communications.notify_team_placed"],
     "competition.team_entry_status_changed": [
       "communications.notify_team_entry_decision",
-      "communications.notify_team_waiting_status"
+      "communications.notify_team_waiting_status",
+      "finance.flag_withdrawn_team_money"
     ],
     "competition.team_invitation_created": ["communications.notify_team_invitation"],
     "competition.team_place_offer_expiry_due": ["competition.expire_team_place_offer"],
@@ -61,12 +63,14 @@
     "enrollment.enrollment_completed": ["enrollment.membership_completed"],
     "enrollment.enrollment_confirmed": [
       "enrollment.booking_follow_confirmation",
+      "enrollment.count_session_seats",
       "enrollment.issue_package",
       "enrollment.notify_registration_confirmed",
       "enrollment.retire_redundant_waitlist_entries",
       "enrollment.start_membership"
     ],
     "enrollment.enrollment_transferred": [
+      "enrollment.count_session_seats",
       "enrollment.notify_enrollment_transferred",
       "enrollment.retire_redundant_waitlist_entries"
     ],
@@ -96,6 +100,7 @@
     "finance.installment_failed": ["finance.notify_installment_failed"],
     "finance.installment_notice": ["finance.notify_installment_due"],
     "finance.installment_notice_due": ["finance.record_installment_notice"],
+    "finance.obligation_canceled": ["finance.notify_obligation_canceled"],
     "finance.obligation_created": ["finance.notify_obligation_created"],
     "finance.order_paid": ["support.index_order"],
     "finance.payment_failed": ["finance.notify_payment_failed", "support.index_payment"],
