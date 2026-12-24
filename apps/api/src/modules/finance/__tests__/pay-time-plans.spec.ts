@@ -290,7 +290,7 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       amountMinor: 4_000,
-      savedMethod: { customerKey: dana.personId },
+      savedMethod: { customerKey: dana.personId, customerReference: expect.any(String) },
     });
     // The fee it replaced is canceled with its reason, never deleted; the installments are the
     // child's fees, as the fee was.
@@ -622,7 +622,10 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
       payment: { amountMinor: 10_000, status: 'succeeded', paymentMethodId: cardId },
     });
     expect(provider(t).paymentCalls.slice(callsBefore)).toEqual([
-      expect.objectContaining({ amountMinor: 10_000, savedMethod: { customerKey: dana.personId } }),
+      expect.objectContaining({
+        amountMinor: 10_000,
+        savedMethod: { customerKey: dana.personId, customerReference: expect.any(String) },
+      }),
     ]);
     const order = await t.http.get(`/v1/orders/${res.body.orderId as string}`).set(dana.header);
     const plan = await planOf(dana, order.body.installmentPlanId as string);

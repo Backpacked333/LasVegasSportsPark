@@ -2,7 +2,6 @@ import { newId } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestApp } from '../../../testing';
 import { PaymentOutcomeUnknownError, type CreateRefundRequest } from '../finance.ports';
-import { FakePaymentTokens } from '../providers/fake-payment.provider';
 import { createCapturedPaymentFixture, createCreditFixture } from '../testing/finance-fixtures';
 import {
   MINUTE,
@@ -21,6 +20,7 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
 
 async function refundable(t: TestApp, paymentAttemptId: string) {
@@ -346,7 +346,7 @@ describe('refunds: reserve before execution (SPK-PAY-008, §4.7 invariant 6, SPK
     });
     const checkout = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     const order = await t.http

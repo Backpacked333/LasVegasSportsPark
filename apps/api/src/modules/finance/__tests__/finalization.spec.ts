@@ -24,6 +24,7 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
 
 /**
@@ -579,7 +580,7 @@ describe('a purchase keeps its policy basis (SPK-PAY-002; POL-009, POL-016 with 
   async function planFor(quoteId: string) {
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, parent),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');

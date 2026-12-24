@@ -15,6 +15,7 @@ import {
   post,
   provider,
   quoteFor,
+  savedCard,
   staff,
   worker,
   type Actor,
@@ -79,7 +80,9 @@ describe('SPK-AT-028: backup restored after external transactions (assembled app
     const quote = await quoteFor(t, parent, basketId, extra);
     return post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: token },
+      payment: extra['paymentPlan']
+        ? await savedCard(t, parent)
+        : { method: 'provider', paymentMethodToken: token },
       ...(extra['paymentPlan'] ? { authorizeFutureInstallments: true } : {}),
     });
   };
