@@ -103,8 +103,9 @@ function Week({ facility }: { facility: FacilityContext }) {
   const before = previousOf(period);
   const base = { facilityId: facility.id };
   const { mayRead } = usePermissions();
-  // The only facility has every charge; with several, one of no known facility is in no sales.
-  const several = (useFacilityDirectory().data?.items.length ?? 0) > 1;
+  // The only facility in use has every charge; with several, one of no known facility is in no
+  // sales (`reporting_charges_v`, 1312).
+  const inUse = useFacilityDirectory().data?.items.filter((f) => f.status !== 'archived') ?? [];
   const may = {
     money: mayRead('reporting.view_financial_reports', facility.id),
     utilization: mayRead('reporting.view_utilization', facility.id),
@@ -286,8 +287,10 @@ function Week({ facility }: { facility: FacilityContext }) {
             <p className="caption mw-chart-note">
               Sales by the day an order was fulfilled, a sale paid or a fee charged, in the
               facility&apos;s time.
-              {several ? ' A charge for which no facility is known is not included.' : ''} What was
-              paid and what was given back is under{' '}
+              {inUse.length > 1
+                ? ' A charge for which no facility is known is not included.'
+                : ''}{' '}
+              What was paid and what was given back is under{' '}
               <Link to="/finance/reconciliation">Reconciliation</Link>.
             </p>
           </section>

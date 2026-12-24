@@ -4,17 +4,12 @@
  * bookings; Worth a look carries next actions; Export stores a run and downloads its CSV.
  */
 import { fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setFileSaver, type DownloadedFile } from '../../../../features/insight-admin/download';
 import { askedFor } from '../../../../testing/asked';
-import {
-  FACILITY_A,
-  createTestApp,
-  facilityDirectoryOf,
-  mePermissions,
-} from '../../../../testing/test-app';
+import { createTestApp, facilityDirectoryOf, mePermissions } from '../../../../testing/test-app';
 import {
   change,
   closureReason,
@@ -235,10 +230,10 @@ describe('S 4e manager week', () => {
   });
 
   it('SPK-REPORT-004: the page says what the figure counts, team fees included, and where the money taken and given back is', async () => {
-    const one = createTestApp({
-      routes: { ...routes(), 'GET /facilities': facilityDirectoryOf([FACILITY_A]) },
-    });
-    const { unmount } = render(one.at('/reports/week'));
+    // One facility in use: an archived one has no charges, so nothing is left out.
+    const directory = facilityDirectoryOf();
+    directory.body.items[1]!.status = 'archived';
+    await open(createTestApp({ routes: { ...routes(), 'GET /facilities': directory } }));
     const kpis = await screen.findByRole('list', { name: 'The numbers' });
     expect(
       await within(kpis).findByText('Sales as charged. Money given back is not taken off.'),
@@ -249,7 +244,7 @@ describe('S 4e manager week', () => {
       'href',
       '/finance/reconciliation',
     );
-    unmount();
+    cleanup();
     // With several facilities a charge nobody can place is in no figure, and the page says so.
     await open(createTestApp({ routes: routes() }));
     expect(
