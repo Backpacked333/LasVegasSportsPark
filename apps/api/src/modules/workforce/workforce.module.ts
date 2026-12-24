@@ -191,29 +191,8 @@ export class WorkforceModule implements OnModuleInit {
     this.impactContributors.register(
       'workforce.staff_assignments',
       async (db, organizationId, events) => {
-        if (events.length === 0) return { staff: [] };
-        const rows = await db
-          .selectFrom('assignments')
-          .select(['id', 'person_id', 'scheduling_event_id', 'kind', 'role', 'status'])
-          .where('organization_id', '=', organizationId)
-          .where(
-            'scheduling_event_id',
-            'in',
-            events.map((e) => e.eventId),
-          )
-          .where('status', 'in', ['proposed', 'offered', 'accepted'])
-          .orderBy('id')
-          .execute();
-        return {
-          staff: rows.map((r) => ({
-            assignmentId: r.id,
-            personId: r.person_id,
-            eventId: r.scheduling_event_id as string,
-            kind: r.kind,
-            role: r.role,
-            status: r.status,
-          })),
-        };
+        const eventIds = events.map((e) => e.eventId);
+        return { staff: await this.assignments.liveOnEvents(db, organizationId, eventIds) };
       },
     );
     // SPK-STAFF-002 / SPK-READY-001: required officials are satisfied only by accepted assignments.

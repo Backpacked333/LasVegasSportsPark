@@ -127,6 +127,16 @@ export class TargetResolver {
     return [...bands.values()].some((band) => (band.minAgeYears ?? 0) < ADULT_AGE_YEARS);
   }
 
+  /** The scheduling event of each session that holds space on one of these events, by session id. */
+  async eventsOfSessions(
+    db: Db | Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const sessions = await this.sessions.sessionsOfSchedulingEvents(db, organizationId, eventIds);
+    return new Map(sessions.map((s) => [s.id, s.schedulingEventId]));
+  }
+
   /** Team names of a fixture (the only participant information the workspace shows, SPK-UX-007). */
   async participants(organizationId: string, fixtureId: string): Promise<TargetParticipant[]> {
     const fixture = await this.fixtures.findFixture(organizationId, fixtureId);

@@ -12,6 +12,7 @@ import {
   type AssignmentStatus,
   type AssignmentTransitionBody,
   type AssignmentWarning,
+  type ClosureImpact,
   type CreateAssignmentBody,
   type DeclineAssignmentBody,
   type DomainEvent,
@@ -1145,6 +1146,47 @@ export class AssignmentsService {
       current.schedulingEventId,
       event,
     );
+  }
+
+  /**
+   * SPK-SCHED-009: the live assignments on scheduling events, for the closure impact. A session's
+   * assignment is found through the session as it is now as well: a session can get its space after
+   * its coach, and the event id the assignment copied is then still empty.
+   */
+  async liveOnEvents(
+    db: Db | Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<NonNullable<ClosureImpact['staff']>> {
+    if (eventIds.length === 0) return [];
+    const eventOfSession = await this.targets.eventsOfSessions(db, organizationId, eventIds);
+    const sessionIds = [...eventOfSession.keys()];
+    const rows = await db
+      .selectFrom('assignments')
+      .select(['id', 'person_id', 'scheduling_event_id', 'target_type', 'target_id'])
+      .select(['kind', 'role', 'status'])
+      .where('organization_id', '=', organizationId)
+      .where((eb) =>
+        eb.or([
+          eb('scheduling_event_id', 'in', [...eventIds]),
+          ...(sessionIds.length > 0
+            ? [eb.and([eb('target_type', '=', 'session'), eb('target_id', 'in', sessionIds)])]
+            : []),
+        ]),
+      )
+      .where('status', 'in', [...LIVE_STATUSES])
+      .orderBy('id')
+      .execute();
+    return rows.map((r) => ({
+      assignmentId: r.id,
+      personId: r.person_id,
+      eventId: (r.target_type === 'session'
+        ? (eventOfSession.get(r.target_id) ?? r.scheduling_event_id)
+        : r.scheduling_event_id) as string,
+      kind: r.kind,
+      role: r.role,
+      status: r.status,
+    }));
   }
 
   private async liveFor(
