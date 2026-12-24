@@ -145,7 +145,7 @@ jobs:
           }
           setup --dry-run | tee dry.txt && grep -q 'Dry run: nothing was changed' dry.txt
           setup | tee first.txt && grep -q '^Created .*Administrator' first.txt
-          setup | tee second.txt && ! grep -q '^Created' second.txt
+          setup | tee second.txt && grep -q '^Kept .*Administrator' second.txt && ! grep -q '^Created' second.txt
       - name: The API serves in production mode and drains on SIGTERM (spec §5.11)
         run: |
           docker run -d --name api --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
