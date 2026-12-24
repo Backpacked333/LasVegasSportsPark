@@ -20,10 +20,10 @@ tests `vitest` ran in each area (counted with `vitest list --staticParse=false`,
 `it.each` and tests declared in loops exactly as a run does; the static `vitest list` default
 counts each such declaration once) and, with the 57 tests of the 31 cross-module journeys, add up
 to that run's 3716; they have not been re-tallied since. All fourteen domain modules under
-`apps/api/src/modules/` are implemented as backend code (counted in the repository on 2026-12-23: 226
-SQL migrations from 0001 to 1480; 382 registered actions, listed in
-[docs/package-a/permission-matrix.generated.md](docs/package-a/permission-matrix.generated.md); 635
-HTTP paths and 759 operations in [docs/api/openapi.json](docs/api/openapi.json)), and 37
+`apps/api/src/modules/` are implemented as backend code. `node scripts/status-counts.mjs` prints how
+many SQL migrations, registered actions and test files the repository holds; the actions are listed in
+[docs/package-a/permission-matrix.generated.md](docs/package-a/permission-matrix.generated.md) and the
+HTTP operations in [docs/api/openapi.json](docs/api/openapi.json). The
 cross-module journeys drive the assembled application through HTTP
 (`apps/api/src/__tests__/journeys/`, see
 [docs/architecture/overview.md](docs/architecture/overview.md) section 11). Status words follow
@@ -176,7 +176,9 @@ The staff dashboard and the customer app run in one of two modes.
 - **Real mode** (default) is the software as it ships: the real sign-in and whatever data the API
   holds. Use it for testing against a real or staging API. `pnpm --filter @sportspark/staff build`
   and the mobile `export:*` scripts produce real-mode bundles only, and their release-bundle checks
-  fail if any demo code is present.
+  fail if any demo code is present. The staff check also refuses a build without its API address
+  (`VITE_API_SAME_ORIGIN=true` or `VITE_API_BASE_URL`) and sign-in settings (`VITE_AUTH_ISSUER`,
+  `VITE_AUTH_CLIENT_ID`); a trial build without sign-in sets `VITE_ALLOW_NO_SIGN_IN=true`.
 - **Demo mode** is for walking people through the software. `pnpm demo` seeds a separate demo
   database (`.pglite-demo/`), starts the API with its local identity provider and the worker's
   loops in the same process, and starts the staff dashboard in demo mode at http://localhost:5173.
