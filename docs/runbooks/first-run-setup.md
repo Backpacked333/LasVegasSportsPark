@@ -4,7 +4,7 @@
 **Verified** in tests on an empty migrated database with `NODE_ENV=production` and managed identity
 (`apps/api/src/cli/__tests__/bootstrap.spec.ts`,
 `apps/api/src/__tests__/journeys/first-run-to-published.spec.ts`). Neither has run on a real
-deployment, because the host is not chosen yet.
+deployment, because there is no server yet.
 
 An empty production database has no organization, no facility and nobody who may sign in. This
 command creates all three. Run it once, after the first migration and before anyone uses the

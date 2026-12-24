@@ -13,24 +13,40 @@ run in a checkout of this repository.
 
 ## 1. Decisions the owner makes first
 
-| Question                                                                                                                  | Proposed answer                                                                           | Answer |
-| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------ |
-| Whose name, email and card are on the server, the database, the sign-in provider and the web address? (DEC-021, DEC-018)  | The facility's business, not a person's or a supplier's                                   | [ ]    |
-| Which web address, and who can change its DNS?                                                                            | One name for everything, for example `app.<the facility's domain>`                        | [ ]    |
-| The paid database plan from the first day (about 30 dollars a month)?                                                     | Yes                                                                                       | [ ]    |
-| Point-in-time recovery (about 100 dollars more a month)? Without it up to a day of registrations and payments can be lost | Yes, before any real money is taken                                                       | [ ]    |
-| Who is called when it breaks, who is the backup, at which hours? (DEC-015)                                                | Opening hours, seven days a week, for urgent problems; the next business day for the rest | [ ]    |
-| Who may say "go"? (DEC-017)                                                                                               | One named person                                                                          | [ ]    |
-| Who counts the desk at the end of each day? The front desk role cannot (step 9)                                           | The manager on duty, with the finance role                                                | [ ]    |
-| Which parts are on for the pilot? (DEC-016, DEC-046)                                                                      | Waivers and the scannable pass; everything else off (step 10)                             | [ ]    |
+| Question                                                                                                                                                     | Proposed answer                                                                                                             | Answer |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Whose name, email and card are on the server, the database, the sign-in provider, the mail service and the web address? (DEC-069, DEC-021, DEC-018, DEC-020) | The facility's business, not a person's or a supplier's                                                                     | [ ]    |
+| Which web address, and who can change its DNS?                                                                                                               | One name for everything, for example `app.<the facility's domain>`                                                          | [ ]    |
+| From which email address do codes and notices come, and who reads the answers? (DEC-020)                                                                     | An address on the facility's own domain, and an inbox somebody reads every day                                              | [ ]    |
+| The paid database plan from the first day? What it costs: [production.md](../deploy/production.md) section 5                                                 | Yes                                                                                                                         | [ ]    |
+| Point-in-time recovery, which costs more? Without it up to a day of registrations and payments can be lost                                                   | Yes, before any real money is taken                                                                                         | [ ]    |
+| Who is called when it breaks, who is the backup, at which hours? (DEC-015)                                                                                   | Opening hours, seven days a week, for urgent problems; the next business day for the rest                                   | [ ]    |
+| Who may say "go"? (DEC-017)                                                                                                                                  | One named person                                                                                                            | [ ]    |
+| Who counts the desk at the end of each day? The front desk role cannot (step 9)                                                                              | The manager on duty, with the finance role                                                                                  | [ ]    |
+| Which parts are on for the pilot? (DEC-016, DEC-046)                                                                                                         | Waivers and the scannable pass; everything else off (step 10)                                                               | [ ]    |
+| Do families get the app at the opening, and who holds the two store accounts? (DEC-061, DEC-069)                                                             | Ask for the accounts now: the stores check a business first, which takes weeks. Without the app the desk registers families | [ ]    |
+
+Collect these at the same time; each step below stops without its own. The questions in plain words are in
+[operator-questionnaire.md](../package-a/operator-questionnaire.md).
+
+| What to have in hand                                                                                                                                                   | Needed in     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| An email address the service that issues the certificate may write to (`ACME_EMAIL`)                                                                                   | step 5        |
+| The first administrator's name and email address, and a phone with an authenticator app                                                                                | steps 4 and 8 |
+| Everybody who works during the pilot: name, an email address of their own, what they do. Administrators, finance and the general manager need an authenticator app too | step 9        |
+| The fields, halves and rooms, and when each is open                                                                                                                    | step 10       |
+| The rules about who may register, the cancellation terms, the waiver, the privacy notice and the terms, approved; the last two readable on a public web page           | step 11       |
+| The program: ages, group size, days, price. The league: rules, days, the fee and how a team pays it                                                                    | step 12       |
+| For the app: the accounts of [app-release.md](app-release.md) section 1, weeks before                                                                                  | step 12       |
 
 ## 2. The steps
 
 ### Step 1. Accounts
 
 - [ ] In the business's name, each with a second person who can sign in and with two-step sign-in on: server
-      provider, database provider, sign-in provider, storage for the second backup copy, and an
-      administrator of this repository.
+      provider, database provider, sign-in provider, mail service, the place where the web address is managed (DNS),
+      storage for the second backup copy, and an administrator of this repository.
+- [ ] If families get the app at the opening: section 1 of [app-release.md](app-release.md) started today.
 - **Check:** both people have signed in to each.
 
 ### Step 2. The server and its name
@@ -41,7 +57,10 @@ run in a checkout of this repository.
       `sudo useradd -m -G docker deploy && sudo install -d -o deploy -g deploy /opt/sportspark`.
 - [ ] A DNS `A` record for the web address that points at the server, and no `AAAA` record
       ([production.md](../deploy/production.md) section 3, `TRUST_PROXY`).
-- **Check:** `docker compose version` says 2.30 or newer; `getent hosts <address>` prints the server's address.
+- [ ] The DNS records that the mail service asks for, so that it may send for the facility's domain. Its console
+      shows them, and shows when it has found them; that can take a day.
+- **Check:** `docker compose version` says 2.30 or newer; `getent hosts <address>` prints the server's address; the
+  mail service's console calls the domain verified.
 
 ### Step 3. The database
 
@@ -54,25 +73,40 @@ run in a checkout of this repository.
 ### Step 4. Sign-in
 
 - [ ] At the sign-in provider: the twelve lines of [production.md](../deploy/production.md) section 3d, in their
-      order, with the site's real address. Line 3, a real sender, needs the mail service first.
+      order, with the site's real address. Line 3, a real sender, needs the mail service of step 1 and its records of
+      step 2 first.
 - [ ] The first administrator's user, and a note of their user id
       ([first-run-setup.md](first-run-setup.md) section 1).
 - [ ] The five sign-in lines of the environment file (step 5) and the five variables of the web image (step 6), as
       that section lists them.
-- **Check:** `node scripts/check-sign-in-provider.mjs` with the values of section 3d says "nothing wrong was
-  found", once now and once after step 7 with a test account in `CHECK_EMAIL` and `CHECK_PASSWORD`.
+- **Check:** `node scripts/check-sign-in-provider.mjs` with the values of section 3d ends with "nothing wrong was
+  found". It works now, before the site exists: it reads only what the service says about itself. Do it once more
+  after step 7 with a test account in `CHECK_EMAIL` and `CHECK_PASSWORD`.
 
 ### Step 5. The settings on the server
 
-- [ ] `deploy/.env.production.example` copied to `/opt/sportspark/.env.production` and filled in.
+- [ ] The example file copied to the server and filled in. The first release brings the scripts, so until step 7
+      there is nothing else in the folder and no command with `./` works. From a checkout of this repository, as
+      somebody who may sign in to the server as `deploy`:
+
+      ```bash
+      scp deploy/.env.production.example deploy@<address>:/opt/sportspark/.env.production
+      ssh deploy@<address> chmod 600 /opt/sportspark/.env.production
+      ```
+
+      The release refuses to start without `DATABASE_URL`, `SITE_ADDRESS` (the web address, without `https://`)
+      and `ACME_EMAIL`; the file explains every other line.
+
 - [ ] `BACKUP_ENCRYPTION_KEY` made on the server (`openssl rand -hex 32`) and stored in a password manager that two
       people can open.
-- [ ] `ALERT_WEBHOOK_URL` or the mail settings.
+- [ ] `ALERT_WEBHOOK_URL`, or the three mail lines ([alerts.md](alerts.md) section 2).
+- [ ] The privacy notice and the terms may still be missing here; step 11 adds them.
 - **Check:** the release refuses to start with a clear message while something is missing, so step 7 checks this.
 
 ### Step 6. The repository
 
-- [ ] The environments, secrets and variables of [production.md](../deploy/production.md) section 2, with
+- [ ] The environments, secrets and variables of [production.md](../deploy/production.md) section 2 (the public half
+      of the key goes into `/home/deploy/.ssh/authorized_keys` on the server), with
       "Deployment branches: `main` only" and a required reviewer on `production`.
 - [ ] The organization's short name, chosen now (lower-case letters and hyphens, for example `example-park`), in
       `PRODUCTION_VITE_ORGANIZATION_SLUG`: [short name]. The site is built with it in step 7, and step 8 makes the
@@ -82,7 +116,8 @@ run in a checkout of this repository.
 
 ### Step 7. The first release
 
-- [ ] Actions, Deploy, Run workflow: `main`, environment `production`, confirm `production`.
+- [ ] Actions, Deploy, Run workflow: `main`, environment `production`, confirm `production`. It refuses a commit that
+      is not on `main` or whose CI and Security checks did not all pass.
 - **Check:** the run is green; its summary goes into the
   [release evidence ledger](../package-a/release-evidence-ledger.md). Then:
 
@@ -102,10 +137,11 @@ run in a checkout of this repository.
   ./stack.sh run --rm --no-deps api node dist/cli/bootstrap.js --help
   ```
 
-- **Check:** that person opens `https://<address>`, signs in with the account whose user id was given, and sees
-  Today with Administration at the end of the menu. "This account has no staff role yet" means that the user id
-  was wrong: `first-run-setup.md` section 3. "organization was not found" after signing in means that the site was
-  built with another short name than `--org-slug`: correct the variable of step 6 and release again.
+- **Check:** that person opens `https://<address>`, signs in with the account whose user id was given, sets up the
+  authenticator app where the page says "One more step", and sees Today with Administration at the end of the menu.
+  "This account has no staff role yet" means that the user id was wrong: `first-run-setup.md` section 3.
+  "organization was not found" after signing in means that the site was built with another short name than
+  `--org-slug`: correct the variable of step 6 and release again.
 
 ### Step 9. People and alerts
 
@@ -139,7 +175,8 @@ run in a checkout of this repository.
 
 ### Step 10. The facility
 
-- [ ] Spaces, halves and opening hours, compared with the real fields by someone standing on them (DEC-001).
+- [ ] Spaces, halves and opening hours, under Schedule, Resource inventory, compared with the real fields by someone
+      standing on them (DEC-001).
 - [ ] Only the switches the pilot uses are on (DEC-016, DEC-046): Administration, Capability switches, by a system
       administrator, naming the decision. All of them start off. Proposed:
 
@@ -155,7 +192,8 @@ run in a checkout of this repository.
   | `installments`, `retention_tools`, `advanced_fairness`                                   | off   | Record a decision only; they switch nothing                                                                                           |
   | every other one                                                                          | off   | Not part of the pilot: rentals, parties, memberships, tournaments, point of sale, doors, messages to coaches, and so on               |
 
-- [ ] The device at the desk, tried with a real pass:
+- [ ] The device at the desk. A pass is shown in the customer app only, so it can be tried with a real one from the
+      test build of step 12 on; without the app the desk searches by name:
 
   | Device                                                                  | How a pass is read                                                                        |
   | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -163,27 +201,44 @@ run in a checkout of this repository.
   | Any computer or tablet with a 2D code reader that types like a keyboard | The reader types into "Pass reference". Set it to press Enter after each code             |
   | Anything else: an iPad, a Windows computer without a reader             | No camera reading there. The desk searches by name, or types the reference below the code |
 
-- **Check:** Operations signs the list; a pass on a phone opens the right person on the desk's own device.
+- **Check:** Operations signs the list. Once the test build is on a phone: its pass opens the right person on the
+  desk's own device.
 
 ### Step 11. Policies and the waiver
 
-- [ ] Registration rules, the cancellation terms and the privacy text, approved by the person who owns each.
-- [ ] The liability waiver exactly as the lawyer or insurer approved it (DEC-095).
-- **Check:** each shows as approved, with the approver's name, in the staff site.
+- [ ] The rules about who may register and the cancellation terms, under Programs, Policies and waivers, approved by
+      the person who owns each.
+- [ ] The liability waiver there too, exactly as the lawyer or insurer approved it (DEC-095).
+- [ ] The web addresses of the approved privacy notice and terms on the server, in `.env.production`:
+      `IDENTITY_PRIVACY_NOTICE_URL`, `IDENTITY_TERMS_URL`, and in `IDENTITY_AGREEMENTS_VERSION` the date they took
+      effect. Then `./stack.sh up --detach`. The page about deleting an account has its own link: the variable
+      `PRODUCTION_SPORTSPARK_PRIVACY_URL` of the web image, seen after the next release
+      ([production.md](../deploy/production.md) section 3a).
+- **Check:** each policy shows as approved, with the approver's name, in the staff site. Both addresses open on a
+  phone that is not signed in.
 
 ### Step 12. Programs and the league
 
-- [ ] The pilot's program, league, prices, places and sessions, published.
-- **Check:** someone who has never seen the app registers a made-up family from their own phone, signs the waiver
-  and sees the confirmation; the desk finds them and checks them in.
+- [ ] The pilot's program, league, prices, places and sessions, published. The order in which the staff site asks for
+      them is in [first-run-setup.md](first-run-setup.md) section 4, items 5 and 6.
+- **Check at the desk, without the app:** the front desk enters a made-up family (People, New person or family),
+  ticks the email address and the phone number under "Confirmed with the customer in person", registers the child
+  (Registrations, Assisted registration), takes the waiver on the screen, takes the payment, finds the child under
+  Arrival and checks it in. An email about a child goes only to an address that was confirmed, by that tick or by
+  signing in; to any other address nothing is sent, and the desk gets an item on Today.
+- **Check with the app,** when families get it at the opening: this needs a build for testers on a phone, so do
+  [app-release.md](app-release.md) sections 2 to 4 first. Someone who has never seen the app registers a second made-up
+  family from their own phone, signs the waiver and sees the confirmation; the desk finds them and checks them in.
 - **Check:** a reminder goes out by itself. Every session is reminded once, two days before it starts, to the
   families registered at that moment. So first register the made-up family, and only then move a session of that
   program to tomorrow: Schedule, open the session, Move now, Move and publish. The family is told about the move at
   once. Within ten minutes staff site, Communications, Delivery status also shows a notice that begins with
-  "Reminder:"; open it: "accepted" or "delivered" for the email and for the phone, and it is on that phone. No
-  reminder: `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` is not set, the family has no place in that session, or
-  the session was moved before the family registered (move it once more).
-  Then move the session back and remove the made-up family.
+  "Reminder:"; open it: "accepted" or "delivered" for the email, and for the phone when the family has the app, and it
+  has arrived there. No reminder: `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` is not set, the family has no place
+  in that session, or the session was moved before the family registered (move it once more).
+- [ ] Afterwards the session moved back and the made-up families removed: cancel their registrations, give back what
+      was paid, then write down a request for deletion on the adult's record and carry it out
+      ([privacy-requests.md](privacy-requests.md) section 4). That tries the deletion too.
 
 ### Step 13. Backup and restore
 
@@ -202,10 +257,11 @@ run in a checkout of this repository.
 ### Step 15. The people who will use it
 
 - [ ] The desk, a coach and the league manager each do their tasks of §6.3 on the devices they will use.
-- [ ] The customer app, built and released with [app-release.md](app-release.md): sections 1 to 3 weeks before
-      (the stores check the business first), section 4 for this step, section 5 for the opening. Installed from
-      its test link or store on a real iPhone and a real Android phone (§6.2). Once it is in the stores:
-      `node scripts/check-staff-headers.mjs https://<address> --app-links`.
+- [ ] Everybody who works has read what the product cannot do yet and what to do meanwhile: section 5 of the
+      [launch decision packet](../package-a/launch-decision-packet.md).
+- [ ] The customer app, built and released with [app-release.md](app-release.md): sections 1 to 3 weeks before (the
+      stores check the business first), section 4 for step 12 and this step, section 5 for the opening. Installed
+      from its test link or store on a real iPhone and a real Android phone (§6.2). Once it is in the stores, run the first check of step 7 again with `--app-links` at its end.
 - [ ] The desk knows where a disputed card payment is answered: in the card terminal's own portal, by the finance
       person, before the date the portal names. The staff site lists disputes only of cards paid in the app; it does
       not know about those of the terminal, and its totals do not change by themselves when one is lost. Portal:

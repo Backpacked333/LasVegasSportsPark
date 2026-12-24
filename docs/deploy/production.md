@@ -19,7 +19,8 @@ Nothing has run in production. The order of a first launch, with a check for eve
 ## 1. What runs where
 
 One Linux server with Docker runs everything except the database. Any provider's server will do: 2
-processors, 4 GB of memory, 40 GB of disk, a public address, ports 80 and 443 open.
+processors, 4 GB of memory, 40 GB of disk, a public address, ports 80 and 443 open to everybody, and 22 for
+the Deploy workflow and whoever looks after the server.
 
 | Service (`deploy/docker-compose.production.yml`) | What it does                                                                                                                                                          | Health check                                                    |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -107,15 +108,18 @@ be installed by hand with images from any registry.
 ## 3. Environment
 
 One file on the server holds every setting: copy `deploy/.env.production.example` to
-`/opt/sportspark/.env.production` and fill it in. It explains each line. Values are written exactly as they
-are, without quotation marks and without a space at either end; a `$` in a password needs nothing. A file
-saved with Windows line endings is refused. Only the deploy user may read the file, and
-no copy of it belongs in the repository or in a chat.
+`/opt/sportspark/.env.production` and fill it in. Before the first release nothing else is on the server, so copy it
+there from a checkout ([launch.md](../runbooks/launch.md) step 5). It explains each line. Values are written exactly
+as they are, without quotation marks and without a space at either end; a `$` in a password needs nothing. A file
+saved with Windows line endings is refused. Only the deploy user may read the file, and no copy of it belongs in the
+repository or in a chat.
 
 The API refuses to start, and a release stops before it changes anything, unless these are right:
 
 | Variable                                              | Value                                                                                                                                                   |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SITE_ADDRESS`                                        | the web address without `https://`; two of them with a comma and a space between                                                                        |
+| `ACME_EMAIL`                                          | an email address for the certificate service                                                                                                            |
 | `NODE_ENV`                                            | `production` (the image sets it)                                                                                                                        |
 | `DATABASE_URL` \*                                     | the managed database: its **session pooler** or direct address, never the transaction pooler (it cannot hold the migration lock or a backup's snapshot) |
 | `DATABASE_SSL`                                        | `require`, or `verify-full` (below)                                                                                                                     |
@@ -444,7 +448,8 @@ And for the web image (section 3a), as repository variables with `PRODUCTION_` i
 | `VITE_AUTH_APP_CLIENT_IDS` | the client id of line 7; several separated by commas                                                                          |
 | `VITE_PARK_NAME`           | the name on the page and in the authenticator app. Not set: Las Vegas Sports Park                                             |
 
-**Check it** after the first release and after every change in the console. It reads only what the service
+**Check it** when every line is done, which works before the site exists, again after the first release, and
+after every change in the console. It reads only what the service
 tells everyone, and changes nothing:
 
 ```bash
