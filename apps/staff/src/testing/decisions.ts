@@ -22,7 +22,7 @@ export function expectDecisions(root: ParentNode, ...ids: string[]): void {
  * application are ordinary words of the work and stay.
  */
 export const UNDECIDED_WORDING =
-  /decisions? pending|pending (?:a |an |the )?(?:policy )?decision|◷\s*Proposed|\(proposed\)|^\s*proposed,|\bproposed (?:rule|default|limit|threshold|policy|value)\b|shown as proposed|wait(?:s|ing)? on (?:a|the) (?:\w+ )?decision|\bundecided\b|no (?:approved )?policy (?:yet|decides)|has no approved policy/iu;
+  /decisions? pending|pending (?:a |an |the )?(?:policy )?decision|◷\s*Proposed|\(proposed\)|^\s*proposed,|\bproposed (?:rule|default|limit|threshold|policy|value)\b|shown as proposed|wait(?:s|ing)? on (?:a|the) (?:\w+ )?decision|\bundecided\b|no (?:approved )?policy (?:yet|decides)|has no approved policy|\b(?:decision|rules?|polic(?:y|ies)) (?:is |are )?(?:still )?pending\b|\bopen (?:product|policy|owner) (?:decision|question)|[;:] no [\w ]{3,30} (?:is|are) approved\b/iu;
 
 /** The rendered screen says what to do today: no undecided point, and no state for one. */
 export function expectNothingUndecided(root: HTMLElement = document.body): void {

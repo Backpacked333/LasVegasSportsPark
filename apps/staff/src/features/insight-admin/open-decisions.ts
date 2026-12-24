@@ -132,7 +132,7 @@ export const OPEN_DECISIONS: readonly OpenDecisionGroup[] = [
         question: 'When money goes back, how long a credit lasts and how cash is handled',
         owner: 'Finance',
         untilThen:
-          'The refund terms approved for each program apply. A credit staff give has no end date.',
+          'The refund terms approved for each program apply. A credit ends on the date finance enters, or never.',
         decisions: ['DEC-009', 'DEC-058'],
         screen: { path: '/finance/credits', label: 'Credits' },
       },
@@ -183,7 +183,7 @@ export const OPEN_DECISIONS: readonly OpenDecisionGroup[] = [
         question: 'How old a saved arrival list may be when the desk works without a connection',
         owner: 'Operations; Technical lead/operator',
         untilThen:
-          'Arrivals and attendance are saved on the device and sent when it reconnects. A list that is too old must be refreshed before it is used again.',
+          'Arrivals and attendance are saved on the device and sent when it reconnects. What was recorded from an old list is marked for review.',
         decisions: ['DEC-032', 'DEC-033'],
         screen: { path: '/arrival', label: 'Arrival desk' },
       },

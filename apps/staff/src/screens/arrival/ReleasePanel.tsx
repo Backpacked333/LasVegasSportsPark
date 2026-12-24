@@ -622,7 +622,7 @@ function ReleaseForm({
         label="If the collector is not authorised, escalate under the pickup procedure"
         checked={escalate}
         onChange={setEscalate}
-        hint="Tick this to call a manager in now. Left clear, a refusal is recorded and raised for follow-up."
+        hint="Tick this to mark a refusal as urgent on the Today page. It calls nobody: keep the child with you and call the manager on duty."
       />
       {escalate ? (
         <TextAreaField

@@ -123,12 +123,21 @@ describe('staff words guard (SPK-UX-010, §6.6)', () => {
           <p>This waits on a decision that has not been made.</p>
           <p>Applications waiting for a decision to check today.</p>
           <p>The proposed time is free.</p>
+          <p>Fee rates are set by the park (a decision still pending).</p>
+          <p>No date set (expiry rules pending)</p>
+          <p>Nothing checks it; whether it should is itself an open product decision.</p>
+          <p>A difference is raised for finance; no tolerance is approved.</p>
+          <a>Open decisions</a><p>No refund policy is approved, so check the amount.</p>
         </div>);`),
     ).toEqual([
       'Decision pending',
       '◷ Proposed',
       'Proposed,',
       'This waits on a decision that has not been made.',
+      'Fee rates are set by the park (a decision still pending).',
+      'No date set (expiry rules pending)',
+      'Nothing checks it; whether it should is itself an open product decision.',
+      'A difference is raised for finance; no tolerance is approved.',
     ]);
   });
 

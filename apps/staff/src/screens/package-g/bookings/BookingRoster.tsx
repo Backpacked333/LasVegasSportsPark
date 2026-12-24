@@ -200,7 +200,7 @@ function InviteContact({ bookingId }: { bookingId: string }) {
             {formatInstant(issued.expiresAt, null)}.
           </p>
           <p className="caption" data-decisions="DEC-012 DEC-062">
-            Nothing is sent for you: no messaging channel is approved.
+            The code is not sent for you.
           </p>
         </div>
       ) : null}

@@ -152,7 +152,12 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     });
     render(app.at('/arrival/release'));
     await identifyAndChoose(user);
-    await user.click(screen.getByRole('checkbox', { name: /escalate under the pickup procedure/ }));
+    const escalate = screen.getByRole('checkbox', { name: /escalate under the pickup procedure/ });
+    // It raises an item on the Today page; the screen must not suggest that it calls somebody.
+    expect(escalate).toHaveAccessibleDescription(
+      'Tick this to mark a refusal as urgent on the Today page. It calls nobody: keep the child with you and call the manager on duty.',
+    );
+    await user.click(escalate);
     await user.type(screen.getByLabelText('Escalation notes'), 'Call the guardian on file');
     await user.click(screen.getByRole('button', { name: 'Check authority and release' }));
     expect(await screen.findByText('Released to Sam Rivera')).toBeInTheDocument();

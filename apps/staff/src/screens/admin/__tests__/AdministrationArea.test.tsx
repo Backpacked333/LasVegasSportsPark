@@ -44,6 +44,28 @@ describe('Administration and Reports areas', () => {
     );
   });
 
+  it('§5.2: says which providers are chosen and which are not, from the register', async () => {
+    const register = integrations();
+    render(
+      createTestApp({
+        routes: {
+          'GET /staff-memberships': page([]),
+          'GET /admin/capabilities': ok({ items: [] }),
+          'GET /admin/integrations': ok({
+            gates: register.gates.map((g) =>
+              g.gate === 'identity' ? { ...g, status: 'decision_recorded' } : g,
+            ),
+          }),
+        },
+      }).at('/admin'),
+    );
+    const gates = await screen.findByRole('list', { name: 'Provider gates' });
+    const [identity, payments] = within(gates).getAllByRole('listitem');
+    expect(identity).toHaveTextContent('Provider chosen');
+    expect(identity).not.toHaveTextContent('No provider chosen');
+    expect(payments).toHaveTextContent('No provider chosen');
+  });
+
   it('SPK-UX-008: previews active staff roles, capability switches (written on or off) and provider gates', async () => {
     render(
       createTestApp({
@@ -65,7 +87,7 @@ describe('Administration and Reports areas', () => {
     expect(rentals).toHaveTextContent('On');
     expect(parties).toHaveTextContent('Off');
     const gates = await screen.findByRole('list', { name: 'Provider gates' });
-    expect(gates).toHaveTextContent('Provider not chosen yet');
+    expect(gates).toHaveTextContent('No provider chosen');
     expect(gates.querySelector('[data-decisions="DEC-019"]')).not.toBeNull();
     expect(gates).not.toHaveTextContent(/DEC-/);
     expect(screen.getByRole('link', { name: /Switches/ })).toHaveAttribute(

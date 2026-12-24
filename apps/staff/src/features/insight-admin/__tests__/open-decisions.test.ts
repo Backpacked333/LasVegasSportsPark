@@ -30,6 +30,14 @@ describe('open decisions (§6.6)', () => {
     }
   });
 
+  it('§6.7: says what the system does today about credits and old arrival lists', () => {
+    const until = (id: string) => items.find((item) => item.decisions.includes(id))?.untilThen;
+    // Finance may enter an end date on a credit (SPK-PAY-009); nothing sets one by itself.
+    expect(until('DEC-058')).toContain('A credit ends on the date finance enters, or never.');
+    // The arrival desk refuses an old list only when a limit is set; the API marks it for review.
+    expect(until('DEC-033')).toContain('What was recorded from an old list is marked for review.');
+  });
+
   it('SPK-UX-005: each link opens a screen the navigation knows', () => {
     const unknown = items
       .flatMap((item) => (item.screen ? [item.screen.path] : []))

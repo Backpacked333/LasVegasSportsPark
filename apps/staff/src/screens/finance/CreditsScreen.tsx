@@ -214,11 +214,8 @@ function CreditCard({ credit }: { credit: Credit }) {
             ['Owner', <PersonName key="owner" id={credit.ownerPersonId} fallback="Owner" />],
             ['Currency', credit.currency],
             ['Permitted uses', credit.permittedUses.map(humanize).join(', ')],
-            // Credit expiry rules are pending (SPK-PAY-009): no expiry date makes no policy claim.
-            [
-              'Expiry',
-              credit.expiresAt ? instant(credit.expiresAt) : 'No date set (expiry rules pending)',
-            ],
+            // SPK-PAY-009: a credit has the end date finance entered, or none.
+            ['Expiry', credit.expiresAt ? instant(credit.expiresAt) : 'No end date'],
             ['Source', humanize(credit.sourceKind)],
             ['Reason', withoutCodes(credit.reason)],
             ['Approved', instant(credit.approvedAt)],

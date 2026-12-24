@@ -493,7 +493,7 @@ describe('SCR-S-37 CreditsScreen', () => {
       .getAllByRole('listitem')
       .filter((li) => li.parentElement === list);
     expect(within(pending!).getByText('pending approval')).toBeInTheDocument();
-    expect(within(pending!).getByText('No date set (expiry rules pending)')).toBeInTheDocument();
+    expect(within(pending!).getByText('No end date')).toBeInTheDocument();
     expect(within(pending!).getByText(/overpayment/)).toBeInTheDocument();
     expect(
       within(active!).getByRole('link', { name: /Credit \$4\.00 remaining of \$10\.00/ }),

@@ -420,7 +420,7 @@ function Pay({ personId }: { personId: string }) {
           </div>
         </div>
       )}
-      <p className="crew-meta">Fee rates are set by the facility (a decision still pending).</p>
+      <p className="crew-meta">The facility sets the fee of each game.</p>
     </section>
   );
 }
