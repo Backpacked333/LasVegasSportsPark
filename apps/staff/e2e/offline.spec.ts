@@ -17,6 +17,10 @@ test('§4.15: the first visit is enough for a refresh without a connection', asy
   expect(words.trim()).not.toBe('');
   // The page is kept last, after its files.
   await page.waitForFunction(async () => (await caches.match('/index.html')) !== undefined);
+  // Keeping it ends the installation; only an active worker answers the refresh.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
   await context.setOffline(true);
   await page.reload();
   await expect(shown).toBeVisible();
