@@ -236,6 +236,9 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @sportspark/staff exec playwright install --with-deps chromium
       - run: pnpm --filter @sportspark/staff e2e
+      # The whole way in, second step included, against a real identity service in a container.
+      - name: Rehearse signing in (spec §4.13, §4.14, SPK-IAM-001, SPK-IAM-002)
+        run: pnpm --filter @sportspark/staff e2e:sign-in
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
