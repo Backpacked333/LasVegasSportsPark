@@ -8,7 +8,7 @@
  * - A share asked of them, or of somebody they pay for
  *   (`GET /v1/me/contribution-requests?status=requested`).
  */
-import type { Schema } from '@sportspark/api-client';
+import { presentationForError, type Schema } from '@sportspark/api-client';
 import type { Href } from 'expo-router';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -89,6 +89,10 @@ export function useTeamDues(selfId: string | null) {
   );
   const fees = useApiReads('/obligations', requests, enabled);
   const reads = [teams, shares, ...fees];
+  // A refused read (teams turned off, or not this person's) owes nothing; a failed one says nothing.
+  const failed = reads.find(
+    (r) => r.data === undefined && r.error && presentationForError(r.error) !== 'unavailable',
+  );
   return {
     items: teamDues(
       selfId,
@@ -96,5 +100,7 @@ export function useTeamDues(selfId: string | null) {
       shares.data?.items ?? [],
     ),
     loading: enabled && reads.some((r) => r.data === undefined && !r.error),
+    error: failed?.error ?? null,
+    refetch: () => reads.forEach((r) => void r.refetch()),
   };
 }

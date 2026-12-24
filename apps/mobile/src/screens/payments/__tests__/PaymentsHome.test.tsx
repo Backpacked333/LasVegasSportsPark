@@ -229,6 +229,29 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(mockPush).toHaveBeenCalledWith(`/payments/${teamFee.id}`);
   });
 
+  it('SPK-PAY-004, SPK-UX-008: a team read that failed is said so, never "All paid"; one that is refused owes nothing', async () => {
+    const failing = createTestApp({
+      routes: routes({
+        'GET /obligations': ok({ items: [], nextCursor: null }),
+        'GET /me/team-entries': () => fakeResponse(500, apiErrorBody('INTERNAL')),
+        'GET /me/contribution-requests': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    const view = render(<PaymentsHomeScreen />, { wrapper: failing.wrapper });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('payments-all-paid')).toBeNull();
+    view.unmount();
+    const refused = createTestApp({
+      routes: routes({
+        'GET /obligations': ok({ items: [], nextCursor: null }),
+        'GET /me/team-entries': () => fakeResponse(403, apiErrorBody('ACCESS_DENIED')),
+        'GET /me/contribution-requests': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(<PaymentsHomeScreen />, { wrapper: refused.wrapper });
+    expect(await screen.findByTestId('payments-all-paid')).toBeOnTheScreen();
+  });
+
   it('SPK-PAY-012: money taken at the front desk is in the history, with a check the bank returned', async () => {
     const atDesk = { sourceKind: 'cash_tender', paymentAttemptId: null, cashTenderId: IDS.credit };
     const { wrapper } = createTestApp({

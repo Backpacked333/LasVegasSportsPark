@@ -117,6 +117,20 @@ describe('SCR-C-30 AccountScreen', () => {
     expect(await screen.findByLabelText('Due now, $200. Pay')).toBeOnTheScreen();
   });
 
+  it('SPK-PAY-004, SPK-UX-008: "Due now" never says all paid when what is due could not be read', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({})),
+        'GET /obligations': page([]),
+        'GET /me/contribution-requests': () => apiError(500, 'INTERNAL'),
+      },
+    });
+    render(<AccountScreen />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText('Due now could not be checked. Opens Payments'),
+    ).toBeOnTheScreen();
+  });
+
   it('SPK-UX-008: signing out says it is under way while the API is still being told', async () => {
     const app = createTestApp({
       routes: {

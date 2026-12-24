@@ -17,7 +17,7 @@
  * A read that fails or is not available leaves its rows out (never guessed); the screen shows the
  * failure where the rows would be.
  */
-import type { Schema } from '@sportspark/api-client';
+import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useOpenObligationReads } from '../money/due';
@@ -231,6 +231,11 @@ export function useTodoReads(people: readonly HouseholdPerson[], selfId: string 
     loading:
       reads.some((r) => r.isPending) ||
       (invitations.data === undefined && invitations.error === null),
+    /** What is due could not be read: nobody may be told that all is paid (SPK-UX-008). */
+    dueError:
+      obligations.find(
+        (r) => r.data === undefined && r.error && presentationForError(r.error) !== 'unavailable',
+      )?.error ?? null,
     updatedAt: [...reads.map((r) => r.updatedAt), invitations.updatedAt],
     refetch: () => {
       reads.forEach((r) => r.refetch());
