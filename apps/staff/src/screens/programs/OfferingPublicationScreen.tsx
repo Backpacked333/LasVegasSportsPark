@@ -27,7 +27,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
 import { useFacilities } from '../../features/registration-finance/facilities';
 import { TextArea } from '../../features/registration-finance/fields';
-import { formatInstant, humanize } from '../../features/registration-finance/format';
+import { formatInstant } from '../../features/registration-finance/format';
 import {
   PUBLICATION_COMMANDS,
   PUBLICATION_STATE,
@@ -140,9 +140,6 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                     <li key={`${problem.code}-${problem.field}-${i}`}>
                       <div className="row-text">
                         <span className="row-title">{problem.message}</span>
-                        <span className="caption">
-                          {humanize(problem.code)} · {humanize(problem.field)}
-                        </span>
                       </div>
                       <StatusBadge tone="warning" label="Missing" />
                     </li>

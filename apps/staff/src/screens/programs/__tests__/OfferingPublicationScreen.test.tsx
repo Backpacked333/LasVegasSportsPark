@@ -191,7 +191,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
               {
                 code: 'price_rule_missing',
                 field: 'priceRules',
-                message: 'A current or future price rule is required (SPK-PAY-001).',
+                message: 'A current or future price rule is required.',
               },
             ],
           },
@@ -207,6 +207,8 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     expect(
       within(problems).getByText(/A current or future price rule is required/),
     ).toBeInTheDocument();
+    // §6.7, SPK-UX-010: the sentence says it; the field and problem names stay off the screen.
+    expect(within(problems).queryByText(/priceRules|price rule missing/)).toBeNull();
     expect(getErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     const publish = app.fake.requests.find((r) => r.route === '/offerings/{id}/publish');
     expect(publish?.body).toEqual({ expectedRevision: 4 });

@@ -743,7 +743,7 @@ export class SessionsService {
       override.some((u) => u.unit === 'camp_group_places' && (!u.groupSize || !u.staffingRatio))
     ) {
       throw errors.validation(
-        'Camp group places require a group size and a staffing ratio (SPK-YOUTH-002).',
+        'Camp group places require a group size and a staffing ratio.',
         { path: 'capacityOverride' },
       );
     }
