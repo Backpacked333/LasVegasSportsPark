@@ -69,6 +69,9 @@ run in a checkout of this repository.
 
 - [ ] The environments, secrets and variables of [production.md](../deploy/production.md) section 2, with
       "Deployment branches: `main` only" and a required reviewer on `production`.
+- [ ] The organization's short name, chosen now (lower-case letters and hyphens, for example `example-park`), in
+      `PRODUCTION_VITE_ORGANIZATION_SLUG`: [short name]. The site is built with it in step 7, and step 8 makes the
+      organization with the same one.
 - [ ] A rule for `main`: a pull request with one review, and the checks of the workflow's `guard` job.
 - **Check:** a trial change cannot be pushed to `main` directly.
 
@@ -87,7 +90,8 @@ run in a checkout of this repository.
 ### Step 8. The first administrator
 
 - [ ] The organization, the facility and the first administrator, first with `--dry-run`, then without. The values
-      to have ready and every option are in `docs/runbooks/first-run-setup.md`:
+      to have ready and every option are in `docs/runbooks/first-run-setup.md`. `--org-slug` is the short name of
+      step 6, letter for letter:
 
   ```bash
   ./stack.sh run --rm --no-deps api node dist/cli/bootstrap.js --help
@@ -95,7 +99,8 @@ run in a checkout of this repository.
 
 - **Check:** that person opens `https://<address>`, signs in with the account whose user id was given, and sees
   Today with Administration at the end of the menu. "This account has no staff role yet" means that the user id
-  was wrong: `first-run-setup.md` section 3.
+  was wrong: `first-run-setup.md` section 3. "organization was not found" after signing in means that the site was
+  built with another short name than `--org-slug`: correct the variable of step 6 and release again.
 
 ### Step 9. People and alerts
 
@@ -164,11 +169,14 @@ run in a checkout of this repository.
 - [ ] The pilot's program, league, prices, places and sessions, published.
 - **Check:** someone who has never seen the app registers a made-up family from their own phone, signs the waiver
   and sees the confirmation; the desk finds them and checks them in.
-- **Check:** a reminder goes out by itself. Give the made-up family a place in a session tomorrow. Within ten
-  minutes staff site, Communications, Delivery status shows its reminder; open it: "accepted" or "delivered" for
-  the email and for the phone, and it is on that phone. Nothing there:
-  `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` is not set, or the session is not published.
-  Then remove the made-up family.
+- **Check:** a reminder goes out by itself. Every session is reminded once, two days before it starts, to the
+  families registered at that moment. So first register the made-up family, and only then move a session of that
+  program to tomorrow: Schedule, open the session, Move now, Move and publish. The family is told about the move at
+  once. Within ten minutes staff site, Communications, Delivery status also shows a notice that begins with
+  "Reminder:"; open it: "accepted" or "delivered" for the email and for the phone, and it is on that phone. No
+  reminder: `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` is not set, the family has no place in that session, or
+  the session was moved before the family registered (move it once more).
+  Then move the session back and remove the made-up family.
 
 ### Step 13. Backup and restore
 
