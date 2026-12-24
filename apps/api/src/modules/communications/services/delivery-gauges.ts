@@ -14,8 +14,10 @@ const LOOK_BACK_MS = 7 * 86_400_000;
  * that stayed away through every try. Such a failure is never the family's address (`NO_ADDRESS`)
  * or the message (`PROVIDER_REJECTED`), and it repeats for everybody until somebody acts.
  *
- * Counted "in a row": refusals since the service last took a message on that channel, so one that
- * goes through ends it. Channels and counts only; no person, address, title or error text.
+ * Counted "in a row": refusals since the last message the service took on that channel, so one that
+ * goes through ends it. That is the message handed over last and not the one whose outcome came in
+ * last: a late report, or what staff find out about an older message, says nothing about today.
+ * Channels and counts only; no person, address, title or error text.
  */
 @Injectable()
 export class DeliveryGauges implements OnModuleInit {
@@ -47,8 +49,8 @@ export class DeliveryGauges implements OnModuleInit {
     // `PROVIDER_ERROR` is also what staff record for a message that never arrived: not a refusal.
     const { rows } = await sql<{ channel: string; count: string }>`
       with taken as (
-        select channel, max(accepted_at) as at from delivery_attempts
-        where channel <> 'in_app' and accepted_at > ${this.since()}
+        select channel, max(attempted_at) as at from delivery_attempts
+        where channel <> 'in_app' and accepted_at is not null and attempted_at > ${this.since()}
         group by channel
       )
       select a.channel, count(*) as count
@@ -75,15 +77,15 @@ export class DeliveryGauges implements OnModuleInit {
         join push_devices d
           on d.organization_id = r.organization_id and d.id = r.push_device_id
         where r.settled_at > ${this.since()}
+      ), taken as (
+        select platform, max(settled_at) as at from answers where status = 'accepted'
+        group by platform
       )
       select a.platform, count(*) as count
-      from answers a
+      from answers a left join taken t on t.platform = a.platform
       where a.status = 'rejected'
         and a.problem in (${sql.join(PUSH_CREDENTIAL_PROBLEMS)})
-        and not exists (
-          select 1 from answers b
-          where b.platform = a.platform and b.status = 'accepted' and b.settled_at >= a.settled_at
-        )
+        and (t.at is null or a.settled_at > t.at)
       group by a.platform
     `.execute(this.db);
     const counts = new Map(rows.map((r) => [r.platform, Number(r.count)]));

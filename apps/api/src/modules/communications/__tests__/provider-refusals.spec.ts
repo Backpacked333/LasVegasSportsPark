@@ -1,5 +1,5 @@
 import { newId, systemPrincipal, type Principal } from '@sportspark/contracts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metricsProblems } from '../../../../../../scripts/watch.mjs';
 import { createTestApp, type TestApp } from '../../../testing';
 import {
@@ -153,6 +153,32 @@ describe('messages the provider refuses reach a person through the health watch 
     expect(await alerts()).toEqual([]);
   });
 
+  it('SPK-COMMS-004, §5.11: an older message staff recorded as arrived does not end the alert about a wrong key', async () => {
+    // An outage often begins with a call that gets no usable answer, before the refusals.
+    email.next({ status: 200, body: {} });
+    const n = await notify(await reader());
+    const unknown = (await attemptsOf(t.db, t.organizationId, n.id)).find(
+      (a) => a.channel === 'email',
+    )!;
+    email.next(WRONG_KEY);
+    await notify(await reader());
+    expect(await alerts()).toEqual([`${NONE_SINCE} (email notices: 1)`]);
+
+    t.clock.advance(60_000);
+    const desk = await createStaffMemberFixture(t, { roles: ['front_desk'] });
+    const recorded = await t.http
+      .post(`/v1/delivery-attempts/${unknown.id}/reconcile`)
+      .set(await authHeaderForPerson(t, desk.personId))
+      .set('Idempotency-Key', newId())
+      .send({ outcome: 'delivered', evidence: 'The family showed the email at the desk.' });
+    expect(recorded.body).toMatchObject({ status: 'delivered' });
+    // The key is as wrong as before: the service has taken nothing since.
+    expect(await alerts()).toEqual([`${NONE_SINCE} (email notices: 1)`]);
+
+    await notify(await reader());
+    expect(await alerts()).toEqual([]);
+  });
+
   it('SPK-UX-001, §5.11: missing Apple or Google credentials are an alert, although the push service takes the notices', async () => {
     const withPhone = async (platform: 'ios' | 'android') => {
       const personId = await createPersonFixture(t, { kind: 'adult' });
@@ -241,5 +267,28 @@ describe('messages the provider refuses reach a person through the health watch 
     expect(text).toContain('sportspark_deliveries_refused_in_a_row{channel="email"} 0');
     expect(text).toContain('sportspark_deliveries_refused_in_a_row{channel="push"} 0');
     expect(text).not.toContain('channel="sms"');
+  });
+
+  it('SPK-IAM-004, §5.11: switching email off ends the alert about refused invitation emails too', async () => {
+    const admin = await createStaffMemberFixture(t, { roles: ['system_administrator'] });
+    t.clock.advance(1_000);
+    const issued = await t.http
+      .post('/v1/staff-invitations')
+      .set(await authHeaderForPerson(t, admin.personId))
+      .set('Idempotency-Key', newId())
+      .send({ email: `new.${newId()}@example.test`, roles: ['front_desk'] });
+    expect(issued.body.emailDelivery).toBe('queued');
+    email.next(WRONG_KEY);
+    // The first pass only closes the email of the test before, whose invitation has ended.
+    await t.app.get(CodeMailSenderWorker).runOnce();
+    await t.app.get(CodeMailSenderWorker).runOnce();
+    expect(await alerts()).toEqual([`${NONE_SINCE} (emails with a code: 1)`]);
+    // As after a restart with MESSAGING_EMAIL_PROVIDER=none: codes are handed over by staff.
+    const sending = vi.spyOn(t.app.get(CodeMailSenderWorker), 'available').mockReturnValue(false);
+    try {
+      expect(await alerts()).toEqual([]);
+    } finally {
+      sending.mockRestore();
+    }
   });
 });

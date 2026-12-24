@@ -2,7 +2,7 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { Db } from '@sportspark/db';
 import { sql } from 'kysely';
 import { CLOCK, DATABASE, ModuleGauges, type Clock } from '../../../kernel';
-import { NOT_TAKEN } from './code-mails.service';
+import { CodeMailsService, NOT_TAKEN } from './code-mails.service';
 
 const LOOK_BACK_MS = 7 * 86_400_000;
 
@@ -17,6 +17,7 @@ export class CodeMailGauges implements OnModuleInit {
     @Inject(DATABASE) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly gauges: ModuleGauges,
+    private readonly mails: CodeMailsService,
   ) {}
 
   onModuleInit(): void {
@@ -45,7 +46,9 @@ export class CodeMailGauges implements OnModuleInit {
     return Math.max(0, Math.round((now.getTime() - new Date(row.oldest).getTime()) / 1000));
   }
 
+  /** None once email is switched off: nothing is handed over that could be taken again. */
   private async refused(): Promise<number> {
+    if (!this.mails.available()) return 0;
     const since = new Date(this.clock.now().getTime() - LOOK_BACK_MS);
     const { rows } = await sql<{ count: string }>`
       select count(*) as count from identity_code_mails
