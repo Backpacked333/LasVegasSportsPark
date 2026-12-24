@@ -13,7 +13,7 @@ import {
   NotificationsService,
   type CommunicationsPolicy,
 } from '../../communications';
-import { localDateOf, localTimeOf } from '../../scheduling';
+import { localDateOf } from '../../scheduling';
 import { WorkforceEvents } from '../workforce.events';
 import { actorView } from '../workforce.shared';
 
@@ -29,6 +29,23 @@ interface Times {
 
 const sameTimes = (a: Times, b: Times): boolean =>
   a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime();
+
+/**
+ * Both ends in the facility's time, as people write them: "Sat, Jan 2, 2027, 9:00 AM to 10:00 AM
+ * PST" (SPK-SCHED-008); the second date only when the work ends on another day.
+ */
+function spokenSpan({ start, end }: Times, timeZone: string): string {
+  const day = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' } as const;
+  const time = { hour: 'numeric', minute: '2-digit' } as const;
+  const write = (at: Date, parts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { ...parts, timeZone }).format(at);
+  const sameDay = localDateOf(timeZone, start) === localDateOf(timeZone, end);
+  return `${write(start, { ...day, ...time })} to ${write(end, {
+    ...(sameDay ? {} : day),
+    ...time,
+    timeZoneName: 'short',
+  })}`;
+}
 
 /** The assignment's earlier notices, as they stand for a notice of kind `composing` (0705). */
 interface NoticeHistory {
@@ -177,19 +194,13 @@ export class AssignmentNotices {
       await this.facilities.describe(event.organizationId, [row.facility_id], ctx.trx)
     ).get(row.facility_id);
     const timezone = facility?.timezone ?? 'UTC';
-    const when = (times: Times): string => {
-      const startDate = localDateOf(timezone, times.start);
-      const endDate = localDateOf(timezone, times.end);
-      return startDate === endDate
-        ? `${startDate} ${localTimeOf(timezone, times.start)}-${localTimeOf(timezone, times.end)}`
-        : `${startDate} ${localTimeOf(timezone, times.start)} to ${endDate} ${localTimeOf(timezone, times.end)}`;
-    };
+    const when = (times: Times): string => spokenSpan(times, timezone);
     const role = row.role.replaceAll('_', ' ');
     const place = facility ? ` at ${facility.name}` : '';
-    const what = `${role} (slot ${row.slot}) for ${row.target_title}${place}`;
+    const what = `${role} for ${row.target_title}${place}`;
     // The shape clients read for schedule notices (mobile `parseEventDetails`, staff `summaryOf`).
     const details = (times: Times, status: string) => ({
-      summary: `${when(times)} (${timezone}): ${what}, ${status}`,
+      summary: `${when(times)}: ${what}, ${status}`,
       title: row.target_title,
       status,
       scheduledStart: times.start.toISOString(),
@@ -212,7 +223,7 @@ export class AssignmentNotices {
     let detailsAfter: Record<string, unknown> | undefined;
     if (notice === 'offered') {
       title = `Assignment offered: ${role}`;
-      body = `You are offered the ${what}, ${when(current)} (${timezone}). Open your assignments to accept or decline it.`;
+      body = `You are asked to be ${what}, ${when(current)}. Open your assignments to accept or decline it.`;
     } else if (notice === 'rescheduled') {
       const unchanged = sameTimes(known, current);
       const suffix =
@@ -225,10 +236,10 @@ export class AssignmentNotices {
         // Moved and moved back before the move notice went out: that notice no longer applies,
         // and this one (superseding it) tells the assignee the time they know still stands.
         title = `Assignment time unchanged: ${role}`;
-        body = `Your ${row.status} ${what} stays at ${when(current)} (${timezone}).${suffix}`;
+        body = `The time of your assignment as ${what} is unchanged: ${when(current)}.${suffix}`;
       } else {
         title = `Assignment rescheduled: ${role}`;
-        body = `Your ${row.status} ${what} was rescheduled: now ${when(current)} (${timezone}), previously ${when(known)}.${suffix}`;
+        body = `Your assignment as ${what} has a new time: now ${when(current)}, previously ${when(known)}.${suffix}`;
       }
       detailsBefore = details(known, row.status);
       detailsAfter = details(current, row.status);
@@ -236,18 +247,18 @@ export class AssignmentNotices {
       title = `${notice === 'declined' ? 'Decline' : 'Withdrawal'} recorded: ${role}`;
       body =
         notice === 'declined'
-          ? `You declined the offered ${what}, ${when(known)} (${timezone}).${nowClause}`
-          : `You withdrew from the ${p.previousStatus} ${what}, ${when(known)} (${timezone}).${nowClause}`;
+          ? `You declined to be ${what}, ${when(known)}.${nowClause}`
+          : `You withdrew as ${what}, ${when(known)}.${nowClause}`;
       detailsBefore = details(known, p.previousStatus ?? 'offered');
       detailsAfter = details(current, row.status);
     } else if (p.previousStatus === 'offered') {
       title = `Assignment offer withdrawn: ${role}`;
-      body = `The offer of the ${what}, ${when(known)} (${timezone}), was withdrawn${because} You no longer need to answer it.${nowClause}`;
+      body = `The offer to be ${what}, ${when(known)}, was withdrawn${because} You no longer need to answer it.${nowClause}`;
       detailsBefore = details(known, 'offered');
       detailsAfter = details(current, 'withdrawn');
     } else {
       title = `Assignment withdrawn: ${role}`;
-      body = `Your accepted ${what}, ${when(known)} (${timezone}), was withdrawn${because}${nowClause}`;
+      body = `You are no longer ${what}, ${when(known)}${because}${nowClause}`;
       detailsBefore = details(known, 'accepted');
       detailsAfter = details(current, 'withdrawn');
     }
