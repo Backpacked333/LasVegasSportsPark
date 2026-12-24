@@ -37644,6 +37644,7 @@
           "no_participation",
           "not_registered_for_session",
           "enrollment_not_confirmed",
+          "may_not_play",
           "missing_acknowledgment",
           "waiver_missing",
           "waiver_lapsed",

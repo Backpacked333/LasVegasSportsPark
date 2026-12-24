@@ -42,7 +42,7 @@ export { SeasonsService } from './services/seasons.service';
 export { TeamsService } from './services/teams.service';
 export { TeamEntriesService, indicatorOf } from './services/team-entries.service';
 export { RosterService } from './services/roster.service';
-export { EligibilityService } from './services/eligibility.service';
+export { EligibilityService, playerMayPlay } from './services/eligibility.service';
 export { FixturesService } from './services/fixtures.service';
 export { TeamAuthority } from './services/team-authority.service';
 export { InMemoryReadinessCheckRegistry } from './services/readiness-check.registry';

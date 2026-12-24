@@ -170,6 +170,8 @@ export function blockerWords(issue: ArrivalIssue): string {
       return 'Registered for other days, not this one';
     case 'enrollment_not_confirmed':
       return 'Registration not confirmed yet';
+    case 'may_not_play':
+      return 'May not play this game';
     case 'outstanding_balance':
       return 'A balance has to be settled first';
     case 'activity_canceled':

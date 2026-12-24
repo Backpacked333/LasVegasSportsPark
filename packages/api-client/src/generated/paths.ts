@@ -69762,7 +69762,7 @@ export type components = {
             severity: "blocking" | "warning" | "info";
         };
         /** @enum {string} */
-        ArrivalIssueCode: "no_participation" | "not_registered_for_session" | "enrollment_not_confirmed" | "missing_acknowledgment" | "waiver_missing" | "waiver_lapsed" | "outstanding_balance" | "balance_unknown" | "activity_canceled" | "activity_ended" | "not_on_site" | "desk_review_required";
+        ArrivalIssueCode: "no_participation" | "not_registered_for_session" | "enrollment_not_confirmed" | "may_not_play" | "missing_acknowledgment" | "waiver_missing" | "waiver_lapsed" | "outstanding_balance" | "balance_unknown" | "activity_canceled" | "activity_ended" | "not_on_site" | "desk_review_required";
         ArrivalLookup: {
             /** Format: uuid */
             facilityId: string;

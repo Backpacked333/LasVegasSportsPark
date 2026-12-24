@@ -52,6 +52,19 @@ import {
   type SuspensionSubject,
 } from '../ports';
 
+/** Reasons that concern the entry or the season as a whole, not one player on the sheet. */
+const NOT_ABOUT_THE_PLAYER = new Set(['entry_not_active', 'season_closed']);
+
+/**
+ * Whether a rostered player may play the game the reasons were evaluated for: what the referee's
+ * match sheet and the arrival desk show, without why (§4.14, SPK-DISC-004).
+ */
+export function playerMayPlay(
+  reasons: ReadonlyArray<Pick<EligibilityReason, 'severity' | 'code'>>,
+): boolean {
+  return !reasons.some((r) => r.severity === 'blocking' && !NOT_ABOUT_THE_PLAYER.has(r.code));
+}
+
 /** One player of a roster evaluation and the membership considered (default active). */
 export interface RosterPlayer {
   personId: string;

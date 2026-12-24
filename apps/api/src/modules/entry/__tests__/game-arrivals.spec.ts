@@ -5,6 +5,7 @@ import {
   addRosterMemberFixture,
   createDivisionFixture,
   createSeasonFixture,
+  createSuspensionFixture,
   createTeamEntryFixture,
 } from '../../competition';
 import { at as instantAt, seedPitchWithHalves } from '../../scheduling';
@@ -45,6 +46,7 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
   let formId: string;
   let eventId: string;
   let membershipId: string;
+  let homeEntryId: string;
 
   const lookup = async (personId: string): Promise<Listed> => {
     const res = await post(t, '/v1/arrival-lookups', desk, {
@@ -82,6 +84,7 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
       captainPersonId: coach.personId,
       teamName: 'Desert Foxes',
     });
+    homeEntryId = home.teamEntryId;
     const away = await createTeamEntryFixture(t, {
       seasonId,
       divisionId,
@@ -144,6 +147,34 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
     expect((await lookup(player.personId)).activities[0]!.checkin).toMatchObject({
       status: 'admitted',
     });
+  });
+
+  it('SPK-AT-013 / SPK-DISC-004: a suspended player is not cleared for the game, and the desk does not learn why', async () => {
+    const suspended = await adultCustomer(t);
+    await addRosterMemberFixture(t, {
+      teamEntryId: homeEntryId,
+      personId: suspended.personId,
+      effectiveFrom: new Date('2027-01-01T00:00:00Z'),
+    });
+    await createAcknowledgmentFixture(t, {
+      policyVersionId: formId,
+      subjectPersonId: suspended.personId,
+      signedByPersonId: suspended.personId,
+    });
+    await createSuspensionFixture(t, {
+      subjectPersonId: suspended.personId,
+      matchCount: 1,
+      basis: 'Struck another player',
+    });
+    const found = await lookup(suspended.personId);
+    const blocking = found.activities[0]!.issues.filter((i) => i.severity === 'blocking');
+    expect(blocking.map((i) => i.code)).toEqual(['may_not_play']);
+    expect(JSON.stringify(found)).not.toMatch(/Struck|suspen/i);
+    const checkin = await post(t, '/v1/session-checkins', desk, {
+      personId: suspended.personId,
+      activity: { type: 'event', eventId },
+    });
+    expect(checkin.body.status).not.toBe('admitted');
   });
 
   it('SPK-ENTRY-006: a coach or captain who is not on the roster has no game to be checked in to', async () => {

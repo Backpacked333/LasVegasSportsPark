@@ -679,6 +679,28 @@ describe('S 3c the tablet handed to the parent', () => {
     expect(within(sheet).queryByText(/parent/)).toBeNull();
   });
 
+  it('SPK-AT-013 / SPK-DISC-004: a player who may not play the game is not cleared, and nothing is offered to sign', async () => {
+    const user = userEvent.setup();
+    const blocker = {
+      code: 'may_not_play',
+      severity: 'blocking',
+      message: 'This player may not play this game. The league office can tell them why.',
+      nextAction: 'ask_league_office',
+      reference: null,
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'POST /passes/scan': { status: 200, body: deskScan({ blocker }) },
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    expect(await within(blakeCard()).findByText('May not play this game')).toBeInTheDocument();
+    expect(within(blakeCard()).getByText(/Not cleared/)).toBeInTheDocument();
+    expect(within(blakeCard()).queryByRole('button', { name: /sign/i })).toBeNull();
+  });
+
   it('SPK-REG-009: a required form the class asks for is named by its title and signed on the tablet as an acknowledgment', async () => {
     const user = userEvent.setup();
     const form = {

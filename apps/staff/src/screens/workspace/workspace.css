@@ -398,6 +398,8 @@ a.ws-now-open:hover {
 }
 .ws-roster > li {
   display: flex;
+  /* On a phone the buttons take their own line beside a long note ("May not play today"). */
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 44px;

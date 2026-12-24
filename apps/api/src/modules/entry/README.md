@@ -371,9 +371,10 @@ the parent app from the reference it holds; this module has no route, table or c
   the fixture it schedules; other event kinds have no participation basis yet.
 - Pass scans and name lookups list sessions from enrollments and session bookings, and today's league
   games of the teams the person is on the roster of (with the field, and judged by the forms and
-  waivers of the season's registration offering). Not listed: a coach's or captain's game when they
-  are not on the roster. The desk does not say that a player is suspended (§4.14); the match sheet
-  does.
+  waivers of the season's registration offering; a player who may not play the game, by the rule
+  the referee's match sheet shows, is `may_not_play` and not cleared, without the reason,
+  SPK-DISC-004). Not listed: a coach's or captain's game when they
+  are not on the roster.
 - The collector check and releases by field staff are for coaches only
   (`entry.record_assigned_release` is held by `coach`); officials are refused, as for releases.
 - `GET /me/passes` lists person passes only; household passes are staff-managed.
