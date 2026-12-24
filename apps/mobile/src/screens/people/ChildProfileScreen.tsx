@@ -17,10 +17,11 @@
  * - Care notes: a one-line summary (`GET /v1/people/{id}/care-notes`; protected, every read
  *   logged, so read only here where the parent asked to see the child) opening the editor (M 5c).
  * - Who can pick up: whether this parent holds the `collect` permission over the child (their own
- *   grants, from `GET /v1/me`), and that the desk keeps the full list. The list of every adult
- *   who may collect (`GET /v1/people/{id}/authority`) is a staff read (`identity.read_authority`,
- *   no customer access in SPK-IAM-003), so the app never asks for it (tour issue 10); changing
- *   who may collect is done with the desk (supervised pickup is DEC-075).
+ *   grants, from `GET /v1/me`), and for a parent or guardian the other adults who do too.
+ * - Who has access (`ChildAccess`): what each other adult may do for the child, for a parent or
+ *   guardian (`GET /v1/me/access-grants?direction=over_my_children`), with Remove for an adult they
+ *   invited and "Ask staff to change this" for anybody else. The staff read of everything about
+ *   the child (`GET /v1/people/{id}/authority`) is never asked for (tour issue 10).
  * - Coach feedback (SCR-C-37): a row opening `/youth-feedback`, while youth progression is on or
  *   once something was shared for this child (`GET /v1/me/youth-feedback`).
  * - The header names the child (the route sets the stack title from the record).
@@ -65,6 +66,7 @@ import {
 } from '../../ui/theme';
 import { peopleRoutes } from '../account/YouHub';
 import { coloursInUse } from './AddChildScreen';
+import { ChildAccessList, collectorsAmong, useChildAccess } from './ChildAccess';
 import { careSummary } from './care-notes-model';
 
 type Person = Schema<'Person'>;
@@ -247,7 +249,12 @@ function Profile({ person }: { person: Person }) {
   );
   const form = waivers.data ? formToShow(waivers.data.waivers) : null;
   const formNeeds = form ? form.status !== 'current' && form.currentVersion !== null : false;
-  const pickup = pickupWords(person.givenName, holds(member, 'collect'));
+  const access = useChildAccess(person.id);
+  const pickup = pickupWords(
+    person.givenName,
+    holds(member, 'collect'),
+    collectorsAmong(access.holders ?? []),
+  );
   const age = person.dateOfBirth ? ageOn(person.dateOfBirth, now) : null;
   const colourWord = member ? colourOfSlot(member.slot) : null;
   const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
@@ -442,6 +449,28 @@ function Profile({ person }: { person: Person }) {
         </View>
       </ProfileCard>
 
+      {access.holders === null || access.holders.length > 0 ? (
+        <ProfileCard testID="child-access">
+          <View style={styles.cardHead}>
+            <Text style={styles.cardTitle}>{`Who has access to ${person.givenName}`}</Text>
+          </View>
+          <QueryBoundary
+            query={access.read}
+            label="who has access"
+            empty={{ title: 'Nobody else', description: '' }}
+          >
+            {() => (
+              <ChildAccessList
+                child={person}
+                me={me.data?.person?.id ?? null}
+                holders={access.holders ?? []}
+                more={access.more}
+              />
+            )}
+          </QueryBoundary>
+        </ProfileCard>
+      ) : null}
+
       <EditSheet
         person={person}
         open={editing}
@@ -506,10 +535,6 @@ export function ChildProfileRoute() {
   );
 }
 
-/**
- * The pickup line for a parent: what their own grants say, and that the desk keeps the full list
- * (the parent may not read the other adults' grants, SPK-IAM-003).
- */
 /** "2 shared with you", or "Nothing shared yet". */
 export function feedbackWords(count: number): string {
   return count > 0 ? `${count} shared with you` : 'Nothing shared yet';
@@ -524,10 +549,23 @@ export function offeringDates(startsOn: string, endsOn: string): string {
   return startsOn === endsOn ? day(startsOn) : `${day(startsOn)} to ${day(endsOn)}`;
 }
 
-export function pickupWords(givenName: string, youCollect: boolean): string {
+/**
+ * The pickup line: whether this adult may collect, the others a parent or guardian may see
+ * (SPK-IAM-003), and how the list is changed.
+ */
+export function pickupWords(
+  givenName: string,
+  youCollect: boolean,
+  others: readonly string[] = [],
+): string {
+  const named = [...(youCollect ? ['You'] : []), ...others];
+  const who =
+    named.length > 0
+      ? `${named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`} can pick up ${givenName}. `
+      : '';
   return youCollect
-    ? `You can pick up ${givenName}. To let another adult pick up, invite them from Family with Collect; the front desk keeps the full list.`
-    : `The front desk keeps the list of who may pick up ${givenName}. Ask them to see or change it.`;
+    ? `${who}To let another adult pick up, invite them from Family with Collect. Managers can change this list too.`
+    : `${who}Managers can change this list. Ask at the front desk.`;
 }
 
 const useStyles = makeStyles(({ colors }) => ({

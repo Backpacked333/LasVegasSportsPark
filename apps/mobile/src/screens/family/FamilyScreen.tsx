@@ -23,9 +23,9 @@
  * "Add a child" opens M 3h (`/people/new`): the API lets an adult create a child record and become
  * its guardian (SPK-IAM-001 self-service, under the engineering defaults DEC-004 leaves in place),
  * so the screen no longer sends the family to the desk for it (family walkthrough issue 19).
- * Pending decisions, shown as such: supervised pickup
- * (DEC-075, DEC-005); the other adults' permissions over the people one manages are not readable
- * (DEC-004) and ending another adult's access is DEC-089.
+ * What other adults may do for a child is on the child's page, opened from here by a parent or
+ * guardian ("See who has access"). Pending decisions, shown as such: supervised pickup (DEC-075,
+ * DEC-005) and ending the access of an adult who acts for you (DEC-089).
  *
  * Layout (PA-11, ADR-008 visual system v2): person cards first (avatar, name, the permissions
  * one by one, then "Invite an adult", care notes and giving up a permission); "Invite an adult"
@@ -52,7 +52,7 @@ import { usePermissions } from '../../api/permissions';
 import { usePersonNames, type PersonNameEntry } from '../../api/person-names';
 import { useApiPages } from '../../api/useApiPages';
 import { illustrations } from '../../artwork/manifest';
-import { pendingMessage, pendingMessageFor } from '../../copy/pending';
+import { pendingMessageFor } from '../../copy/pending';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
@@ -254,13 +254,6 @@ function FamilyBody({ me }: { me: MeData }) {
           owner="Product owner; Operations"
           message={pendingMessageFor(['DEC-075', 'DEC-005'])}
         />
-        <StateView
-          variant="pending-decision"
-          subject="Seeing the permissions other adults hold over the people you manage"
-          decisions={['DEC-004']}
-          owner="Operator/privacy owner"
-          message={pendingMessage('DEC-004')}
-        />
       </Section>
     </View>
   );
@@ -303,11 +296,14 @@ function ManagedPerson({
   grants: GrantView[] | undefined;
   mayGiveUp: boolean;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState<'invite' | 'give-up' | 'care' | null>(null);
   const inviteButton = useRef<View>(null);
   const mayViewCare = authority.permissions.includes('view');
   // Every grant not withdrawn or ended can be given up (the API refuses only a revoked one).
   const givable = (grants ?? []).filter(isCurrentGrant);
+  // The API answers who else has access to a parent or guardian only (SPK-IAM-003).
+  const guardian = mayViewCare && givable.some((g) => g.relationshipKind === 'guardian');
   return (
     <View>
       <PersonAccessCard authority={authority} index={index} name={name} grants={grants}>
@@ -328,6 +324,18 @@ function ManagedPerson({
                 variant="secondary"
                 onPress={() => setOpen('care')}
                 accessibilityHint="Allergies and care instructions staff need; reading them is recorded"
+              />
+            ) : null}
+            {guardian ? (
+              <Button
+                label={`See who has access to ${subject}`}
+                variant="secondary"
+                onPress={() =>
+                  router.push({
+                    pathname: '/people/[id]',
+                    params: { id: authority.subjectPersonId },
+                  } as Href)
+                }
               />
             ) : null}
             {mayGiveUp && givable.length > 0 ? (

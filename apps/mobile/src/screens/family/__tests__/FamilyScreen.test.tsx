@@ -233,7 +233,7 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/me/access-grants')).toBe(false);
   });
 
-  it('SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never "ask the front desk"; pickup (DEC-075, DEC-005), other adults\' permissions (DEC-004) and ending them (DEC-089) stay pending', async () => {
+  it('SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never "ask the front desk"; pickup (DEC-075, DEC-005) and ending the access of an adult who acts for you (DEC-089) stay pending', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByTestId('family-add-child'));
@@ -244,21 +244,40 @@ describe('SCR-C-31 FamilyScreen', () => {
         'Supervised pickup arrangements. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
       ),
     ).toBeOnTheScreen();
+    // What other adults may do for a child is readable now, on the child's page.
+    expect(screen.queryByLabelText(/^Seeing the permissions other adults hold/)).toBeNull();
     expect(
       screen.getByLabelText(
-        'Seeing the permissions other adults hold over the people you manage. Ask the front desk to make this change for you.',
-      ),
-    ).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText(
-        "Ending another adult's permissions over you or the people you manage. Ask the front desk to change this for you.",
+        "Ending another adult's permissions over you. Ask the front desk to change this for you.",
       ),
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
-    // Seeing other adults' permissions waits on DEC-004.
-    expect(screen.getAllByText('Decision: DEC-004')).toHaveLength(1);
     expect(screen.getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
     expect(screen.getByText('Decisions: DEC-089, DEC-004')).toBeOnTheScreen();
+  });
+
+  it("SPK-IAM-003: a parent opens who has access from the child's card; an adult who only helps out is not offered it", async () => {
+    const app = familyApp();
+    const { unmount } = render(<FamilyScreen />, { wrapper: app.wrapper });
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'See who has access to Sam Morgan' }),
+    );
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/people/[id]', params: { id: CHILD } });
+    unmount();
+    const helper = familyApp({
+      'GET /me/permissions': mePermissions({ actions: ['identity.revoke_access'] }),
+      'GET /me/access-grants': grantsRoute(
+        HELD.map((grant) => ({ ...grant, relationshipKind: 'delegate' })),
+      ),
+    });
+    render(<FamilyScreen />, { wrapper: helper.wrapper });
+    expect(
+      await screen.findByRole('button', { name: 'Care notes for Sam Morgan' }),
+    ).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Give up a permission/ })).toBeOnTheScreen(),
+    );
+    expect(screen.queryByRole('button', { name: /^See who has access/ })).toBeNull();
   });
 
   it('permission restriction: a permission the parent does not hold cannot be passed on', async () => {

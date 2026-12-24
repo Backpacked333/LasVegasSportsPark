@@ -45,6 +45,7 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { mayRevokeInvitedAccess } from './invited-access';
 import { RelationshipAuthority } from './relationship-authority.service';
 
 export interface EnsureAuthorityInput {
@@ -271,10 +272,12 @@ export class RelationshipsService {
         .forUpdate()
         .executeTakeFirst();
       if (!grant) throw errors.protectedNotFound('access_grant');
-      const creatorGuardian = await this.mayRevokeAsCreatorGuardian(
+      // The creator-guardian of a child ends what a delegate they invited may do (the rule).
+      const creatorGuardian = await mayRevokeInvitedAccess(
         trx,
-        principal,
+        this.authority,
         organizationId,
+        principal.kind === 'system' ? null : principal.personId,
         grant,
       );
       if (!creatorGuardian) {
@@ -348,67 +351,6 @@ export class RelationshipsService {
         .executeTakeFirstOrThrow();
       return toAccessGrant(row, relationship.status, now);
     });
-  }
-
-  /**
-   * The documented creator-guardian rule, bounded (SPK-IAM-003/005/006, §4.7 invariant 1): the
-   * adult who created a self-service child record may remove a delegate or caregiver they invited
-   * themselves, and only while they still hold effective authority over the child. Provenance
-   * never outranks current authority: a restricted or revoked creator, another guardian's grant,
-   * and staff, claim, review or import grants all take the normal decision (staff, or the grant
-   * holder giving up their own access). A contested guardianship goes to an access review. Whether
-   * a grantor needs an explicit delegation permission is a pending decision (role matrix item 4).
-   */
-  private async mayRevokeAsCreatorGuardian(
-    trx: Trx,
-    principal: Principal,
-    organizationId: string,
-    grant: Selectable<AccessGrantsTable>,
-  ): Promise<boolean> {
-    const creatorId = principal.kind === 'system' ? null : principal.personId;
-    if (!creatorId || creatorId === grant.actor_person_id) return false;
-    const subject = await this.loadPerson(trx, organizationId, grant.subject_person_id);
-    if (!subject || subject.created_by_person_id !== creatorId) return false;
-    const relationship = await trx
-      .selectFrom('relationships')
-      .select(['kind', 'source'])
-      .where('organization_id', '=', organizationId)
-      .where('id', '=', grant.relationship_id)
-      .executeTakeFirst();
-    if (!relationship || relationship.source !== 'invitation') return false;
-    const kind = relationship.kind;
-    if (kind === 'guardian' || kind === 'self_managed') return false;
-    const inGoodStanding = await this.authority.hasPermission(
-      organizationId,
-      creatorId,
-      subject.id,
-      'view',
-      trx,
-    );
-    if (!inGoodStanding) return false;
-    const invited = await trx
-      .selectFrom('invitations')
-      .select('invitations.id')
-      .where('invitations.organization_id', '=', organizationId)
-      .where('invitations.status', '=', 'accepted')
-      .where('invitations.invited_by_person_id', '=', creatorId)
-      .where('invitations.accepted_by_person_id', '=', grant.actor_person_id)
-      .where('invitations.relationship_kind', '=', kind)
-      .where((eb) =>
-        eb.or([
-          eb('invitations.scope_person_id', '=', subject.id),
-          eb.exists(
-            eb
-              .selectFrom('invitation_subjects')
-              .select('invitation_subjects.person_id')
-              .whereRef('invitation_subjects.organization_id', '=', 'invitations.organization_id')
-              .whereRef('invitation_subjects.invitation_id', '=', 'invitations.id')
-              .where('invitation_subjects.person_id', '=', subject.id),
-          ),
-        ]),
-      )
-      .executeTakeFirst();
-    return invited !== undefined;
   }
 
   /**

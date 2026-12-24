@@ -112,6 +112,236 @@ describe('authority reads (ID-04; SPK-IAM-001, SPK-IAM-003, SPK-IAM-005, SPK-IAM
     expect(first.body.nextCursor).toEqual(expect.any(String));
   });
 
+  describe('SPK-IAM-003: what other adults may do for my children (direction over_my_children)', () => {
+    interface ChildGrantBody extends GrantViewBody {
+      actorPersonId: string;
+      actorDisplayName: string;
+      subjectPersonId: string;
+      relationshipKind: string;
+      invitedBy: { personId: string; displayName: string } | null;
+      mayRevoke: boolean;
+    }
+    const overMyChildren = async (header: { Authorization: string }) => {
+      const res = await t.http.get('/v1/me/access-grants?direction=over_my_children').set(header);
+      expect(res.status).toBe(200);
+      return res.body.items as ChildGrantBody[];
+    };
+    const revoke = (header: { Authorization: string }, grant: ChildGrantBody, revision?: number) =>
+      t.http
+        .post(`/v1/access-grants/${grant.grantId}/revoke`)
+        .set(header)
+        .set('Idempotency-Key', key())
+        .send({ reason: 'Not any more', expectedRevision: revision ?? grant.revision });
+
+    /** A child a parent added themselves, the other parent (by the desk) and an invited sitter. */
+    async function family() {
+      const parent = await createPersonFixture(t, { kind: 'adult' });
+      await createAccountFixture(t, { personId: parent });
+      const parentHeader = await authHeaderForPerson(t, parent);
+      const child = await t.http
+        .post('/v1/people')
+        .set(parentHeader)
+        .set('Idempotency-Key', key())
+        .send({
+          kind: 'child',
+          givenName: 'Robin',
+          familyName: 'Example',
+          dateOfBirth: '2018-05-05',
+        });
+      expect(child.status).toBe(201);
+      const childId = child.body.id as string;
+      const own = await t.http
+        .post('/v1/relationships')
+        .set(parentHeader)
+        .set('Idempotency-Key', key())
+        .send({
+          actorPersonId: parent,
+          subjectPersonId: childId,
+          kind: 'guardian',
+          permissions: ['view', 'collect'],
+        });
+      expect(own.status).toBe(201);
+      const other = await createPersonFixture(t, { kind: 'adult' });
+      await createAccountFixture(t, { personId: other });
+      await createRelationshipFixture(t, {
+        actorPersonId: other,
+        subjectPersonId: childId,
+        kind: 'guardian',
+        permissions: ['view', 'collect'],
+      });
+      const sitter = await createPersonFixture(t, { kind: 'adult' });
+      await createAccountFixture(t, { personId: sitter });
+      const sitterHeader = await authHeaderForPerson(t, sitter);
+      const invitation = await t.http
+        .post('/v1/invitations')
+        .set(parentHeader)
+        .set('Idempotency-Key', key())
+        .send({
+          recipientPersonId: sitter,
+          scope: { type: 'person', personId: childId },
+          relationshipKind: 'delegate',
+          requestedPermissions: ['view', 'collect'],
+        });
+      expect(invitation.status).toBe(201);
+      const accepted = await t.http
+        .post(`/v1/invitations/${invitation.body.id}/accept`)
+        .set(sitterHeader)
+        .set('Idempotency-Key', key())
+        .send({ token: invitation.body.token });
+      expect(accepted.status).toBe(200);
+      return {
+        childId,
+        parent,
+        parentHeader,
+        other,
+        otherHeader: await authHeaderForPerson(t, other),
+        sitter,
+        sitterHeader,
+      };
+    }
+    const holders = (grants: readonly ChildGrantBody[]) =>
+      [...new Set(grants.map((g) => g.actorPersonId))].sort();
+
+    it('a parent sees the other parent and the sitter, by name, with what each may do; the sitter sees nobody', async () => {
+      const f = await family();
+      const mine = await overMyChildren(f.parentHeader);
+      expect(holders(mine)).toEqual([f.other, f.sitter].sort());
+      expect(mine.every((g) => g.subjectPersonId === f.childId && g.actorDisplayName)).toBe(true);
+      const bySitter = mine.filter((g) => g.actorPersonId === f.sitter);
+      expect(bySitter.map((g) => g.permission).sort()).toEqual(['collect', 'view']);
+      expect(bySitter[0]).toMatchObject({
+        relationshipKind: 'delegate',
+        source: 'invitation',
+        status: 'effective',
+        invitedBy: { personId: f.parent },
+        mayRevoke: true,
+      });
+      const byOther = mine.filter((g) => g.actorPersonId === f.other);
+      expect(byOther[0]).toMatchObject({
+        relationshipKind: 'guardian',
+        invitedBy: null,
+        mayRevoke: false,
+      });
+      // The other parent sees the same adults, and that only whoever invited the sitter removes them.
+      const theirs = await overMyChildren(f.otherHeader);
+      expect(holders(theirs)).toEqual([f.parent, f.sitter].sort());
+      expect(theirs.some((g) => g.mayRevoke)).toBe(false);
+      expect(theirs.find((g) => g.actorPersonId === f.sitter)?.invitedBy?.personId).toBe(f.parent);
+      // An adult who only helps out learns nothing about the other adults.
+      expect(await overMyChildren(f.sitterHeader)).toEqual([]);
+      // `held` answers as before, without the two fields that say who else.
+      const held = await t.http.get('/v1/me/access-grants').set(f.sitterHeader);
+      expect(held.body.items).toHaveLength(2);
+      expect(held.body.items[0]).not.toHaveProperty('mayRevoke');
+      expect(held.body.items[0]).not.toHaveProperty('invitedBy');
+    });
+
+    it('SPK-IAM-006: a parent removes the adult they invited but not the other parent, and a stale revision is refused', async () => {
+      const f = await family();
+      const mine = await overMyChildren(f.parentHeader);
+      const otherGrant = mine.find((g) => g.actorPersonId === f.other) as ChildGrantBody;
+      expect((await revoke(f.parentHeader, otherGrant)).status).toBe(404);
+      const collect = mine.find(
+        (g) => g.actorPersonId === f.sitter && g.permission === 'collect',
+      ) as ChildGrantBody;
+      const stale = await revoke(f.parentHeader, collect, collect.revision + 1);
+      expect(stale.status).toBe(409);
+      expect(stale.body.code).toBe('STALE_REVISION');
+      expect(await authority.hasPermission(t.organizationId, f.sitter, f.childId, 'collect')).toBe(
+        true,
+      );
+      expect((await revoke(f.parentHeader, collect)).status).toBe(200);
+      expect(await authority.hasPermission(t.organizationId, f.sitter, f.childId, 'collect')).toBe(
+        false,
+      );
+      // What was ended is no longer in the list; what is left still is.
+      const left = (await overMyChildren(f.parentHeader)).filter(
+        (g) => g.actorPersonId === f.sitter,
+      );
+      expect(left.map((g) => g.permission)).toEqual(['view']);
+    });
+
+    it('SPK-IAM-005: what a review pauses reads as under review, and a parent whose own access is paused sees no list', async () => {
+      const f = await family();
+      const support = await createStaffMemberFixture(t, { roles: ['support_operator'] });
+      const supportHeader = await authHeaderForPerson(t, support.personId);
+      const opened = await t.http
+        .post('/v1/access-reviews')
+        .set(supportHeader)
+        .set('Idempotency-Key', key())
+        .send({ subjectPersonId: f.childId, reason: 'custody order pending' });
+      expect(opened.status).toBe(201);
+      const restricted = await t.http
+        .post(`/v1/access-reviews/${opened.body.id}/decisions`)
+        .set(supportHeader)
+        .set('Idempotency-Key', key())
+        .send({ kind: 'restrict', actorPersonId: f.other });
+      expect(restricted.status).toBe(201);
+      const mine = await overMyChildren(f.parentHeader);
+      expect(
+        mine.filter((g) => g.actorPersonId === f.other).map((g) => [g.status, g.underReview]),
+      ).toEqual([
+        ['suspended', true],
+        ['suspended', true],
+      ]);
+      expect(await overMyChildren(f.otherHeader)).toEqual([]);
+    });
+
+    it('SPK-IAM-005, SPK-UX-006: a review a parent asks for is an item on the owner’s list until it is decided; one that staff open is not', async () => {
+      const f = await family();
+      const items = (reviewId: string) =>
+        t.db
+          .selectFrom('operational_exceptions')
+          .select(['status', 'owner_queue', 'affected_type', 'title'])
+          .where('category', '=', 'identity.access_review_asked')
+          .where('affected_id', '=', reviewId)
+          .execute();
+      const asked = await t.http
+        .post('/v1/access-reviews')
+        .set(f.parentHeader)
+        .set('Idempotency-Key', key())
+        .send({
+          subjectPersonId: f.childId,
+          reason: 'Only I should collect them.',
+          parties: [{ personId: f.other, description: 'The adult this is about' }],
+          ownerRole: 'general_manager',
+        });
+      expect(asked.status).toBe(201);
+      expect(await items(asked.body.id)).toEqual([
+        {
+          status: 'open',
+          owner_queue: 'general_manager',
+          affected_type: 'access_review',
+          title: 'A parent asks us to look at who has access to their child',
+        },
+      ]);
+      const manager = await createStaffMemberFixture(t, { roles: ['general_manager'] });
+      const managerHeader = await authHeaderForPerson(t, manager.personId);
+      const decide = (id: string, body: Record<string, unknown>) =>
+        t.http
+          .post(`/v1/access-reviews/${id}/decisions`)
+          .set(managerHeader)
+          .set('Idempotency-Key', key())
+          .send(body);
+      expect((await decide(asked.body.id, { kind: 'note', note: 'Called both.' })).status).toBe(
+        201,
+      );
+      expect((await items(asked.body.id))[0]?.status).toBe('open');
+      expect(
+        (await decide(asked.body.id, { kind: 'decide', outcome: { summary: 'Nothing changes' } }))
+          .status,
+      ).toBe(201);
+      expect((await items(asked.body.id))[0]?.status).toBe('resolved');
+      const byStaff = await t.http
+        .post('/v1/access-reviews')
+        .set(managerHeader)
+        .set('Idempotency-Key', key())
+        .send({ subjectPersonId: f.childId, reason: 'Raised at the desk' });
+      expect(byStaff.status).toBe(201);
+      expect(await items(byStaff.body.id)).toEqual([]);
+    });
+  });
+
   it('SPK-IAM-005: a grant suspended by an access review reads as under review', async () => {
     const family = await createOrganizationPeople(t, { guardianPermissions: ['view', 'collect'] });
     const parent = await authHeaderForPerson(t, family.adult.personId);

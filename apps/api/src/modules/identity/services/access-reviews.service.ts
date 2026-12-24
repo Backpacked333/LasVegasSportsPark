@@ -20,6 +20,7 @@ import {
   AuthorizationService,
   CLOCK,
   DATABASE,
+  OperationalExceptions,
   Outbox,
   UnitOfWork,
   assertExpectedRevision,
@@ -44,6 +45,10 @@ import {
   refuseMergedPerson,
   toAccessReview,
 } from '../identity.shared';
+import { resolveTodayItems } from '../today-items';
+
+/** SPK-UX-006: a parent asked for a review, so somebody has to see it without opening the list. */
+export const ACCESS_REVIEW_CATEGORY = 'identity.access_review_asked';
 
 /** ID-08: the system actor that records the end of a restriction window. */
 export const RESTRICTION_WINDOW_ACTOR = 'identity.restriction_window';
@@ -79,6 +84,7 @@ export class AccessReviewsService {
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
+    private readonly exceptions: OperationalExceptions,
   ) {}
 
   async open(
@@ -155,6 +161,19 @@ export class AccessReviewsService {
         },
         correlationId,
       });
+      // One that staff open is already in their hands; one a family asks for is an item on Today.
+      if (principal.kind === 'customer') {
+        await this.exceptions.raise(trx, {
+          organizationId,
+          category: ACCESS_REVIEW_CATEGORY,
+          severity: 'warning',
+          title: 'A parent asks us to look at who has access to their child',
+          affectedType: 'access_review',
+          affectedId: id,
+          ownerQueue: input.ownerRole,
+          dedupeKey: `${ACCESS_REVIEW_CATEGORY}:${id}`,
+        });
+      }
       return this.detail(trx, organizationId, id);
     });
   }
@@ -468,6 +487,16 @@ export class AccessReviewsService {
         },
         correlationId,
       });
+      if (status === 'decided' || status === 'closed') {
+        await resolveTodayItems(trx, this.exceptions, {
+          organizationId,
+          actor: 'identity.access_reviews',
+          dedupeKeys: [`${ACCESS_REVIEW_CATEGORY}:${id}`],
+          reason: 'The review is decided.',
+          resolution: { accessReviewId: id },
+          correlationId,
+        });
+      }
       return this.detail(trx, organizationId, id);
     });
   }
