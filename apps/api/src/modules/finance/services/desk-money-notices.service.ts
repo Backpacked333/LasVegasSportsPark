@@ -186,11 +186,14 @@ export class DeskMoneyNotices {
             Number(reversal.amount_minor) - Number(reversal.allocated_minor),
           )
         : 0;
-    const again = share
-      ? ` Your share of ${amount(share.amount_minor, payload.currency)} is asked for again. ${howToPay(this.config)}`
-      : owed > 0
-        ? ` ${amount(owed, payload.currency)} is due again. ${howToPay(this.config)}`
-        : ' You owe nothing because of this.';
+    const shareMinor = share ? Number(share.amount_minor) : 0;
+    const again =
+      share && owed <= shareMinor
+        ? ` Your share of ${amount(shareMinor, payload.currency)} is asked for again. ${howToPay(this.config)}`
+        : owed > 0
+          ? // Who had paid more than a share of their own hears all that is open again.
+            ` ${amount(owed, payload.currency)} is due again${share ? `, and your share of it is ${amount(shareMinor, payload.currency)}` : ''}. ${howToPay(this.config)}`
+          : ' You owe nothing because of this.';
     await this.notices.compose(trx, actor, event, {
       ...base,
       subject: share ? { type: 'contribution_request', id: share.id } : paid,

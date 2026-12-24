@@ -226,6 +226,20 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
     ]);
   });
 
+  it('SPK-PAY-010: a captain with a share of their own who had paid the whole fee hears that the whole fee is open again', async () => {
+    const { captain, obligationId } = await team();
+    await askShare(obligationId, captain, captain);
+    await drain(t);
+    const tender = await pay(obligationId, 60_000, { payerPersonId: captain.personId });
+    await drain(t);
+    await takeBack(tender);
+    const last = (await noticesOf(captain.personId)).at(-1);
+    expect(last?.title).toBe('A payment was taken back');
+    expect(last?.body).toBe(
+      'The front desk took back the cash payment of $600.00 for Fall league fee, so it no longer counts. $600.00 is due again, and your share of it is $200.00. Pay it at the front desk. Ask the front desk if you did not expect this.',
+    );
+  });
+
   it('SPK-PAY-012: a player whose check came back is told so and asked for the share again, in one notice', async () => {
     const { captain, players, obligationId } = await team({ players: 1 });
     const player = players[0] as Actor;
