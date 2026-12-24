@@ -35,6 +35,53 @@ $$;
 create trigger persons_erased_guard before update on persons
   for each row when (old.erased_at is not null) execute function persons_erased_guard();
 
+-- Nor does anybody attach a contact, a sign-in or access to it. A command that was already running
+-- when the deletion began waits here for the deletion to finish, reads the record again and is
+-- refused; without the lock it would see the record as it was and leave a phone number behind (§4.9).
+create or replace function persons_erased_attach_guard() returns trigger
+language plpgsql as $$
+declare
+  col text;
+  person uuid;
+  erased timestamptz;
+begin
+  foreach col in array tg_argv loop
+    person := (to_jsonb(new) ->> col)::uuid;
+    if person is not null then
+      select p.erased_at into erased from persons p
+       where p.organization_id = new.organization_id and p.id = person
+         for key share;
+      if erased is not null then
+        raise exception 'person % was deleted on request and nothing can be added to it', person
+          using errcode = 'restrict_violation';
+      end if;
+    end if;
+  end loop;
+  return new;
+end
+$$;
+create trigger contact_points_erased_guard before insert on contact_points
+  for each row execute function persons_erased_attach_guard('person_id');
+create trigger accounts_erased_guard before insert on accounts
+  for each row execute function persons_erased_attach_guard('person_id');
+create trigger household_memberships_erased_guard before insert on household_memberships
+  for each row execute function persons_erased_attach_guard('person_id');
+create trigger relationships_erased_guard before insert on relationships
+  for each row execute function persons_erased_attach_guard('actor_person_id', 'subject_person_id');
+create trigger access_grants_erased_guard before insert on access_grants
+  for each row execute function persons_erased_attach_guard('actor_person_id', 'subject_person_id');
+create trigger claims_erased_guard before insert on claims
+  for each row execute function persons_erased_attach_guard('subject_person_id');
+create trigger invitations_erased_guard before insert on invitations
+  for each row execute function persons_erased_attach_guard(
+    'invited_by_person_id', 'recipient_person_id', 'scope_person_id');
+create trigger access_reviews_erased_guard before insert on access_reviews
+  for each row execute function persons_erased_attach_guard('subject_person_id');
+create trigger privacy_requests_erased_guard before insert on privacy_requests
+  for each row execute function persons_erased_attach_guard('requested_by_person_id');
+create trigger privacy_request_subjects_erased_guard before insert on privacy_request_subjects
+  for each row execute function persons_erased_attach_guard('person_id');
+
 create table privacy_erasures (
   id uuid primary key,
   organization_id uuid not null references organizations(id),

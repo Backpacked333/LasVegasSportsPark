@@ -53,6 +53,7 @@ import {
   hashToken,
   hoursFromNow,
   iso,
+  lockPersonsForShare,
   newToken,
   normalizeContactValue,
   personColumns,
@@ -141,6 +142,16 @@ export class InvitationsService {
       organizationId,
     );
     return runInTransaction(this.uow, async ({ trx }) => {
+      // §4.9: a merge or a deletion of one of these records that is running finishes first.
+      await lockPersonsForShare(
+        trx,
+        organizationId,
+        [
+          principal.personId,
+          input.scope.type === 'person' ? input.scope.personId : null,
+          input.recipientPersonId,
+        ].filter((id): id is string => !!id),
+      );
       let subjects: string[];
       if (viaStaffRole) {
         subjects = await this.scopeSubjects(trx, organizationId, input.scope);

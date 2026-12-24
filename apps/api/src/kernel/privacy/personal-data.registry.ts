@@ -20,12 +20,19 @@ export interface PersonalRecords {
    * only for rows that belong to the person without carrying their id; the others are found by it.
    */
   redact?: readonly string[];
-  /** For the copy of their data: what these records are called, and the columns in it. */
-  copy?: { title: string; columns: Readonly<Record<string, string>> };
+  /**
+   * For the copy of their data: what these records are called, and the columns in it. `rows`
+   * replaces `about` where a record about the person also holds what somebody else wrote in
+   * confidence or staff wrote for themselves: the copy holds what the person asking may read in
+   * the application, nothing more (SPK-IAM-003). In it `$3` is the ids of the person asking.
+   */
+  copy?: { title: string; columns: Readonly<Record<string, string>>; rows?: string };
 }
 
 export interface PrivacyScope {
   organizationId: string;
+  /** Every record of the person who asked, also when they are not one of the people below. */
+  askedBy: readonly string[];
   /** Every person record that is the same person: the one asked about and those merged into it. */
   personIds: readonly string[];
   accountIds: readonly string[];
@@ -74,7 +81,7 @@ const LOCK_LIMIT = '10s';
 /** Rows that carry the id of one of the people, in any column. */
 const NAMES_THEIR_ID = `exists (select 1 from unnest($1) as x(id)
   where position(x.id::text in to_jsonb(t)::text) > 0)`;
-/** Rows of one kind in the copy of a person's data. */
+/** Rows of one kind in the copy of a person's data: the latest ones, and the copy says so. */
 const COPY_ROWS = 2000;
 
 /**
@@ -132,7 +139,8 @@ export class PersonalDataRegistry {
           ${scope.organizationId}::uuid, ${table}, ${rows},
           ${[...ids]}::uuid[], ${[...scope.accountIds]}::uuid[],
           ${[...erase]}::text[], ${[...redact]}::text[],
-          ${JSON.stringify(terms.names)}::jsonb, ${terms.contacts}::text[],
+          ${JSON.stringify(terms.names)}::jsonb,
+          ${loose ? terms.looseContacts : terms.contacts}::text[],
           ${loose ? terms.looseSearch : terms.search}, ${loose}
         ) as changed`.execute(trx);
       const changed = Number(result.rows[0]?.changed ?? 0);
@@ -186,7 +194,7 @@ export class PersonalDataRegistry {
     return [...ids];
   }
 
-  /** Everything the modules keep about these people, for the copy they asked for. */
+  /** What the modules keep about these people and they may read, for the copy they asked for. */
   async copy(trx: Trx, scope: PrivacyScope): Promise<PersonalDataSection[]> {
     const sections: PersonalDataSection[] = [];
     for (const map of this.list()) {
@@ -200,28 +208,36 @@ export class PersonalDataRegistry {
           select jsonb_build_object(${picked}) as row
             from ${sql.table(record.table)} as t
            where t.organization_id = ${scope.organizationId}
-             and (${bound(record.about, scope)})
-           order by t.id
-           limit ${COPY_ROWS}`.execute(trx);
-        if (result.rows.length > 0) {
-          sections.push({ title: record.copy.title, rows: result.rows.map((r) => r.row) });
-        }
+             and (${bound(record.copy.rows ?? record.about, scope)})
+           order by t.id desc
+           limit ${COPY_ROWS + 1}`.execute(trx);
+        if (result.rows.length === 0) continue;
+        const more = result.rows.length > COPY_ROWS;
+        sections.push({
+          title: record.copy.title + (more ? ` (the latest ${COPY_ROWS}, there are more)` : ''),
+          rows: result.rows
+            .slice(0, COPY_ROWS)
+            .reverse()
+            .map((r) => r.row),
+        });
       }
     }
     return sections;
   }
 }
 
-/** A module's SQL with its two placeholders bound. */
+/** A module's SQL with its placeholders bound. */
 function bound(text: string, scope: PrivacyScope) {
-  const parts = text.split(/(\$[12])/);
+  const parts = text.split(/(\$[123])/);
   return sql.join(
     parts.map((part) =>
       part === '$1'
         ? sql`${[...scope.personIds]}::uuid[]`
         : part === '$2'
           ? sql`${[...scope.accountIds]}::uuid[]`
-          : sql.raw(part),
+          : part === '$3'
+            ? sql`${[...scope.askedBy]}::uuid[]`
+            : sql.raw(part),
     ),
     sql.raw(' '),
   );

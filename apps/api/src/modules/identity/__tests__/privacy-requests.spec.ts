@@ -420,4 +420,349 @@ describe('requests to delete or copy data (§4.14)', () => {
     ).rejects.toThrow(/was deleted on request/);
     expect((await get(`/people/${childId}`, manager)).status).toBe(404);
   });
+
+  it('§4.14: whoever asked is named first, also when the child has the older record', async () => {
+    const childId = await createPersonFixture(t, { kind: 'child' });
+    const parentId = await createPersonFixture(t, { kind: 'adult' });
+    await createAccountFixture(t, { personId: parentId });
+    await createRelationshipFixture(t, { actorPersonId: parentId, subjectPersonId: childId });
+    const header = await authHeaderForPerson(t, parentId);
+    const asked = await post('/me/privacy-requests', header, { kind: 'export' });
+    expect(asked.body.people.map((p: { personId: string }) => p.personId)).toEqual([
+      parentId,
+      childId,
+    ]);
+  });
+
+  it('§4.10: the desk that writes a request down is not told what has to be settled first', async () => {
+    const { parentId, childId } = await family();
+    await post('/access-reviews', manager, {
+      subjectPersonId: childId,
+      reason: 'Two adults disagree about who picks the child up',
+      ownerRole: 'general_manager',
+      parties: [],
+    });
+    const written = await post('/privacy-requests', desk, {
+      personId: parentId,
+      kind: 'delete',
+      reason: 'Asked at the desk and showed an identity card',
+    });
+    expect(written.status).toBe(201);
+    expect(written.body).not.toHaveProperty('blockers');
+    expect(JSON.stringify(written.body)).not.toMatch(/review/i);
+    // The person who handles it is told.
+    const detail = await get(`/privacy-requests/${written.body.id}`, manager);
+    expect(detail.body.blockers.map((b: { code: string }) => b.code)).toEqual([
+      'ACCESS_REVIEW_OPEN',
+    ]);
+  });
+
+  it("SPK-IAM-002: a request is written down for the adult who asks, about one child if they say so, never under the child's own record", async () => {
+    const { parentId, childId } = await family();
+    const reason = 'Asked by phone, called back on the number we have';
+    const underTheChild = await post('/privacy-requests', desk, {
+      personId: childId,
+      kind: 'delete',
+      reason,
+    });
+    expect(underTheChild.status).toBe(400);
+    expect(underTheChild.body.details).toMatchObject({ code: 'ASKED_BY_AN_ADULT' });
+    const aboutTheChild = await post('/privacy-requests', desk, {
+      personId: parentId,
+      childPersonId: childId,
+      kind: 'delete',
+      reason,
+    });
+    expect(aboutTheChild.status).toBe(201);
+    expect(aboutTheChild.body).toMatchObject({
+      scope: 'child',
+      requestedBy: { personId: parentId },
+      people: [{ personId: childId }],
+    });
+  });
+
+  it('SPK-IAM-005: a parent whose access is paused gets no copy of the child; whoever handles it is told', async () => {
+    const { header, parentId, childId } = await family();
+    const before = await post('/me/privacy-requests', header, { kind: 'export' });
+    expect(before.body.people).toHaveLength(2);
+    const review = await post('/access-reviews', manager, {
+      subjectPersonId: childId,
+      reason: 'A court order was handed in',
+      ownerRole: 'general_manager',
+      parties: [],
+    });
+    const paused = await post(`/access-reviews/${review.body.id}/decisions`, manager, {
+      kind: 'restrict',
+      actorPersonId: parentId,
+      note: 'Until the order is read',
+      expectedRevision: review.body.revision,
+    });
+    expect(paused.status).toBe(201);
+    expect((await get(`/people/${childId}`, header)).status).toBe(404);
+
+    // A request made before the pause: the copy leaves the child out, and says so to staff.
+    const id = before.body.id as string;
+    const started = await post(`/privacy-requests/${id}/start`, manager, {});
+    expect(started.body.leftOut.map((p: { personId: string }) => p.personId)).toEqual([childId]);
+    const copy = await get(`/privacy-requests/${id}/data`, manager);
+    expect(copy.status).toBe(200);
+    expect(copy.body.people.map((p: { personId: string }) => p.personId)).toEqual([parentId]);
+    const child = await t.db
+      .selectFrom('persons')
+      .select(['given_name', 'family_name'])
+      .where('id', '=', childId)
+      .executeTakeFirstOrThrow();
+    expect(JSON.stringify(copy.body)).not.toContain(`"${child.given_name}"`);
+    // Nothing about the child is offered while it lasts.
+    expect((await get('/me/privacy-requests', header)).body.options.children).toEqual([]);
+    for (const kind of ['export', 'delete']) {
+      const asked = await post('/me/privacy-requests', header, { kind, childPersonId: childId });
+      expect(asked.status).toBe(404);
+    }
+    // Deleting the account would leave the child without anybody: that still has to be settled.
+    const account = await post('/me/privacy-requests', header, { kind: 'delete' });
+    expect(account.body.people.map((p: { personId: string }) => p.personId)).toEqual([parentId]);
+    const detail = await get(`/privacy-requests/${account.body.id}`, manager);
+    expect(detail.body.blockers.map((b: { code: string }) => b.code)).toContain('CHILD_LEFT_ALONE');
+  });
+
+  it("§4.14: deleting one child's record leaves nothing of the child, and leaves the parent's own account and address alone", async () => {
+    const { header, parentId, childId, email } = await family();
+    await t.db
+      .updateTable('persons')
+      .set({ given_name: 'Wrenley', family_name: 'Ostrander' })
+      .where('id', '=', childId)
+      .execute();
+    // The desk typed the parent's own address on the child's record as well.
+    await createContactPointFixture(t, { personId: childId, kind: 'email', value: email });
+    const elsewhere = await post('/people', desk, {
+      kind: 'adult',
+      givenName: 'Robin',
+      familyName: 'Quartermain',
+      reason: `Asked for by ${email}`,
+    });
+    // An invitation about the child whose email has not left yet.
+    const invited = await post('/invitations', header, {
+      recipientContact: { kind: 'email', value: 'helper@example.test' },
+      scope: { type: 'person', personId: childId },
+      relationshipKind: 'caregiver',
+      requestedPermissions: ['collect'],
+    });
+    expect(invited.status).toBe(201);
+    const asked = await post('/me/privacy-requests', header, {
+      kind: 'delete',
+      childPersonId: childId,
+      note: 'Wrenley no longer plays here',
+    });
+    const id = asked.body.id as string;
+    await post(`/privacy-requests/${id}/start`, manager, {});
+    const erased = await post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' });
+    expect(erased.status).toBe(200);
+    expect(erased.body.request.note).toBe('[removed]');
+
+    const request = await t.db
+      .selectFrom('privacy_requests')
+      .select('note')
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(request.note).toBe('[removed]');
+    // The parent still has the address, and what is written about them still says it.
+    expect(
+      await t.db
+        .selectFrom('contact_points')
+        .select('value')
+        .where('person_id', 'in', [parentId, childId])
+        .execute(),
+    ).toEqual([{ value: email }]);
+    const written = await t.db
+      .selectFrom('audit_records')
+      .select('reason')
+      .where('target_id', '=', elsewhere.body.id)
+      .execute();
+    expect(written.map((r) => r.reason)).toContain(`Asked for by ${email}`);
+    // The invitation cannot be used any more, so its email is not sent.
+    const mails = await t.db
+      .selectFrom('identity_code_mails')
+      .select(['purpose', 'status', 'subject', 'body'])
+      .where('reference_id', 'in', [invited.body.id, id])
+      .orderBy('purpose')
+      .execute();
+    expect(mails.map((m) => [m.purpose, m.status])).toEqual([
+      ['person_invitation', 'withdrawn'],
+      ['privacy_request', 'queued'],
+    ]);
+    // What the parent is told is true for them: they can still sign in.
+    const told = mails[1]!;
+    expect(told.body).toContain('Your own account stays');
+    expect(`${told.subject} ${told.body}`).not.toMatch(/no longer sign in|This email address|Wren/);
+    expect((await get('/me/privacy-requests', header)).status).toBe(200);
+  });
+
+  it('§4.7: nothing is attached to a deleted record, whoever asks', async () => {
+    const { header, parentId } = await family();
+    const id = (await post('/me/privacy-requests', header, { kind: 'delete' })).body.id as string;
+    await post(`/privacy-requests/${id}/start`, manager, {});
+    await post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' });
+    const review = await post('/access-reviews', manager, {
+      subjectPersonId: parentId,
+      reason: 'Too late',
+      ownerRole: 'general_manager',
+      parties: [],
+    });
+    expect(review.status).toBe(404);
+    const request = await post('/privacy-requests', desk, {
+      personId: parentId,
+      kind: 'export',
+      reason: 'Asked at the desk',
+    });
+    expect(request.status).toBe(404);
+    // The database refuses it too, whichever command forgets to look.
+    const by = json({ kind: 'system' });
+    await expect(
+      t.db
+        .insertInto('contact_points')
+        .values({
+          id: newId(),
+          organization_id: t.organizationId,
+          person_id: parentId,
+          kind: 'phone',
+          value: '+17025550166',
+        } as never)
+        .execute(),
+    ).rejects.toThrow(/was deleted on request/);
+    const other = await createPersonFixture(t, { kind: 'adult' });
+    for (const [actor, subject] of [
+      [parentId, other],
+      [other, parentId],
+    ] as const) {
+      await expect(
+        t.db
+          .insertInto('relationships')
+          .values({
+            id: newId(),
+            organization_id: t.organizationId,
+            actor_person_id: actor,
+            subject_person_id: subject,
+            kind: 'delegate',
+            effective_from: t.clock.now(),
+            created_by: by,
+          } as never)
+          .execute(),
+      ).rejects.toThrow(/was deleted on request/);
+    }
+  });
+
+  it('§4.14: a copy too long for one page holds the latest records and says that it is not all', async () => {
+    const { header, parentId } = await family();
+    await sql`insert into contact_points (id, organization_id, person_id, kind, value, is_primary)
+      select ('ffffffff-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, ${t.organizationId},
+             ${parentId}, 'email', 'copy-' || i || '@example.test', false
+        from generate_series(1, 2050) i`.execute(t.db);
+    const id = (await post('/me/privacy-requests', header, { kind: 'export' })).body.id as string;
+    await post(`/privacy-requests/${id}/start`, manager, {});
+    const copy = await get(`/privacy-requests/${id}/data`, manager);
+    const contacts = copy.body.sections.find((s: { title: string }) =>
+      s.title.startsWith('Email addresses'),
+    );
+    expect(contacts.title).toBe(
+      'Email addresses and phone numbers (the latest 2000, there are more)',
+    );
+    expect(contacts.rows).toHaveLength(2000);
+    const text = JSON.stringify(contacts.rows);
+    expect(text).toContain('copy-2050@example.test');
+    expect(text).not.toContain('copy-1@example.test');
+  });
+
+  it('SPK-IAM-007: a record merged after the request is copied and deleted with it, and the email still goes out', async () => {
+    const { header, parentId, email } = await family();
+    const survivor = await createPersonFixture(t, { kind: 'adult' });
+    const id = (await post('/me/privacy-requests', header, { kind: 'delete' })).body.id as string;
+    const flagged = await post('/duplicate-candidates', admin, {
+      personAId: parentId,
+      personBId: survivor,
+      reasons: ['desk'],
+    });
+    const merged = await post(`/duplicate-candidates/${flagged.body.id}/merge`, admin, {
+      survivorPersonId: survivor,
+      reason: 'The same person twice',
+    });
+    expect(merged.status).toBe(201);
+    await post(`/privacy-requests/${id}/start`, manager, {});
+    const erased = await post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' });
+    expect(erased.status).toBe(200);
+    expect(erased.body.confirmation).toBe('queued');
+    const mail = await t.db
+      .selectFrom('identity_code_mails')
+      .select('recipient_email')
+      .where('reference_id', '=', id)
+      .execute();
+    expect(mail).toEqual([{ recipient_email: email }]);
+    const people = await t.db
+      .selectFrom('persons')
+      .select('given_name')
+      .where('id', 'in', [parentId, survivor])
+      .execute();
+    expect(people).toEqual([{ given_name: 'Removed' }, { given_name: 'Removed' }]);
+  });
+
+  it('§4.9: what somebody saves while the deletion runs is refused, not left on the deleted record', async () => {
+    for (let round = 0; round < 4; round += 1) {
+      const { header, parentId } = await family();
+      const id = (await post('/me/privacy-requests', header, { kind: 'delete' })).body.id as string;
+      await post(`/privacy-requests/${id}/start`, manager, {});
+      const during = (path: string, as: Header, body: object) =>
+        new Promise<number>((resolve, reject) => {
+          setTimeout(() => {
+            post(path, as, body).then((r) => resolve(r.status), reject);
+          }, round * 25);
+        });
+      const [erased, ...saved] = await Promise.all([
+        post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' }).then((r) => r.status),
+        during(`/people/${parentId}/contact-points`, desk, {
+          kind: 'phone',
+          value: `+1702555017${round}`,
+          reason: 'Called about a change',
+        }),
+        during(`/people/${parentId}/care-notes`, header, {
+          kind: 'allergy',
+          body: 'Written while the deletion ran',
+        }),
+        during('/households', header, { name: 'Written while the deletion ran' }),
+        during('/invitations', manager, {
+          recipientContact: { kind: 'email', value: 'late@example.test' },
+          scope: { type: 'person', personId: parentId },
+          relationshipKind: 'delegate',
+          requestedPermissions: ['view'],
+        }),
+      ]);
+      expect(erased).toBe(200);
+      // Saved first and then deleted with the rest, or refused.
+      for (const status of saved) expect([201, 401, 404, 409]).toContain(status);
+      const left = {
+        contacts: await t.db
+          .selectFrom('contact_points')
+          .select('value')
+          .where('person_id', '=', parentId)
+          .execute(),
+        notes: await t.db
+          .selectFrom('person_care_notes')
+          .select('body')
+          .where('person_id', '=', parentId)
+          .where('body', 'like', '%while the deletion%')
+          .execute(),
+        households: await t.db
+          .selectFrom('household_memberships')
+          .select('id')
+          .where('person_id', '=', parentId)
+          .execute(),
+        invitations: await t.db
+          .selectFrom('invitations')
+          .select('id')
+          .where('scope_person_id', '=', parentId)
+          .where('status', '=', 'pending')
+          .execute(),
+      };
+      expect(left).toEqual({ contacts: [], notes: [], households: [], invitations: [] });
+    }
+  });
 });

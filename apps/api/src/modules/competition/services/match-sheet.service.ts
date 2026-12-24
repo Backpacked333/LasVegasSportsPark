@@ -85,7 +85,7 @@ export class MatchSheetService {
       for (const [index, member] of members.entries()) {
         const person = await this.people.loadPerson(db, organizationId, member.personId);
         const displayName = !person
-          ? 'Unknown person'
+          ? 'Removed person'
           : others
             ? nameForOthers(person)
             : `${person.given_name} ${person.family_name}`.trim();

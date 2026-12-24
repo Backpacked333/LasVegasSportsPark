@@ -44,12 +44,13 @@ import { IdentityActions } from '../identity.actions';
 import { IdentityEvents } from '../identity.events';
 import { PrivacyRequestMachine, type PrivacyRequestEvent } from '../identity.machines';
 import { IdentitySettings, type IdentitySettingsValue } from '../identity.settings';
-import { displayNamesOf, iso, isoOrNull } from '../identity.shared';
+import { displayNamesOf, iso, isoOrNull, lockPersonsForShare } from '../identity.shared';
 import { resolveTodayItems } from '../today-items';
 import { privacyRequestFinishedText } from './code-mail-drafts';
 import { CodeMailsService } from './code-mails.service';
 import { childrenOf, guardiansOf } from './guardians';
 import { PeopleService } from './people.service';
+import { RelationshipAuthority } from './relationship-authority.service';
 
 export type PrivacyRequestRow = Selectable<PrivacyRequestsTable>;
 
@@ -82,6 +83,7 @@ export class PrivacyRequestsService {
     private readonly exceptions: OperationalExceptions,
     private readonly personalData: PersonalDataRegistry,
     private readonly people: PeopleService,
+    private readonly authority: RelationshipAuthority,
     private readonly codeMails: CodeMailsService,
   ) {}
 
@@ -179,7 +181,7 @@ export class PrivacyRequestsService {
     personId: string | null,
   ): Promise<PrivacyOptions> {
     const now = this.clock.now();
-    const children = personId ? await childrenOf(db, organizationId, personId, now) : [];
+    const children = personId ? await this.childrenSeenBy(organizationId, personId, now) : [];
     const guardians = await guardiansOf(db, organizationId, children, now);
     const names = await displayNamesOf(db, organizationId, children);
     return {
@@ -236,8 +238,7 @@ export class PrivacyRequestsService {
     );
     return {
       items: page.map((row, i) => {
-        const { note: _note, answer: _answer, ...view } = views[i] as PrivacyRequest;
-        return { ...view, source: row.source, requestedBy: this.line(row, askers) };
+        return this.summary(row, views[i] as PrivacyRequest, askers);
       }),
       nextCursor:
         found.length > query.limit && last
@@ -257,12 +258,16 @@ export class PrivacyRequestsService {
     });
   }
 
-  /** POST /v1/privacy-requests: somebody asked at the desk, by phone or by email. */
+  /**
+   * POST /v1/privacy-requests: somebody asked at the desk, by phone or by email. Whoever writes it
+   * down is not told what has to be settled first: an open access review or a debt is for the
+   * person who handles it (§4.10).
+   */
   async record(
     principal: Principal,
     input: RecordPrivacyRequestInput,
     correlationId: string | null,
-  ): Promise<PrivacyRequestDetail> {
+  ): Promise<PrivacyRequestSummary> {
     const organizationId = this.organizationOf(principal);
     await this.authorization.require(principal, IdentityActions.recordPrivacyRequest, {
       type: 'person',
@@ -272,15 +277,22 @@ export class PrivacyRequestsService {
       protected: true,
     });
     return this.uow.run(async ({ trx }) => {
+      await lockPersonsForShare(trx, organizationId, [input.personId]);
       const person = await trx
         .selectFrom('persons')
-        .select(['id', 'status'])
+        .select(['id', 'kind', 'status', 'erased_at'])
         .where('organization_id', '=', organizationId)
         .where('id', '=', input.personId)
         .executeTakeFirst();
-      if (!person) throw errors.protectedNotFound('person');
+      if (!person || person.erased_at !== null) throw errors.protectedNotFound('person');
       if (person.status === 'merged') {
         throw errors.invalidTransition('Person', person.status, 'ask_privacy_request');
+      }
+      if (person.kind !== 'adult') {
+        throw errors.validation(
+          "Open the parent's or guardian's record and write the request down there, about this child.",
+          { code: 'ASKED_BY_AN_ADULT' },
+        );
       }
       const account = await trx
         .selectFrom('accounts')
@@ -304,7 +316,8 @@ export class PrivacyRequestsService {
         },
         correlationId,
       );
-      return this.detail(trx, principal, row);
+      const names = await displayNamesOf(trx, organizationId, [input.personId]);
+      return this.summary(row, await this.view(trx, row), names);
     });
   }
 
@@ -426,9 +439,10 @@ export class PrivacyRequestsService {
           code: 'PRIVACY_REQUEST_NOT_IN_PROGRESS',
         });
       }
-      const scope = await this.scopeOf(trx, principal, row);
+      const leftOut = await this.leftOutOf(trx, row);
+      const scope = await this.scopeOf(trx, principal, row, leftOut);
       const sections = await this.personalData.copy(trx, scope);
-      const [view] = await this.views(trx, organizationId, [row]);
+      const view = await this.view(trx, row);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -439,13 +453,14 @@ export class PrivacyRequestsService {
         details: {
           operation: 'copy',
           personIds: scope.personIds,
+          ...(leftOut.length > 0 ? { leftOutPersonIds: leftOut } : {}),
           rows: Object.fromEntries(sections.map((s) => [s.title, s.rows.length])),
         },
       });
       return {
         requestId: row.id,
         producedAt: iso(this.clock.now()),
-        people: view?.people ?? [],
+        people: view.people.filter((p) => !leftOut.includes(p.personId)),
         sections,
       };
     });
@@ -461,12 +476,53 @@ export class PrivacyRequestsService {
     return row;
   }
 
+  /**
+   * SPK-IAM-003, SPK-IAM-005: the children in a request for a copy whom the person who asked may not
+   * see now, because a review paused their access or it has ended since. Their data is not handed out.
+   */
+  private async leftOutOf(trx: Trx, row: PrivacyRequestRow): Promise<string[]> {
+    const asker = row.requested_by_person_id;
+    if (row.kind !== 'export' || !asker) return [];
+    const organizationId = row.organization_id;
+    const actor = await this.people.resolveCanonicalPersonId(organizationId, asker, trx);
+    const left: string[] = [];
+    for (const id of (await this.subjectsOf(trx, organizationId, [row.id])).get(row.id) ?? []) {
+      const subject = await this.people.resolveCanonicalPersonId(organizationId, id, trx);
+      if (subject === actor) continue;
+      const seen = await this.authority.hasPermission(organizationId, actor, subject, 'view', trx);
+      if (!seen) left.push(id);
+    }
+    return left;
+  }
+
+  /** The children this person looks after and may see: nothing is said about one they may not. */
+  private async childrenSeenBy(
+    organizationId: string,
+    personId: string,
+    now: Date,
+    trx?: Trx,
+  ): Promise<string[]> {
+    const seen: string[] = [];
+    for (const id of await childrenOf(trx ?? this.db, organizationId, personId, now)) {
+      if (await this.authority.hasPermission(organizationId, personId, id, 'view', trx)) {
+        seen.push(id);
+      }
+    }
+    return seen;
+  }
+
   /** Every record that is one of the people asked about, and their sign-ins. */
-  async scopeOf(trx: Trx, principal: Principal, row: PrivacyRequestRow): Promise<PrivacyScope> {
+  async scopeOf(
+    trx: Trx,
+    principal: Principal,
+    row: PrivacyRequestRow,
+    without: readonly string[] = [],
+  ): Promise<PrivacyScope> {
     const organizationId = row.organization_id;
     const subjects = await this.subjectsOf(trx, organizationId, [row.id]);
     const personIds = new Set<string>();
     for (const personId of subjects.get(row.id) ?? []) {
+      if (without.includes(personId)) continue;
       for (const id of await this.people.personIdsResolvingTo(organizationId, personId, trx)) {
         personIds.add(id);
       }
@@ -489,6 +545,9 @@ export class PrivacyRequestsService {
     }
     return {
       organizationId,
+      askedBy: row.requested_by_person_id
+        ? await this.people.personIdsResolvingTo(organizationId, row.requested_by_person_id, trx)
+        : [],
       personIds: [...personIds].sort(),
       accountIds: [...accountIds].sort(),
       at: this.clock.now(),
@@ -645,6 +704,9 @@ export class PrivacyRequestsService {
     const blockers = open
       ? await this.blockers(trx, row, await this.scopeOf(trx, principal, row))
       : [];
+    const leftOut = PrivacyRequestMachine.isTerminal(row.status)
+      ? []
+      : await this.leftOutOf(trx, row);
     const names = await displayNamesOf(trx, organizationId, [
       ...blockers.flatMap((b) => (b.personId ? [b.personId] : [])),
       ...(row.requested_by_person_id ? [row.requested_by_person_id] : []),
@@ -661,16 +723,20 @@ export class PrivacyRequestsService {
         text: b.text,
         person: b.personId ? { personId: b.personId, name: names.get(b.personId) ?? '' } : null,
       })),
+      leftOut: view.people.filter((p) => leftOut.includes(p.personId)),
     };
   }
 
   /** The address the person reads: their primary email, a verified one first. */
   async emailOf(trx: Trx, organizationId: string, personId: string): Promise<string | null> {
+    // A merge after the request moved the address to the surviving record.
+    const ids = await this.people.personIdsResolvingTo(organizationId, personId, trx);
+    if (ids.length === 0) return null;
     const row = await trx
       .selectFrom('contact_points')
       .select('value')
       .where('organization_id', '=', organizationId)
-      .where('person_id', '=', personId)
+      .where('person_id', 'in', ids)
       .where('kind', '=', 'email')
       .orderBy(sql`verified_at is null`)
       .orderBy('is_primary', 'desc')
@@ -778,9 +844,9 @@ export class PrivacyRequestsService {
   }
 
   /**
-   * Who a request covers. One child: the person asking must be a parent or guardian of the child,
-   * and for a deletion the only one. The whole account: the person, and the children only they look
-   * after (a copy covers every child they look after).
+   * Who a request covers. One child: the person asking must be a parent or guardian of the child
+   * and may see the child now, and for a deletion they must be the only one. The whole account: the
+   * person, and the children only they look after (a copy covers every child they look after).
    */
   private async subjectsFor(
     trx: Trx,
@@ -796,7 +862,13 @@ export class PrivacyRequestsService {
     if (childPersonId) {
       const guardians = await guardiansOf(trx, organizationId, [childPersonId], now);
       const who = guardians.get(childPersonId) ?? [];
-      if (!personId || !who.includes(personId)) throw errors.protectedNotFound('person');
+      if (
+        !personId ||
+        !who.includes(personId) ||
+        !(await this.authority.hasPermission(organizationId, personId, childPersonId, 'view', trx))
+      ) {
+        throw errors.protectedNotFound('person');
+      }
       if (kind === 'delete' && who.length > 1) {
         throw errors.resourceConflict(
           'Another parent or guardian also looks after this child. The front desk settles this with both of you.',
@@ -806,7 +878,7 @@ export class PrivacyRequestsService {
       return [childPersonId];
     }
     if (!personId) return [];
-    const children = await childrenOf(trx, organizationId, personId, now);
+    const children = await this.childrenSeenBy(organizationId, personId, now, trx);
     if (kind === 'export') return [personId, ...children];
     const guardians = await guardiansOf(trx, organizationId, children, now);
     return [personId, ...children.filter((id) => guardians.get(id)?.length === 1)];
@@ -906,10 +978,13 @@ export class PrivacyRequestsService {
       kind: row.kind,
       scope: row.scope,
       status: row.status,
-      people: (subjects.get(row.id) ?? []).map((personId) => ({
-        personId,
-        name: names.get(personId) ?? '',
-      })),
+      // Whoever asked first, then the children.
+      people: [...(subjects.get(row.id) ?? [])]
+        .sort(
+          (a, b) =>
+            Number(b === row.requested_by_person_id) - Number(a === row.requested_by_person_id),
+        )
+        .map((personId) => ({ personId, name: names.get(personId) ?? '' })),
       note: row.note,
       requestedAt: iso(row.requested_at),
       dueAt: iso(row.due_at),
@@ -921,6 +996,15 @@ export class PrivacyRequestsService {
 
   private async view(db: Db | Trx, row: PrivacyRequestRow): Promise<PrivacyRequest> {
     return (await this.views(db, row.organization_id, [row]))[0] as PrivacyRequest;
+  }
+
+  private summary(
+    row: PrivacyRequestRow,
+    request: PrivacyRequest,
+    names: ReadonlyMap<string, string>,
+  ): PrivacyRequestSummary {
+    const { note: _note, answer: _answer, ...view } = request;
+    return { ...view, source: row.source, requestedBy: this.line(row, names) };
   }
 
   private line(row: PrivacyRequestRow, names: ReadonlyMap<string, string>) {

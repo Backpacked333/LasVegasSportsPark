@@ -120,8 +120,13 @@ export const identityPersonalData: PersonalDataMap = {
     },
     {
       table: 'privacy_requests',
-      about: `t.requested_by_person_id = any ($1) or t.requested_by_account_id = any ($2)`,
+      // A request about one child is made by the parent and names the child only here.
+      about: `t.requested_by_person_id = any ($1) or t.requested_by_account_id = any ($2)
+        or exists (select 1 from privacy_request_subjects s
+          where s.organization_id = t.organization_id and s.request_id = t.id
+            and s.person_id = any ($1))`,
       erase: ['note'],
+      redact: ['answer'],
     },
   ],
 };

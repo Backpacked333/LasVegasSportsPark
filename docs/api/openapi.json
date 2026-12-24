@@ -52350,6 +52350,25 @@
                     "person"
                   ]
                 }
+              },
+              "leftOut": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "personId",
+                    "name"
+                  ]
+                }
               }
             },
             "required": [
@@ -52358,7 +52377,8 @@
               "startedAt",
               "paymentsKeptUntil",
               "formsKeptUntil",
-              "blockers"
+              "blockers",
+              "leftOut"
             ]
           }
         ]
@@ -125069,7 +125089,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                  "$ref": "#/components/schemas/PrivacyRequestSummary"
                 }
               }
             }

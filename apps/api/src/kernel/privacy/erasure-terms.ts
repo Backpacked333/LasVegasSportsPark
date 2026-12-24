@@ -4,7 +4,8 @@
  *
  * Two strengths. A full name or a contact detail identifies the person wherever it stands, so it
  * is removed from every text a module declares. A first or last name on its own is somebody else's
- * name too, so it is removed only from rows known to be about the person.
+ * name too, and so is an address or a number that a person who stays also has (a parent's own, typed
+ * on the child's record): those are removed only from rows known to be about the person.
  */
 export interface ErasedName {
   givenName: string;
@@ -22,10 +23,13 @@ export interface ErasureTerms {
     familyJson: string;
     born: string | null;
   }[];
+  /** Contact details nobody else has. */
   contacts: string[];
+  /** Those, and the ones somebody who stays has too. */
+  looseContacts: string[];
   /** Finds a text that may hold a full name or a contact detail. */
   search: string;
-  /** The same, or a first or last name on its own. */
+  /** The same, or a first or last name on its own, or a contact detail others have too. */
   looseSearch: string;
 }
 
@@ -43,7 +47,7 @@ function phonePattern(value: string): string | null {
 
 export function erasureTerms(
   people: readonly ErasedName[],
-  contacts: readonly { kind: 'email' | 'phone'; value: string }[],
+  contacts: readonly { kind: 'email' | 'phone'; value: string; shared?: boolean }[],
 ): ErasureTerms {
   const names = [
     ...new Map(
@@ -68,9 +72,9 @@ export function erasureTerms(
       born: p.born,
     };
   });
-  const patterns = [
+  const patternsOf = (some: typeof contacts) => [
     ...new Set(
-      contacts.flatMap((c) => {
+      some.flatMap((c) => {
         if (c.value.trim() === '') return [];
         if (c.kind === 'email') {
           return [`(?<![\\w.+\\-])${escapeRegex(c.value.trim().toLowerCase())}(?![\\w\\-])`];
@@ -80,16 +84,20 @@ export function erasureTerms(
       }),
     ),
   ];
-  const any = (extra: string[]) =>
-    [...patterns, ...names.flatMap((n) => [n.full, escapeRegex(n.givenJson)]), ...extra]
+  const patterns = patternsOf(contacts.filter((c) => !c.shared));
+  const loosePatterns = patternsOf(contacts);
+  const any = (some: string[], extra: string[]) =>
+    [...some, ...names.flatMap((n) => [n.full, escapeRegex(n.givenJson)]), ...extra]
       .map((p) => `(?:${p})`)
       // With nobody and nothing to look for, a pattern no text matches.
       .join('|') || '(?!)';
   return {
     names,
     contacts: patterns,
-    search: any([]),
+    looseContacts: loosePatterns,
+    search: any(patterns, []),
     looseSearch: any(
+      loosePatterns,
       names.flatMap((n) => [n.given, n.family, ...(n.born ? [escapeRegex(n.born)] : [])]),
     ),
   };

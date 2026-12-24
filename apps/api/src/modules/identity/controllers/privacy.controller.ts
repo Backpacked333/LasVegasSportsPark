@@ -112,7 +112,7 @@ export class PrivacyRequestsController {
     @CurrentPrincipal() principal: Principal,
     @ZodBody(RecordPrivacyRequestBody) body: z.infer<typeof RecordPrivacyRequestBody>,
     @CorrelationId() correlationId: string | null,
-  ): Promise<PrivacyRequestDetail> {
+  ): Promise<PrivacyRequestSummary> {
     return this.requests.record(principal, body, correlationId);
   }
 

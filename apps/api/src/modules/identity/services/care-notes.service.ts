@@ -29,6 +29,7 @@ import {
 import { CARE_NOTE_STAFF, IdentityActions } from '../identity.actions';
 import { IdentityEvents } from '../identity.events';
 import { CareNoteMachine } from '../identity.machines';
+import { lockPersonsForShare } from '../identity.shared';
 import { PeopleService } from './people.service';
 
 type CareNoteRow = Selectable<PersonCareNotesTable>;
@@ -146,6 +147,8 @@ export class CareNotesService {
       protected: true,
     });
     return this.uow.run(async ({ trx }) => {
+      // §4.9: a merge or a deletion of this record that is running finishes first.
+      await lockPersonsForShare(trx, organizationId, [personId]);
       const person = await this.people.findPerson(organizationId, personId, trx);
       if (!person) throw errors.protectedNotFound('person');
       if (person.status !== 'active') {

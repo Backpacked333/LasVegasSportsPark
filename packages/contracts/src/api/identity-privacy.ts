@@ -171,11 +171,16 @@ export const PrivacyRequestDetailSchema = PrivacyRequestSchema.extend({
   blockers: z.array(
     z.object({ code: z.string(), text: z.string(), person: PersonLine.nullable() }),
   ),
+  /**
+   * For an open request for a copy: the children whose data is not in it, because the person who
+   * asked may not see them now (their access was paused by a review, or has ended).
+   */
+  leftOut: z.array(PersonLine),
 }).openapi('PrivacyRequestDetail');
 export type PrivacyRequestDetail = z.infer<typeof PrivacyRequestDetailSchema>;
 
 export const RecordPrivacyRequestBody = AskPrivacyRequestBody.extend({
-  /** Who asked, at the desk, by phone or by email. */
+  /** The adult who asked, at the desk, by phone or by email. */
   personId: z.uuid(),
   /** How they asked and how staff knew it was them. */
   reason: Reason,
@@ -330,7 +335,7 @@ register({
   summary: 'Record a request that somebody made at the desk, by phone or by email',
   requirements: '§4.14',
   body: RecordPrivacyRequestBody,
-  response: PrivacyRequestDetailSchema,
+  response: PrivacyRequestSummarySchema,
   idempotent: true,
 });
 register({

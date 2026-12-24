@@ -49,6 +49,8 @@ export const communicationsPersonalData: PersonalDataMap = {
       copy: {
         title: 'Notices sent',
         columns: { sentAt: 't.dispatched_at', title: 't.title', body: 't.body' },
+        // Whatever was sent to them, also when others got it too; nothing that was never sent.
+        rows: `t.dispatched_at is not null and ${TOLD}`,
       },
     },
     {
@@ -77,6 +79,12 @@ export const communicationsPersonalData: PersonalDataMap = {
           sentByThem: 't.author_person_id = any ($1)',
           body: 't.body',
         },
+        // Only their own conversations: another parent of the same child writes in confidence.
+        rows: `t.author_person_id = any ($1)
+          or exists (select 1 from message_threads m
+            where m.organization_id = t.organization_id and m.id = t.thread_id
+              and (m.customer_person_id = any ($1)
+                or (m.customer_person_id = any ($3) and m.subject_person_id = any ($1))))`,
       },
     },
     {

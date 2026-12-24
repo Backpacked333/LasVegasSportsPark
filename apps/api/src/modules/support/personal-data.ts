@@ -23,6 +23,10 @@ export const supportPersonalData: PersonalDataMap = {
           description: 't.description',
           status: 't.status',
         },
+        // Their own questions, as the app shows them; not another adult's, and not the cases staff
+        // open for themselves.
+        rows: `t.opened_via = 'customer' and (t.opened_by_person_id = any ($1)
+          or (t.opened_by_person_id = any ($3) and t.subject_person_id = any ($1)))`,
       },
     },
     {
@@ -43,18 +47,27 @@ export const supportPersonalData: PersonalDataMap = {
     { table: 'timeline_references', about: `t.person_id = any ($1)`, erase: ['summary'] },
   ],
   blockers: async (trx, scope) => {
+    const people = [...scope.personIds];
+    // Also a question they asked about somebody who stays: its words go with the person.
     const open = await trx
       .selectFrom('cases')
-      .select('subject_person_id')
+      .select(['subject_person_id', 'opened_by_person_id'])
       .distinct()
       .where('organization_id', '=', scope.organizationId)
-      .where('subject_person_id', 'in', [...scope.personIds])
+      .where((eb) =>
+        eb.or([eb('subject_person_id', 'in', people), eb('opened_by_person_id', 'in', people)]),
+      )
       .where('status', 'in', ['open', 'waiting_customer', 'waiting_internal'])
       .execute();
-    return open.map((r) => ({
+    const about = open.map((r) =>
+      r.subject_person_id && people.includes(r.subject_person_id)
+        ? r.subject_person_id
+        : r.opened_by_person_id,
+    );
+    return [...new Set(about)].map((personId) => ({
       code: 'CASE_OPEN',
       text: 'A support case is still open. Resolve it first.',
-      personId: r.subject_person_id,
+      personId,
     }));
   },
 };

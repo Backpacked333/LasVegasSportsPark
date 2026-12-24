@@ -48392,7 +48392,7 @@ export type paths = {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PrivacyRequestDetail"];
+                        "application/json": components["schemas"]["PrivacyRequestSummary"];
                     };
                 };
                 /** @description Validation failed */
@@ -76482,6 +76482,11 @@ export type components = {
             }[];
             /** Format: date */
             formsKeptUntil: string | null;
+            leftOut: {
+                name: string;
+                /** Format: uuid */
+                personId: string;
+            }[];
             /** Format: date */
             paymentsKeptUntil: string | null;
             requestedBy: {

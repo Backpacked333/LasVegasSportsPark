@@ -254,13 +254,27 @@ export class PrivacyErasureService {
         contacts.push({ kind: contact.kind, value: contact.value });
       }
     }
+    // An address the desk also typed on a child's record is still the parent's: somebody who stays
+    // keeps it wherever a text is not about the people being erased.
+    const values = contacts.map((c) => c.value);
+    const stay =
+      values.length === 0
+        ? []
+        : await trx
+            .selectFrom('contact_points')
+            .select(['kind', 'value'])
+            .where('organization_id', '=', scope.organizationId)
+            .where('person_id', 'not in', ids)
+            .where('value', 'in', values)
+            .execute();
+    const theirs = new Set(stay.map((c) => `${c.kind}:${c.value}`));
     return erasureTerms(
       people.map((p) => ({
         givenName: p.given_name,
         familyName: p.family_name,
         dateOfBirth: p.date_of_birth,
       })),
-      contacts,
+      contacts.map((c) => ({ ...c, shared: theirs.has(`${c.kind}:${c.value}`) })),
     );
   }
 
@@ -349,8 +363,9 @@ export class PrivacyErasureService {
       .where('status', '<>', 'ended')
       .where((eb) => eb.or([eb('actor_person_id', 'in', ids), eb('subject_person_id', 'in', ids)]))
       .execute();
-    // An invitation or claim about them, from them or to them can no longer be used.
-    await trx
+    // An invitation or claim about them, from them or to them can no longer be used, and its email,
+    // if it still waits, is not sent.
+    const invitations = await trx
       .updateTable('invitations')
       .set((eb) => ({
         status: 'revoked',
@@ -368,8 +383,9 @@ export class PrivacyErasureService {
           eb('scope_person_id', 'in', ids),
         ]),
       )
+      .returning('id')
       .execute();
-    await trx
+    const claims = await trx
       .updateTable('claims')
       .set((eb) => ({
         status: 'revoked',
@@ -381,7 +397,14 @@ export class PrivacyErasureService {
       .where('organization_id', '=', scope.organizationId)
       .where('status', '=', 'pending')
       .where('subject_person_id', 'in', ids)
+      .returning('id')
       .execute();
+    for (const { id } of invitations) {
+      await this.codeMails.withdraw(trx, scope.organizationId, 'person_invitation', id);
+    }
+    for (const { id } of claims) {
+      await this.codeMails.withdraw(trx, scope.organizationId, 'claim', id);
+    }
   }
 
   private async retireCareNotes(trx: Trx, scope: PrivacyScope): Promise<void> {
@@ -509,6 +532,7 @@ export class PrivacyErasureService {
           organizationName,
           outcome: {
             kind: 'deleted',
+            who: request.scope,
             paymentsKeptUntil: inWords(keep.payments_kept_until),
             formsKeptUntil: inWords(keep.forms_kept_until),
           },

@@ -101,11 +101,11 @@ export class AccessReviewsService {
       await lockPersonsForShare(trx, organizationId, [input.subjectPersonId]);
       const subject = await trx
         .selectFrom('persons')
-        .select('id')
+        .select(['id', 'erased_at'])
         .where('organization_id', '=', organizationId)
         .where('id', '=', input.subjectPersonId)
         .executeTakeFirst();
-      if (!subject) throw errors.protectedNotFound('person');
+      if (!subject || subject.erased_at !== null) throw errors.protectedNotFound('person');
       // §4.10: the target is the person, so a denial reads exactly like a missing person.
       await this.authorization.require(principal, IdentityActions.openAccessReview, {
         type: 'person',

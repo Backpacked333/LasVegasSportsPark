@@ -55,6 +55,7 @@ import {
   displayNameOf,
   escapeLike,
   isUuid,
+  lockPersonsForShare,
   maskContactValue,
   normalizeContactValue,
   personColumns,
@@ -753,6 +754,8 @@ export class PeopleService implements PersonDirectoryPort {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
     return runInTransaction(this.uow, async ({ trx }) => {
+      // §4.9: a merge or a deletion of this record that is running finishes first.
+      await lockPersonsForShare(trx, organizationId, [personId]);
       const person = await this.loadPerson(trx, organizationId, personId);
       if (!person) throw errors.protectedNotFound('person');
       await this.authorization.require(principal, IdentityActions.addContactPoint, {

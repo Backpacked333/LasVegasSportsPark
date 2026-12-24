@@ -123,6 +123,11 @@ export const enrollmentPersonalData: PersonalDataMap = {
       copy: {
         title: 'Coaching notes',
         columns: { date: 't.observed_on', skill: 't.skill_area_key', comments: 't.comments' },
+        // SPK-YOUTH-005: a family reads feedback once it was reviewed and shared, and the
+        // correction instead of what it corrected.
+        rows: `t.participant_person_id = any ($1) and t.status = 'published'
+          and not exists (select 1 from assessments c where c.organization_id = t.organization_id
+            and c.corrects_assessment_id = t.id and c.status = 'published')`,
       },
     },
     {
