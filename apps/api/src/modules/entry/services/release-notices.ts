@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import { FacilityDirectory, type Trx } from '../../../kernel';
 import { NotificationsService } from '../../communications';
 import {
+  AccessReviewsService,
   AUTHORITY_LOOKUP_PORT,
   PERSON_DIRECTORY_PORT,
   type AuthorityLookupPort,
@@ -22,8 +23,9 @@ type ReleaseRecorded = EventPayload<typeof EntryEvents.releaseRecorded>;
  *
  * Entry composes its own notice (communications does not import entry), in the event's transaction
  * and once per release whatever the replays. Recipients are re-checked before dispatch
- * (`protected`). Who collected the child is named only when every adult told may register the child
- * (their guardians); otherwise the notice says that an adult from the pickup list did.
+ * (`protected`). Who collected the child is named only when every adult told may register and collect
+ * the child (their guardians) and nobody disputes who may (SPK-IAM-005, no open review); otherwise
+ * the notice says that an adult from the pickup list did.
  */
 @Injectable()
 export class ReleaseNotices {
@@ -32,6 +34,7 @@ export class ReleaseNotices {
     private readonly facilities: FacilityDirectory,
     @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
     @Inject(AUTHORITY_LOOKUP_PORT) private readonly authority: AuthorityLookupPort,
+    private readonly reviews: AccessReviewsService,
   ) {}
 
   async onReleaseRecorded(trx: Trx, event: DomainEvent<ReleaseRecorded>): Promise<void> {
@@ -66,7 +69,9 @@ export class ReleaseNotices {
       ? names.get(release.collector_person_id)?.displayName
       : undefined;
     const by =
-      collector && (await this.onlyGuardiansAreTold(trx, organizationId, child))
+      collector &&
+      !(await this.reviews.openReviewOn(organizationId, child, trx)) &&
+      (await this.onlyGuardiansAreTold(trx, organizationId, child))
         ? collector
         : 'an adult from the pickup list';
     const at = new Intl.DateTimeFormat('en-US', {
@@ -104,21 +109,17 @@ export class ReleaseNotices {
     }
   }
 
-  /** Whether every adult who receives this child's messages may also register the child. */
+  /** Whether every adult who receives this child's messages may also register and collect them. */
   private async onlyGuardiansAreTold(
     trx: Trx,
     organizationId: string,
     child: string,
   ): Promise<boolean> {
-    const told = await this.authority.actorsWithPermission(
-      organizationId,
-      child,
-      'receive_messages',
-      trx,
-    );
-    const guardians = new Set(
-      await this.authority.actorsWithPermission(organizationId, child, 'register', trx),
-    );
-    return told.every((personId) => guardians.has(personId));
+    const holders = (permission: 'receive_messages' | 'register' | 'collect') =>
+      this.authority.actorsWithPermission(organizationId, child, permission, trx);
+    const told = await holders('receive_messages');
+    const register = new Set(await holders('register'));
+    const collect = new Set(await holders('collect'));
+    return told.every((personId) => register.has(personId) && collect.has(personId));
   }
 }

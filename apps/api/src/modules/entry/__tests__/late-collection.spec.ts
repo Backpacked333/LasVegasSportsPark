@@ -47,6 +47,8 @@ describe('a child nobody collected (SPK-ENTRY-007)', () => {
   });
 
   beforeEach(async () => {
+    // Off and on again: the check is on since long before the day of the test.
+    await setCapability(t.db, t.organizationId, 'supervised_pickup', false);
     await setCapability(t.db, t.organizationId, 'supervised_pickup', true);
     await t.db
       .updateTable('facilities')
@@ -84,12 +86,13 @@ describe('a child nobody collected (SPK-ENTRY-007)', () => {
     expect(res.body.status, JSON.stringify(res.body.issues)).toBe('admitted');
     return res.body as { id: string; revision: number };
   };
-  const release = (collector: Actor) =>
+  const release = (collector: Actor, extra: object = {}) =>
     post(t, '/v1/releases', desk, {
       facilityId: t.facilityId,
       childPersonId: child,
       collector: { personId: collector.personId },
       identityCheck: 'photo_id',
+      ...extra,
     });
   const runJob = async () => {
     const [summary] = await t.runPeriodicJobs([CHILDREN_STILL_ON_SITE_JOB]);
@@ -212,6 +215,49 @@ describe('a child nobody collected (SPK-ENTRY-007)', () => {
     expect(await itemsOf(visit.id)).toEqual([]);
   });
 
+  it('DEC-075: turning the pickup check on raises nobody who arrived before it, and everybody after', async () => {
+    await setCapability(t.db, t.organizationId, 'supervised_pickup', false);
+    const before = await arrive();
+    await checkIn(p);
+    // Nobody recorded departures while the check was off, so these visits are still open.
+    t.clock.set(at(TODAY, '11:50'));
+    await setCapability(t.db, t.organizationId, 'supervised_pickup', true, t.clock.now());
+    expect(await runJob()).toBe(0);
+    expect(await itemsOf(before.id)).toEqual([]);
+
+    child = await createPersonFixture(t, { kind: 'child', givenName: 'Ben' });
+    await enroll(t, later, child, mother.personId);
+    const after = await arrive();
+    await checkIn(later);
+    t.clock.set(at(TODAY, '13:15'));
+    expect(await runJob()).toBe(1);
+    expect(await itemsOf(after.id)).toHaveLength(1);
+  });
+
+  it('SPK-ENTRY-007: a child released without closing the arrival is not "still on site"', async () => {
+    const visit = await arrive();
+    await checkIn(p);
+    t.clock.set(at(TODAY, '11:05'));
+    const released = await release(mother, { recordDeparture: false });
+    expect(released.body, JSON.stringify(released.body)).toMatchObject({
+      release: { outcome: 'released' },
+      departure: null,
+    });
+    t.clock.set(at(TODAY, '11:30'));
+    await runJob();
+    expect(await itemsOf(visit.id)).toEqual([]);
+  });
+
+  it('SPK-ENTRY-007: such a release closes an item that was already open', async () => {
+    const visit = await arrive();
+    await checkIn(p);
+    t.clock.set(at(TODAY, '11:30'));
+    await runJob();
+    expect((await itemsOf(visit.id)).map((e) => e.status)).toEqual(['open']);
+    expect((await release(mother, { recordDeparture: false })).status).toBe(201);
+    expect((await itemsOf(visit.id)).map((e) => e.status)).toEqual(['resolved']);
+  });
+
   describe('the family hears about the pickup (SPK-COMMS-002)', () => {
     const noticesOf = async (releaseId: string) =>
       t.db
@@ -290,6 +336,50 @@ describe('a child nobody collected (SPK-ENTRY-007)', () => {
       await drainOutbox(t);
       const [notice] = await noticesOf(released.body.release.id);
       expect(notice?.body).toContain('by an adult from the pickup list.');
+      expect(notice?.body).not.toContain('Mia');
+    });
+
+    it('SPK-IAM-005, §4.14: in a dispute the message says the child was collected, never by whom', async () => {
+      const father = await adultCustomer(t, { givenName: 'Fred' });
+      await createRelationshipFixture(t, {
+        actorPersonId: father.personId,
+        subjectPersonId: child,
+        permissions: ['view', 'collect', 'register', 'receive_messages'],
+      });
+      await arrive();
+      const review = await post(t, '/v1/access-reviews', desk, {
+        subjectPersonId: child,
+        reason: 'An order was shown at the desk',
+        ownerRole: 'general_manager',
+        parties: [],
+        evidence: [],
+      });
+      expect(review.status, JSON.stringify(review.body)).toBe(201);
+      const held = await post(t, `/v1/access-reviews/${review.body.id}/pickup-hold`, desk, {
+        personIds: [father.personId],
+        reason: 'An order was shown at the desk',
+      });
+      expect(held.status, JSON.stringify(held.body)).toBe(200);
+      const collected = await release(mother);
+      await drainOutbox(t);
+      const [notice] = await noticesOf(collected.body.release.id);
+      expect(await toldAbout(notice!.id)).toContain(father.personId);
+      expect(notice?.body).toContain('by an adult from the pickup list.');
+      expect(notice?.body).not.toContain('Mia');
+    });
+
+    it('SPK-IAM-005, §4.14: nor to a guardian who may no longer collect the child', async () => {
+      const father = await adultCustomer(t, { givenName: 'Fred' });
+      await createRelationshipFixture(t, {
+        actorPersonId: father.personId,
+        subjectPersonId: child,
+        permissions: ['view', 'register', 'receive_messages'],
+      });
+      await arrive();
+      const collected = await release(mother);
+      await drainOutbox(t);
+      const [notice] = await noticesOf(collected.body.release.id);
+      expect(await toldAbout(notice!.id)).toContain(father.personId);
       expect(notice?.body).not.toContain('Mia');
     });
 

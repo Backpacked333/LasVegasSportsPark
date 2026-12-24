@@ -55,6 +55,7 @@ import {
 } from '../entry.shared';
 import { ActivityResolver, type ResolvedActivity } from './activity-resolver';
 import { ArrivalChecks } from './arrival-checks';
+import { settleLateCollection } from './late-collection-items';
 import { StaffScope, type ActivityAuthority } from './staff-scope';
 import { standingReleases } from './standing-releases';
 import { lockEntrySubjects, presenceLockKey } from './subject-locks';
@@ -751,6 +752,14 @@ export class ReleasesService {
       facts.childPersonId,
     );
     const activity = facts.activity;
+    // An arrival ends with one release (migration 0816). A child released without closing the
+    // arrival, and seen again since, is released a second time: that release names no arrival, and
+    // the open one ends with it.
+    const releasedBefore =
+      visit !== undefined &&
+      facts.outcome === 'released' &&
+      facts.source === 'online' &&
+      (await this.hasRelease(trx, organizationId, visit.id));
     const release = await trx
       .insertInto('release_records')
       .values({
@@ -766,7 +775,7 @@ export class ReleasesService {
         offering_id: activity?.offeringId ?? null,
         offering_session_id: activity?.detail.type === 'session' ? activity.detail.id : null,
         scheduling_event_id: activity?.schedulingEventId ?? null,
-        visit_id: visit?.id ?? null,
+        visit_id: releasedBefore ? null : (visit?.id ?? null),
         verification_method: facts.verificationMethod,
         verification_outcome: facts.verificationOutcome,
         authority_basis:
@@ -826,20 +835,36 @@ export class ReleasesService {
       correlationId,
     });
     let departure: DepartureRow | null = null;
-    if (release.outcome === 'released' && facts.recordDeparture && visit) {
-      departure = await this.visits.recordDeparture(
-        trx,
-        principal,
-        organizationId,
-        {
-          visit,
-          departedAt: facts.decidedAt,
-          source: 'release',
-          releaseRecordId: release.id,
-        },
-        correlationId,
-      );
+    if (release.outcome === 'released' && visit) {
+      if (facts.recordDeparture) {
+        departure = await this.visits.recordDeparture(
+          trx,
+          principal,
+          organizationId,
+          {
+            visit,
+            departedAt: facts.decidedAt,
+            source: 'release',
+            releaseRecordId: release.id,
+          },
+          correlationId,
+        );
+      } else {
+        await settleLateCollection(this.exceptions, trx, organizationId, visit.id, 'departed');
+      }
     }
     return { release, departure };
+  }
+
+  private async hasRelease(trx: Trx, organizationId: string, visitId: string): Promise<boolean> {
+    const found = await trx
+      .selectFrom('release_records')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('visit_id', '=', visitId)
+      .where('outcome', '=', 'released')
+      .limit(1)
+      .executeTakeFirst();
+    return found !== undefined;
   }
 }

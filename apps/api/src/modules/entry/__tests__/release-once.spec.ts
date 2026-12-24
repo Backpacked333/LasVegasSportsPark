@@ -132,6 +132,27 @@ describe('a child is released once (SPK-ENTRY-007, §4.9)', () => {
     expect(again.body.details.code).toBe('already_released');
   });
 
+  it('SPK-ENTRY-007: a child seen again on an arrival that was left open is released again, and the arrival ends', async () => {
+    const visitId = await arrive();
+    const first = await release(desk, mother, { recordDeparture: false });
+    expect(first.body).toMatchObject({ release: { outcome: 'released' }, departure: null });
+    t.clock.advance(5 * 60_000);
+    const seen = await post(t, '/v1/attendance-observations', coach, {
+      personId: child,
+      activity: sessionRef(p),
+      observedState: 'present',
+    });
+    expect(seen.status, JSON.stringify(seen.body)).toBe(201);
+    t.clock.advance(5 * 60_000);
+    const again = await release(coach, aunt);
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body).toMatchObject({
+      release: { outcome: 'released' },
+      departure: { visitId },
+    });
+    expect(await released()).toHaveLength(2);
+  });
+
   it('SPK-ENTRY-007: a child who came back can be released again', async () => {
     await arrive();
     expect((await release(desk, mother)).status).toBe(201);

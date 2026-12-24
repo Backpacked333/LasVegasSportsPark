@@ -7,8 +7,10 @@ import {
   type PeriodicJobResult,
 } from '../../../kernel';
 import { ENTRY_POLICY, policyForFacility, type EntryPolicy } from '../entry.policy';
+import { localDayWindow } from '../entry.shared';
 import { ActivityResolver, type FacilityFacts } from './activity-resolver';
 import { CHILD_STILL_ON_SITE } from './late-collection-items';
+import { standingReleases } from './standing-releases';
 import { lockEntrySubjects, presenceLockKey } from './subject-locks';
 import { VisitsService } from './visits.service';
 
@@ -21,7 +23,8 @@ const LOOK_BACK_MS = 48 * 60 * 60_000;
 /**
  * SPK-ENTRY-007, SPK-UX-006: a child still on site some time after the last activity they were
  * checked in to. Only for organizations that check pickup (`supervised_pickup`, DEC-075): without
- * it nobody records that a child left, and every child would look left behind.
+ * it nobody records that a child left, and every child would look left behind. For the same reason
+ * arrivals from before the check was turned on are left alone.
  *
  * One high front-desk item per visit and end time, however often the job runs. It closes when the
  * departure or release is recorded or the arrival is voided, in that same transaction, and when the
@@ -59,37 +62,47 @@ export class LateCollectionsService {
         'v.organization_id as organizationId',
         'v.facility_id as facilityId',
         'v.id as visitId',
+        eb.fn.max('v.arrived_at').as('arrivedAt'),
         eb.fn.max('c.activity_end').as('endedAt'),
       ])
       .orderBy('endedAt')
       .orderBy('v.id')
       .execute();
-    const enabled = new Map<string, boolean>();
+    const checkedSince = new Map<string, Date | null>();
     const facilities = new Map<string, FacilityFacts>();
     let processed = 0;
     for (const candidate of candidates) {
       const { organizationId, facilityId, visitId } = candidate;
-      if (!enabled.has(organizationId)) {
-        enabled.set(
-          organizationId,
-          await this.capabilities.isEnabled(organizationId, 'supervised_pickup'),
-        );
+      if (!checkedSince.has(organizationId)) {
+        checkedSince.set(organizationId, await this.pickupCheckedSince(organizationId));
       }
-      if (!enabled.get(organizationId)) continue;
+      const since = checkedSince.get(organizationId);
+      if (!since || new Date(candidate.arrivedAt) < since) continue;
       const facility =
         facilities.get(facilityId) ?? (await this.resolver.facility(organizationId, facilityId));
       facilities.set(facilityId, facility);
       const policy = policyForFacility(this.policy, facility.settings);
       const due = new Date(candidate.endedAt).getTime() + policy.lateCollectionMinutes * 60_000;
       if (due > context.now.getTime()) continue;
-      if (await this.raise(organizationId, visitId, policy, context.now)) processed += 1;
+      if (await this.raise(organizationId, visitId, facility.timezone, policy, context.now)) {
+        processed += 1;
+      }
     }
     return { processed, remaining: 0 };
+  }
+
+  /** When the organization turned the pickup check on; null while it is off. */
+  private async pickupCheckedSince(organizationId: string): Promise<Date | null> {
+    const view = (await this.capabilities.list(organizationId)).find(
+      (c) => c.capability === 'supervised_pickup',
+    );
+    return view?.enabled && view.changedAt ? new Date(view.changedAt) : null;
   }
 
   private async raise(
     organizationId: string,
     visitId: string,
+    timezone: string,
     policy: EntryPolicy,
     now: Date,
   ): Promise<boolean> {
@@ -114,6 +127,15 @@ export class LateCollectionsService {
       const endedAt = new Date(last.activity_end);
       if (endedAt.getTime() + policy.lateCollectionMinutes * 60_000 > now.getTime()) return false;
       if (!(await this.visits.releaseRequired(trx, organizationId, visit, policy))) return false;
+      // Released without closing the arrival (`recordDeparture: false`): the child has left.
+      const left = await standingReleases(
+        trx,
+        organizationId,
+        visit.facility_id,
+        [found.person_id],
+        { activityId: last.activity_id, ...localDayWindow(timezone, endedAt) },
+      );
+      if (left.has(found.person_id)) return false;
       const known = await this.exceptions.list(
         organizationId,
         { category: CHILD_STILL_ON_SITE, affectedType: 'visit', affectedId: visitId, limit: 20 },
