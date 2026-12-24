@@ -20,6 +20,7 @@ import {
   INSTALLMENT_STATUS,
   OBLIGATION_MODE,
   OBLIGATION_STATUS,
+  orderPaymentLabel,
 } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
@@ -44,16 +45,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
         {(data) => (
           <>
             <p>
-              <StatusBadge
-                tone={
-                  data.paymentStatus === 'paid'
-                    ? 'success'
-                    : data.paymentStatus === 'canceled'
-                      ? 'neutral'
-                      : 'pending'
-                }
-                label={`Payment ${data.paymentStatus}`}
-              />{' '}
+              <StatusBadge {...orderPaymentLabel(data)} />{' '}
               <StatusBadge
                 tone={
                   data.fulfillmentStatus === 'fulfilled'

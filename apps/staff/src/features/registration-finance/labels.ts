@@ -12,6 +12,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import type { StatusTone } from '../../ui/StatusBadge';
+import { formatMoney } from './format';
 
 export interface Badge {
   tone: StatusTone;
@@ -350,6 +351,18 @@ export const ORDER_PAYMENT_STATUS: Labels<Schema<'Order'>['paymentStatus']> = {
   paid: { tone: 'success', label: 'Payment paid' },
   canceled: { tone: 'neutral', label: 'Payment canceled' },
 };
+
+/** The order's payment badge; what a desk payment taken back made owed again is never "paid". */
+export function orderPaymentLabel(
+  order: Pick<Schema<'Order'>, 'paymentStatus' | 'owedAgainMinor' | 'currency'>,
+): Badge {
+  return order.paymentStatus === 'paid' && order.owedAgainMinor
+    ? {
+        tone: 'warning',
+        label: `Payment taken back, ${formatMoney(order.owedAgainMinor, order.currency)} owed`,
+      }
+    : ORDER_PAYMENT_STATUS[order.paymentStatus];
+}
 
 /** Order fulfillment state (§4.11): `recovery_required` is money received, fulfillment incomplete. */
 export const ORDER_FULFILLMENT_STATUS: Labels<Schema<'Order'>['fulfillmentStatus']> = {

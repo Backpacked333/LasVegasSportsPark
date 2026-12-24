@@ -185,6 +185,33 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     expect(bodies[2]).toMatchObject({ acceptDifference: true, reason: 'Wrong change given' });
   });
 
+  it('SPK-PAY-011: only the difference on the screen can be accepted, not one of a changed count', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'POST /settlement-reconciliations': ok(reconciliationReport().settlements[0], 201),
+      }),
+    });
+    render(app.at('/finance/reconciliation'));
+    const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
+    await chooseFacility(user, f);
+    await user.type(f.getByLabelText(/^Cash in the drawer/), '45');
+    await user.type(f.getByLabelText(/^Checks/), '0');
+    await user.type(f.getByLabelText(/^Card terminal total/), '75');
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    expect(await f.findByRole('button', { name: 'Accept the difference' })).toBeInTheDocument();
+    // Another day, or another amount: its difference is not known yet.
+    await user.clear(f.getByLabelText(/^First day/));
+    await user.type(f.getByLabelText(/^First day/), '2026-10-23');
+    expect(f.queryByRole('button', { name: 'Accept the difference' })).toBeNull();
+    expect(f.getByText(/You changed the count/)).toBeInTheDocument();
+    await user.clear(f.getByLabelText(/^First day/));
+    await user.type(f.getByLabelText(/^First day/), '2026-10-24');
+    expect(f.getByRole('button', { name: 'Accept the difference' })).toBeInTheDocument();
+    await user.type(f.getByLabelText(/^Checks/), '5');
+    expect(f.queryByRole('button', { name: 'Accept the difference' })).toBeNull();
+  });
+
   it('SPK-SCHED-008: a desk day across the daylight-saving change is the facility day (25 hours)', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

@@ -28,6 +28,7 @@ import {
   OBLIGATION_STATUS,
   ORDER_FULFILLMENT_STATUS,
   ORDER_PAYMENT_STATUS,
+  orderPaymentLabel,
 } from '../../features/registration-finance/labels';
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
 import { PersonName, TeamEntryName } from '../../features/registration-finance/names';
@@ -209,7 +210,7 @@ function OrderRow({ order }: { order: Order }) {
         ) : null}
       </div>
       <span>
-        <StatusBadge {...ORDER_PAYMENT_STATUS[order.paymentStatus]} />{' '}
+        <StatusBadge {...orderPaymentLabel(order)} />{' '}
         <StatusBadge {...ORDER_FULFILLMENT_STATUS[order.fulfillmentStatus]} />
       </span>
     </li>

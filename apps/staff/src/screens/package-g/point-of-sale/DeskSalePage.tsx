@@ -41,6 +41,7 @@ import { DevCardMethodPicker } from '../../../features/pos-access-accounting/dev
 import { PersonSearch } from '../../../features/operations/PersonSearch';
 import { useInstant } from '../../../features/registration-finance/facilities';
 import { DeskReceipt } from '../../../features/registration-finance/DeskReceipt';
+import { deskCode } from '../../../features/registration-finance/DeskReservation';
 import { amountText, parseMoneyInput } from '../../../features/registration-finance/format';
 import { OfflineCaption, useOnline } from '../../../features/registration-finance/offline';
 import { LockedNote, outcomePending } from '../../../features/registration-finance/sameRequest';
@@ -538,7 +539,7 @@ export function DeskSalePage() {
                     {r.participants.map((p) => `${p.displayName}, ${p.offeringName}`).join('; ')}
                   </b>
                   <span className="caption">
-                    Reserved, code {r.code}. Pay by {instant(r.payBy)}.
+                    Reserved, code {deskCode(r.code)}. Pay by {instant(r.payBy)}.
                   </span>
                 </span>
                 <Link to={`/registrations/assisted/${r.basketId}`}>Take the payment</Link>

@@ -135,6 +135,10 @@ export function DeskCount() {
   const locked = outcomePending(count.error);
   const server = fieldErrorsOf(count.error);
   const result = count.data;
+  // What the result on the screen compared: only that difference may be accepted.
+  const [comparedDraft, setComparedDraft] = useState('');
+  const draft = JSON.stringify([facilityId, from, to, KINDS.map(({ kind }) => counted[kind])]);
+  const changed = draft !== comparedDraft;
   const open = result?.status === 'discrepancy' && !result.acceptedReason;
   const periodStart = zone ? localDayToInstant(from, zone) : null;
   const periodEnd = zone ? localDayToInstant(to, zone, true) : null;
@@ -172,6 +176,7 @@ export function DeskCount() {
         },
       })
       .then(() => {
+        setComparedDraft(draft);
         setAccepting(false);
         setReason('');
       })
@@ -181,6 +186,10 @@ export function DeskCount() {
   return (
     <section className="rf-panel" aria-labelledby="desk-count-title">
       <h3 id="desk-count-title">Count the desk</h3>
+      <p className="caption">
+        Count what came in since the last count that matched or was accepted: payments counted then
+        are not expected again.
+      </p>
       <form
         noValidate
         aria-label="Count the desk"
@@ -267,18 +276,19 @@ export function DeskCount() {
             <CountedKinds count={result} />
             {open ? (
               <p>
-                Count again and send the new count, or accept the difference. Finance sees it either
-                way.
+                {changed
+                  ? 'You changed the count. Send the new count to see its difference.'
+                  : 'Count again and send the new count, or accept the difference. Finance sees it either way.'}
               </p>
             ) : null}
           </div>
         ) : null}
-        {open && !accepting ? (
+        {open && !changed && !accepting ? (
           <Button variant="secondary" onClick={() => setAccepting(true)}>
             Accept the difference
           </Button>
         ) : null}
-        {open && accepting ? (
+        {open && !changed && accepting ? (
           <fieldset className="rf-plain" disabled={locked}>
             <TextArea
               label="Why the difference is accepted"

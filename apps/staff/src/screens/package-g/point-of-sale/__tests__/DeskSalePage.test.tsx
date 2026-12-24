@@ -408,7 +408,7 @@ describe('S 4a front desk: fees with the point of sale turned off', () => {
             {
               id: '0192f1a0-0000-7000-8000-00000000fb01',
               basketId: '0192f1a0-0000-7000-8000-00000000fb02',
-              code: 'K7M-2QX',
+              code: 'K7M2QX',
               status: 'waiting',
               reservedAt: '2026-10-24T10:00:00.000Z',
               payBy: '2026-10-26T04:00:00.000Z',

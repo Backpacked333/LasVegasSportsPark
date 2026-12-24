@@ -270,6 +270,24 @@ describe('SCR-S-35 ObligationsScreen', () => {
     );
   });
 
+  it('SPK-PAY-012: an order whose desk payment was taken back is never shown as paid', async () => {
+    const user = userEvent.setup();
+    const owed = order({ owedAgainMinor: 12500 });
+    const app = createTestApp({
+      routes: routes({
+        'GET /orders': ok({ items: [owed], nextCursor: null }),
+        'GET /orders/{id}': ok(owed),
+      }),
+    });
+    const list = render(app.at('/finance/obligations'));
+    await user.click(await screen.findByRole('button', { name: 'Orders' }));
+    expect(await screen.findByText('Payment taken back, $125.00 owed')).toBeInTheDocument();
+    list.unmount();
+    render(app.at(`/finance/orders/${owed.id}`));
+    expect(await screen.findByText('Payment taken back, $125.00 owed')).toBeInTheDocument();
+    expect(screen.queryByText('Payment paid')).toBeNull();
+  });
+
   it('an order list the viewer may not read is not available', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
