@@ -11,7 +11,6 @@ import {
 import {
   COMMUNICATIONS_POLICY,
   NotificationsService,
-  localTimes,
   type CommunicationsPolicy,
 } from '../../communications';
 import { localDateOf } from '../../scheduling';
