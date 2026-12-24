@@ -47,15 +47,15 @@ export function useOwedFees(members: readonly Person[] | null) {
       };
       return {
         queryKey: apiQueryKey('/obligations', { query }),
-        queryFn: async ({ signal }: { signal: AbortSignal }) =>
-          (await api.request('get', '/obligations', { query, signal })).data,
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          api.request('get', '/obligations', { query, signal }),
       };
     }),
   });
   const adults = people.filter((p) => p.kind === 'adult');
   const found = new Map<string, { obligation: Obligation; adult: Person | null }>();
   people.forEach((person, i) => {
-    for (const obligation of reads[i]?.data?.items ?? []) {
+    for (const obligation of reads[i]?.data?.data.items ?? []) {
       if (obligation.status !== 'open' || obligation.totals.remainingMinor <= 0) continue;
       if (found.has(obligation.id)) continue;
       found.set(obligation.id, { obligation, adult: person.kind === 'adult' ? person : null });
@@ -71,8 +71,8 @@ export function useOwedFees(members: readonly Person[] | null) {
   const teams = useQueries({
     queries: teamIds.map((id) => ({
       queryKey: apiQueryKey('/team-entries/{id}', { path: { id } }),
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        (await api.request('get', '/team-entries/{id}', { path: { id }, signal })).data,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.request('get', '/team-entries/{id}', { path: { id }, signal }),
       staleTime: 5 * 60_000,
     })),
   });
@@ -83,7 +83,7 @@ export function useOwedFees(members: readonly Person[] | null) {
       const teamAt = teamIds.indexOf(obligation.debtor.teamEntryId ?? '');
       const base = {
         obligation,
-        team: teamAt >= 0 ? (teams[teamAt]?.data?.team.name ?? null) : null,
+        team: teamAt >= 0 ? (teams[teamAt]?.data?.data.team.name ?? null) : null,
         onItsWay: Boolean(obligation.liveAttempt),
       };
       const shares = (obligation.contributions ?? []).flatMap((share) => {

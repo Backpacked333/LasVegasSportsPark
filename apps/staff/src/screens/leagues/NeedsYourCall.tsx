@@ -361,8 +361,8 @@ function useSubmittedOf(seasonIds: readonly string[]): {
       const request = { path: { id }, query: { status: 'submitted' as const, limit: CALL_LIMIT } };
       return {
         queryKey: apiQueryKey('/seasons/{id}/result-revisions', request),
-        queryFn: async ({ signal }: { signal: AbortSignal }) =>
-          (await api.request('get', '/seasons/{id}/result-revisions', { ...request, signal })).data,
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          api.request('get', '/seasons/{id}/result-revisions', { ...request, signal }),
       };
     }),
   });
@@ -372,12 +372,12 @@ function useSubmittedOf(seasonIds: readonly string[]): {
     data: done
       ? {
           items: reads
-            .flatMap((r) => r.data?.items ?? [])
+            .flatMap((r) => r.data?.data.items ?? [])
             .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''))
             .slice(0, CALL_LIMIT),
           nextCursor:
-            reads.some((r) => r.data?.nextCursor) ||
-            reads.reduce((n, r) => n + (r.data?.items.length ?? 0), 0) > CALL_LIMIT
+            reads.some((r) => r.data?.data.nextCursor) ||
+            reads.reduce((n, r) => n + (r.data?.data.items.length ?? 0), 0) > CALL_LIMIT
               ? 'more'
               : null,
         }

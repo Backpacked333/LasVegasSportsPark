@@ -217,21 +217,19 @@ export function NewBookingDrawer({
           path: { id: o.id },
           query,
         }),
-        queryFn: async ({ signal }: { signal: AbortSignal }) =>
-          (
-            await api.request('get', '/offerings/{id}/booking-availability', {
-              path: { id: o.id },
-              query,
-              signal,
-            })
-          ).data,
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          api.request('get', '/offerings/{id}/booking-availability', {
+            path: { id: o.id },
+            query,
+            signal,
+          }),
         staleTime: 60_000,
         retry: false,
       };
     }),
   });
   const offerings = bookable.filter((o, i) =>
-    (spaceFits[i]?.data?.resources ?? []).some((r) => r.resourceId === slot.resourceId),
+    (spaceFits[i]?.data?.data.resources ?? []).some((r) => r.resourceId === slot.resourceId),
   );
   const checkingOfferings = spaceFits.some((q) => q.isPending);
   const checkFailed = spaceFits.find((q) => q.isError)?.error;

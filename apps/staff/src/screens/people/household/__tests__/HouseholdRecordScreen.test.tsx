@@ -315,6 +315,20 @@ function routes({ pickupChecked = false }: { pickupChecked?: boolean } = {}) {
 }
 
 describe('S 4c household record', () => {
+  it('SPK-UX-008: opens after the record of one of its members was read on another screen', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_person_money'] }),
+      },
+    });
+    const record = render(app.at(`/people/${DANA}`));
+    expect(await screen.findByLabelText('Account summary')).toHaveTextContent('$80.00');
+    record.unmount();
+    render(app.at(`/people/households/${HOUSEHOLD}`));
+    expect(await screen.findByText('$200.00')).toBeInTheDocument();
+  });
+
   it('S 4c (tour issue 6): money of the whole household, forms, each child with activities, flags and who may pick up, and the family timeline; Take payment opens the sale for this family', async () => {
     const app = createTestApp({ routes: routes({ pickupChecked: true }) });
     render(app.at(`/people/households/${HOUSEHOLD}`));

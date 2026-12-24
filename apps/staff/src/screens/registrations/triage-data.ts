@@ -5,7 +5,7 @@
  * with `GET /v1/offerings/{id}`, places with `GET /v1/offering-availability` (at most 20 offerings
  * per read). A record the viewer may not read is left out, never guessed.
  */
-import { apiQueryKey, type Schema } from '@sportspark/api-client';
+import { apiQueryKey, type ApiResponse, type Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -27,7 +27,7 @@ function useRecords<T>(
     (results: readonly { data: unknown }[]) => {
       const map = new Map<string, T>();
       unique.forEach((id, i) => {
-        const data = results[i]?.data as T | undefined;
+        const data = (results[i]?.data as ApiResponse<T> | undefined)?.data;
         if (data) map.set(id, data);
       });
       return map as ReadonlyMap<string, T>;
@@ -39,8 +39,8 @@ function useRecords<T>(
   return useQueries({
     queries: unique.map((id) => ({
       queryKey: apiQueryKey(path, { path: { id } }),
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        (await api.request('get', path, { path: { id }, signal })).data,
+      queryFn: ({ signal }: { signal: AbortSignal }): Promise<ApiResponse<unknown>> =>
+        api.request('get', path, { path: { id }, signal }),
       staleTime: STALE,
       retry: false,
     })),
