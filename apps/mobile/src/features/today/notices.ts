@@ -47,6 +47,9 @@ export function noticeSection(item: InboxItem, now: Date): NoticeSection | null 
       if (!end && item.readAt) return null;
       return 'urgent';
     }
+    // A child was hurt: first on Home until the parent opened it (SPK-DISC-001).
+    case 'injury_report':
+      return item.readAt ? null : 'urgent';
     case 'payment_attention': {
       // Money that came back, and a share nobody has to pay any more, ask for nothing; they are
       // read in the inbox.

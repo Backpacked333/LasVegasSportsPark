@@ -157,6 +157,27 @@ describe('SCR-C-03 Home', () => {
     expect(within(recovery).getByText('For: Sam')).toBeOnTheScreen();
   });
 
+  it('SPK-DISC-001, SPK-UX-003: an unread injury report stands first on Home, with the child it is about', async () => {
+    const body = 'An injury to your child was recorded. Call the front desk if you have questions.';
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/inbox': inboxPage([
+          notice({
+            kind: 'injury_report',
+            title: 'Injury report from Sat, Oct 24',
+            body,
+            subject: { type: 'incident', id: ENROLLMENT_PENDING },
+            subjectPersonIds: [CHILD],
+          }),
+        ]),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const urgent = await screen.findByTestId('home-urgent');
+    expect(within(urgent).getByText('Injury report from Sat, Oct 24')).toBeOnTheScreen();
+    expect(await within(urgent).findByText(`Sam · ${body}`)).toBeOnTheScreen();
+  });
+
   it('a registration whose payment is running is "Payment processing", and one whose checkout cannot be read is not an action', async () => {
     const running = enrollment({
       id: ENROLLMENT_PENDING,
