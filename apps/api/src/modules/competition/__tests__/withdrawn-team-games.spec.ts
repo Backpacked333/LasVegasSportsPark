@@ -344,6 +344,45 @@ describe('SPK-UX-006, SPK-COMP-004: the games of a team that left the season', (
     expect(await statusOf(crows)).toEqual(['resolved']);
   });
 
+  it('a season that ends with one game on the schedule and one without a date: the item ends when the dated one is over', async () => {
+    const { season: last, divisionId: lastDivision } = await newSeason('Last season');
+    const [finches, robins] = [
+      await team('Finches', { seasonId: last.seasonId, divisionId: lastDivision }),
+      await team('Robins', { seasonId: last.seasonId, divisionId: lastDivision }),
+    ];
+    for (const schedule of [time('2027-01-25'), undefined]) {
+      await send(
+        'post',
+        '/fixtures',
+        {
+          seasonId: last.seasonId,
+          divisionId: lastDivision,
+          homeEntryId: finches,
+          awayEntryId: robins,
+          ...(schedule ? { schedule } : {}),
+        },
+        201,
+      );
+    }
+    await leave(finches);
+    expect(await statusOf(finches)).toEqual(['open']);
+    await send(
+      'patch',
+      `/seasons/${last.seasonId}`,
+      { expectedRevision: await revisionOf('seasons', last.seasonId), status: 'completed' },
+      200,
+    );
+    // The game on the schedule still brings an opponent and a referee.
+    expect(await statusOf(finches)).toEqual(['open']);
+    const before = t.clock.now();
+    try {
+      t.clock.set(new Date('2027-01-27T12:00:00Z'));
+      expect(await statusOf(finches)).toEqual(['resolved']);
+    } finally {
+      t.clock.set(before);
+    }
+  });
+
   it('§4.10: the games of another organization never count, and its teams are never asked about here', async () => {
     const other = await seedOrganization(t.db);
     const { organizationId } = other;

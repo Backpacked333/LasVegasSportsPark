@@ -169,7 +169,8 @@ export class WithdrawnTeamGames {
 
   /**
    * Nobody tells that a scheduled game is over when no result is recorded, so the item is looked at
-   * again when the last one ends. A game without a date ends by a decision, which is an event.
+   * again when the last one with a date ends, also while another waits for a date: that one can stop
+   * being ahead first (it is called off, its season ends).
    */
   private async lookAgainWhenOver(
     trx: Trx,
@@ -178,14 +179,16 @@ export class WithdrawnTeamGames {
     teamEntryId: string,
     games: readonly { status: FixtureStatus; scheduled_end: Date | string | null }[],
   ): Promise<void> {
-    if (games.some((game) => game.status !== 'scheduled')) return;
-    const lastEnd = Math.max(...games.map((game) => new Date(game.scheduled_end!).getTime()));
+    const ends = games
+      .filter((game) => game.status === 'scheduled')
+      .map((game) => new Date(game.scheduled_end!).getTime());
+    if (ends.length === 0) return;
     await this.outbox.enqueue(trx, CompetitionEvents.withdrawnTeamGamesOverDue, {
       organizationId,
       aggregateType: 'team_entry',
       aggregateId: teamEntryId,
       payload: { teamEntryId, seasonId },
-      availableAt: new Date(lastEnd),
+      availableAt: new Date(Math.max(...ends)),
     });
   }
 
