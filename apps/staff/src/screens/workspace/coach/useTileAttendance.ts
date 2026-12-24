@@ -16,7 +16,10 @@
  * reconnection; a change of a mark the service already holds needs a connection (corrections are
  * not queued), and the toast says so.
  *
- * Leaving the screen sends what is waiting at once (nothing is lost with the Undo window).
+ * Leaving the screen, closing the tab, switching to another app or locking the phone sends what is
+ * waiting at once and ends the Undo window: the coach saw the mark, so it is not lost. Marks are
+ * sent so that they go on when the page is gone (`keepalive`). Back on the screen the mark is
+ * changed like any other.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,6 +29,7 @@ import { serviceClockOf } from '../../../features/operations/offline/clock';
 import { useOfflineQueue } from '../../../features/operations/offline/OfflineQueueProvider';
 import { useApp } from '../../../providers/AppProviders';
 import { useToast, type ToastCloseReason } from '../../../ui/Toast';
+import { usePageHidden } from '../../../ui/usePageHidden';
 import { TILE_LABEL, nextOnTap, tileName, tileOf, type TileState } from './tile-model';
 
 type PersonAttendance = Schema<'PersonAttendance'>;
@@ -88,6 +92,7 @@ export function useTileAttendance({
   const sent = useRef(new Map<string, Sent>());
   const chains = useRef(new Map<string, Promise<void>>());
   const toastFor = useRef<string | null>(null);
+  const toastId = useRef<number | undefined>(undefined);
 
   // The latest inputs, for commits that run after a toast closes (possibly after unmount).
   const byId = useMemo(() => new Map(children.map((c) => [c.personId, c])), [children]);
@@ -241,6 +246,7 @@ export function useTileAttendance({
             'post',
             '/attendance-observations/{id}/corrections',
             { path: { id: head.id }, body: { observedState, reason: CORRECTION_REASON } },
+            { keepalive: true },
           );
           const id = (corrected as { observation?: { id?: string } }).observation?.id ?? head.id;
           sent.current.set(personId, { ...mark, observationId: id });
@@ -250,6 +256,7 @@ export function useTileAttendance({
             'post',
             '/attendance-observations',
             { body: { personId, activity: ref, observedState } },
+            { keepalive: true },
           );
           const id = (recordedObs as { observation?: { id?: string } }).observation?.id ?? null;
           sent.current.set(personId, { ...mark, observationId: id });
@@ -299,7 +306,7 @@ export function useTileAttendance({
       bump();
       toastFor.current = personId;
       const label = TILE_LABEL[state];
-      toast.show({
+      toastId.current = toast.show({
         message: `${tileName(child.name)} · ${label.glyph ? `${label.glyph} ` : ''}${label.word}`,
         onUndo: () => {
           waiting.current.delete(personId);
@@ -333,6 +340,13 @@ export function useTileAttendance({
     },
     [view, change],
   );
+
+  // Closing or hiding the page: the toast goes with its Undo, and its mark is sent (`onClose`).
+  usePageHidden(() => {
+    if (waiting.current.size === 0) return;
+    toast.dismiss(toastId.current);
+    for (const personId of [...waiting.current.keys()]) commit(personId);
+  });
 
   // Leaving the screen: send what is waiting at once.
   useEffect(

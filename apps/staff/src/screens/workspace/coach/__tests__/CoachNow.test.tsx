@@ -187,6 +187,47 @@ describe('S 2d coach attendance tiles', () => {
     expect(sent[0]?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
+  it.each([
+    ['the phone is locked or another app opened', 'visibilitychange'],
+    ['the tab is closed', 'pagehide'],
+  ])(
+    'SPK-ENTRY-005: when %s, a waiting mark is sent at once, once, and its Undo ends',
+    async (_case, event) => {
+      const user = userEvent.setup();
+      const app = createTestApp({
+        routes: coachRoutes({
+          'POST /attendance-observations': {
+            status: 201,
+            body: { observation: { id: 'obs-new' }, duplicate: false, conflict: null },
+          },
+        }),
+      });
+      const fetched = vi.spyOn(app.services, 'fetch');
+      render(app.at('/workspace'));
+      await user.click(await tile(/^Ben Tran, Unmarked/));
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      const sent = () => app.fake.requests.filter((r) => r.route === '/attendance-observations');
+      expect(sent()).toHaveLength(0);
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      act(() => {
+        if (event === 'pagehide') window.dispatchEvent(new Event('pagehide'));
+        else document.dispatchEvent(new Event('visibilitychange'));
+        // A closing tab fires both.
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()[0]?.body).toMatchObject({ personId: BEN, observedState: 'present' });
+      // The request goes on without the page.
+      const init = fetched.mock.calls.find(([url]) =>
+        url.endsWith('/attendance-observations'),
+      )?.[1];
+      expect(init?.keepalive).toBe(true);
+      visibility.mockRestore();
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(await tile(/^Ben Tran, Here/)).toBeInTheDocument();
+    },
+  );
+
   it('a new toast for another child sends the first mark at once (one toast at a time)', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

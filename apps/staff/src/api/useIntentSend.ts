@@ -53,7 +53,11 @@ export function useIntentSend(invalidate: readonly (readonly unknown[])[]) {
       method: M,
       path: P,
       request: CommandRequest<M, P>,
-      options: { refresh?: boolean } = {},
+      options: {
+        refresh?: boolean;
+        /** The command goes on when the page is closed or put away (`fetch` keepalive). */
+        keepalive?: boolean;
+      } = {},
     ): Promise<ResponseBody<P, M>> => {
       let tracker = trackers.current.get(key);
       if (!tracker) {
@@ -66,7 +70,11 @@ export function useIntentSend(invalidate: readonly (readonly unknown[])[]) {
           path: P,
           options: object,
         ) => Promise<ResponseBody<P, M>>;
-        const data = await call(path, { ...request, intent });
+        const data = await call(path, {
+          ...request,
+          intent,
+          ...(options.keepalive ? { keepalive: true } : {}),
+        });
         tracker.complete();
         trackers.current.delete(key);
         if (options.refresh !== false) void refresh();

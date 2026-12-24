@@ -246,6 +246,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         // server's `Cache-Control: no-store`, so a child's record or a receipt read under one
         // session is never served again from a cache after sign-out or on a shared workstation.
         cache: 'no-store',
+        ...(opts.keepalive ? { keepalive: true } : {}),
       });
       text = await readText(response, controller.signal);
     } catch (cause) {
