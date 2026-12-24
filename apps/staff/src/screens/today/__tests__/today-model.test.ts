@@ -221,6 +221,25 @@ describe('needs action (S 1a)', () => {
     });
   });
 
+  it('SPK-READY-002: games the server did not check are named as such, never as "0 blocking issues"', () => {
+    const [card] = issueCards(
+      [
+        item({
+          id: 'readiness-omitted:f',
+          source: 'readiness',
+          category: 'competition.readiness_not_evaluated',
+          severity: 'warning',
+          title: 'Park: readiness of 5 more fixture(s) today is not checked here',
+          affected: { type: 'fixture', id: 'fx' },
+          details: { omitted: 5 },
+        }),
+      ],
+      [game],
+      NOW,
+    );
+    expect(card?.title).toBe('Park: readiness of 5 more fixture(s) today is not checked here');
+  });
+
   it('orders an escalated issue first, then blocking, then by start, then by severity', () => {
     const cards = issueCards(
       [
