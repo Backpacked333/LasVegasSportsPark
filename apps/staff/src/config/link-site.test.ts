@@ -147,10 +147,10 @@ describe('the page that says how to have an account deleted (§4.14)', () => {
   });
 
   it('is not an address an installed app takes over', () => {
-    const { applinks } = appleAppSiteAssociation(COMPLETE) as {
-      applinks: { details: { components: { '/': string }[] }[] };
-    };
-    const taken = applinks.details.flatMap((d) => d.components.map((c) => c['/']));
+    const taken = appleAppSiteAssociation(COMPLETE)!.applinks.details.flatMap((d) =>
+      d.components.map((c) => c['/']!),
+    );
+    expect(taken).toContain('/link/*');
     expect(taken.some((match) => '/delete-account/'.startsWith(match.replace('*', '')))).toBe(
       false,
     );

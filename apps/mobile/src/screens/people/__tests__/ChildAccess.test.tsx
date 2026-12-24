@@ -70,7 +70,7 @@ function List() {
 function start(state: { grants: GrantView[] }, routes: Record<string, FakeHandler> = {}) {
   const app = createTestApp({
     routes: {
-      'GET /me': ok(me({})),
+      'GET /me': ok(me()),
       'GET /me/access-grants': () => fakeResponse(200, { items: state.grants, nextCursor: null }),
       ...routes,
     },
