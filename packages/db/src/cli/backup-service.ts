@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { BackupFileError } from '../backup-crypto';
 import { createPgDatabase } from '../client';
 import { readDatabaseConnection } from '../connection-options';
+import { runningBuild } from '../running-build';
 import {
   backupDue,
   BackupSettingsError,
@@ -63,7 +64,7 @@ async function withDatabase<T>(
 }
 
 async function once(settings: BackupSettings, resume = false): Promise<void> {
-  const appVersion = process.env['APP_VERSION'] || process.env['SOURCE_COMMIT'] || null;
+  const appVersion = runningBuild();
   const result = await withDatabase((db, connection) =>
     runScheduledBackup(db, connection, settings, { appVersion, resume }),
   );

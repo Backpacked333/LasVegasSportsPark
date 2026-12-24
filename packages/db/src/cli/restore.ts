@@ -9,6 +9,7 @@ import {
 import { parseBackupKey } from '../backup-crypto';
 import { createPgDatabase } from '../client';
 import { readDatabaseConnection } from '../connection-options';
+import { runningBuild } from '../running-build';
 import { failCommand } from './fail';
 
 /**
@@ -28,8 +29,8 @@ import { failCommand } from './fail';
  * migrations and every table's row count with the manifest and the schema with this build's
  * migrations. When rows and migrations match the backup, a `database_restores` row records the
  * backup id, the restore instant, the operator (`--operator`, or RESTORE_OPERATOR) and the build
- * (APP_VERSION or SOURCE_COMMIT); a backup taken before migration 0026 has no such table, and the
- * decision log stays the record. Exit 0 only when the restore matches and the schema is current.
+ * (the image's APP_VERSION or SOURCE_COMMIT, from a checkout its commit); a backup taken before
+ * migration 0026 has no such table, and the decision log stays the record. Exit 0 only when the restore matches and the schema is current.
  * Then, before starting the API and worker on the restored database after live transactions, set
  * RECOVERY_RESTORE_REFERENCE to the printed backup id: the processes look the record up at boot,
  * financial commands stay refused until provider facts are reconciled and a general manager
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
           manifest,
           verification: result,
           operator,
-          appVersion: restoringBuild(process.env),
+          appVersion: runningBuild(),
         });
         console.warn(
           `restore recorded: database_restores ${record.id} at ${record.restoredAt.toISOString()} by ${operator.trim()}`,
@@ -103,13 +104,6 @@ async function main(): Promise<void> {
   } finally {
     await close();
   }
-}
-
-/** The build that restored: the image's commit, or its release name; null outside an image. */
-function restoringBuild(env: NodeJS.ProcessEnv): string | null {
-  const named = [env['APP_VERSION'], env['SOURCE_COMMIT']].map((v) => v?.trim() ?? '');
-  // An image built without a commit says `unknown`.
-  return named.find((v) => v !== '' && v !== 'unknown') ?? null;
 }
 
 main().catch(failCommand);
