@@ -16,7 +16,7 @@ import {
   oneFacilityMe,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
 const POLICY = '0192f1a0-0000-7000-8000-0000000003a1';
@@ -194,8 +194,10 @@ describe('SCR-S-28 missing form at the desk', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Record selected' }));
     const missing = await screen.findByRole('group', { name: 'Missing form' });
-    expectDecisions(missing, 'DEC-012', 'DEC-062');
-    expect(within(missing).getByText(/No override is offered/)).toBeInTheDocument();
+    expectNothingUndecided(missing);
+    expect(
+      within(missing).getByText(/Have the parent sign here or in the app before you check/),
+    ).toBeInTheDocument();
     await user.click(within(missing).getByRole('button', { name: 'Sign on this tablet' }));
     const tablet = await screen.findByRole('group', {
       name: 'Sign 2026 season waiver on this tablet',
@@ -237,12 +239,14 @@ describe('SCR-S-28 camera scanning', () => {
     stop.mockReset();
   });
 
-  it('falls back to the reader and the typed reference without a BarcodeDetector', async () => {
+  it('SPK-ENTRY-002: without a BarcodeDetector the screen says what to use instead, and the typed reference stays', async () => {
     const app = createTestApp({
       routes: { 'GET /me': oneFacilityMe(), 'GET /facilities/{id}/occupancy': occupancy },
     });
     render(app.at('/arrival/select'));
-    expect(await screen.findByTestId('camera-unsupported')).toBeInTheDocument();
+    expect(await screen.findByTestId('camera-unsupported')).toHaveTextContent(
+      'Use a USB or Bluetooth reader, or search by name.',
+    );
     expect(screen.queryByRole('button', { name: /Scan with camera/ })).toBeNull();
     expect(screen.getByLabelText('Pass reference')).toBeInTheDocument();
   });
