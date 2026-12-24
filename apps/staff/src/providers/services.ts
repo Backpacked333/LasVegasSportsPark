@@ -14,6 +14,7 @@ import {
   createManagedSignIn,
   type ManagedSignIn,
 } from '../session/managed-sign-in';
+import { browserTabs, type OtherTabs } from '../session/other-tabs';
 import { apiCrashReporter, consoleCrashReporter, type CrashReporter } from './crash-report';
 import { browserPreferences, type PreferenceStore } from './preferences';
 
@@ -32,6 +33,8 @@ export interface StaffServices {
   managedSignIn?: ManagedSignIn | null;
   /** Sign-in on this site's own page instead (`VITE_SIGN_IN_PAGE=own`); never both. */
   directSignIn?: DirectSignIn | null;
+  /** The other tabs of this browser, which sign out together; absent where there are none. */
+  otherTabs?: OtherTabs | null;
 }
 
 /** How far the device clock may be from the API's before the dashboard follows the API's. */
@@ -68,7 +71,8 @@ export function createBrowserServices(): StaffServices {
         leave: (url) => window.location.assign(url),
       })
     : null;
-  const stored = new BrowserSessionStore();
+  const otherTabs = browserTabs();
+  const stored = new BrowserSessionStore(window.sessionStorage, otherTabs);
   const directSignIn = config.ownSignIn
     ? createDirectSignIn(
         createGotrueAccountService({
@@ -100,5 +104,6 @@ export function createBrowserServices(): StaffServices {
     preferences: browserPreferences(),
     managedSignIn,
     directSignIn,
+    otherTabs,
   };
 }

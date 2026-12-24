@@ -34,6 +34,8 @@ export interface SessionState {
   session: Session | null;
   /** The API rejected the stored session (expired or revoked). */
   expired: boolean;
+  /** The person signed out: the next one at this desk starts at the beginning, not on their page. */
+  left?: boolean;
 }
 
 export interface AppContextValue {
@@ -192,17 +194,34 @@ export function AppProviders({
     [services.sessionStore, client, setFacilityId],
   );
 
-  const signOut = useCallback(async () => {
+  /** Forgets the person in this tab, and gives the session it held to whoever ends it. */
+  const forget = useCallback(async () => {
     const held = await services.directSignIn?.held();
     await services.sessionStore.clear();
     client.clear();
     setFacilityId(null);
-    setSession({ status: 'signed_out', session: null, expired: false });
+    setSession({ status: 'signed_out', session: null, expired: false, left: true });
+    return held ?? null;
+  }, [services.sessionStore, services.directSignIn, client, setFacilityId]);
+
+  const signOut = useCallback(async () => {
+    services.otherTabs?.tell({ kind: 'signed_out' });
+    const held = await forget();
     // §4.14: on a shared desk device the identity provider's own session ends too, so the next
     // person is asked to sign in rather than being let in as the last one.
     await services.managedSignIn?.signOut();
     if (held) await services.directSignIn?.end(held);
-  }, [services.sessionStore, services.managedSignIn, services.directSignIn, client, setFacilityId]);
+  }, [services.otherTabs, services.managedSignIn, services.directSignIn, forget]);
+
+  // §4.14: signing out in one tab signs this computer out (`session/other-tabs.ts`).
+  useEffect(
+    () =>
+      services.otherTabs?.listen((message) => {
+        if (message.kind !== 'signed_out') return;
+        void forget().then((held) => (held ? services.directSignIn?.end(held) : undefined));
+      }),
+    [services.otherTabs, services.directSignIn, forget],
+  );
 
   const value = useMemo<AppContextValue>(
     () => ({
