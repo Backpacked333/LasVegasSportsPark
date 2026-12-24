@@ -459,6 +459,8 @@ with the deterministic email service. No real email service has been used (DEC-0
   earlier emailed code, not the one handed over; withdrawing the invitation stops both. At most one
   email a minute and five per invitation; a customer's own invitations send at most 60 a day
   (**Proposed** technical values in `services/code-mails.service.ts`).
+- `services/code-mail-gauges.ts` counts for `GET /v1/metrics` how long the oldest one has waited and
+  how many in a row the provider did not take (§5.11); never whose they are.
 - A child is never named in an email. A team invitation carries no code: whoever proves the address
   by signing in finds it in the app. Phone numbers are not messaged.
 

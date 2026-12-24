@@ -158,8 +158,15 @@ export class CodeMailSenderWorker implements OnModuleInit, CodeMailSender, Backg
           retryAfterSeconds:
             result.retryAfterSeconds ?? POSTPONED_SECONDS * 2 ** (mail.attempts - 1),
         };
-      default:
-        return { kind: result.outcome, provider: provider.name, reason: result.error };
+      case 'failed':
+        return {
+          kind: 'failed',
+          provider: provider.name,
+          reason: result.error,
+          ours: result.reason === 'access',
+        };
+      case 'unknown':
+        return { kind: 'unknown', provider: provider.name, reason: result.error };
     }
   }
 }

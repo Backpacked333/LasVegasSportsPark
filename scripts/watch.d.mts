@@ -28,7 +28,15 @@ export declare const PROBLEMS: Record<
 export declare function reasonProblem(reason: string): Problem;
 export declare function readinessProblems(status: number, body: unknown): Problem[];
 export declare function metricsProblems(text: string): Problem[];
-export declare function look(settings: WatchSettings, now?: number): Promise<Problem[]>;
+export declare class FailureReports {
+  constructor(options?: { windowMs?: number; atLeast?: number });
+  problems(text: string, now: number): Problem[];
+}
+export declare function look(
+  settings: WatchSettings,
+  now?: number,
+  reports?: FailureReports | null,
+): Promise<Problem[]>;
 export declare class AlertBook {
   constructor(options?: { confirm?: number; repeatMs?: number; quietRepeatMs?: number });
   update(found: Problem[], now: number): AlertUpdate;

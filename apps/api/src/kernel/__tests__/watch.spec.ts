@@ -10,6 +10,7 @@ import {
   AlertBook,
   composeMessage,
   deliver,
+  FailureReports,
   look,
   metricsProblems,
   PROBLEMS,
@@ -124,6 +125,53 @@ describe('§5.11 the health watch tells a person', () => {
     expect(hour.lasting).toEqual([down]);
     book.told(hour, 60_000 + HOUR);
     expect(book.update([dead], 60_000 + 24 * HOUR).lasting).toEqual([dead]);
+  });
+
+  it('§5.11: the watch compares each look at the counts of failing screens with the last one', async () => {
+    let failed = 7;
+    const port = await serve((request, response) => {
+      response.end(
+        request.url === '/v1/metrics'
+          ? `sportspark_client_reports_total{app="staff",source="render"} ${failed}\n`
+          : '{"status":"ready","reasons":[]}',
+      );
+    });
+    const at = settings({
+      WATCH_URL: `http://127.0.0.1:${port}/v1/ready`,
+      WATCH_METRICS_URL: `http://127.0.0.1:${port}/v1/metrics`,
+      METRICS_TOKEN: 'x',
+    });
+    const reports = new FailureReports();
+    const MINUTE = 60_000;
+    // What was there before the watch started is what the rest is compared with.
+    expect(await look(at, 0, reports)).toEqual([]);
+    failed += 4;
+    expect(await look(at, MINUTE, reports)).toEqual([]);
+    failed += 1;
+    expect(await look(at, 2 * MINUTE, reports)).toMatchObject([
+      {
+        id: 'app_failures',
+        urgent: false,
+        what: 'screens failed in the last 15 minutes: customer app 0, staff site 5',
+      },
+    ]);
+    // Nothing new for a quarter of an hour: over.
+    expect(await look(at, 17 * MINUTE, reports)).toEqual([]);
+    // A single look from outside has nothing to compare with.
+    expect(await look(at, 18 * MINUTE)).toEqual([]);
+  });
+
+  it('§5.11: an API that started again counts from 0, which hides no failing screen', () => {
+    const series = (count: number) =>
+      `sportspark_client_reports_total{app="staff",source="render"} ${count}`;
+    const reports = new FailureReports();
+    expect(reports.problems(series(40), 0)).toEqual([]);
+    expect(reports.problems(series(0), 60_000)).toEqual([]);
+    expect(reports.problems(series(5), 120_000)).toMatchObject([{ id: 'app_failures' }]);
+    // Two starts between two looks: the five it shows are new, the rest cannot be known.
+    const again = new FailureReports();
+    again.problems(series(40), 0);
+    expect(again.problems(series(5), 60_000)).toMatchObject([{ id: 'app_failures' }]);
   });
 
   it('names what is wrong and never a person or a setting', () => {

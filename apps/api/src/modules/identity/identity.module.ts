@@ -24,6 +24,7 @@ import { AccessReviewsService } from './services/access-reviews.service';
 import { AccountsService } from './services/accounts.service';
 import { AuthorityReadsService } from './services/authority-reads.service';
 import { ClaimsService } from './services/claims.service';
+import { CodeMailGauges } from './services/code-mail-gauges';
 import { CodeMailsService } from './services/code-mails.service';
 import { DuplicatesService } from './services/duplicates.service';
 import { HouseholdsService } from './services/households.service';
@@ -62,6 +63,7 @@ import { StaffAccessService } from './services/staff-access.service';
   providers: [
     moduleSettings(IdentitySettings.module),
     CodeMailsService,
+    CodeMailGauges,
     PeopleService,
     AccountsService,
     HouseholdsService,

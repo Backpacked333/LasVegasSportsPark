@@ -330,7 +330,9 @@ named there as one that has no place on a server.
   front of the server logs addresses too: turn that off or mask `/v1/calendar-feeds/*` and `/v1/claims/*`
   there.**
 - **Counts.** `GET /v1/admin/metrics` (general manager, system administrator) and `GET /v1/metrics`
-  (Prometheus text with `X-Metrics-Token`), for a monitoring service of your own.
+  (Prometheus text with `X-Metrics-Token`), for a monitoring service of your own. The second also counts the
+  messages the email or push service refuses, invitation emails that wait, and screens that failed; the watch
+  reads them from there.
 - Who is called, who is the backup, and at which hours is a **Pending decision** (DEC-015). Proposed:
   facility opening hours, seven days a week, for urgent problems; the next business day for the rest.
 
