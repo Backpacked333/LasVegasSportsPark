@@ -2,7 +2,7 @@
  * Giving up a booked session (SPK-YOUTH-004, SPK-PLACE-004; SCR-C-20): a makeup, a pickup or a
  * session from a class pack that the family cannot use after all, or booked by mistake. Asked
  * once more before `POST /v1/session-bookings/{id}/cancel` is sent; the API frees the seat and
- * gives a makeup back while the session has not started, and the booking read again says so.
+ * gives a makeup back while the session has not started.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -14,6 +14,20 @@ import { CommandError } from '../../ui/CommandError';
 import { Section } from '../../ui/Section';
 import { Text } from '../../ui/Text';
 import { layout, spacing } from '../../ui/theme';
+
+/**
+ * A makeup comes back while it lasts. A class pack credit or a membership session comes back only
+ * where the activity's cancellation rule says so (POL-007, POL-039), so it is never promised.
+ */
+function whatComesBack(booking: Schema<'SessionBooking'>): string {
+  if (booking.kind === 'makeup')
+    return ', and the makeup can be used for another session until it expires.';
+  if (booking.entitlementBasis === 'package')
+    return '. The credit you used from your class pack may not come back: ask the front desk before you cancel.';
+  if (booking.entitlementBasis === 'membership')
+    return '. It may still count as a session of your membership: ask the front desk before you cancel.';
+  return '.';
+}
 
 export function CancelBooking({
   booking,
@@ -52,9 +66,7 @@ export function CancelBooking({
         {asking ? (
           <>
             <Text variant="body">
-              {booking.kind === 'makeup'
-                ? 'Cancel this session? The place is given up, and the makeup can be used for another session.'
-                : 'Cancel this session? The place is given up.'}
+              {`Cancel this session? The place is given up${whatComesBack(booking)}`}
             </Text>
             <Button
               label="Yes, cancel this session"
