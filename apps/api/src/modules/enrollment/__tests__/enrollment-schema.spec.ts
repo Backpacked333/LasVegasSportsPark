@@ -630,12 +630,24 @@ describe('enrollment schema invariants (§4.7 invariants 2, 3, 7; §4.6 machines
         }),
       ),
     ).toBe(UNIQUE);
-    // The kept duplicate still works: staff revoke it, or the family uses it.
-    await t.db
-      .updateTable('makeup_entitlements')
-      .set({ status: 'revoked', revoked_at: t.clock.now(), revoked_reason: 'given twice' })
-      .where('id', '=', given[1]!)
-      .execute();
+    // The kept duplicates still work: staff revoke them, or the family uses them. While one stands,
+    // the session is made up, also when it is the first one that staff took back.
+    const revoke = (id: string) =>
+      t.db
+        .updateTable('makeup_entitlements')
+        .set({ status: 'revoked', revoked_at: t.clock.now(), revoked_reason: 'given twice' })
+        .where('id', '=', id)
+        .execute();
+    const again = () =>
+      createMakeupEntitlementFixture(t, {
+        participantPersonId: kid,
+        originatingSessionId: missed,
+      });
+    await revoke(given[1]!);
+    await revoke(given[0]!);
+    expect(await rejectsWith(again())).toBe(UNIQUE);
+    await revoke(given[2]!);
+    await again();
   });
 
   it('§4.3: composite keys keep every reference inside its organization', async () => {

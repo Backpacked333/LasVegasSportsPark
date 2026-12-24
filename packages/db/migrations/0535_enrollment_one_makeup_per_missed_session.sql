@@ -8,7 +8,9 @@
 -- were promised to a family, may already be redeemed, and which one is wrong is a person's call.
 -- The first one given stands; every later one is marked with the makeup it repeats
 -- (`duplicate_of_makeup_id`) and is otherwise unchanged: it stays redeemable and staff can revoke
--- it. The mark exists only for those rows; no writer can set, move or clear it afterwards.
+-- it. While one of them stands the session is made up, so no new makeup is given for it, even when
+-- the first one was revoked. The mark exists only for those rows; no writer can set, move or clear
+-- it afterwards.
 
 alter table makeup_entitlements add column duplicate_of_makeup_id uuid;
 alter table makeup_entitlements
@@ -42,6 +44,18 @@ begin
     if new.duplicate_of_makeup_id is not null then
       raise exception 'a makeup is never given as a duplicate of another (SPK-YOUTH-004)'
         using errcode = 'check_violation', constraint = 'makeup_entitlements_one_per_session_idx';
+    end if;
+    -- The index does not see a marked row. None is ever added, so this check needs no lock.
+    if new.originating_session_id is not null and new.status <> 'revoked' and exists (
+      select 1 from makeup_entitlements d
+       where d.organization_id = new.organization_id
+         and d.participant_person_id = new.participant_person_id
+         and d.originating_session_id = new.originating_session_id
+         and d.duplicate_of_makeup_id is not null
+         and d.status <> 'revoked'
+    ) then
+      raise exception 'a makeup for this session still stands (SPK-YOUTH-004)'
+        using errcode = 'unique_violation', constraint = 'makeup_entitlements_one_per_session_idx';
     end if;
   elsif new.duplicate_of_makeup_id is distinct from old.duplicate_of_makeup_id then
     raise exception 'the duplicate mark of a makeup never changes (SPK-YOUTH-004)'
