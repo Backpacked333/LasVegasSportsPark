@@ -274,6 +274,36 @@ describe('SCR-S-20 NewPersonScreen', () => {
     expect(links[0]).toBe(links[1]);
   });
 
+  it('§4.9: a save that stops after the household is made still puts the parent in it', async () => {
+    const user = userEvent.setup();
+    let refusals = 1;
+    const app = createTestApp({
+      routes: routes({
+        'POST /households/{id}/members': () =>
+          refusals-- > 0
+            ? fakeResponse(
+                503,
+                apiErrorBody('INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' }),
+              )
+            : fakeResponse(201, { id: HOUSEHOLD, name: 'x', members: [] }),
+      }),
+    });
+    render(app.at('/people/new'));
+    await fillAdult(user);
+    await addChild(user);
+    await user.click(screen.getByRole('button', { name: 'Save family' }));
+    await screen.findByTestId('partly-saved');
+    await user.click(screen.getByRole('button', { name: 'Save family' }));
+    await screen.findByTestId('family-saved');
+    expect(posts(app, '/households')).toHaveLength(1);
+    // The refused try, then the parent and the child.
+    expect(posts(app, '/households/{id}/members').map((r) => r.body)).toEqual([
+      { personId: ADULT },
+      { personId: ADULT },
+      { personId: KID },
+    ]);
+  });
+
   it('§4.14: an adult who has a record is passed in memory, and the address names nobody', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

@@ -101,6 +101,42 @@ describe('SCR-S-20 corrections at the desk', () => {
     ]);
   });
 
+  it('§4.9: after a reload, a field someone else corrected meanwhile is not put back', async () => {
+    const user = userEvent.setup();
+    let onRecord = person(PERSON_ID, { revision: 3 });
+    const app = desk({
+      'GET /people/{id}': () => fakeResponse(200, onRecord),
+      'PATCH /people/{id}': (req) => {
+        if ((req.body as { expectedRevision: number }).expectedRevision === 3) {
+          onRecord = person(PERSON_ID, { revision: 4, familyName: 'Rivera-Cole' });
+          return fakeResponse(
+            409,
+            apiErrorBody('STALE_REVISION', { nextAction: 'reload_and_retry' }),
+          );
+        }
+        return fakeResponse(200, onRecord);
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Edit details' }));
+    const form = screen.getByRole('form', { name: 'Edit details' });
+    await user.clear(within(form).getByLabelText(/^First name/));
+    await user.type(within(form).getByLabelText(/^First name/), 'Alexa');
+    await user.type(within(form).getByLabelText(/^Why it is changed/), 'legal name');
+    await user.click(within(form).getByRole('button', { name: 'Save details' }));
+    await user.click(await within(form).findByRole('button', { name: /Reload/ }));
+    // The other correction is shown, and the typed first name stays.
+    expect(await within(form).findByDisplayValue('Rivera-Cole')).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^First name/)).toHaveValue('Alexa');
+    await user.click(within(form).getByRole('button', { name: 'Save details' }));
+    expect(await screen.findByText('Details saved.')).toBeInTheDocument();
+    expect(sent(app, 'PATCH', '/people/{id}')[1]?.body).toEqual({
+      givenName: 'Alexa',
+      reason: 'legal name',
+      expectedRevision: 4,
+    });
+  });
+
   it('§4.14: a child’s family name and date of birth are not shown in the form, and are sent only when filled in', async () => {
     const user = userEvent.setup();
     const app = desk({

@@ -3,7 +3,8 @@
  *
  * - "Edit details" (`PATCH /v1/people/{id}`, `identity.update_person`): only the fields staff
  *   changed are sent, with the revision they were read at and the reason; a record changed in the
- *   meantime is reloaded and the typed values stay. A child's family name and date of birth are
+ *   meantime is reloaded: the typed values stay, and a field staff did not touch takes the new
+ *   value, so nobody's correction is put back. A child's family name and date of birth are
  *   kept and not shown, so their fields start empty and are sent only when filled in.
  * - "Add phone or email" and "Confirmed with the customer" (`POST /v1/people/{id}/contact-points`,
  *   `identity.add_contact_point`): a contact confirmed in person becomes verified, with how it was
@@ -57,10 +58,19 @@ function detailsOf(person: PersonDetail): Details {
       };
 }
 
+const FIELDS = ['givenName', 'familyName', 'dateOfBirth'] as const;
+
+/** The draft on a record that was read again: only what was typed differs from the record. */
+function rebased(draft: Details, from: Details, to: Details): Details {
+  const next = { ...draft };
+  for (const field of FIELDS) if (draft[field] === from[field]) next[field] = to[field];
+  return next;
+}
+
 function changesOf(person: PersonDetail, draft: Details): Partial<Details> {
   const from = detailsOf(person);
   const changes: Partial<Details> = {};
-  for (const field of ['givenName', 'familyName', 'dateOfBirth'] as const) {
+  for (const field of FIELDS) {
     const value = draft[field].trim();
     if (value !== '' && value !== from[field]) changes[field] = value;
   }
@@ -105,6 +115,11 @@ export function EditDetails({
   const child = person.kind === 'child';
   const [open, setOpen] = useState(startOpen);
   const [draft, setDraft] = useState<Details>(() => detailsOf(person));
+  const [read, setRead] = useState(person);
+  if (read.id !== person.id || read.revision !== person.revision) {
+    setRead(person);
+    setDraft(rebased(draft, detailsOf(read), detailsOf(person)));
+  }
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
   const update = useApiCommand('patch', '/people/{id}', { invalidate: [PERSON_KEY, NAMES_KEY] });

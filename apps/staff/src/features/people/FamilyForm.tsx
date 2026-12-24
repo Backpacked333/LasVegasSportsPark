@@ -192,12 +192,13 @@ export function FamilyForm({
 
   /** One household for the adult and the children: the one the adult is in already, or a new one. */
   const saveHousehold = async (adultId: string, adultExisted: boolean) => {
-    let householdId = steps.idOf('household');
-    if (!householdId && adultExisted) {
+    let householdId: string | undefined;
+    if (adultExisted && steps.idOf('household') === undefined) {
       const authority = await api.get('/people/{id}/authority', { path: { id: adultId } });
       householdId = authority.households[0]?.id;
     }
     if (!householdId) {
+      // Made here, now or in a save that stopped: both steps are run, and a saved one is not repeated.
       const body = { name: `${(adult?.name ?? draft.familyName).trim()} household` };
       householdId = await steps.run(
         'household',
