@@ -206,7 +206,9 @@ state and never relink a canceled event (§4.12, §4.6; **Verified**,
   (R2-JOURNEYS-05, **Verified** in `__tests__/team-entry-finance.spec.ts`; finance does not call
   it yet).
 - `ROSTER_PORT` → `effectiveRoster(organizationId, teamEntryId, at)` (SPK-COMP-005: the roster as
-  it was at an instant) and `addRegisteredMember(trx, …)` (SPK-AT-002: enrollment's confirmation of
+  it was at an instant), `playersOfGame(organizationId, fixtureId, at)` (SPK-ENTRY-001: both teams'
+  players and whether each may play, never why, for the desk's lists; **Verified**
+  `../entry/__tests__/game-arrivals.spec.ts`) and `addRegisteredMember(trx, …)` (SPK-AT-002: enrollment's confirmation of
   a paid `join_team` registration adds the active membership, source `registration` from migration
   `0453`, in the caller's transaction after re-evaluating eligibility; idempotent; **Verified**
   `apps/api/src/__tests__/journeys/spk-at-002.spec.ts`).

@@ -259,7 +259,8 @@ export class ArrivalChecks {
   /**
    * The person's participation basis for the activity (confirmed or pending), or null when they
    * take no part in it. Used to scope what an assigned coach may act on (SPK-ENTRY-007, §4.14);
-   * reads the same facts as `evaluate`, without forms or finance.
+   * reads the same facts as `evaluate`, without forms, finance or whether a player may play (a
+   * roster of a game is asked for person by person).
    */
   async participationBasis(
     trx: Trx,
@@ -267,10 +268,9 @@ export class ArrivalChecks {
     personId: string,
     activity: ResolvedActivity,
   ): Promise<ParticipationBasis | null> {
-    const scratch: ArrivalIssue[] = [];
     return activity.detail.type === 'session'
-      ? this.sessionBasis(trx, organizationId, personId, activity, scratch)
-      : this.eventBasis(trx, organizationId, personId, activity, scratch);
+      ? this.sessionBasis(trx, organizationId, personId, activity, [])
+      : this.eventBasis(trx, organizationId, personId, activity, null);
   }
 
   private async sessionBasis(
@@ -365,7 +365,7 @@ export class ArrivalChecks {
     organizationId: string,
     personId: string,
     activity: ResolvedActivity,
-    issues: ArrivalIssue[],
+    issues: ArrivalIssue[] | null,
   ): Promise<ParticipationBasis | null> {
     if (activity.personCommitments.includes(personId)) return { kind: 'event_commitment' };
     if (activity.fixtureId) {
@@ -381,6 +381,8 @@ export class ArrivalChecks {
         );
         const member = roster.find((m) => m.personId === personId);
         if (!member) continue;
+        const basis = { kind: 'roster_membership' as const, membershipId: member.membershipId };
+        if (!issues) return basis;
         const { reasons } = await this.eligibility.evaluatePlayer(
           organizationId,
           entryId,
@@ -404,10 +406,10 @@ export class ArrivalChecks {
             ),
           );
         }
-        return { kind: 'roster_membership', membershipId: member.membershipId };
+        return basis;
       }
     }
-    issues.push(
+    issues?.push(
       issue(
         'no_participation',
         'blocking',

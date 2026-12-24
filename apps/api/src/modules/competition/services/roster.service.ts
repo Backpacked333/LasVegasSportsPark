@@ -77,6 +77,7 @@ import {
   rolesByPerson,
   rosterRowsEffectiveAt,
   statusAt,
+  teamNamesOf,
   type EntryContext,
   type Reader,
   type RosterRow,
@@ -95,8 +96,8 @@ import {
   toTeamRole,
 } from '../competition.shared';
 import { JoinRequestMachine, TeamInvitationMachine } from '../competition.state-machines';
-import type { EffectiveRosterMember, RosterPort } from '../ports';
-import { EligibilityService } from './eligibility.service';
+import type { EffectiveRosterMember, GamePlayer, RosterPort } from '../ports';
+import { EligibilityService, playerMayPlay } from './eligibility.service';
 import { TeamEntriesService, indicatorOf } from './team-entries.service';
 
 /**
@@ -1604,6 +1605,46 @@ export class RosterService implements RosterPort {
         effectiveTo: row.effective_to ? new Date(row.effective_to) : null,
         roles: roles.get(row.person_id) ?? [],
       });
+    }
+    return out;
+  }
+
+  async playersOfGame(
+    organizationId: string,
+    fixtureId: string,
+    at: Date,
+    trx?: Trx,
+  ): Promise<GamePlayer[]> {
+    const db = trx ?? executorFor(this.db);
+    const fixture = await db
+      .selectFrom('fixtures')
+      .select(['home_entry_id', 'away_entry_id'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', fixtureId)
+      .executeTakeFirst();
+    const sides = [fixture?.home_entry_id, fixture?.away_entry_id].filter(
+      (id): id is string => !!id,
+    );
+    const names = await teamNamesOf(db, organizationId, sides);
+    const out: GamePlayer[] = [];
+    for (const entryId of sides) {
+      const members = await this.effectiveRoster(organizationId, entryId, at, trx);
+      const evaluations = await this.eligibility.evaluateRoster(
+        organizationId,
+        entryId,
+        members.map((m) => ({ personId: m.personId, membershipStatus: m.status })),
+        at,
+        { existingMembership: true, fixtureId },
+        trx,
+      );
+      for (const [index, member] of members.entries()) {
+        out.push({
+          personId: member.personId,
+          teamName: names.get(entryId) ?? 'Unknown team',
+          jerseyNumber: member.jerseyNumber,
+          mayPlay: playerMayPlay(evaluations[index]?.reasons ?? []),
+        });
+      }
     }
     return out;
   }

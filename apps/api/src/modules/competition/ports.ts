@@ -157,6 +157,14 @@ export interface EffectiveRosterMember {
   roles: TeamRoleValue[];
 }
 
+/** A player of a league game: the team, and whether they may play (never why, SPK-DISC-004). */
+export interface GamePlayer {
+  personId: string;
+  teamName: string;
+  jerseyNumber: number | null;
+  mayPlay: boolean;
+}
+
 /** SPK-COMP-005: the roster as it was at an instant (a player removed today is still on last week's roster). */
 export interface RosterPort {
   effectiveRoster(
@@ -165,6 +173,16 @@ export interface RosterPort {
     at: Date,
     trx?: Trx,
   ): Promise<EffectiveRosterMember[]>;
+  /**
+   * SPK-ENTRY-001: the players of both teams of a game at the instant (its kickoff), home side
+   * first, judged by the rule of the referee's match sheet. Empty for an unknown fixture.
+   */
+  playersOfGame(
+    organizationId: string,
+    fixtureId: string,
+    at: Date,
+    trx?: Trx,
+  ): Promise<GamePlayer[]>;
   /**
    * SPK-AT-002: places the player of a confirmed `join_team` registration on the roster inside the
    * caller's transaction, re-evaluating eligibility; throws a domain error when the rules refuse.

@@ -78,6 +78,7 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
   return {
     'GET /me': oneFacilityMe(),
     'GET /sessions': { status: 200, body: { items: [MORNING, OVER], nextCursor: null } },
+    'GET /events': { status: 200, body: { items: [], nextCursor: null } },
     'GET /attendance/day-sheet': { status: 200, body: sheet() },
     ...extra,
   };
@@ -117,6 +118,82 @@ describe("today's lists for paper (§4.15)", () => {
     expect(app.fake.requests.filter((r) => r.route === '/attendance/day-sheet')).toHaveLength(1);
     await user.click(await screen.findByRole('button', { name: 'Print 1 sheet' }));
     expect(print).toHaveBeenCalledTimes(1);
+  });
+
+  it('SPK-ENTRY-001 / §4.14: a league game has a sheet with a table per team, whose form is missing and who may not play, without a reason', async () => {
+    const GAME = '019f5a10-0000-7000-8000-0000000000e1';
+    const player = (teamName: string, more: Record<string, unknown> = {}) => ({
+      teamName,
+      jerseyNumber: null,
+      formsMissing: false,
+      mayPlay: true,
+      ...more,
+    });
+    const [alex, blake, sam] = sheet().people;
+    const app = createTestApp({
+      routes: routes({
+        'GET /sessions': { status: 200, body: { items: [], nextCursor: null } },
+        'GET /events': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: GAME,
+                kind: 'game',
+                title: 'Desert Foxes v Palo Verde',
+                status: 'published',
+                sourceType: 'fixture',
+                sourceId: 'f',
+                facilityId: FACILITY_A,
+                timezone: 'America/Los_Angeles',
+                scheduledStart: '2026-10-25T02:00:00.000Z',
+                scheduledEnd: '2026-10-25T02:40:00.000Z',
+                resourceIds: ['res-2'],
+                commitments: [],
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        'GET /resources': { status: 200, body: [{ id: 'res-2', name: 'Field 2' }] },
+        'GET /attendance/day-sheet': {
+          status: 200,
+          body: sheet({
+            sessionId: null,
+            eventId: GAME,
+            people: [
+              { ...alex, player: player('Desert Foxes', { jerseyNumber: 7, formsMissing: true }) },
+              { ...sam, player: player('Desert Foxes', { mayPlay: false }) },
+              { ...blake, player: player('Palo Verde') },
+            ],
+          }),
+        },
+      }),
+    });
+    render(app.at('/arrival/print'));
+    expect(await screen.findByText('Only the games below can be printed.')).toBeInTheDocument();
+    const page = await screen.findByRole('region', { name: 'Sheet: Desert Foxes v Palo Verde' });
+    expect(page).toHaveTextContent('Field 2');
+    const foxes = within(page).getByRole('table', { name: 'Expected for Desert Foxes' });
+    expect(
+      within(foxes)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'To settle first', 'Care note', 'Phone', 'In', 'Out']);
+    expect(within(foxes).getByRole('row', { name: /Alex Example \(no\. 7\)/ })).toHaveTextContent(
+      'Form missing',
+    );
+    expect(within(foxes).getByRole('row', { name: /Sam Example/ })).toHaveTextContent(
+      'May not play: ask the league office',
+    );
+    const verde = within(page).getByRole('table', { name: 'Expected for Palo Verde' });
+    expect(within(verde).getByRole('row', { name: /Blake Example/ })).not.toHaveTextContent(
+      /missing|May not play/,
+    );
+    expect(
+      app.fake.requests.filter((r) => r.route === '/attendance/day-sheet').map((r) => r.query),
+    ).toEqual([{ eventId: GAME }]);
+    expect(await screen.findByRole('button', { name: 'Print 1 sheet' })).toBeEnabled();
   });
 
   it('DEC-075: "Collected by" is on the sheet only while the organization checks pickup', async () => {

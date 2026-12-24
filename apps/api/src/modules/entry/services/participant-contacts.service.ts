@@ -17,6 +17,7 @@ import { EntryActions } from '../entry.actions';
 import { activityDateOf, organizationOf } from '../entry.shared';
 import { localDateOf } from '../../scheduling';
 import { ActivityResolver, type ResolvedActivity } from './activity-resolver';
+import { GamePlayers } from './game-players';
 import { ReleasesService } from './releases.service';
 import { StaffScope } from './staff-scope';
 
@@ -48,6 +49,7 @@ export class ParticipantContactsService {
     private readonly releases: ReleasesService,
     private readonly authorization: AuthorizationService,
     private readonly careNotes: CareNotesService,
+    private readonly gamePlayers: GamePlayers,
     @Inject(SESSION_ROSTER_PORT) private readonly roster: SessionRosterPort,
   ) {}
 
@@ -106,7 +108,8 @@ export class ParticipantContactsService {
   /**
    * GET /v1/attendance/day-sheet: the desk's list for paper (§4.15), so check-in goes on when the
    * connection drops. Everybody the session expects (confirmed registrations that attend it, and
-   * bookings of the one session), read on its own day only, with one audit record.
+   * bookings of the one session), or the players of both teams of a league game (`eventId`), read
+   * on its own day only, with one audit record.
    */
   async daySheet(
     principal: Principal,
@@ -114,31 +117,41 @@ export class ParticipantContactsService {
     correlationId: string | null,
   ): Promise<SessionDaySheet> {
     const organizationId = organizationOf(principal);
-    const activity = await this.resolver.resolve(organizationId, {
-      type: 'session',
-      offeringId: query.offeringId,
-      sessionId: query.sessionId,
-    });
+    const { offeringId, sessionId, eventId } = query;
+    if (eventId ? offeringId || sessionId : !offeringId || !sessionId) {
+      throw errors.validation('Name the offering and its session, or the event of a league game.');
+    }
+    const activity = await this.resolver.resolve(
+      organizationId,
+      eventId
+        ? { type: 'event', eventId }
+        : { type: 'session', offeringId: offeringId!, sessionId: sessionId! },
+    );
+    const subject = eventId ? 'event' : 'offering_session';
     await this.authorization.require(principal, EntryActions.readDaySheet, {
-      type: 'offering_session',
-      id: query.sessionId,
+      type: subject,
+      id: activity.detail.id,
       organizationId,
       facilityId: activity.facilityId,
     });
-    this.requireActivityDay(activity, 'offering_session');
+    this.requireActivityDay(activity, subject);
     const mayReadCare = await this.careNotes.mayReadAtFacility(principal, activity.facilityId);
     return this.uow.run(async ({ trx }) => {
-      const enrolled = await this.roster.expectedAtSession(
-        organizationId,
-        query.offeringId,
-        query.sessionId,
-        trx,
-      );
-      const booked = await this.roster.bookedAtSession(organizationId, query.sessionId, trx);
+      const players = await this.gamePlayers.expectedAt(organizationId, activity, trx);
+      if (eventId && !players) throw errors.validation('Only a league game has a list of players.');
+      const expected =
+        offeringId && sessionId
+          ? [
+              ...(
+                await this.roster.expectedAtSession(organizationId, offeringId, sessionId, trx)
+              ).map((e) => e.participantPersonId),
+              ...(await this.roster.bookedAtSession(organizationId, sessionId, trx)),
+            ]
+          : [...(players?.keys() ?? [])];
       const people = await this.contacts.forPaperIn(
         trx,
         principal,
-        [...enrolled.map((e) => e.participantPersonId), ...booked],
+        expected,
         {
           via: 'entry.day_sheet',
           facilityId: activity.facilityId,
@@ -155,9 +168,17 @@ export class ParticipantContactsService {
           )
         : null;
       return {
-        sessionId: query.sessionId,
+        sessionId: sessionId ?? null,
+        eventId: eventId ?? null,
         readAt: this.clock.now().toISOString(),
-        people: people.map((p) => ({ ...p, hasCareNote: noted ? noted.has(p.personId) : null })),
+        people: people.map((p) => {
+          const player = players?.get(p.personId);
+          return {
+            ...p,
+            hasCareNote: noted ? noted.has(p.personId) : null,
+            ...(player ? { player } : {}),
+          };
+        }),
       };
     });
   }

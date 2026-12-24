@@ -54,6 +54,7 @@ import {
 } from '../entry.shared';
 import { ActivityResolver, refOf, type ResolvedActivity } from './activity-resolver';
 import { ExpectedAbsencesService } from './expected-absences.service';
+import { GamePlayers } from './game-players';
 import { StaffScope } from './staff-scope';
 import { standingReleases } from './standing-releases';
 import { attendanceLockKey, lockEntrySubjects } from './subject-locks';
@@ -147,6 +148,7 @@ export class AttendanceService implements AttendancePort {
     private readonly scope: StaffScope,
     @Inject(SESSION_ROSTER_PORT) private readonly roster: SessionRosterPort,
     private readonly expectedAbsences: ExpectedAbsencesService,
+    private readonly gamePlayers: GamePlayers,
   ) {}
 
   async record(
@@ -371,7 +373,7 @@ export class AttendanceService implements AttendancePort {
         audience === 'staff' && personFilter === null
           ? await this.expectedAbsences.notComing(organizationId, activity.detail)
           : null,
-      expected: await this.expected(organizationId, activity.detail, audience, personFilter),
+      expected: await this.expected(organizationId, activity, audience, personFilter),
     };
   }
 
@@ -417,17 +419,32 @@ export class AttendanceService implements AttendancePort {
    * SPK-ENTRY-001, SPK-UX-007: who a session expects, for staff and the assigned coach reading the
    * whole activity (enrollment's SESSION_ROSTER_PORT): everyone registered whose days include it
    * and everyone with a booking of it, whatever optional capabilities are on (add-ons for the day
-   * come only with `price_tiers_addons`, SPK-PAY-014, proposed amendment PA-03). Null for an event
-   * and for a read of one person. Names are read only after the attendance read was authorized,
+   * come only with `price_tiers_addons`, SPK-PAY-014, proposed amendment PA-03). For a league
+   * game, the players of both teams (`GamePlayers`). Null for any other event and for a read of
+   * one person. Names are read only after the attendance read was authorized,
    * and never a date of birth or a contact (§4.14).
    */
   private async expected(
     organizationId: string,
-    activity: ActivityAttendance['activity'],
+    resolved: ResolvedActivity,
     audience: ReadAudience,
     personFilter: string | null,
   ): Promise<ExpectedParticipant[] | null> {
-    if (activity.type !== 'session' || audience !== 'staff' || personFilter !== null) return null;
+    if (audience !== 'staff' || personFilter !== null) return null;
+    const activity = resolved.detail;
+    if (activity.type !== 'session') {
+      const players = await this.gamePlayers.expectedAt(organizationId, resolved);
+      if (!players) return null;
+      const known = await this.people.displayNames(organizationId, [...players.keys()]);
+      return [...players].map(([personId, player]) => ({
+        personId,
+        ...nameFields(known.get(personId)),
+        via: 'roster' as const,
+        enrollmentId: null,
+        addons: [],
+        player,
+      }));
+    }
     if (!activity.offeringId || !activity.sessionId) return null;
     const rows = await this.roster.expectedAtSession(
       organizationId,

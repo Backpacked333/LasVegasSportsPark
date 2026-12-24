@@ -67,6 +67,7 @@ import { ActivityResolver } from './services/activity-resolver';
 import { ArrivalChecks } from './services/arrival-checks';
 import { AttendanceService } from './services/attendance.service';
 import { ExpectedAbsencesService } from './services/expected-absences.service';
+import { GamePlayers } from './services/game-players';
 import { CheckinsService } from './services/checkins.service';
 import { DeviceCommandQueue } from './services/device-command-queue';
 import { DeviceDeliveryService } from './services/device-delivery.service';
@@ -130,6 +131,7 @@ const providers: Provider[] = [
   PassesService,
   CheckinsService,
   ExpectedAbsencesService,
+  GamePlayers,
   AttendanceService,
   ReleasesService,
   ParticipantCareService,
