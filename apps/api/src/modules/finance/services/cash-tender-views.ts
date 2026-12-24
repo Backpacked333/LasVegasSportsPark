@@ -143,6 +143,18 @@ export async function tenderViews(
   return rows.map((row) => tenderView(row, facts.get(row.id) as TenderFacts));
 }
 
+export interface TakenBack {
+  reversedMinor: number;
+  returnedMinor: number;
+  /** The last time money was handed back at the desk. */
+  returnedAt: string | null;
+}
+export const NOTHING_TAKEN_BACK: Readonly<TakenBack> = {
+  reversedMinor: 0,
+  returnedMinor: 0,
+  returnedAt: null,
+};
+
 /**
  * What voids and returned checks took back, and what was handed back, per receipt (SPK-PAY-012):
  * a receipt itself is append-only, so every sum of received money subtracts these.
@@ -151,8 +163,8 @@ export async function takenBackByReceipt(
   db: Reader,
   organizationId: string,
   receiptIds: readonly string[],
-): Promise<Map<string, { reversedMinor: number; returnedMinor: number }>> {
-  const taken = new Map<string, { reversedMinor: number; returnedMinor: number }>();
+): Promise<Map<string, TakenBack>> {
+  const taken = new Map<string, TakenBack>();
   if (receiptIds.length === 0) return taken;
   const rows = await db
     .selectFrom('receipts')
@@ -161,14 +173,22 @@ export async function takenBackByReceipt(
         .onRef('r.organization_id', '=', 'receipts.organization_id')
         .onRef('r.cash_tender_id', '=', 'receipts.cash_tender_id'),
     )
-    .select(['receipts.id as receipt_id', 'r.kind as kind', 'r.amount_minor as amount_minor'])
+    .select([
+      'receipts.id as receipt_id',
+      'r.kind as kind',
+      'r.amount_minor as amount_minor',
+      'r.reversed_at as reversed_at',
+    ])
     .where('receipts.organization_id', '=', organizationId)
     .where('receipts.id', 'in', [...receiptIds])
     .execute();
   for (const row of rows) {
-    const entry = taken.get(row.receipt_id) ?? { reversedMinor: 0, returnedMinor: 0 };
-    if (row.kind === 'refund') entry.returnedMinor += Number(row.amount_minor);
-    else entry.reversedMinor += Number(row.amount_minor);
+    const entry = taken.get(row.receipt_id) ?? { ...NOTHING_TAKEN_BACK };
+    if (row.kind === 'refund') {
+      entry.returnedMinor += Number(row.amount_minor);
+      const at = iso(row.reversed_at);
+      if (entry.returnedAt === null || at > entry.returnedAt) entry.returnedAt = at;
+    } else entry.reversedMinor += Number(row.amount_minor);
     taken.set(row.receipt_id, entry);
   }
   return taken;

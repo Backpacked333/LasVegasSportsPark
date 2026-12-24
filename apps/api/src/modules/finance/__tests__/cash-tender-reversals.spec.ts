@@ -454,7 +454,14 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
     expect(refunded.status, JSON.stringify(refunded.body)).toBe(201);
     expect((await pending()).map((e) => e.status)).toEqual(['resolved']);
     const receipts = await t.http.get('/v1/me/receipts').set(parent.header);
-    expect(receipts.body.items[0]).toMatchObject({ amountMinor: 12_500, returnedMinor: 12_500 });
+    // SPK-PAY-002, SPK-PAY-005: the family's list says what it was for and when it came back.
+    expect(receipts.body.items[0]).toMatchObject({
+      sourceKind: 'cash_tender',
+      amountMinor: 12_500,
+      returnedMinor: 12_500,
+      returnedAt: expect.any(String),
+      orderId: expect.any(String),
+    });
   });
 
   describe('0688: the database refuses what the service must never write', () => {

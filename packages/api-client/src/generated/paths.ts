@@ -79264,9 +79264,15 @@ export type components = {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
+            obligationId?: string | null;
+            /** Format: uuid */
+            orderId?: string | null;
+            /** Format: uuid */
             paymentAttemptId: string | null;
             /** Format: date-time */
             receivedAt: string;
+            /** Format: date-time */
+            returnedAt?: string | null;
             returnedMinor?: number;
             reversedMinor?: number;
             /** @enum {string} */

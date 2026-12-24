@@ -10,19 +10,27 @@
  *   one being processed is never shown as money back).
  * - Only payments that went through are history; one being processed or unknown is shown on the
  *   older Payments views with "Do not pay again" (SPK-PAY-007), never as paid here.
+ * - Cash, a check or a card taken at the front desk is history like any other payment
+ *   (SPK-PAY-005, SPK-PAY-012; `GET /v1/me/receipts`): "At the front desk", with what was handed
+ *   back as its own row. A payment the desk took back (a wrong entry, a returned check) never
+ *   counted and is left out.
  */
 import type { Schema } from '@sportspark/api-client';
 import { feeName } from '../../features/money/format';
 
 type PaymentAttempt = Schema<'PaymentAttempt'>;
 type PaymentDetail = Schema<'PaymentDetail'>;
+type Receipt = Schema<'Receipt'>;
 type Order = Schema<'Order'>;
 type Obligation = Schema<'Obligation'>;
 
 export interface HistoryRow {
   key: string;
   kind: 'payment' | 'refund';
-  paymentId: string;
+  /** The payment whose receipt the row opens; null for one taken at the front desk. */
+  paymentId: string | null;
+  /** SPK-PAY-012: taken or handed back at the front desk; the row opens what it was for. */
+  desk: { orderId: string | null; obligationId: string | null } | null;
   title: string;
   personId: string | null;
   at: string;
@@ -48,7 +56,7 @@ export function orderWords(order: Order): { title: string; personId: string | nu
 
 /** What a payment paid for, and for whom. */
 export function paidFor(
-  payment: PaymentAttempt,
+  payment: Pick<PaymentAttempt, 'id'>,
   order: Order | undefined,
   obligation: Obligation | undefined,
 ): { title: string; personId: string | null } {
@@ -59,13 +67,54 @@ export function paidFor(
   return { title: 'Payment', personId: null };
 }
 
+/** What was paid at the front desk; every other receipt has its payment in `GET /v1/me/payments`. */
+export function deskReceipts(receipts: readonly Receipt[]): Receipt[] {
+  return receipts.filter((r) => r.sourceKind === 'cash_tender');
+}
+
 export function historyRows(
   payments: readonly PaymentAttempt[],
   details: Readonly<Record<string, PaymentDetail | undefined>>,
   orders: Readonly<Record<string, Order | undefined>>,
   obligations: Readonly<Record<string, Obligation | undefined>>,
+  receipts: readonly Receipt[] = [],
 ): HistoryRow[] {
   const rows: HistoryRow[] = [];
+  for (const receipt of deskReceipts(receipts)) {
+    const counted = receipt.amountMinor - (receipt.reversedMinor ?? 0);
+    if (counted <= 0) continue;
+    const orderId = receipt.orderId ?? null;
+    const obligationId = receipt.obligationId ?? null;
+    const what = paidFor(
+      receipt,
+      orderId ? orders[orderId] : undefined,
+      obligationId ? obligations[obligationId] : undefined,
+    );
+    const row = {
+      paymentId: null,
+      desk: { orderId, obligationId },
+      personId: what.personId,
+      currency: receipt.currency,
+    };
+    rows.push({
+      ...row,
+      key: receipt.id,
+      kind: 'payment',
+      title: what.title,
+      at: receipt.receivedAt,
+      amountMinor: counted,
+    });
+    if (receipt.returnedMinor) {
+      rows.push({
+        ...row,
+        key: `${receipt.id}:returned`,
+        kind: 'refund',
+        title: `Refund · ${what.title}`,
+        at: receipt.returnedAt ?? receipt.receivedAt,
+        amountMinor: receipt.returnedMinor,
+      });
+    }
+  }
   for (const payment of payments) {
     if (payment.status !== 'succeeded') continue;
     const what = paidFor(
@@ -77,6 +126,7 @@ export function historyRows(
       key: payment.id,
       kind: 'payment',
       paymentId: payment.id,
+      desk: null,
       title: what.title,
       personId: what.personId,
       at: payment.resolvedAt ?? payment.createdAt,
@@ -89,6 +139,7 @@ export function historyRows(
         key: refund.id,
         kind: 'refund',
         paymentId: payment.id,
+        desk: null,
         title: `Refund · ${what.title}`,
         personId: what.personId,
         at: refund.requestedAt,

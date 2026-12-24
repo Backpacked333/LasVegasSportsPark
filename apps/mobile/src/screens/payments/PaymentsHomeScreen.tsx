@@ -14,9 +14,10 @@
  *   capability `money_documents`); with the capability off the link is absent.
  * - Saved cards (SPK-PAY-017 **Proposed**, PA-16; capability `saved_payment_methods`): a row that
  *   opens the account's saved cards (`/payments/methods`), shown while the capability is on.
- * - History: payments that went through (`GET /v1/me/payments`), each named by what it paid for
- *   and who it was for, with that person's avatar in their colour (`receipts-model.ts`); refunds
- *   green with a "+". A row opens its receipt (M 4b). "Filter" opens every money view (what's due,
+ * - History: payments that went through (`GET /v1/me/payments`) and those taken at the front desk
+ *   (`GET /v1/me/receipts`, "At the front desk"), each named by what it paid for and who it was
+ *   for, with that person's avatar in their colour (`receipts-model.ts`); refunds green with a "+".
+ *   A row opens its receipt (M 4b); one from the front desk opens its order or fee. "Filter" opens every money view (what's due,
  *   payments, receipts, orders, your share: `/payments/all`).
  * - States: loading (placeholder rows), empty ("No payments yet"), error with its code and "Try
  *   again", offline (cached with its age; paying needs a connection).
@@ -35,6 +36,7 @@ import { dueInAll, openFees } from '../../features/money/due';
 import { creditsTileWords, feeName, formatMoney } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
+import { moneyRoutes } from '../../features/money/routes';
 import { dayWord } from '../../features/home/when';
 import { formatDay } from '../../features/today/time';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
@@ -45,7 +47,7 @@ import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { ListRow } from '../../ui/ListRow';
 import { personColorOf } from '../../ui/person-colors';
-import { QueryBoundary } from '../../ui/QueryBoundary';
+import { QueryBoundary, QueryErrorView } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
 import { Text } from '../../ui/Text';
@@ -63,7 +65,7 @@ import {
   useTheme,
 } from '../../ui/theme';
 import { ManagePlanSheet } from './ManagePlanSheet';
-import { historyRows, rowAmount, type HistoryRow } from './receipts-model';
+import { deskReceipts, historyRows, rowAmount, type HistoryRow } from './receipts-model';
 
 type Obligation = Schema<'Obligation'>;
 
@@ -141,6 +143,14 @@ function NextPayment({
   );
 }
 
+/** What a row opens: the receipt, or for a desk payment the order (else the fee) it was for. */
+function rowRoute(row: HistoryRow): Href | null {
+  if (row.paymentId) return receiptRoute(row.paymentId);
+  if (row.desk?.orderId) return moneyRoutes.order(row.desk.orderId) as Href;
+  if (row.desk?.obligationId) return moneyRoutes.obligation(row.desk.obligationId) as Href;
+  return null;
+}
+
 function HistoryList({ rows }: { rows: HistoryRow[] }) {
   const styles = useStyles();
   const theme = useTheme();
@@ -164,13 +174,16 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
         const day = dayWord(row.at, now, zone);
         const when = day === 'Today' ? 'Today' : (formatDay(row.at, zone).split(', ')[1] ?? day);
         const refund = row.kind === 'refund';
+        const where = row.desk ? `${when} · At the front desk` : when;
+        const route = rowRoute(row);
         return (
           <Pressable
             key={row.key}
-            onPress={() => router.push(receiptRoute(row.paymentId))}
+            onPress={() => route && router.push(route)}
+            disabled={!route}
             accessibilityRole="button"
-            accessibilityLabel={`${row.title}, ${person ? `${person.givenName}, ` : ''}${when}, ${refund ? 'refunded ' : ''}${rowAmount(row)}`}
-            accessibilityHint="Opens the receipt"
+            accessibilityLabel={`${row.title}, ${person ? `${person.givenName}, ` : ''}${when}, ${row.desk ? 'at the front desk, ' : ''}${refund ? 'refunded ' : ''}${rowAmount(row)}`}
+            accessibilityHint={row.desk ? 'Opens what it was for' : 'Opens the receipt'}
             style={({ pressed }) => [
               styles.row,
               index > 0 ? styles.divider : null,
@@ -196,7 +209,7 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
                 variant="footnote"
                 style={refund ? { color: theme.colors.success } : styles.muted}
               >
-                {refund ? `✓ ${when}` : when}
+                {refund ? `✓ ${where}` : where}
               </Text>
             </View>
             <Text style={[styles.amount, refund ? { color: theme.colors.success } : null]}>
@@ -224,7 +237,9 @@ function PaymentsHome() {
     request: { path: { id: selfId ?? '' } },
     enabled: !!selfId,
   });
+  const desk = useApiQuery({ path: '/me/receipts', request: { query: { limit: 50 } } });
   const items = payments.data?.items ?? [];
+  const paidAtDesk = deskReceipts(desk.data?.items ?? []);
   const details = useApiRecords(
     '/payments/{id}',
     items.map((p) => p.id),
@@ -232,20 +247,22 @@ function PaymentsHome() {
   );
   const orders = useApiRecords(
     '/orders/{id}',
-    items.flatMap((p) => (p.orderId ? [p.orderId] : [])),
+    [...items, ...paidAtDesk].flatMap((p) => (p.orderId ? [p.orderId] : [])),
     payments.data !== undefined,
   );
   const obligations = useApiRecords(
     '/obligations/{id}',
-    items.flatMap((p) => (p.obligationId && !p.orderId ? [p.obligationId] : [])),
+    [...items, ...paidAtDesk].flatMap((p) =>
+      p.obligationId && !p.orderId ? [p.obligationId] : [],
+    ),
     payments.data !== undefined,
   );
   // A row is named by what it paid for; until those reads answered (or failed) the history waits,
   // so it never reads "Payment · Today" first and the names a moment later (family walkthrough
   // issue 35).
-  const naming = [details, orders, obligations].some((records) =>
-    Object.values(records).some((r) => r.loading),
-  );
+  const naming =
+    desk.isLoading ||
+    [details, orders, obligations].some((records) => Object.values(records).some((r) => r.loading));
   const dataOf = <T,>(records: Record<string, { data?: T }>) =>
     Object.fromEntries(Object.entries(records).map(([id, r]) => [id, r.data]));
   const rows = historyRows(
@@ -253,6 +270,7 @@ function PaymentsHome() {
     dataOf(details as never),
     dataOf(orders as never),
     dataOf(obligations as never),
+    paidAtDesk,
   );
   // Counted as the "Everyone" total of All payments counts it (`money/due`).
   const open = openFees(reads.obligations);
@@ -383,7 +401,13 @@ function PaymentsHome() {
               Loading your payments…
             </Text>
           ) : (
-            <HistoryList rows={rows} />
+            <>
+              {/* Never "No payments yet" when the payments made at the desk could not be read. */}
+              {rows.length > 0 || !desk.error ? <HistoryList rows={rows} /> : null}
+              {desk.error && !desk.data ? (
+                <QueryErrorView error={desk.error} onRetry={() => void desk.refetch()} />
+              ) : null}
+            </>
           )
         }
       </QueryBoundary>

@@ -338,7 +338,7 @@ export function toPaymentAttempt(
 
 export function toReceipt(
   row: ReceiptRow,
-  taken?: { reversedMinor: number; returnedMinor: number },
+  taken?: { reversedMinor: number; returnedMinor: number; returnedAt: string | null },
 ): Receipt {
   return {
     id: row.id,

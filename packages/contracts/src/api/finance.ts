@@ -527,6 +527,11 @@ export const ReceiptSchema = z
      */
     reversedMinor: z.number().int().optional(),
     returnedMinor: z.number().int().optional(),
+    /** When money was last handed back at the desk; null while none was. */
+    returnedAt: Instant.nullable().optional(),
+    /** SPK-PAY-002: what the money was for. Sent in the payer's own list (`GET /v1/me/receipts`). */
+    orderId: z.uuid().nullable().optional(),
+    obligationId: z.uuid().nullable().optional(),
   })
   .openapi('Receipt');
 export type Receipt = z.infer<typeof ReceiptSchema>;
