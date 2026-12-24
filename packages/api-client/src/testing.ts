@@ -11,14 +11,21 @@
 import { CAPABILITY_IDS, type CapabilityId } from './capabilities';
 import type { FetchLike } from './client';
 import type { ErrorCode } from './errors';
+import { API_ROUTES } from './generated/routes';
 import { NAVIGATION_AREAS, type MePermissions, type NavigationAreaId } from './permissions';
 
 export interface FakeRequest {
   method: string;
   /** Path after the base URL, without the query, e.g. `/assignments/abc/accept`. */
   path: string;
-  /** The matched route template, e.g. `/assignments/{id}/accept`. */
+  /**
+   * The route template, e.g. `/assignments/{id}/accept`, also of a request the test has no answer
+   * for, so "this route was not requested" fails when the screen did ask. Null only for a path the
+   * API does not have.
+   */
   route: string | null;
+  /** Whether the test gave this route an answer; false for one answered NOT_FOUND by default. */
+  answered: boolean;
   params: Record<string, string>;
   /** Each query parameter's last value (`?a=1&a=2` gives `a: '2'`). */
   query: Record<string, string>;
@@ -87,6 +94,30 @@ function templateToRegExp(template: string): { regexp: RegExp; names: string[] }
   return { regexp: new RegExp(`^${pattern}$`), names };
 }
 
+interface CompiledRoute {
+  template: string;
+  regexp: RegExp;
+}
+
+/** The API's own paths, by their number of segments; built on the first unanswered request. */
+let apiRoutes: Map<number, CompiledRoute[]> | null = null;
+
+/** The API path a request was for: `/people/duplicates` before `/people/{id}`. */
+function apiRouteOf(path: string): string | null {
+  if (!apiRoutes) {
+    apiRoutes = new Map();
+    // "{" sorts after every letter, so a path with a fixed segment comes before one with an id.
+    for (const template of [...API_ROUTES].sort()) {
+      const length = template.split('/').length;
+      const same = apiRoutes.get(length) ?? [];
+      same.push({ template, regexp: templateToRegExp(template).regexp });
+      apiRoutes.set(length, same);
+    }
+  }
+  const candidates = apiRoutes.get(path.split('/').length) ?? [];
+  return candidates.find((route) => route.regexp.test(path))?.template ?? null;
+}
+
 export interface FakeFetch {
   fetch: FetchLike;
   /** Every request in order, for assertions on headers, keys and bodies. */
@@ -97,7 +128,8 @@ export interface FakeFetch {
 
 /**
  * Routes are `"<METHOD> <path template>"` with OpenAPI-style `{param}` segments. An unmatched
- * request answers 404 NOT_FOUND, like a record the caller may not see.
+ * request answers 404 NOT_FOUND, like a record the caller may not see; it is recorded with its
+ * route like any other.
  */
 export function createFakeFetch(
   routes: Record<string, FakeHandler> = {},
@@ -138,6 +170,7 @@ export function createFakeFetch(
         method,
         path,
         route: template,
+        answered: true,
         params,
         query,
         queryAll,
@@ -148,7 +181,17 @@ export function createFakeFetch(
       if (typeof handler === 'function') return handler(request);
       return fakeResponse(handler.status, handler.body, handler.headers);
     }
-    requests.push({ method, path, route: null, params: {}, query, queryAll, headers, body });
+    requests.push({
+      method,
+      path,
+      route: apiRouteOf(path),
+      answered: false,
+      params: {},
+      query,
+      queryAll,
+      headers,
+      body,
+    });
     return fakeResponse(404, apiErrorBody('NOT_FOUND', { nextAction: 'verify_reference' }));
   };
 

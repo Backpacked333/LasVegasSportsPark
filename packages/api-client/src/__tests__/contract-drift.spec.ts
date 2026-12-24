@@ -14,7 +14,12 @@ import {
   parseClientIdentity,
 } from '@sportspark/contracts';
 import { describe, expect, it } from 'vitest';
-import { GENERATED_PATHS, renderPaths } from '../../scripts/generate';
+import {
+  GENERATED_PATHS,
+  GENERATED_ROUTES,
+  renderPaths,
+  renderRoutes,
+} from '../../scripts/generate';
 import { CAPABILITY_DISABLED_CODE, CAPABILITY_IDS, CAPABILITY_PRESENTATION } from '../capabilities';
 import { CLIENT_INFO_HEADER, formatClientInfo, parseClientInfo } from '../client-info';
 import { clientReport, maskFailureText } from '../client-reports';
@@ -29,6 +34,10 @@ describe('contract drift', () => {
     // Compare lengths first so a stale file fails with a short message, not a 39k-line diff.
     expect(committed.length, 'paths.ts is stale: regenerate it').toBe(expected.length);
     expect(committed === expected, 'paths.ts is stale: regenerate it').toBe(true);
+    // The same paths as a list, which the test double names unanswered requests with.
+    expect(readFileSync(GENERATED_ROUTES, 'utf8') === renderRoutes(), 'routes.ts is stale').toBe(
+      true,
+    );
   });
 
   it('knows exactly the error codes that packages/contracts defines (§4.10)', () => {
