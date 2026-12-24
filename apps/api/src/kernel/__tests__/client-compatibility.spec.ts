@@ -164,7 +164,7 @@ describe('client compatibility gate (K-03, SPK-AT-027, §4.13)', () => {
       ]) {
         expect(headers).toContain(header);
       }
-      expect(allowed.headers['access-control-allow-methods']).toBe('GET,POST,PATCH,DELETE');
+      expect(allowed.headers['access-control-allow-methods']).toBe('GET,POST,PUT,PATCH,DELETE');
       expect(allowed.headers['access-control-max-age']).toBe('600');
       expect(allowed.headers['access-control-allow-credentials']).toBeUndefined();
 

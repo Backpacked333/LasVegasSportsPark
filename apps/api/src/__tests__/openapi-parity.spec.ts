@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CORS_METHODS } from '../kernel';
 import { DOMAIN_MODULES } from '../modules';
 import { applicationRouteFacts, emitOpenApiDocument } from '../openapi-document';
 import { createTestApp, type TestApp } from '../testing';
@@ -129,6 +130,12 @@ describe('OpenAPI parity with the served routes (K-02, §4.8, §4.9)', () => {
       (k) => !idempotent.has(k) && !HEADER_FREE.includes(k) && !BEFORE_A_PRINCIPAL.includes(k),
     );
     expect(notIdempotent.sort()).toEqual([]);
+  });
+
+  it('SPK-AT-027: a browser app on its own origin may use the method of every operation', () => {
+    const allowed: readonly string[] = CORS_METHODS;
+    const used = new Set(operations().map(({ key }) => key.slice(0, key.indexOf(' '))));
+    expect([...used].filter((method) => !allowed.includes(method))).toEqual([]);
   });
 
   it('public routes declare no security and every other route keeps the bearer requirement', () => {
