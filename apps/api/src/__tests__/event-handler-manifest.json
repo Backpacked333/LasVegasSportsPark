@@ -101,7 +101,10 @@
     "finance.installment_failed": ["finance.notify_installment_failed"],
     "finance.installment_notice": ["finance.notify_installment_due"],
     "finance.installment_notice_due": ["finance.record_installment_notice"],
-    "finance.obligation_canceled": ["finance.notify_obligation_canceled"],
+    "finance.obligation_canceled": [
+      "finance.notify_obligation_canceled",
+      "finance.update_withdrawn_team_money"
+    ],
     "finance.obligation_created": ["finance.notify_obligation_created"],
     "finance.order_paid": ["support.index_order"],
     "finance.payment_failed": ["finance.notify_payment_failed", "support.index_payment"],
