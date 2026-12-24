@@ -148,6 +148,23 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
       expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
     });
+
+    it('SPK-REG-006: offers it while held places wait to be paid at the desk, too', async () => {
+      const user = userEvent.setup();
+      let signed = false;
+      const app = createTestApp({
+        routes: routes({
+          'GET /baskets/{id}': () =>
+            fakeResponse(200, signed ? HELD : { ...HELD, lines: waiting.lines }),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(await screen.findByText(MISSING)).toBeInTheDocument();
+      signed = true;
+      await user.click(screen.getByRole('button', { name: 'Check again' }));
+      await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    });
   });
 
   it('adds a line through the same command customers use, then holds the places', async () => {

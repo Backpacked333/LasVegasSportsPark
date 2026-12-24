@@ -216,6 +216,68 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
     expect(held.body.status).toBe('held');
   });
 
+  it('SPK-REG-009, SPK-REG-006: a held basket stops naming the form and the waiver once the parent signs them, and nothing else about the held places changes', async () => {
+    // Rules that warn let the places be held first: the family signs before paying at the desk.
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'warn' });
+    const setup = await offeringRequiring(policyKey);
+    const desk = await staff(t, ['front_desk']);
+    const kid = await child(t, [parent]);
+    const other = await child(t, [parent]);
+    const basket = await basketWith(
+      t,
+      parent,
+      [kid, other].map((id) => ({ participantPersonId: id, offeringId: setup.offeringId })),
+      { header: desk.header },
+    );
+    await acknowledge(t, setup, kid, parent.personId);
+    await acknowledge(t, setup, other, parent.personId);
+    const held = await post(t, `/v1/baskets/${basket.id}/hold`, desk.header, {
+      expectedRevision: basket.revision,
+    });
+    expect(held.status, JSON.stringify(held.body)).toBeLessThan(300);
+    expect(held.body.status).toBe('held');
+    const read = async () => {
+      const res = await t.http.get(`/v1/baskets/${basket.id}`).set(desk.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const lines = res.body.lines as Array<{
+        participantPersonId: string;
+        eligibility: {
+          eligible: boolean;
+          reasons: Reason[];
+          alternatives: Array<{ kind: string }>;
+        };
+      }>;
+      return {
+        revision: res.body.revision as number,
+        of: (id: string) => lines.find((l) => l.participantPersonId === id)!.eligibility,
+      };
+    };
+    const before = await read();
+    for (const id of [kid, other]) {
+      expect(before.of(id).reasons.map((r) => r.code)).toEqual(['waiver_missing']);
+    }
+
+    const accepted = await t.http
+      .post('/v1/waiver-acceptances')
+      .set(parent.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId: kid, policyKey });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    // Registration closes meanwhile: a place already held is not affected and does not say so.
+    await t.db
+      .updateTable('offerings')
+      .set({ publication_state: 'closed' })
+      .where('id', '=', setup.offeringId)
+      .execute();
+
+    const after = await read();
+    expect(after.revision).toBe(before.revision);
+    expect(after.of(kid)).toMatchObject({ eligible: true, reasons: [], alternatives: [] });
+    // The other child's waiver is still not signed: the desk keeps seeing it.
+    expect(after.of(other)).toEqual(before.of(other));
+  });
+
   it('SPK-REG-011: registration shows a lapsed waiver under both renewal rules (a new version that requires re-acceptance; periodic renewal)', async () => {
     // rule 1: the version in force requires re-acceptance
     const newVersionKey = waiverKey();

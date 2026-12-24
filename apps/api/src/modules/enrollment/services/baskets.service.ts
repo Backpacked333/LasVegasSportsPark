@@ -80,6 +80,11 @@ import { UniformOrdersService } from './uniform-orders.service';
 
 export type BasketRow = Selectable<BasketsTable>;
 
+/** What the family settles by signing in the app: a form or a waiver (SPK-REG-009, SPK-REG-011). */
+const SIGNATURE_ACTIONS: readonly string[] = ['complete_acknowledgment', 'accept_waiver'];
+const asksForSignature = (reason: RegistrationEligibilityReason): boolean =>
+  SIGNATURE_ACTIONS.includes(reason.requiredAction);
+
 /**
  * Household baskets (SPK-REG-004, SPK-REG-005/006 holds, SPK-REG-007 approval before payment,
  * SPK-REG-009 assisted registration, SPK-AT-001/004/005/006). Each line keeps its own participant,
@@ -243,9 +248,13 @@ export class BasketsService implements BasketPort {
       'any',
     );
     const basket = await this.view(this.db, organizationId, row);
-    return row.status === 'open'
-      ? { ...basket, lines: await this.withCurrentEligibility(organizationId, basket) }
-      : basket;
+    return {
+      ...basket,
+      lines:
+        row.status === 'open'
+          ? await this.withCurrentEligibility(organizationId, basket)
+          : await this.withCurrentSignatures(organizationId, basket),
+    };
   }
 
   /**
@@ -258,7 +267,65 @@ export class BasketsService implements BasketPort {
     organizationId: string,
     basket: Basket,
   ): Promise<BasketLine[]> {
-    const rows = await this.lineRows(this.db, organizationId, basket.id);
+    const current = await this.currentResults(organizationId, basket.id);
+    return basket.lines.map((line) => ({
+      ...line,
+      eligibility: current.get(line.id) ?? line.eligibility,
+    }));
+  }
+
+  /**
+   * SPK-REG-009, SPK-REG-006: a waiver that only warns lets a place be held before it is signed, and
+   * the family signs it before staff take the money at the desk. A held line keeps the result of its
+   * hold; only what was still to be signed then is read again, so a signed waiver is not asked for,
+   * and what matters before a hold only (registration closed since) is not brought up afterwards.
+   */
+  private async withCurrentSignatures(
+    organizationId: string,
+    basket: Basket,
+  ): Promise<BasketLine[]> {
+    const waiting = basket.lines.filter(
+      (line) =>
+        (line.outcome === 'held' || line.outcome === 'confirmed') &&
+        line.eligibility?.reasons.some(asksForSignature),
+    );
+    if (waiting.length === 0) return basket.lines;
+    const current = await this.currentResults(
+      organizationId,
+      basket.id,
+      new Set(waiting.map((line) => line.id)),
+    );
+    return basket.lines.map((line) => {
+      const now = current.get(line.id);
+      if (!now || !line.eligibility) return line;
+      const kept = line.eligibility.reasons.filter((r) => !asksForSignature(r));
+      const unsigned = now.reasons
+        .filter(asksForSignature)
+        // The place is taken: a signature still missing asks, it no longer stops anything.
+        .map((r) => (r.severity === 'blocking' ? { ...r, severity: 'warning' as const } : r));
+      return {
+        ...line,
+        eligibility: {
+          ...line.eligibility,
+          reasons: [...kept, ...unsigned],
+          alternatives:
+            unsigned.length > 0
+              ? line.eligibility.alternatives
+              : line.eligibility.alternatives.filter((a) => a.kind !== 'complete_acknowledgment'),
+        },
+      };
+    });
+  }
+
+  /** Each line's eligibility now, by line id: the facts and the override rule a hold uses. */
+  private async currentResults(
+    organizationId: string,
+    basketId: string,
+    only?: ReadonlySet<string>,
+  ): Promise<Map<string, EligibilityResult>> {
+    const rows = (await this.lineRows(this.db, organizationId, basketId)).filter(
+      (line) => !only || only.has(line.id),
+    );
     const sessions = await this.sessions.many(
       organizationId,
       rows.map((l) => ({ offeringId: l.offering_id, sessionId: l.session_id })),
@@ -284,10 +351,7 @@ export class BasketsService implements BasketPort {
       const scope = this.scopedOverride(application, line, evaluation.result);
       current.set(line.id, this.resultWithOverride(evaluation.result, scope));
     }
-    return basket.lines.map((line) => ({
-      ...line,
-      eligibility: current.get(line.id) ?? line.eligibility,
-    }));
+    return current;
   }
 
   /** The result as shown and stored: eligible by override where one covers every reason. */

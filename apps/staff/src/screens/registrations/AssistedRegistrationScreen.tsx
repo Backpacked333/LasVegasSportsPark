@@ -33,9 +33,9 @@
  *   lists it under `unavailableIntents` with its reason, shown as "turned off" with its decisions,
  *   and while the options are not read the permission view (`GET /v1/me/permissions`) keeps a
  *   switched-off intent out of the choices. The API still refuses the line (CAPABILITY_DISABLED).
- * - The API works out an open basket's eligibility each time it is read (SPK-REG-002), so the
- *   basket is read again when staff come back to the page and on "Check again": a waiver or form
- *   the parent signs in the app shows without a reload.
+ * - The API works out an open basket's eligibility each time it is read (SPK-REG-002), and for held
+ *   places what is still to be signed, so the basket is read again when staff come back to the page
+ *   and on "Check again": a waiver or form the parent signs in the app shows without a reload.
  * - Offline: commands are disabled and what was typed is kept.
  * - A quote line priced per session or with a member price evaluated (SPK-PAY-013, SPK-PAY-015;
  *   proposed amendments PA-02 and PA-04) shows the basis the quote stored: the per-class price,
@@ -1034,12 +1034,12 @@ function CheckAgain({ checking, onCheck }: { checking: boolean; onCheck: () => v
   );
 }
 
-/** What the family settles in the app while the basket stays open: a form or a waiver to sign. */
+/** What the family settles in the app while staff have the basket: a form or a waiver to sign. */
 const SIGNED_IN_THE_APP: readonly string[] = ['complete_acknowledgment', 'accept_waiver'];
 
 function waitsForFamily(basket: Basket): boolean {
   return (
-    basket.status === 'open' &&
+    (basket.status === 'open' || basket.status === 'held' || basket.status === 'checking_out') &&
     basket.lines.some((line) =>
       line.eligibility?.reasons.some((r) => SIGNED_IN_THE_APP.includes(r.requiredAction)),
     )

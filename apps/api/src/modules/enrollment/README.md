@@ -375,7 +375,9 @@ finds a reservation for staff and gives no access to anything.
   isolates each line in a savepoint. Each line keeps its own participant, entitlement, eligibility,
   price snapshot, policy references and outcome. Reading an open basket evaluates each line's
   eligibility again (the stored result stays as the record of the add), so a form or waiver the
-  parent signs on their phone shows at the desk at the next read; **Verified**,
+  parent signs on their phone shows at the desk at the next read. A held line keeps the result of
+  its hold, and only what was still to be signed then is read again: a waiver that only warns may be
+  signed after the place is held and before the desk takes the payment. **Verified**,
   `__tests__/registration-waivers.spec.ts`. The price snapshot is refreshed from the rule
   effective at the hold (an open basket never expires), and `complete` (no checkout) is allowed
   only when every held line owes nothing at the hold and at the rule effective now, counting the
