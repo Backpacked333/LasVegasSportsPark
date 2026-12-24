@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PeriodicJobRunner } from '../../../kernel';
 import type { TestApp } from '../../../testing';
-import { SupportModule } from '../../support';
+import { SETTLE_STALE_CASE_ACTIONS_JOB, SupportModule } from '../../support';
+import { FakePaymentTokens } from '../providers/fake-payment.provider';
 import {
   adult,
   basketFor,
@@ -8,6 +10,7 @@ import {
   financeTestApp,
   offering,
   post,
+  provider,
   quoteFor,
   staff,
   type Actor,
@@ -160,5 +163,105 @@ describe('a refund request for a place paid at the desk', () => {
     expect(done.body, JSON.stringify(done.body)).toMatchObject({ status: 'resolved' });
     // The list holds what is still to do.
     expect(await items()).toEqual([]);
+  });
+});
+
+/**
+ * SPK-SUPPORT-003, SPK-PAY-008, §4.11: the same page for a place paid by card. A refund the card
+ * service has not confirmed ends nothing: the request stays open until finance knows, which is why
+ * the page sends no "resolve" then (`RefundRequestScreen.test.tsx`).
+ */
+describe('a refund request for a place paid by card', () => {
+  let t: TestApp;
+  let manager: Actor;
+
+  beforeAll(async () => {
+    t = await financeTestApp({ imports: [SupportModule] });
+    manager = await staff(t, ['general_manager']);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  const get = (path: string) => t.http.get(path).set(manager.header);
+
+  it('SPK-SUPPORT-003, §4.11: while a card refund is not confirmed the request cannot end, and the place reads as canceled; once finance knows, it ends as the action that was taken', async () => {
+    const parent = await adult(t);
+    const { basketId, body } = await basketFor(t, parent, [
+      await offering(t, { basePriceMinor: 12_500 }),
+    ]);
+    const enrollmentId = (body['lines'] as Array<{ enrollmentId: string }>)[0]!.enrollmentId;
+    const checkout = await post(t, '/v1/registration-checkouts', parent.header, {
+      quoteId: (await quoteFor(t, parent, basketId)).id,
+      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+    });
+    expect(checkout.body.status, JSON.stringify(checkout.body)).toBe('completed');
+    await drain(t);
+    const { id: paymentAttemptId } = await t.db
+      .selectFrom('payment_attempts')
+      .select('id')
+      .where('order_id', '=', checkout.body.orderId as string)
+      .executeTakeFirstOrThrow();
+    const asked = await post(t, '/v1/me/support-requests', parent.header, {
+      category: 'payment',
+      title: 'Cancel the class',
+      description: 'Please cancel the class.',
+      relatedRecords: [
+        { type: 'enrollment', id: enrollmentId },
+        { type: 'payment_attempt', id: paymentAttemptId },
+      ],
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    const caseId = asked.body.id as string;
+    const enrollment = await get(`/v1/enrollments/${enrollmentId}`);
+    const preview = await get(`/v1/enrollments/${enrollmentId}/cancellation-preview`);
+    const { kind, amountMinor, currency } = preview.body.financialConsequence;
+    const canceled = await post(t, `/v1/enrollments/${enrollmentId}/cancel`, manager.header, {
+      expectedRevision: enrollment.body.revision,
+      acceptedConsequence: { kind, amountMinor, currency },
+      reason: 'The family asked',
+    });
+    expect(canceled.status, JSON.stringify(canceled.body)).toBe(200);
+    // What the page reads when it is opened again: a canceled place, not one the policy holds.
+    expect((await get(`/v1/enrollments/${enrollmentId}/cancellation-preview`)).body).toMatchObject({
+      status: 'canceled',
+      permitted: false,
+    });
+
+    provider(t).scriptRefunds('processing');
+    const sent = await post(t, `/v1/cases/${caseId}/request-refund`, manager.header, {
+      paymentAttemptId,
+      amountMinor: 12_500,
+      reason: 'Refund as the cancellation policy allows',
+    });
+    expect(sent.body.action, JSON.stringify(sent.body)).toMatchObject({
+      actionId: 'finance.refund',
+      status: 'unknown',
+    });
+    const resolve = async (resolution: string) =>
+      post(t, `/v1/cases/${caseId}/transition`, manager.header, {
+        event: 'resolve',
+        expectedRevision: (await get(`/v1/cases/${caseId}`)).body.revision,
+        resolution: { kind: resolution, summary: 'Refund of $125.00 requested to the card.' },
+      });
+    const asAnswer = await resolve('information_provided');
+    expect(asAnswer.status).toBe(409);
+    expect(asAnswer.body.details.code).toBe('RELATED_RECORD_IN_RECOVERY');
+    expect((await resolve('action_taken')).body.details.code).toBe('ACTION_REQUIRED');
+
+    const refundId = sent.body.action.record.id as string;
+    provider(t).settleRefund(refundId, 'succeeded');
+    const known = await post(t, `/v1/refunds/${refundId}/reconcile`, manager.header);
+    expect(known.body, JSON.stringify(known.body)).toMatchObject({ status: 'succeeded' });
+    await t.app
+      .get(PeriodicJobRunner)
+      .runOnce([SETTLE_STALE_CASE_ACTIONS_JOB], { ignoreInterval: true });
+    const detail = await get(`/v1/cases/${caseId}`);
+    expect(detail.body.actions).toMatchObject([
+      { actionId: 'finance.refund', status: 'succeeded' },
+    ]);
+    const settled = await resolve('action_taken');
+    expect(settled.status, JSON.stringify(settled.body)).toBe(200);
+    expect(settled.body.status).toBe('resolved');
   });
 });

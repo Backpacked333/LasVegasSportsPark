@@ -2,7 +2,7 @@
  * Staff S 4b: approving a family's refund request (SPK-REG-010, SPK-PAY-008, SPK-PAY-009,
  * SPK-SUPPORT-002, §4.9 money never optimistic).
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../../testing/test-app';
@@ -477,7 +477,8 @@ describe('S 4b refund request', () => {
     ]);
   });
 
-  it('SPK-SUPPORT-003: a card refund that is not confirmed yet ends the request as an answer and leaves finance’s item open', async () => {
+  it('SPK-SUPPORT-003, §4.11: a card refund that is not confirmed yet leaves the request and finance’s item open, and staff are told not to pay it again', async () => {
+    // The API refuses to end the request then (`RELATED_RECORD_IN_RECOVERY`, `refund-request.spec.ts`).
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
@@ -491,11 +492,92 @@ describe('S 4b refund request', () => {
     });
     render(app.at(`/finance/refund-requests/${CASE}`));
     await user.click(await screen.findByRole('button', { name: 'Refund $104.40' }));
-    expect(await screen.findByText(/a message when it has gone through/)).toBeVisible();
-    expect(app.fake.requests.some((r) => r.route === '/exceptions/{id}/resolve')).toBe(false);
-    expect(app.fake.requests.find((r) => r.route === '/cases/{id}/transition')?.body).toMatchObject(
-      { resolution: { kind: 'information_provided' } },
+    const said = await screen.findByText(/sent to the card, but not confirmed yet/);
+    expect(said).toHaveTextContent('do not pay it again. This request stays open');
+    expect(app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route)).toEqual([
+      '/enrollments/{id}/cancel',
+      '/cases/{id}/request-refund',
+      '/waitlist-entries/{id}/offer',
+    ]);
+    expect(screen.getByRole('button', { name: 'Refund $104.40' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeDisabled();
+  });
+
+  /** What the API answers about the place once it is canceled. */
+  const canceledPlace = {
+    'GET /enrollments/{id}/cancellation-preview': {
+      status: 200,
+      body: { ...preview(10_440), status: 'canceled', permitted: false },
+    },
+  };
+
+  it.each([
+    { refund: 'unknown', said: /a card refund for this request is not confirmed yet: do not pay/ },
+    { refund: 'succeeded', said: /a card refund was made for this request: do not pay it again/ },
+    { refund: 'failed', said: /already canceled\. Check what was given back.*a task on Today/ },
+    { refund: null, said: /already canceled\. Check what was given back.*a task on Today/ },
+  ])(
+    'SPK-PAY-008, SPK-REG-010: opened again after the place was canceled (card refund: $refund), the page says what is left, never that the policy forbids it',
+    async ({ refund, said }) => {
+      const app = createTestApp({
+        routes: {
+          ...routes(),
+          ...canceledPlace,
+          'GET /cases/{id}': {
+            status: 200,
+            body: {
+              ...request,
+              actions: refund ? [{ id: 'a', actionId: 'finance.refund', status: refund }] : [],
+            },
+          },
+        },
+      });
+      render(app.at(`/finance/refund-requests/${CASE}`));
+      expect(await screen.findByText(said)).toBeVisible();
+      expect(screen.queryByText(/policy does not permit/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Refund $104.40' })).toBeDisabled();
+      expect(screen.getByRole('link', { name: 'Open its support case' })).toHaveAttribute(
+        'href',
+        `/support/cases/${CASE}`,
+      );
+    },
+  );
+
+  it('SPK-PAY-008: after a refused refund, "Try again" still works once the canceled place was read again', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'POST /cases/{id}/request-refund': {
+          status: 201,
+          body: { case: request, action: { status: 'failed' } },
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    await user.click(await screen.findByRole('button', { name: 'Refund $104.40' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Try again, or give a family credit',
     );
+
+    // As when staff come back to the window: the place is read again, now canceled.
+    app.fake.set(
+      'GET /enrollments/{id}/cancellation-preview',
+      canceledPlace['GET /enrollments/{id}/cancellation-preview'],
+    );
+    await act(() =>
+      app.queryClient.invalidateQueries({
+        queryKey: ['api', '/enrollments/{id}/cancellation-preview'],
+      }),
+    );
+    expect(screen.queryByText(/policy does not permit/)).toBeNull();
+    app.fake.set('POST /cases/{id}/request-refund', {
+      status: 201,
+      body: { case: request, action: { status: 'succeeded' } },
+    });
+    await user.click(screen.getByRole('button', { name: 'Refund $104.40' }));
+    expect(await screen.findByText(/Refund of \$104\.40 sent to the card/)).toBeVisible();
+    expect(app.fake.requests.filter((r) => r.route === '/enrollments/{id}/cancel')).toHaveLength(1);
   });
 
   it('SPK-PAY-009: a registration without a payer is offered no credit, instead of saying that one was issued', async () => {

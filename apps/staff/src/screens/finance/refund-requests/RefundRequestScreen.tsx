@@ -27,7 +27,11 @@
  *   nobody pays the same place twice (§4.7 invariant 12).
  * - The request ends as "something was done" only when the finished card refund is on it: money
  *   handed back at the desk and a credit are no action of the request (SPK-SUPPORT-003), so those
- *   end as an answer that says what was done.
+ *   end as an answer that says what was done. A card refund that is not confirmed yet ends nothing:
+ *   the API holds the request open until finance knows the outcome (`RELATED_RECORD_IN_RECOVERY`,
+ *   §4.11), and going past that is a person's decision on the support case, never this page's.
+ * - A place that was canceled before the page was opened (a refused refund, another screen) is said
+ *   to be canceled, with where its money and the request are finished; it is no matter of policy.
  * - Change amount requires a note (the reason sent with the refund). Decline requires a note too;
  *   the family sees only that the request is settled, so the screen says to tell them why.
  * - Who may: refunds and credits are finance commands (`finance.refund`, `finance.issue_credit`);
@@ -72,6 +76,27 @@ const DESK_TARGET: Record<Schema<'CashTenderKind'>, { choice: string; done: stri
 
 function relatedId(c: CaseDetail, type: string): string | null {
   return c.relatedRecords.find((r) => r.type === type)?.id ?? null;
+}
+
+/** The card refund of this request that may have moved money: one not settled yet, else one made. */
+function cardRefundOf(c: CaseDetail): Schema<'CaseActionStatus'> | null {
+  const states = c.actions.filter((a) => a.actionId === 'finance.refund').map((a) => a.status);
+  return (
+    states.find((s) => s === 'unknown' || s === 'requested') ??
+    states.find((s) => s === 'succeeded') ??
+    null
+  );
+}
+
+/** What is left to do for a place that is canceled already, by the state of its card refund. */
+function canceledBeforeText(refund: Schema<'CaseActionStatus'> | null): string {
+  if (refund === 'succeeded') {
+    return 'This place is canceled and a card refund was made for this request: do not pay it again. End the request on its support case.';
+  }
+  if (refund === 'unknown' || refund === 'requested') {
+    return 'This place is canceled and a card refund for this request is not confirmed yet: do not pay it again. Once it is confirmed, end the request on its support case.';
+  }
+  return 'This place is already canceled. Check what was given back for it: money still to settle is a task on Today. Then end the request on its support case.';
 }
 
 const shortDate = (iso: string) =>
@@ -218,32 +243,38 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     : { choice: 'To the card', done: 'to the card' };
   const handBack = desk ? HAND_BACK[desk.tenderKind] : null;
   const slipMissing = giveBack === 'refund' && handBack?.missing && !slip.trim();
+  // Canceled on this page: what is left is the money, so a second try is not held back when the
+  // place is read again (as it is each time staff come back to the window).
+  const canceledHere = commands.outcome('cancel').status === 'success';
+  const canceledBefore = !canceledHere && preview.data?.status === 'canceled';
   const blockedReason = resolved
     ? 'This request is already settled.'
     : !preview.data
       ? null
-      : !preview.data.permitted
-        ? 'The cancellation policy does not permit canceling this place now.'
-        : giveBack === 'refund' && !mayRefund
-          ? 'Refunds are a finance command: ask a manager.'
-          : giveBack === 'credit' && !mayCredit
-            ? 'Credits are a finance command: ask a manager.'
-            : giveBack === 'credit' && enrollment.data && !enrollment.data.payerPersonId
-              ? 'This registration names no payer, so there is nobody to give a credit to here.'
-              : overThreshold && !isManager
-                ? 'Over $200 needs a manager.'
-                : giveBack === 'refund' && !paymentId && !desk
-                  ? looking
-                    ? null
-                    : 'No payment was found for this place, so there is nothing to refund.'
-                  : giveBack === 'refund' &&
-                      desk &&
-                      amount !== null &&
-                      amount > (desk.refundableMinor ?? 0)
-                    ? `Only ${formatMoney(desk.refundableMinor ?? 0, currency)} of the payment is left to return.`
-                    : giveBack === 'refund' && payment.data && payment.data.status !== 'succeeded'
-                      ? 'The payment it names has not succeeded, so there is nothing to refund.'
-                      : null;
+      : canceledBefore
+        ? canceledBeforeText(cardRefundOf(request))
+        : !preview.data.permitted && !canceledHere
+          ? 'The cancellation policy does not permit canceling this place now.'
+          : giveBack === 'refund' && !mayRefund
+            ? 'Refunds are a finance command: ask a manager.'
+            : giveBack === 'credit' && !mayCredit
+              ? 'Credits are a finance command: ask a manager.'
+              : giveBack === 'credit' && enrollment.data && !enrollment.data.payerPersonId
+                ? 'This registration names no payer, so there is nobody to give a credit to here.'
+                : overThreshold && !isManager
+                  ? 'Over $200 needs a manager.'
+                  : giveBack === 'refund' && !paymentId && !desk
+                    ? looking
+                      ? null
+                      : 'No payment was found for this place, so there is nothing to refund.'
+                    : giveBack === 'refund' &&
+                        desk &&
+                        amount !== null &&
+                        amount > (desk.refundableMinor ?? 0)
+                      ? `Only ${formatMoney(desk.refundableMinor ?? 0, currency)} of the payment is left to return.`
+                      : giveBack === 'refund' && payment.data && payment.data.status !== 'succeeded'
+                        ? 'The payment it names has not succeeded, so there is nothing to refund.'
+                        : null;
 
   const reason = (fallback: string) => (note.trim() ? note.trim() : fallback);
   const name = nameOf(names, requester ?? '', 'Family member');
@@ -276,8 +307,10 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     setNotReturned(null);
     // Whether the request holds the finished command that gave the money back.
     let onRequest = false;
+    // Whether finance does not know yet if the card refund went through.
+    let unconfirmed = false;
     // Canceled once: a second try after a refused refund goes straight to the money.
-    if (commands.outcome('cancel').status !== 'success') {
+    if (!canceledHere) {
       const cancelled = await commands.run('cancel', 'post', '/enrollments/{id}/cancel', {
         path: { id: preview.data.enrollmentId },
         body: {
@@ -310,6 +343,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         return;
       }
       onRequest = refunded.action.status === 'succeeded';
+      unconfirmed = !onRequest;
       if (onRequest) {
         await settleFollowUp(
           preview.data.enrollmentId,
@@ -351,6 +385,13 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         path: { id: next.id },
         body: { reason: 'A place opened after a cancellation' },
       });
+    }
+    if (unconfirmed) {
+      setDone(
+        `Refund of ${formatMoney(amount, currency)} sent to the card, but not confirmed yet: do not pay it again. This request stays open until it is; then end it on its support case. The family gets a message when it has gone through.`,
+      );
+      onChanged();
+      return;
     }
     await commands.run('resolve', 'post', '/cases/{id}/transition', {
       path: { id: request.id },
@@ -468,10 +509,19 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
                 <b>−{formatMoney(kept, currency)}</b>
               </div>
             ) : null}
-            <div className="rr-line" data-tone={preview.data.permitted ? 'success' : 'danger'}>
+            <div
+              className="rr-line"
+              data-tone={
+                preview.data.permitted
+                  ? 'success'
+                  : canceledHere || canceledBefore
+                    ? undefined
+                    : 'danger'
+              }
+            >
               <span>
                 <b>Policy:</b> {consequence?.explanation ?? 'No refund rule'}{' '}
-                {preview.data.permitted ? '✓' : '✕'}
+                {preview.data.permitted ? '✓' : canceledHere || canceledBefore ? '' : '✕'}
               </span>
               <b>{worked !== null ? formatMoney(worked, currency) : '—'}</b>
             </div>
@@ -592,7 +642,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               setChanging((v) => !v);
               if (!changing && worked !== null) setAmountText((worked / 100).toFixed(2));
             }}
-            disabled={busy || resolved}
+            disabled={busy || resolved || done !== null}
           >
             {changing ? 'Use the worked-out amount' : 'Change amount'}
           </button>
@@ -613,7 +663,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               type="button"
               className="rr-button rr-secondary"
               onClick={() => setDeclining(true)}
-              disabled={busy || resolved}
+              disabled={busy || resolved || done !== null}
             >
               Decline
             </button>
@@ -640,6 +690,9 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           </>
         )}
       </footer>
+      <Link to={`/support/cases/${request.id}`} className="rr-back">
+        Open its support case
+      </Link>
       <Link to="/finance/refund-requests" className="rr-back">
         All refund requests
       </Link>
