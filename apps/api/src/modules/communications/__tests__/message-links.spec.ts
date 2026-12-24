@@ -211,14 +211,24 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
     const personId = await customer();
     const entry = newId();
     await send(personId, { kind: 'placement', category: 'operational' });
+    // As enrollment writes it: the notice is about the offer, and names the place on the waitlist
+    // (`waitlistOffer`), which is what the app opens.
     await send(personId, {
       kind: 'waitlist_offer',
       category: 'operational',
-      subject: { type: 'waitlist_entry', id: entry },
+      subject: { type: 'waitlist_offer', id: newId() },
+      detailsAfter: { waitlistEntryId: entry },
+    });
+    await send(personId, {
+      kind: 'waitlist_offer',
+      category: 'operational',
+      subject: { type: 'waitlist_offer', id: newId() },
+      detailsAfter: { waitlistEntryId: 'not-an-id' },
     });
     expect(fakes.email.sent.map((r) => [r.link, r.appLink])).toEqual([
       [`${BASE}/v1/open?to=inbox`, 'sportspark://link?to=inbox'],
       [`${BASE}/v1/open?to=waitlist&id=${entry}`, `sportspark://link?to=waitlist&id=${entry}`],
+      [`${BASE}/v1/open?to=inbox`, 'sportspark://link?to=inbox'],
     ]);
     const page = await t.http.get(`/v1/open?to=waitlist&id=${entry}`);
     expect(page.status).toBe(200);

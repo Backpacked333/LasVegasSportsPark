@@ -58,12 +58,29 @@ describe('noticeTarget (PA-11 SPK-UX-003)', () => {
     ).toEqual({ kind: 'subject', href: `/fixtures/${ID}` });
   });
 
+  it('SPK-REG-008: a waitlist offer opens the place on the waitlist, where it is accepted', () => {
+    const ENTRY = '0192f1a0-0000-7000-8000-00000000e901';
+    const offer = (waitlistEntryId: unknown) =>
+      noticeTarget(
+        notice({
+          kind: 'waitlist_offer',
+          subject: { type: 'waitlist_offer', id: ID },
+          detailsAfter: { waitlistEntryId },
+        }),
+      );
+    expect(offer(ENTRY)).toEqual({
+      kind: 'subject',
+      href: `/registration/waitlist/${ENTRY}`,
+    });
+    expect(offer('../../pass').kind).toBe('inbox');
+  });
+
   it.each([
     ['no subject', null],
     ['a schedule change about an event', { type: 'event', id: ID }],
     ['a subject without a screen of its own', { type: 'installment', id: ID }],
     [
-      'a waitlist offer (its route takes the entry, not the offer)',
+      'a waitlist offer that does not name the entry (its route takes the entry, not the offer)',
       { type: 'waitlist_offer', id: ID },
     ],
     ['an unknown subject type', { type: 'something_new', id: ID }],

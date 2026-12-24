@@ -57,12 +57,8 @@ import { UNREAD_COUNT_KEY } from '../../api/inbox-unread';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { ChangeDetails } from '../../features/today/ChangeDetails';
-import { noticeTarget } from '../../features/today/notice-target';
-import {
-  availabilityRequestOf,
-  categoryLabel,
-  scheduleChangeOf,
-} from '../../features/today/notices';
+import { noticeSubject, noticeTarget } from '../../features/today/notice-target';
+import { categoryLabel, scheduleChangeOf } from '../../features/today/notices';
 import {
   INBOX_PAGE_SIZE,
   nameOf,
@@ -151,8 +147,7 @@ const SUBJECT_WORDS: Readonly<Record<string, string>> = {
 
 /** The label of the button that opens what a notice is about ("Open the game"). */
 export function openSubjectLabel(item: InboxItem): string {
-  const type = availabilityRequestOf(item) ? 'fixture' : (item.subject?.type ?? '');
-  return SUBJECT_WORDS[type] ?? 'Open';
+  return SUBJECT_WORDS[noticeSubject(item).type] ?? 'Open';
 }
 
 function NoticeDetail({

@@ -124,6 +124,8 @@ export class EnrollmentNotices {
         kind: 'waitlist_offer',
         facilityId: offering?.facilityId,
         subject: { type: 'waitlist_offer', id: event.payload.offerId },
+        // What the notice opens: the place on the waitlist, where the offer is accepted.
+        detailsAfter: { waitlistEntryId: event.payload.waitlistEntryId },
         audience: { subjectPersonIds: [event.payload.participantPersonId] },
         protected: true,
         title: 'A place is available',
@@ -161,6 +163,8 @@ export class EnrollmentNotices {
         kind: 'waitlist_offer',
         facilityId: offering?.facilityId,
         subject: { type: 'waitlist_offer', id: event.payload.offerId },
+        // What the notice opens: the place on the waitlist, where the offer is accepted.
+        detailsAfter: { waitlistEntryId: event.payload.waitlistEntryId },
         audience: { subjectPersonIds: [event.payload.participantPersonId] },
         protected: true,
         title: 'More time to decide',

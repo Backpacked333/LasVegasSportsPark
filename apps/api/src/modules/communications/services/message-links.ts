@@ -107,19 +107,30 @@ export class MessageLinks {
  * of work, a notice to a staff role): the customer app has nothing to show for it.
  */
 export function linkTargetOf(
-  notification: Pick<NotificationRow, 'kind' | 'subject_type' | 'subject_id'>,
+  notification: Pick<NotificationRow, 'kind' | 'subject_type' | 'subject_id' | 'details_after'>,
   basis: string,
 ): MessageLinkTarget | null {
   if (basis === 'staff_role' || notification.kind === 'assignment_offer') return null;
   if (notification.kind === 'team_invitation') return { to: 'invitations' };
-  if (
-    notification.subject_type === 'waitlist_entry' &&
-    notification.subject_id !== null &&
-    UUID.test(notification.subject_id)
-  ) {
-    return { to: 'waitlist', id: notification.subject_id };
-  }
-  return { to: 'inbox' };
+  const entryId = waitlistEntryOf(notification);
+  return entryId === null ? { to: 'inbox' } : { to: 'waitlist', id: entryId };
+}
+
+/**
+ * The place on a waitlist a notice is about, or null: its subject, or for an offer (whose subject
+ * is the offer) the entry enrollment names in the details.
+ */
+function waitlistEntryOf(
+  notification: Pick<NotificationRow, 'subject_type' | 'subject_id' | 'details_after'>,
+): string | null {
+  const details = notification.details_after as { waitlistEntryId?: unknown } | null;
+  const id =
+    notification.subject_type === 'waitlist_entry'
+      ? notification.subject_id
+      : notification.subject_type === 'waitlist_offer'
+        ? details?.waitlistEntryId
+        : null;
+  return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 
 /** Reads a target from the query of the `/v1/open` page; null for anything not on the list. */
