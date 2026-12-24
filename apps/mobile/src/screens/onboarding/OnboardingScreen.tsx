@@ -21,6 +21,9 @@
  *    registration, where there is something to be told about (`push/PushInvite`), and essential
  *    notices always appear in the in-app inbox (SPK-COMMS-007). The app uses no camera.
  *
+ * The operator's privacy notice and terms are linked at the foot; the account agrees to them when it
+ * opens the app after this step (`features/privacy/AgreementGate`, §4.14).
+ *
  * States: loading; empty (no account yet: sign in); ready; validation failure (contact format,
  * claim code format, API VALIDATION_FAILED next to the field); permission restriction (the API's
  * reason); stale version (claim code already used, expired or withdrawn); offline (input kept,
@@ -32,6 +35,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { onboardingArtwork, type OnboardingArt } from '../../artwork/manifest';
 import { useApiQuery } from '../../api/useApiQuery';
+import { DocumentButtons } from '../../features/privacy/documents';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { useApp } from '../../providers/AppProviders';
 import { SignOutButton } from '../../session/SignOutButton';
@@ -87,6 +91,7 @@ export function OnboardingScreen({ claimToken = null }: { claimToken?: string | 
       ) : (
         <SignedInOnboarding claimToken={claimToken} />
       )}
+      {session.status === 'loading' ? null : <DocumentButtons />}
     </Screen>
   );
 }
@@ -165,6 +170,7 @@ function SignInStep({ expired }: { expired: boolean }) {
 }
 
 function SignedInOnboarding({ claimToken }: { claimToken: string | null }) {
+  const router = useRouter();
   const me = useMe();
   const styles = useStyles();
   return (
@@ -191,6 +197,12 @@ function SignedInOnboarding({ claimToken }: { claimToken: string | null }) {
             Signed in with the wrong account?
           </Text>
           <SignOutButton />
+          {/* A sign-in without a record can be deleted too (§4.13). */}
+          <Button
+            label="Get my data or delete my account"
+            variant="text"
+            onPress={() => router.push('/privacy')}
+          />
         </View>
       )}
     </View>

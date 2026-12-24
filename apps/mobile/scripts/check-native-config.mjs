@@ -18,6 +18,8 @@ const settings = {
   SPORTSPARK_AUTH_ISSUER: 'https://sign-in.example.org/',
   SPORTSPARK_AUTH_CLIENT_ID: 'example-app',
   SPORTSPARK_SUPPORT_EMAIL: 'desk@example.org',
+  SPORTSPARK_PRIVACY_URL: 'https://example.org/privacy',
+  SPORTSPARK_TERMS_URL: 'https://example.org/terms',
   SPORTSPARK_IOS_BUNDLE_ID: 'org.example.app',
   SPORTSPARK_ANDROID_PACKAGE: 'org.example.app',
   SPORTSPARK_EAS_PROJECT_ID: '00000000-0000-4000-8000-000000000000',

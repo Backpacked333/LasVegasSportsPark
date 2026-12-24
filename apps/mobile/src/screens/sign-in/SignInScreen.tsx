@@ -17,6 +17,7 @@ import { View } from 'react-native';
 import { onboardingArtwork } from '../../artwork/manifest';
 import { DemoWelcome } from '../../demo';
 import { DevSignIn } from '../../dev';
+import { DocumentButtons } from '../../features/privacy/documents';
 import { FacilityContact } from '../../features/support/FacilityContact';
 import { useApp } from '../../providers/AppProviders';
 import { Artwork } from '../../ui/Artwork';
@@ -55,6 +56,7 @@ export function SignInScreen() {
           variant="secondary"
           onPress={() => router.push('/recovery')}
         />
+        <DocumentButtons />
         <SupportDetails decisions={['DEC-018']} owner="Technical lead/account owners" />
       </View>
     </Screen>

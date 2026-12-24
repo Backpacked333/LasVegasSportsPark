@@ -11,4 +11,5 @@ export function androidAssetLinks(env: Env):
     }[]
   | null;
 export function page(env: Env): string;
+export function deletionPage(env: Env): string;
 export function buildLinkSite(outDir: string, env: Env): string[];

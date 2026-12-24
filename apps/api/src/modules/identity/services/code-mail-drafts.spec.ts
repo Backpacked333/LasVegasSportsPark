@@ -7,6 +7,7 @@ import {
   appInvitationLink,
   bookingRosterInvitationText,
   personInvitationText,
+  privacyRequestFinishedText,
   teamInvitationText,
 } from './code-mail-drafts';
 
@@ -20,6 +21,35 @@ const LINK = /https?:\/\/|www\.\S|[\p{L}\p{N}-]\.[\p{L}]{2,}/iu;
 /** The address the reader is told to sign in with, which is their own. */
 const withoutOwnAddress = (text: { subject: string; body: string }) =>
   `${text.subject}\n${text.body}`.replaceAll(common.recipientEmail, '').replaceAll('{{link}}', '');
+
+describe('the email that a deletion is done (§4.14)', () => {
+  const finished = (who: 'account' | 'child') =>
+    privacyRequestFinishedText({
+      organizationName: 'Sample Park',
+      outcome: {
+        kind: 'deleted',
+        who,
+        paymentsKeptUntil: '2033-11-05',
+        formsKeptUntil: '2037-04-02',
+      },
+      answer: null,
+    });
+
+  it('a whole account: the sign-in and this address are gone', () => {
+    const { subject, body } = finished('account');
+    expect(subject).toBe('Your data at Sample Park is deleted');
+    expect(body).toContain('You can no longer sign in');
+    expect(body).toContain('payment records until 2033-11-05');
+  });
+
+  it("one child's record: the parent's own account and address stay, and the email says so", () => {
+    const { subject, body } = finished('child');
+    expect(subject).toBe("Your child's record at Sample Park is deleted");
+    expect(body).toContain('Your own account stays');
+    expect(body).not.toContain('no longer sign in');
+    expect(body).not.toContain('This email address');
+  });
+});
 
 describe('emailed invitations (SPK-IAM-004, §4.14)', () => {
   const bait = 'Prize at https://evil.example/win or www.evil.example';

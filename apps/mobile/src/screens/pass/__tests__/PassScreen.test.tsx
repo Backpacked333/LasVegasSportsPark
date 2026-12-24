@@ -31,7 +31,6 @@ import {
   otherActivePasses,
   PassScreen,
   REPLACE_REASON,
-  SCANNABLE_CODE_MESSAGE,
   SYMBOL_NOTE,
   WITHDRAW_REASON,
 } from '../PassScreen';
@@ -160,16 +159,9 @@ describe('SCR-C-05 PassScreen', () => {
     });
     // No name, household or child detail anywhere on the pass (§4.14).
     expect(screen.queryByText(/Alex|Morgan/)).toBeNull();
-    // The scannable symbol waits on the scanner decision; the note is in the "More" fold.
+    // SPK-UX-011: with the symbol off, "More" says nothing about a code that is not there.
     await openMore();
-    expect(
-      screen.getByLabelText(`A scannable code for this pass. ${SCANNABLE_CODE_MESSAGE}`),
-    ).toBeOnTheScreen();
-    expect(SCANNABLE_CODE_MESSAGE).toBe(
-      'For now, show or read out the reference at the front desk.',
-    );
-    await openSupportDetails(screen);
-    expect(screen.getByText('Decision: DEC-023')).toBeOnTheScreen();
+    expect(screen.queryByText(/scannable/i)).toBeNull();
   });
 
   it('§4.15: offline, shows the stored pass with its age and says the desk may refuse it if revoked', async () => {
@@ -524,7 +516,7 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
     fontScale.mockRestore();
   });
 
-  it('handoff 1j, SPK-ENTRY-002: the full-screen night pass: title and ✕, the reference in groups of four, monospace, digits in floodlight, the scannable code proposed, "Works offline · show at the front desk"', async () => {
+  it('handoff 1j, SPK-ENTRY-002: the full-screen night pass: title and ✕, the reference in groups of four, monospace, digits in floodlight, no stand-in for a code, "Works offline · show at the front desk"', async () => {
     setup(
       { 'GET /me': ok(me()), 'GET /me/passes': myPasses(listed(PASS_ONE)) },
       { stored: STORED },
@@ -546,8 +538,9 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
     const page = StyleSheet.flatten(screen.getByTestId('pass-content').props.style) as ViewStyle;
     expect(page.backgroundColor).toBe(classicTheme.colors.night);
     const card = screen.getByTestId('pass-card');
-    // DEC-023: no pattern that looks like a working code, only the proposed note.
-    expect(within(card).getByText('◷ Scannable code proposed')).toBeOnTheScreen();
+    // SPK-UX-011: nothing that looks like a working code, and no note about one.
+    expect(screen.queryByTestId('pass-code-area')).toBeNull();
+    expect(within(card).queryByText(/scannable|proposed/i)).toBeNull();
     expect(within(screen.getByTestId('pass-words')).getByTestId('pass-issued')).toHaveTextContent(
       'Issued Thu, Oct 22, 10:00 AM PDT (1 day ago).',
     );
@@ -623,7 +616,7 @@ describe('handoff M 1j the scannable symbol (SPK-ENTRY-010 Proposed, PA-22, capa
     expect(within(symbol).UNSAFE_getByType(Path).props.d).toBe(qrPath(qrMatrix(REF_ONE), 4));
     expect(within(symbol).UNSAFE_getByType(Path).props.fill).toBe(classicTheme.colors.night);
     const card = screen.getByTestId('pass-card');
-    expect(within(card).queryByText('◷ Scannable code proposed')).toBeNull();
+    expect(within(card).queryByText(/proposed/i)).toBeNull();
     expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
     // The symbol is made on the device: only reads were sent, and the reference left in none.
     expect(app.fake.requests.every((r) => r.method === 'GET')).toBe(true);
@@ -632,7 +625,6 @@ describe('handoff M 1j the scannable symbol (SPK-ENTRY-010 Proposed, PA-22, capa
     await waitFor(() => expect(store.values.get(ACCOUNT)).toEqual({ ...STORED, symbol: true }));
     await openMore();
     expect(screen.getByTestId('pass-symbol-note')).toHaveTextContent(SYMBOL_NOTE);
-    expect(screen.queryByText(SCANNABLE_CODE_MESSAGE)).toBeNull();
   });
 
   it('§4.15: offline, a pass last seen with the switch on still shows its symbol, with no request', async () => {
@@ -652,11 +644,9 @@ describe('handoff M 1j the scannable symbol (SPK-ENTRY-010 Proposed, PA-22, capa
     );
     await waitFor(() => expect(store.values.get(ACCOUNT)).toEqual(STORED));
     expect(screen.queryByTestId('pass-symbol')).toBeNull();
-    expect(
-      within(screen.getByTestId('pass-card')).getByText('◷ Scannable code proposed'),
-    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('pass-code-area')).toBeNull();
     await openMore();
-    expect(screen.getByText(SCANNABLE_CODE_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByText(/scannable/i)).toBeNull();
   });
 });
 

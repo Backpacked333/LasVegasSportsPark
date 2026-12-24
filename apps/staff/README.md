@@ -42,9 +42,10 @@ pnpm --filter @sportspark/staff dev      # http://localhost:5173
 - The links behind the customer app live on this site unless another host is chosen
   (`docs/runbooks/app-release.md`): `VITE_LINK_HOST` makes invitation links here
   `https://<host>/link` (unset: links that only an installed app opens), and `pnpm build` writes that
-  page and the two association files into `dist/` (`scripts/build-link-site.mjs`; the
-  `SPORTSPARK_*` settings of the app). The web server must answer `/link` and `/.well-known/*` from
-  these files, not with the dashboard's page.
+  page, the page about deleting an account (`/delete-account/`, which the stores ask for) and the two
+  association files into `dist/` (`scripts/build-link-site.mjs`; the `SPORTSPARK_*` settings of the
+  app). The web server must answer `/link`, `/delete-account/` and `/.well-known/*` from these files,
+  not with the dashboard's page.
 - A release build tells the park's own API when a page fails (`POST /v1/client-reports`,
   `src/providers/crash-report.ts`): what failed, where and in which version, with ids, addresses and
   numbers taken out and nobody named. The API counts and logs it and stores nothing.
@@ -206,8 +207,9 @@ recorded decision; **Not verified** names what this environment could not check.
 
 Routes: `/today`, `/today/exceptions/:exceptionId`, `/people`, `/people/:personId`,
 `/people/:personId/relationships`, `/people/invitations`, `/people/access-reviews` (`/new`,
-`/:reviewId`), `/people/duplicates`, `/people/duplicates/:candidateId`, `/admin/cases` (`/new`,
-`/:caseId`, linked from Administration). What each screen does, its states, its status (§6.7) and
+`/:reviewId`), `/people/duplicates`, `/people/duplicates/:candidateId`, `/people/privacy-requests`
+(`/:requestId`: deleting an account or copying a person's data, `docs/runbooks/privacy-requests.md`),
+`/admin/cases` (`/new`, `/:caseId`, linked from Administration). What each screen does, its states, its status (§6.7) and
 what stays open are in `src/features/people/README.md`; tests live in
 `src/screens/{today,people,support}/__tests__/`.
 
@@ -622,7 +624,7 @@ it):
 - Assigned coaches read the operational care notes of their own session's participants (each read
   audited). Identity's care-note readers stay the desk and the managers; whether coaches should
   read them is a privacy decision for the operator.
-- The voice note in the injury report (the API stores no attachments); a typed note stands in.
+- The injury report takes a typed note; no voice note is offered (the API stores no attachments).
   The parent's name and a "Call" button are not shown: the coach reads no contacts.
 - Desk check-in time on the manager week (no timing is recorded); a "past players" audience for
   Promote (the composer opens without it; a bulk-message composer is not specified yet).

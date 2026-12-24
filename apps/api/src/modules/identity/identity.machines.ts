@@ -7,6 +7,7 @@ import type {
   CodeMailStatus,
   DuplicateCandidateStatus,
   InvitationStatus,
+  PrivacyRequestStatus,
   RelationshipStatus,
   StaffInvitationStatus,
   StaffMembershipStatus,
@@ -177,6 +178,25 @@ export const CodeMailMachine = defineStateMachine<CodeMailStatus, CodeMailEvent>
     sent: { withdraw: 'withdrawn' },
     failed: { withdraw: 'withdrawn' },
     unknown: { withdraw: 'withdrawn' },
+    withdrawn: {},
+  },
+});
+
+/**
+ * §4.14: a request to delete or copy a person's data (migration 0132). `start` is the review: a
+ * manager read it and took it on; a deletion is carried out only after it.
+ */
+export type PrivacyRequestEvent = 'start' | 'complete' | 'decline' | 'withdraw';
+export const PrivacyRequestMachine = defineStateMachine<PrivacyRequestStatus, PrivacyRequestEvent>({
+  name: 'PrivacyRequest',
+  initial: 'received',
+  states: ['received', 'in_progress', 'completed', 'declined', 'withdrawn'],
+  terminal: ['completed', 'declined', 'withdrawn'],
+  transitions: {
+    received: { start: 'in_progress', decline: 'declined', withdraw: 'withdrawn' },
+    in_progress: { complete: 'completed', decline: 'declined', withdraw: 'withdrawn' },
+    completed: {},
+    declined: {},
     withdrawn: {},
   },
 });

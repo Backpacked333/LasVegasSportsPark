@@ -1569,7 +1569,8 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       out.push(
         toRosterMember(
           row,
-          person ?? { given_name: 'Unknown', family_name: 'person', kind: 'adult' },
+          // §4.14: only a record deleted on request is not found here.
+          person ?? { given_name: 'Removed', family_name: 'person', kind: 'adult' },
           indicator,
           row.removed_at === null ? (waivers?.get(row.person_id) ?? null) : null,
         ),

@@ -25,6 +25,7 @@ import type { FinanceMoneyDocumentsTables } from './finance-money-documents';
 import type { FinancePaymentMethodsTables } from './finance-payment-methods';
 import type { FinancePosTables } from './finance-pos';
 import type { FinanceTables } from './finance';
+import type { IdentityPrivacyTables } from './identity-privacy';
 import type { IdentityTables } from './identity';
 import type { MigrationTables } from './migration';
 import type { ReportingTables } from './reporting';
@@ -59,6 +60,7 @@ export * from './finance-money-documents';
 export * from './finance-payment-methods';
 export * from './finance-pos';
 export * from './finance';
+export * from './identity-privacy';
 export * from './identity';
 export * from './migration';
 export * from './reporting';
@@ -99,6 +101,7 @@ export interface Database
     FinancePaymentMethodsTables,
     FinancePosTables,
     FinanceTables,
+    IdentityPrivacyTables,
     IdentityTables,
     MigrationTables,
     ReportingTables,

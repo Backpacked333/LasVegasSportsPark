@@ -3,10 +3,11 @@
  * `GET /v1/me/access-grants?direction=over_me` lists the grants other adults hold over this person,
  * each permission separately, with its state ("Allowed", "Under review", "Starts <date>",
  * "Withdrawn", "Ended"), its dates and where it came from. Only current grants are listed here.
- * Ending someone else's access from the app is not offered: ending relationships and per-person
- * restrictions are DEC-089 and DEC-004 (Operator/privacy owner), shown as pending with the plain
- * message "Ask the front desk to change this for you." (codes in "Details for support"). Each
- * adult is a person card with their avatar (PA-11, ADR-008).
+ * Ending the access of someone who acts for you is not offered here: ending relationships and
+ * per-person restrictions are DEC-089 and DEC-004 (Operator/privacy owner), shown as pending with
+ * the plain message "Ask the front desk to change this for you.". What others may do for a child is
+ * on the child's own page (`people/ChildAccess`). Each adult is a person card with their avatar
+ * (PA-11, ADR-008).
  */
 import { View } from 'react-native';
 import { useApiPages } from '../../api/useApiPages';
@@ -69,7 +70,7 @@ export function AccessOverMeSection() {
       <LoadMore pages={overMe} label="permissions held over you" />
       <StateView
         variant="pending-decision"
-        subject="Ending another adult's permissions over you or the people you manage"
+        subject="Ending another adult's permissions over you"
         decisions={['DEC-089', 'DEC-004']}
         owner="Operator/privacy owner"
         message={pendingMessageFor(['DEC-089', 'DEC-004'])}

@@ -8,8 +8,8 @@
  * - No name, family or child detail is printed on the card (SPK-ENTRY-002). The scannable symbol
  *   is drawn only while the organization has the `pass_symbol` capability on (SPK-ENTRY-010
  *   **Proposed**, amendment PA-22, DEC-127): a QR Code of the reference and nothing else, made on
- *   the device (`qr-code.ts`, no network, no library). With it off the area says "Scannable code
- *   proposed" and draws no pattern, as before. Which desk scanners are bought stays DEC-023.
+ *   the device (`qr-code.ts`, no network, no library). With it off the card holds the reference
+ *   alone: no area and no pattern that could pass for a code. Which desk scanners are bought stays DEC-023.
  * - The reference is one element for screen readers, spelled out character by character so it is
  *   read as written, then "Show this at the front desk." (SPK-UX-009).
  * - On screen it is shown in groups of four (the stored value is unchanged) in a monospaced face
@@ -176,8 +176,7 @@ export function PassSymbol({ matrix }: { matrix: QrMatrix }) {
  * The pass itself (handoff 1j): who it is shown for (`who`, from `PassPeople`), the code area and
  * the reference in groups of four, monospace, digits in floodlight. With `symbol` (the
  * organization's `pass_symbol` capability, SPK-ENTRY-010 **Proposed**) the area holds the QR Code
- * of the reference; without it the area says "Scannable code proposed" and draws no pattern, so
- * nothing that looks like a working code is shown. Under the card: "Works offline · show at the
+ * of the reference; without it the card shows the reference alone. Under the card: "Works offline · show at the
  * front desk" and when the pass was issued.
  */
 export function PassCard({
@@ -199,18 +198,11 @@ export function PassCard({
     <View>
       <View style={styles.card} testID="pass-card">
         {who}
-        <View style={styles.codeArea} testID="pass-code-area">
-          {matrix ? (
+        {matrix ? (
+          <View style={styles.codeArea} testID="pass-code-area">
             <PassSymbol matrix={matrix} />
-          ) : (
-            <>
-              <Icon name="qr_code_2" size={96} color={colors.skeleton} />
-              <View style={styles.proposed}>
-                <Text style={styles.proposedText}>◷ Scannable code proposed</Text>
-              </View>
-            </>
-          )}
-        </View>
+          </View>
+        ) : null}
         <View
           style={styles.reference}
           accessible
@@ -254,7 +246,7 @@ export function PassCard({
   );
 }
 
-const useStyles = makeStyles(({ colors, dark, toneBackgrounds }) => ({
+const useStyles = makeStyles(({ colors, dark }) => ({
   card: {
     marginHorizontal: layout.gutter,
     marginTop: spacing.lg,
@@ -313,12 +305,6 @@ const useStyles = makeStyles(({ colors, dark, toneBackgrounds }) => ({
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  proposed: {
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: toneBackgrounds.pending,
-  },
-  proposedText: { ...fonts.bold, fontSize: 11, lineHeight: 18, color: colors.pending },
   digits: { color: colors.floodlight },
   bottom: { gap: spacing.sm, alignItems: 'center', marginTop: spacing.lg },
   chip: {

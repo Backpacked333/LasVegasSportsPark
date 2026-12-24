@@ -1039,7 +1039,7 @@ export class NotificationsService {
       const person = await this.people.loadPerson(this.uow.reader(), organizationId, r.personId);
       recipients.push({
         personId: r.personId,
-        displayName: person ? `${person.given_name} ${person.family_name}` : 'Unknown person',
+        displayName: person ? `${person.given_name} ${person.family_name}` : 'Removed person',
         basis: r.basis,
         basisDetail: r.basisDetail,
         subjectPersonIds: r.subjectPersonIds,

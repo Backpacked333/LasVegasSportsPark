@@ -39,6 +39,8 @@ const ANDROID_PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
 
+const WEB_ADDRESS = /^https:\/\/[^\s"<>]+$/i;
+
 /** `SPORTSPARK_LINK_HOST=none`: a preview made before the complex has a web address. */
 const NO_LINK_HOST = 'none';
 
@@ -83,6 +85,16 @@ export function buildProblems(environment: BuildEnvironment, env: Env): string[]
       'SPORTSPARK_SUPPORT_PHONE and SPORTSPARK_SUPPORT_EMAIL are not set: set at least one, so people who are stuck can reach the front desk',
     );
   }
+  need(
+    'SPORTSPARK_PRIVACY_URL',
+    WEB_ADDRESS.test(env.SPORTSPARK_PRIVACY_URL ?? ''),
+    'set the https address of the privacy notice; both app stores ask for it, and people read it before they sign in',
+  );
+  need(
+    'SPORTSPARK_TERMS_URL',
+    WEB_ADDRESS.test(env.SPORTSPARK_TERMS_URL ?? ''),
+    'set the https address of the terms people agree to',
+  );
   need(
     'SPORTSPARK_IOS_BUNDLE_ID',
     IOS_BUNDLE_ID.test(env.SPORTSPARK_IOS_BUNDLE_ID ?? ''),
@@ -296,6 +308,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         phone: env.SPORTSPARK_SUPPORT_PHONE ?? null,
         email: env.SPORTSPARK_SUPPORT_EMAIL ?? null,
         hours: env.SPORTSPARK_SUPPORT_HOURS ?? null,
+      },
+      // The operator's privacy notice and terms (§4.14): links before the sign-in and under You.
+      // Unset in a development build: no link is shown.
+      documents: {
+        privacy: env.SPORTSPARK_PRIVACY_URL ?? null,
+        terms: env.SPORTSPARK_TERMS_URL ?? null,
       },
     },
   };

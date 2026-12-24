@@ -225,4 +225,18 @@ export const IdentityEvents = {
       operationId: z.uuid(),
     }),
   ),
+  /** §4.14: a request to delete or copy a person's data moved. Ids and states only. */
+  privacyRequestChanged: defineEvent(
+    'identity.privacy_request_changed',
+    z.object({
+      requestId: z.uuid(),
+      kind: z.enum(['delete', 'export']),
+      status: z.enum(['received', 'in_progress', 'completed', 'declined', 'withdrawn']),
+    }),
+  ),
+  /** §4.14: a person was erased on request; every module's own rows are already clean. */
+  personErased: defineEvent(
+    'identity.person_erased',
+    z.object({ personId: z.uuid(), requestId: z.uuid() }),
+  ),
 } as const;

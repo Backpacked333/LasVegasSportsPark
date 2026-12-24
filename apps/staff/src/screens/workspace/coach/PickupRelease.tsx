@@ -384,7 +384,7 @@ function ChooseAdult({
         </div>
       ) : null}
       <p className="coach-note">
-        Match the face to the person in front of you. The family manages this list in their app.
+        Match the face to the person in front of you. Managers can change this list.
       </p>
       <div className="coach-actions">
         <button

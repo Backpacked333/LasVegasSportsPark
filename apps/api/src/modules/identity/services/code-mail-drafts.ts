@@ -148,3 +148,57 @@ export function personInvitationText(input: {
     ].join('\n\n'),
   };
 }
+
+/**
+ * §4.14: the email that says a request to delete or copy data is finished. It carries no code and
+ * no name; what stays, and until when, is said in it because the account is gone. After one child's
+ * record the parent's own account and address stay, and the email says so.
+ */
+export function privacyRequestFinishedText(input: {
+  organizationName: string;
+  outcome:
+    | {
+        kind: 'deleted';
+        who: 'account' | 'child';
+        paymentsKeptUntil: string;
+        formsKeptUntil: string;
+      }
+    | { kind: 'declined' };
+  answer: string | null;
+}): CodeMailText {
+  const park = phrase(input.organizationName, 'the park');
+  if (input.outcome.kind === 'declined') {
+    return {
+      subject: `Your request to ${park}`,
+      body: [
+        `We could not do what you asked with your data at ${park}.`,
+        ...(input.answer ? ['', input.answer.replace(/[{}]/g, '')] : []),
+      ].join('\n'),
+    };
+  }
+  const kept = `We keep the payment records until ${input.outcome.paymentsKeptUntil}, and signed waivers and incident reports until ${input.outcome.formsKeptUntil}.`;
+  if (input.outcome.who === 'child') {
+    return {
+      subject: `Your child's record at ${park} is deleted`,
+      body: [
+        `You asked ${park} to delete your child's record. That is done.`,
+        '',
+        "The child's name, birth date and care notes are removed, and what was written about the child. Your own account stays as it was.",
+        '',
+        kept,
+      ].join('\n'),
+    };
+  }
+  return {
+    subject: `Your data at ${park} is deleted`,
+    body: [
+      `You asked ${park} to delete your data. That is done.`,
+      '',
+      'Your names, contact details, care notes and messages are removed. You can no longer sign in.',
+      '',
+      kept,
+      '',
+      'This email address is removed from our records once this email is sent.',
+    ].join('\n'),
+  };
+}

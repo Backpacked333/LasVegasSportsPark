@@ -3,7 +3,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
 import { CompetitionModule } from '../competition';
-import { RECORD_AUTHORITY_IMPL } from '../../kernel';
+import { RECORD_AUTHORITY_IMPL, personalData } from '../../kernel';
 import { FinanceModule, RECORD_AUTHORITY_IMPL as FINANCE_RECORD_AUTHORITY_IMPL } from '../finance';
 import { IdentityModule } from '../identity';
 import { SchedulingModule } from '../scheduling';
@@ -25,6 +25,7 @@ import { ImportContextBuilder } from './services/import-context';
 import { ImportExceptionsService } from './services/import-exceptions.service';
 import { ImportTargets } from './services/import-targets';
 import { ReconciliationService } from './services/reconciliation.service';
+import { migrationPersonalData } from './personal-data';
 
 /**
  * MigrationModule (specification §5.3..§5.8, §4.4 Migration: ExternalMapping, ImportBatch,
@@ -50,6 +51,7 @@ import { ReconciliationService } from './services/reconciliation.service';
     CommunicationsModule,
   ],
   providers: [
+    personalData(migrationPersonalData),
     // Policy values left to operators (§6.6): the proposed defaults, replaceable by approval.
     { provide: MIGRATION_POLICY, useValue: DEFAULT_MIGRATION_POLICY },
     AuthorityService,

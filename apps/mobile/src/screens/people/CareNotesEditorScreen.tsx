@@ -6,14 +6,15 @@
  *   (a name and mild / moderate / severe). Allergies are what the desk and coaches see as red
  *   flags (staff 2a, 2d).
  * - "If it happens": the instruction a coach reads in an emergency; "Other notes for coaches".
- * - The blue box says who can read the notes, from the roles the API names (`visibleToRoles`),
- *   and that every read is logged (`readAudited`).
+ * - The blue box, above the fields so it is read before anything is typed, says who can read the
+ *   notes, from the roles the API names (`visibleToRoles`), and that every read is logged
+ *   (`readAudited`).
  * - "Flag at check-in": with the organization's `care_note_flags` capability on (SPK-IAM-009
  *   **Proposed**, amendment PA-21, DEC-126) every note has its own switch: a flagged note shows at
  *   the desk and on the coach's list as a flag, an unflagged one is there only when staff open the
  *   notes (an audited read). The choice is saved with the rest (a new note is recorded with it, a
- *   kept note is changed with its revision). With the capability off every note flags, and the
- *   box is shown checked and fixed with "Proposed", as before.
+ *   kept note is changed with its revision). With the capability off every note flags and
+ *   nothing is offered to choose (SPK-UX-011).
  * - Save sends the changes the way the API corrects notes (`care-notes-model.ts`: a changed or
  *   removed note is retired with its revision and a reason, the new text recorded). Closing with
  *   unsaved changes asks "Save changes?" first (Save, Discard, Keep editing).
@@ -41,7 +42,6 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { Sheet } from '../../ui/Sheet';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { SwitchRow } from '../../ui/SwitchRow';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
@@ -211,6 +211,18 @@ function Editor({
       </View>
 
       <View style={styles.body}>
+        <View
+          style={[styles.info, { backgroundColor: theme.toneBackgrounds.info }]}
+          accessible
+          testID="care-who-sees"
+        >
+          <Icon name="visibility" size={20} color={theme.colors.info} />
+          <Text style={[styles.infoText, { color: theme.colors.info }]}>
+            <Text style={styles.bold}>Who sees this: </Text>
+            {`${whoSees(givenName, notes.visibleToRoles)}, when they need them.${notes.readAudited ? " Each time someone reads it, it's logged." : ''}`}
+          </Text>
+        </View>
+
         <Text style={styles.label} accessibilityRole="header">
           Allergies
         </Text>
@@ -286,18 +298,6 @@ function Editor({
           testID="care-other"
         />
 
-        <View
-          style={[styles.info, { backgroundColor: theme.toneBackgrounds.info }]}
-          accessible
-          testID="care-who-sees"
-        >
-          <Icon name="visibility" size={20} color={theme.colors.info} />
-          <Text style={[styles.infoText, { color: theme.colors.info }]}>
-            <Text style={styles.bold}>Who sees this: </Text>
-            {`${whoSees(givenName, notes.visibleToRoles)}, when they need them.${notes.readAudited ? " Each time someone reads it, it's logged." : ''}`}
-          </Text>
-        </View>
-
         {flagsOn ? (
           <View style={styles.flags} testID="care-flags">
             <Text style={styles.label} accessibilityRole="header">
@@ -352,21 +352,7 @@ function Editor({
               </Text>
             ) : null}
           </View>
-        ) : (
-          <View
-            style={styles.flagRow}
-            accessible
-            accessibilityLabel="Show a red allergy flag at check-in, on. Choosing this is proposed."
-          >
-            <View style={[styles.check, { backgroundColor: theme.colors.primary }]}>
-              <Icon name="check" size={16} color={theme.colors.primaryText} />
-            </View>
-            <Text variant="callout" style={styles.flex}>
-              Show a red allergy flag at check-in
-            </Text>
-            <StatusBadge tone="pending" label="Proposed" />
-          </View>
-        )}
+        ) : null}
 
         {offline ? (
           <Text variant="footnote" tone="muted">
@@ -505,14 +491,6 @@ const useStyles = makeStyles(({ colors }) => ({
   infoText: { flex: 1, ...type.callout },
   bold: { ...fonts.bold },
   flags: { gap: spacing.xs },
-  flagRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
-  check: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   error: { ...type.callout, color: colors.danger },
   sheet: { gap: spacing.md },
 }));

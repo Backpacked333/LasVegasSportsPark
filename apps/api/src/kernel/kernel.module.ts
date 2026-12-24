@@ -62,6 +62,7 @@ import { lazyPort } from './lazy-port';
 import { OperationsController } from './operations/operations.controller';
 import { OperationsService } from './operations/operations.service';
 import { EventHandlerRegistry } from './outbox/event-handler.registry';
+import { PersonalDataRegistry } from './privacy/personal-data.registry';
 import { DeadLetters } from './outbox/dead-letters';
 import { DeadLettersController } from './outbox/dead-letters.controller';
 import { Outbox } from './outbox/outbox';
@@ -229,6 +230,7 @@ export class KernelModule implements OnModuleInit {
       PeriodicJobRegistry,
       PeriodicJobRunner,
       EventHandlerRegistry,
+      PersonalDataRegistry,
       Outbox,
       DeadLetters,
       OperationalExceptions,
@@ -277,6 +279,7 @@ export class KernelModule implements OnModuleInit {
         PeriodicJobRegistry,
         PeriodicJobRunner,
         EventHandlerRegistry,
+        PersonalDataRegistry,
         Outbox,
         OperationalExceptions,
         OutboxDispatcher,

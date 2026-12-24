@@ -50,6 +50,17 @@ export class HouseholdsService {
       subjectPersonIds: selfService && principal.personId ? [principal.personId] : undefined,
     });
     return runInTransaction(this.uow, async ({ trx }) => {
+      if (selfService && principal.personId) {
+        // §4.9: a merge or a deletion of this record that is running finishes first.
+        await lockPersonsForShare(trx, organizationId, [principal.personId]);
+        const self = await trx
+          .selectFrom('persons')
+          .select('status')
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', principal.personId)
+          .executeTakeFirst();
+        if (self?.status !== 'active') throw errors.protectedNotFound('person');
+      }
       const id = newId();
       await trx
         .insertInto('households')

@@ -93,16 +93,25 @@ describe('handoff M 4c Notification settings (capability off: the first pass sta
     expect(screen.getByRole('switch', { name: 'New programs for your kids' })).toBeChecked();
   });
 
-  it('what the API cannot express yet is proposed: reminders, per child, quiet hours', async () => {
+  it('SPK-UX-011: with notification topics off, only what works is shown: no reminder, per-child or quiet-hours control', async () => {
     renderSettings();
     expect(
-      await screen.findByLabelText('Game reminders, proposed: not available yet'),
-    ).toBeDisabled();
+      await screen.findByRole('switch', { name: 'New programs for your kids' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId('notify-changes')).toBeOnTheScreen();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    for (const words of [
+      'Game reminders',
+      'Results and standings',
+      'Whose updates',
+      'Quiet hours',
+    ]) {
+      expect(screen.queryByText(words)).toBeNull();
+    }
+    expect(screen.queryByText(/proposed/i)).toBeNull();
     expect(
-      await screen.findByLabelText('Updates for Maya, proposed: not available yet'),
-    ).toBeDisabled();
-    fireEvent.press(screen.getByRole('button', { name: 'Quiet hours, 9 PM to 7 AM, proposed' }));
-    expect(await screen.findByTestId('notify-quiet-proposed')).toBeOnTheScreen();
+      screen.getByRole('link', { name: 'Channels, calendar feeds and devices' }),
+    ).toBeOnTheScreen();
   });
 });
 

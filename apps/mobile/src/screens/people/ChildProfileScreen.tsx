@@ -2,9 +2,8 @@
  * Handoff M 3e Child profile (from You › a child; INTERACTIONS 2f row 1; SPK-IAM-003, SPK-REG-011,
  * SPK-ENTRY-007, §4.14; ADR-008 visual system v2, **Proposed**):
  *
- * - The photo ring in the child's person colour (the same as the who chips and Calendar) around
- *   their initials; the camera badge opens "Add a photo", which is **Proposed**: the API stores no
- *   profile photos yet, so nothing is uploaded. The name, age, birth date and their colour in
+ * - A ring in the child's person colour (the same as the who chips and Calendar) around their
+ *   initials. The API stores no photos, so none is offered (SPK-UX-011). The name, age, birth date and their colour in
  *   words (`GET /v1/people/{id}`). Edit changes the name and birth date
  *   (`PATCH /v1/people/{id}` with the record's revision; STALE_REVISION reloads) and, while the
  *   organization has the `person_colours` capability on (SPK-IAM-008 **Proposed**, amendment
@@ -19,11 +18,12 @@
  *   logged, so read only here where the parent asked to see the child) opening the editor (M 5c).
  * - Emergency contact (`EmergencyContactsRow`, SPK-IAM-001): who to call when no parent answers.
  * - Who can pick up, only while staff check who collects a child (`supervised_pickup`, DEC-075):
- *   whether this parent holds the `collect` permission over the child (their own
- *   grants, from `GET /v1/me`), and that the desk keeps the full list. The list of every adult
- *   who may collect (`GET /v1/people/{id}/authority`) is a staff read (`identity.read_authority`,
- *   no customer access in SPK-IAM-003), so the app never asks for it (tour issue 10); changing
- *   who may collect is done with the desk.
+ *   whether this parent holds the `collect` permission over the child (their own grants, from
+ *   `GET /v1/me`), and for a parent or guardian the other adults who do too.
+ * - Who has access (`ChildAccess`): what each other adult may do for the child, for a parent or
+ *   guardian (`GET /v1/me/access-grants?direction=over_my_children`), with Remove for an adult they
+ *   invited and "Ask staff to change this" for anybody else. The staff read of everything about
+ *   the child (`GET /v1/people/{id}/authority`) is never asked for (tour issue 10).
  * - Coach feedback (SCR-C-37): a row opening `/youth-feedback`, while youth progression is on or
  *   once something was shared for this child (`GET /v1/me/youth-feedback`).
  * - The header names the child (the route sets the stack title from the record).
@@ -55,7 +55,6 @@ import { PersonColourPicker } from '../../ui/PersonColourPicker';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import {
   elevation,
@@ -70,6 +69,7 @@ import {
 } from '../../ui/theme';
 import { peopleRoutes } from '../account/YouHub';
 import { coloursInUse } from './AddChildScreen';
+import { ChildAccessList, collectorsAmong, useChildAccess } from './ChildAccess';
 import { careSummary } from './care-notes-model';
 import { EmergencyContactsRow } from './EmergencyContactsRow';
 
@@ -213,7 +213,6 @@ function Profile({ person }: { person: Person }) {
   const member = people.find((p) => p.id === person.id);
   const color = member ? personColorOf(theme, member.slot) : undefined;
   const [editing, setEditing] = useState(false);
-  const [photo, setPhoto] = useState(false);
   const [signing, setSigning] = useState(false);
   const renewRef = useRef<View>(null);
 
@@ -254,9 +253,10 @@ function Profile({ person }: { person: Person }) {
   );
   const form = waivers.data ? formToShow(waivers.data.waivers) : null;
   const formNeeds = form ? form.status !== 'current' && form.currentVersion !== null : false;
+  const access = useChildAccess(person.id);
   // Said only while staff check who collects a child (DEC-075); otherwise nothing speaks of it.
   const pickup = useSupervisedPickup()
-    ? pickupWords(person.givenName, holds(member, 'collect'))
+    ? pickupWords(person.givenName, holds(member, 'collect'), collectorsAmong(access.holders ?? []))
     : null;
   const age = person.dateOfBirth ? ageOn(person.dateOfBirth, now) : null;
   const colourWord = member ? colourOfSlot(member.slot) : null;
@@ -286,25 +286,14 @@ function Profile({ person }: { person: Person }) {
         </Pressable>
       </View>
       <View style={styles.head}>
-        <View>
-          <Avatar
-            name={`${person.givenName} ${person.familyName}`}
-            id={person.id}
-            personColor={color}
-            ring
-            size={104}
-            decorative
-          />
-          <Pressable
-            onPress={() => setPhoto(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Add a photo"
-            style={styles.camera}
-            testID="child-photo"
-          >
-            <Icon name="photo_camera" size={18} color={theme.colors.primary} />
-          </Pressable>
-        </View>
+        <Avatar
+          name={`${person.givenName} ${person.familyName}`}
+          id={person.id}
+          personColor={color}
+          ring
+          size={104}
+          decorative
+        />
         <Text style={styles.name} accessibilityRole="header">
           {`${person.givenName} ${person.familyName}`}
         </Text>
@@ -466,21 +455,34 @@ function Profile({ person }: { person: Person }) {
         ) : null}
       </ProfileCard>
 
+      {access.holders === null || access.holders.length > 0 ? (
+        <ProfileCard testID="child-access">
+          <View style={styles.cardHead}>
+            <Text style={styles.cardTitle}>{`Who has access to ${person.givenName}`}</Text>
+          </View>
+          <QueryBoundary
+            query={access.read}
+            label="who has access"
+            empty={{ title: 'Nobody else', description: '' }}
+          >
+            {() => (
+              <ChildAccessList
+                child={person}
+                me={me.data?.person?.id ?? null}
+                holders={access.holders ?? []}
+                more={access.more}
+              />
+            )}
+          </QueryBoundary>
+        </ProfileCard>
+      ) : null}
+
       <EditSheet
         person={person}
         open={editing}
         onClose={() => setEditing(false)}
         colour={colourChoice}
       />
-      <Sheet open={photo} onClose={() => setPhoto(false)} title="Add a photo">
-        <View style={styles.sheet} testID="child-photo-proposed">
-          <StatusBadge tone="pending" label="Proposed" />
-          <Text variant="body">
-            A photo helps staff at check-in. Adding one from your camera or library is coming; the
-            app does not store photos yet, so staff see {person.givenName}&apos;s initials for now.
-          </Text>
-        </View>
-      </Sheet>
       <SignSheet
         open={signing && form !== null}
         onClose={() => setSigning(false)}
@@ -539,10 +541,6 @@ export function ChildProfileRoute() {
   );
 }
 
-/**
- * The pickup line for a parent: what their own grants say, and that the desk keeps the full list
- * (the parent may not read the other adults' grants, SPK-IAM-003).
- */
 /** "2 shared with you", or "Nothing shared yet". */
 export function feedbackWords(count: number): string {
   return count > 0 ? `${count} shared with you` : 'Nothing shared yet';
@@ -557,10 +555,23 @@ export function offeringDates(startsOn: string, endsOn: string): string {
   return startsOn === endsOn ? day(startsOn) : `${day(startsOn)} to ${day(endsOn)}`;
 }
 
-export function pickupWords(givenName: string, youCollect: boolean): string {
+/**
+ * The pickup line: whether this adult may collect, the others a parent or guardian may see
+ * (SPK-IAM-003), and how the list is changed.
+ */
+export function pickupWords(
+  givenName: string,
+  youCollect: boolean,
+  others: readonly string[] = [],
+): string {
+  const named = [...(youCollect ? ['You'] : []), ...others];
+  const who =
+    named.length > 0
+      ? `${named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`} can pick up ${givenName}. `
+      : '';
   return youCollect
-    ? `You can pick up ${givenName}. To let another adult pick up, invite them from Family with Collect; the front desk keeps the full list.`
-    : `The front desk keeps the list of who may pick up ${givenName}. Ask them to see or change it.`;
+    ? `${who}To let another adult pick up, invite them from Family with Collect. Managers can change this list too.`
+    : `${who}Managers can change this list. Ask at the front desk.`;
 }
 
 const useStyles = makeStyles(({ colors }) => ({
@@ -569,19 +580,6 @@ const useStyles = makeStyles(({ colors }) => ({
   link: { minHeight: MIN_TOUCH_SIZE, justifyContent: 'center' },
   linkText: { ...fonts.semibold, fontSize: 15, color: colors.primary },
   head: { alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.gutter },
-  camera: {
-    position: 'absolute',
-    right: -2,
-    bottom: 2,
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   name: { ...type.title1, ...fonts.bold, color: colors.text, marginTop: spacing.sm },
   card: {
     marginHorizontal: layout.gutter,

@@ -403,6 +403,62 @@ describe('Today workspace (SPK-UX-006)', () => {
     );
   });
 
+  it('§4.14, SPK-IAM-005: a request about somebody’s data opens on its page, and a parent’s question about access on its review', async () => {
+    const raise = (input: Parameters<OperationalExceptions['raise']>[1]) =>
+      t.db.transaction().execute((trx) => t.app.get(OperationalExceptions).raise(trx, input));
+    const administrator = await staffMember(t, ['system_administrator']);
+    const requestId = '01890000-0000-7000-8000-000000000021';
+    const reviewId = '01890000-0000-7000-8000-000000000022';
+    const item = (category: string, affectedType: string, affectedId: string, queue: string) =>
+      raise({
+        organizationId: t.organizationId,
+        facilityId: null,
+        category,
+        severity: 'warning',
+        title: 'Something a family asked',
+        affectedType,
+        affectedId,
+        ownerQueue: queue as 'general_manager',
+        dedupeKey: `test:${category}:${affectedId}`,
+        details: {},
+      });
+    const asked = await item(
+      'identity.privacy_request',
+      'privacy_request',
+      requestId,
+      'general_manager',
+    );
+    const due = await item(
+      'identity.privacy_erasure_due',
+      'privacy_request',
+      requestId,
+      'system_administrator',
+    );
+    const review = await item(
+      'identity.access_review_opened',
+      'access_review',
+      reviewId,
+      'general_manager',
+    );
+    const steps = async (viewer: Actor, id: string) =>
+      byId(await feedOf(viewer), `exception:${id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.method, a.href]);
+    const toRequest = [
+      ['identity.handle_privacy_request', 'GET', `/v1/privacy-requests/${requestId}`],
+    ];
+    expect(await steps(manager, asked.id)).toEqual(toRequest);
+    expect(await steps(administrator, due.id)).toEqual(toRequest);
+    expect(await steps(manager, review.id)).toEqual([
+      ['identity.read_access_review', 'GET', `/v1/access-reviews/${reviewId}`],
+    ]);
+    // The front desk is shown none of the three.
+    const deskFeed = await feedOf(desk);
+    for (const { id } of [asked, due, review]) {
+      expect(byId(deskFeed, `exception:${id}`)).toBeUndefined();
+    }
+  });
+
   it('§4.3: a facility filter that names another organization’s facility is not found', async () => {
     const other = await otherOrganization(t);
     const res = await get(t, `/v1/today?facilityId=${other.facilityId}`, manager);

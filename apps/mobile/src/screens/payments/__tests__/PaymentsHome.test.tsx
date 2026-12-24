@@ -162,18 +162,17 @@ function routes(extra: Record<string, unknown> = {}) {
 }
 
 describe('handoff M 4a Payments & receipts', () => {
-  it('the next payment on top with Pay now; Manage plan and the tax summary are proposed', async () => {
+  it('SPK-UX-011: the next payment on top with Pay now; without plans and documents, no Manage plan and no tax summary', async () => {
     const app = createTestApp({ routes: routes() as never });
     render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
     const next = await screen.findByTestId('payments-next');
     expect(within(next).getByText(/Spring Rec League · 2 of 3/)).toBeOnTheScreen();
-    expect(within(next).getByRole('button', { name: 'Manage plan' })).toBeDisabled();
-    expect(within(next).getByText('Proposed')).toBeOnTheScreen();
+    expect(within(next).queryByRole('button', { name: 'Manage plan' })).toBeNull();
     fireEvent.press(within(next).getByRole('button', { name: 'Pay now' }));
     expect(await screen.findByTestId('pay-sheet')).toBeOnTheScreen();
     expect(await screen.findByText('$1,284')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Tax summary, proposed' }));
-    expect(await screen.findByTestId('payments-tax-proposed')).toBeOnTheScreen();
+    expect(screen.queryByText(/tax summary/i)).toBeNull();
+    expect(screen.queryByText(/proposed/i)).toBeNull();
   });
 
   it('SPK-PAY-018 (Proposed): with instalment plans on, Manage plan opens the plans; saved cards has its row', async () => {
@@ -368,7 +367,7 @@ describe('handoff M 4a Payments & receipts', () => {
 });
 
 describe('handoff M 4b Receipt with a refund request', () => {
-  it('is itemised with the discount and the reference; Download PDF is proposed', async () => {
+  it('SPK-UX-011: is itemised with the discount and the reference; without documents, no Download PDF', async () => {
     const app = createTestApp({ routes: routes() as never });
     render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
     const lines = await screen.findByTestId('receipt-lines');
@@ -381,7 +380,7 @@ describe('handoff M 4b Receipt with a refund request', () => {
       within(lines).getByText(`Receipt no. ${paid.id.replace(/-/g, '').slice(-12).toUpperCase()}`),
     ).toBeOnTheScreen();
     expect(within(lines).queryByText(/fake_ref_1/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull();
     expect(await screen.findByText('Full refund until Dec 8.')).toBeOnTheScreen();
   });
 

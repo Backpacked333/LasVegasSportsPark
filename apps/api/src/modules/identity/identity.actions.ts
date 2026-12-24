@@ -425,6 +425,39 @@ export const IdentityActions = defineActions({
     allowSelf: true,
     requirements: ['§2.1', 'SPK-IAM-004'],
   },
+  /** §4.14, SPK-IAM-001: an account accepts the documents in force, for itself only. */
+  acceptAgreements: {
+    id: 'identity.accept_agreements',
+    description: "Accept the privacy notice and terms, or make a parent's statement about a child",
+    staffRoles: [],
+    allowSelf: true,
+    requirements: ['SPK-IAM-001', '§4.14'],
+  },
+  askPrivacyRequest: {
+    id: 'identity.ask_privacy_request',
+    description: "Ask for one's own data, or one's child's, to be deleted or copied",
+    staffRoles: [],
+    allowSelf: true,
+    requirements: ['§4.14'],
+  },
+  recordPrivacyRequest: {
+    id: 'identity.record_privacy_request',
+    description: 'Record a request to delete or copy data that somebody made to staff',
+    staffRoles: ['front_desk', 'support_operator', 'general_manager', 'system_administrator'],
+    requirements: ['§4.14'],
+  },
+  handlePrivacyRequest: {
+    id: 'identity.handle_privacy_request',
+    description: 'Read, take on, answer or decline a request to delete or copy data',
+    staffRoles: ['general_manager', 'system_administrator'],
+    requirements: ['§4.14'],
+  },
+  erasePerson: {
+    id: 'identity.erase_person',
+    description: 'Carry out a reviewed deletion of a person and the records only they look after',
+    staffRoles: ['system_administrator'],
+    requirements: ['§4.7', '§4.14'],
+  },
   /** System-only (ID-07): the background sweep records an invitation's expiry. */
   expireInvitation: {
     id: 'identity.expire_invitation',

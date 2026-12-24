@@ -43,7 +43,7 @@ type AssignmentStatus = WorkspaceAssignment['assignment']['status'];
 
 /** Official-facing labels from journeys.md section 3 ("Covered" is never used for an offer). */
 export const ASSIGNMENT_BADGE: Record<AssignmentStatus, { tone: StatusTone; label: string }> = {
-  proposed: { tone: 'info', label: 'Proposed' },
+  proposed: { tone: 'info', label: 'Planned, not offered yet' },
   offered: { tone: 'pending', label: 'Offered: response needed' },
   accepted: { tone: 'success', label: 'Accepted' },
   declined: { tone: 'neutral', label: 'Declined' },

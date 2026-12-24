@@ -37,6 +37,8 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'finance.dispute_lost': 'Card dispute lost',
   'finance.dispute_evidence_conflict': 'Card dispute to check',
   'finance.fulfillment_incomplete': 'Paid, not fulfilled',
+  'identity.privacy_request': 'Privacy request to answer',
+  'identity.privacy_erasure_due': 'Deletion to carry out',
   'workforce.uncovered_assignment': 'Shift not covered',
 };
 

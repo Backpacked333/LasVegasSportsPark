@@ -285,8 +285,9 @@ describe('S 4d report an injury', () => {
     await user.click(screen.getByRole('radio', { name: /Ankle \/ foot/ }));
     await user.click(screen.getByLabelText('Ice and rest'));
     await user.click(screen.getByLabelText('Sat out the rest of the session'));
-    // A control that cannot work is not there (there is no attachment storage).
-    expect(screen.queryByText(/voice note|Proposed/)).toBeNull();
+    // SPK-UX-011: no voice note is offered (the API stores no attachments); a note is typed.
+    expect(screen.queryByText(/voice note|proposed/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a note' })).toBeEnabled();
     await user.click(next);
     expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Send report' }));

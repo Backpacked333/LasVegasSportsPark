@@ -7,11 +7,11 @@
  *   optimistic, locked while it runs, one idempotency key) and Manage plan. Manage plan opens the
  *   account's instalment plans (`ManagePlanSheet`: change card, pay off early) while the
  *   organization has `pay_time_installments` on (SPK-PAY-018 **Proposed**, PA-16, DEC-117);
- *   otherwise it is shown disabled with the "Proposed" tag. No autopay pill is drawn.
+ *   otherwise it is absent. No autopay pill is drawn.
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
  *   and Paid this year (`paidThisYear`); "Tax summary" opens a sheet offering this year's and
  *   last year's payments as a PDF (`features/money/documents`; SPK-PAY-019 **Proposed**, PA-17;
- *   capability `money_documents`), or, with the capability off, a sheet saying it is proposed.
+ *   capability `money_documents`); with the capability off the link is absent.
  * - Saved cards (SPK-PAY-017 **Proposed**, PA-16; capability `saved_payment_methods`): a row that
  *   opens the account's saved cards (`/payments/methods`), shown while the capability is on.
  * - History: payments that went through (`GET /v1/me/payments`), each named by what it paid for
@@ -48,7 +48,6 @@ import { personColorOf } from '../../ui/person-colors';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import {
@@ -86,7 +85,7 @@ function NextPayment({
   who: string | null;
   inAll: string | null;
   onPay: () => void;
-  /** Opens "Manage plan"; null while the organization does not offer plans (**Proposed**, DEC-117). */
+  /** Opens "Manage plan"; null, and no button, while the organization offers no plans (DEC-117). */
   onManage: (() => void) | null;
 }) {
   const styles = useStyles();
@@ -125,17 +124,17 @@ function NextPayment({
             <Text style={styles.payNowText}>Pay now</Text>
           </Pressable>
         </View>
-        <View style={[styles.flex, styles.proposed]}>
-          <Button
-            label="Manage plan"
-            variant="secondary"
-            block
-            disabled={onManage === null}
-            onPress={() => onManage?.()}
-            testID="payments-manage-plan"
-          />
-          {onManage === null ? <StatusBadge tone="pending" label="Proposed" /> : null}
-        </View>
+        {onManage ? (
+          <View style={styles.flex}>
+            <Button
+              label="Manage plan"
+              variant="secondary"
+              block
+              onPress={onManage}
+              testID="payments-manage-plan"
+            />
+          </View>
+        ) : null}
       </View>
       {offline ? <Text style={styles.nextLine}>Paying needs a connection.</Text> : null}
     </View>
@@ -322,15 +321,17 @@ function PaymentsHome() {
           <Text style={styles.tileValue}>
             {paid ? formatMoney(paid.amountMinor, paid.currency).replace(/\.00$/u, '') : '$0'}
           </Text>
-          <Pressable
-            onPress={() => setTax(true)}
-            accessibilityRole="button"
-            accessibilityLabel={documentsOn ? 'Tax summary' : 'Tax summary, proposed'}
-            hitSlop={8}
-            testID="payments-tax"
-          >
-            <Text style={styles.tileLink}>Tax summary ↓</Text>
-          </Pressable>
+          {documentsOn ? (
+            <Pressable
+              onPress={() => setTax(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Tax summary"
+              hitSlop={8}
+              testID="payments-tax"
+            >
+              <Text style={styles.tileLink}>Tax summary ↓</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
       {savedCardsOn ? (
@@ -423,15 +424,7 @@ function PaymentsHome() {
               {`${summaryYear} is the year so far. A payment you made for a child is on your summary.`}
             </Text>
           </View>
-        ) : (
-          <View style={styles.sheet} testID="payments-tax-proposed">
-            <StatusBadge tone="pending" label="Proposed" />
-            <Text variant="body">
-              A summary of the year&apos;s payments as a PDF is coming. Every payment and refund is
-              in the history meanwhile, and the front desk can print one for you.
-            </Text>
-          </View>
-        )}
+        ) : null}
       </Sheet>
     </View>
   );
@@ -462,7 +455,6 @@ const useStyles = makeStyles(({ colors }) => ({
   nextAmount: { ...tabular(type.largeTitle), ...fonts.bold, color: colors.onNight },
   nextLine: { ...type.callout, color: colors.onNightBody },
   nextButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  proposed: { alignItems: 'center', gap: spacing.xs },
   // Floodlight on night: the design's primary action on the next-payment card.
   payNow: {
     height: 48,

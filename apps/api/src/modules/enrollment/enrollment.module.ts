@@ -8,6 +8,7 @@ import {
   lazyPort,
   moduleSettings,
   runWithTransaction,
+  personalData,
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import { CompetitionModule, FORMS_CHECK_IMPL, TEAM_PLAYER_COMMITMENTS_IMPL } from '../competition';
@@ -104,6 +105,7 @@ import { TrialsService } from './services/trials.service';
 import { WaitlistOfferRulesService } from './services/waitlist-offer-rules.service';
 import { WaitlistService } from './services/waitlist.service';
 import { YouthProgressionService } from './services/youth-progression.service';
+import { enrollmentPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-006, DEC-026..029): proposed defaults.
@@ -115,6 +117,7 @@ const providers: Provider[] = [
   },
   // K-15: ENROLLMENT_* technical settings (enrollment.settings.ts).
   moduleSettings('enrollment'),
+  personalData(enrollmentPersonalData),
   // Finance registers FINANCE_POLICY_IMPL (refund, credit, charge on transfer/cancel, DEC-009);
   // until then no financial consequence is asserted. Resolved lazily so there is no import cycle.
   {

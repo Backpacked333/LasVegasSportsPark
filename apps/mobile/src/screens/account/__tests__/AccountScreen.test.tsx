@@ -47,6 +47,7 @@ const GROUPS: readonly (readonly [string, readonly string[]])[] = [
   ['Bookings and plans', ['Waitlists']],
   ['Money', ['Credits and makeups']],
   ['Settings', ['Notifications and calendar', 'Account setup', 'Access after recovery']],
+  ['Privacy', ['Get my data', 'Delete my account']],
   ['Help', ['Support']],
 ];
 
@@ -97,8 +98,8 @@ describe('SCR-C-30 AccountScreen', () => {
     expect(
       screen.getByRole('button', { name: 'Invitations, Open invitations you received' }),
     ).toBeOnTheScreen();
-    // Account deletion and data requests (DEC-059) are not offered, and not shown.
-    expect(screen.queryByLabelText(/Account deletion/)).toBeNull();
+    // The privacy notice and the terms are linked only in a build that has their addresses.
+    expect(screen.queryByText('Privacy notice')).toBeNull();
     expect(screen.queryByText(/DEC-059/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
   });

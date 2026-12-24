@@ -35,6 +35,7 @@ export * from './finance-pay-time-plans';
 export * from './finance-payment-methods';
 export * from './finance-pos';
 export * from './finance';
+export * from './identity-privacy';
 export * from './identity-staff-access';
 export * from './identity';
 export * from './migration';

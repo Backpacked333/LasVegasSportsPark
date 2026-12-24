@@ -455,6 +455,29 @@ describe('staff copy guard (tour issue 4-4, PA-11 applied to staff screens)', ()
     ).toEqual([]);
   });
 
+  it('SPK-UX-011: no coach or official screen shows "Proposed" or offers a control that is only planned', () => {
+    // The coach and official workspace is used by people who do not run the system: a part that is
+    // not built is absent there, never a disabled control with a tag.
+    const workspace = staffFiles(path.join(SRC, 'screens/workspace'));
+    expect(workspace.length).toBeGreaterThan(10);
+    const planned = /\bproposed\b/iu;
+    expect(findingsOf(workspace, (source, file) => scanStaffSource(source, file, planned))).toEqual(
+      [],
+    );
+    expect(
+      scanStaffSource(
+        `const A = () => (<button disabled>Voice note <span>◷ Proposed</span></button>);`,
+        'A.tsx',
+        planned,
+      ),
+    ).toEqual(['◷ Proposed']);
+  });
+
+  it('SPK-UX-011: opening a disputed access review names no pending decision', () => {
+    const file = path.join(SRC, 'screens/people/OpenAccessReviewScreen.tsx');
+    expect(fs.readFileSync(file, 'utf8')).not.toMatch(/pending-decision/u);
+  });
+
   it('PA-11: no screen adds a code; the list of screens still carrying one only shrinks', () => {
     const baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as string[];
     const current = currentFindings();

@@ -25,6 +25,10 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     [`/v1/access-reviews/${ID}`, `/people/access-reviews/${ID}`],
     // SPK-COMMS-004: whom a notice cannot reach is listed on the notice.
     [`/v1/notifications/${ID}/not-seen`, `/communications/notifications/${ID}`],
+    // §4.14: a request to delete or copy data has its own page.
+    [`/v1/privacy-requests/${ID}`, `/people/privacy-requests/${ID}`],
+    // SPK-IAM-005: what a parent asked staff to look at is decided on its review.
+    [`/v1/access-reviews/${ID}`, `/people/access-reviews/${ID}`],
   ])('%s opens %s', (href, screen) => {
     expect(staffScreenFor(action(href))).toBe(screen);
   });
@@ -46,5 +50,10 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
   it('SPK-RESULT-005: the dispute and replay tasks read as work, not as codes', () => {
     expect(exceptionCategoryLabel('competition.dispute_open')).toBe('Dispute to decide');
     expect(exceptionCategoryLabel('competition.replay_to_schedule')).toBe('Replay to add');
+  });
+
+  it('§4.14: the privacy tasks read as work, not as codes', () => {
+    expect(exceptionCategoryLabel('identity.privacy_request')).toBe('Privacy request to answer');
+    expect(exceptionCategoryLabel('identity.privacy_erasure_due')).toBe('Deletion to carry out');
   });
 });

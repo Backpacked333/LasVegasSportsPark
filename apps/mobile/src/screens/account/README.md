@@ -59,11 +59,10 @@ the six permissions and date wording; `PersonAccess`, `ClaimForm`, `CommandError
 | Who may make their own adult record, and from what age (built, `OwnRecordForm`; **Proposed**: any adult the identity service verified) | DEC-004 (Operator/privacy owner)                            | SCR-C-01           |
 | Sending to a phone: the messaging provider and its credentials                                                                         | DEC-020 (Technical lead/account owners)                     | SCR-C-36           |
 | Channels the facility uses                                                                                                             | DEC-062 (Operator/privacy owner)                            | SCR-C-36           |
-| Seeing other adults' permissions over the people one manages                                                                           | DEC-004 (Operator/privacy owner)                            | SCR-C-31           |
-| Ending another adult's permissions over you or the people you manage                                                                   | DEC-089, DEC-004 (Operator/privacy owner)                   | SCR-C-31           |
+| Ending another adult's permissions over you                                                                                            | DEC-089, DEC-004 (Operator/privacy owner)                   | SCR-C-31           |
 | Supervised pickup                                                                                                                      | DEC-075 (Product owner), DEC-005 (Operations)               | SCR-C-31           |
 | How long an invitation stays open                                                                                                      | POL-044 (the API's `expiresAt` is shown; the app sets none) | SCR-C-17, SCR-C-31 |
-| Account deletion and data requests                                                                                                     | DEC-059 (Operator/privacy owner)                            | SCR-C-30           |
+| The words of the privacy notice and the terms, and how long records stay after a deletion                                              | DEC-059, DEC-060 (Operator/privacy owner)                   | SCR-C-30           |
 | Which host the links use (`SPORTSPARK_LINK_HOST`); the update-required answer                                                          | DEC-061; DEC-092                                            | SCR-C-39           |
 
 ## API observations (reported)

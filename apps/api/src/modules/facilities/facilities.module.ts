@@ -1,7 +1,7 @@
 import { Module, type OnModuleInit, type Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry, lazyPort } from '../../kernel';
+import { EventHandlerRegistry, lazyPort, personalData } from '../../kernel';
 import { IdentityModule } from '../identity';
 import { ClosureLiftGuards, ClosureLifted, SchedulingModule } from '../scheduling';
 import { AssetsController } from './controllers/assets.controller';
@@ -32,8 +32,10 @@ import { MaintenanceTasksService } from './services/maintenance-tasks.service';
 import { PreventiveSchedulesService } from './services/preventive-schedules.service';
 import { ReleaseChecklistService } from './services/release-checklist.service';
 import { RestrictionsService } from './services/restrictions.service';
+import { facilitiesPersonalData } from './personal-data';
 
 const providers: Provider[] = [
+  personalData(facilitiesPersonalData),
   { provide: FACILITIES_POLICY, useValue: DEFAULT_FACILITIES_POLICY },
   FacilitiesReader,
   AssetsService,

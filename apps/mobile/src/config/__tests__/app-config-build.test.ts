@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import appConfig, { APP_VERSION, buildProblems } from '../../../app.config';
-import { readApiBaseUrl, readPushProjectId, readStoreUrl } from '../app-config';
+import { readApiBaseUrl, readDocuments, readPushProjectId, readStoreUrl } from '../app-config';
 
 const ROOT = path.resolve(__dirname, '../../..');
 
@@ -17,6 +17,8 @@ const COMPLETE = {
   SPORTSPARK_AUTH_ISSUER: 'https://sign-in.example.org/',
   SPORTSPARK_AUTH_CLIENT_ID: 'app-client',
   SPORTSPARK_SUPPORT_PHONE: '+17025550100',
+  SPORTSPARK_PRIVACY_URL: 'https://www.example.org/privacy',
+  SPORTSPARK_TERMS_URL: 'https://www.example.org/terms',
   SPORTSPARK_IOS_BUNDLE_ID: 'org.example.app',
   SPORTSPARK_ANDROID_PACKAGE: 'org.example.app',
   SPORTSPARK_EAS_PROJECT_ID: '0192f1a0-0000-7000-8000-0000000000ee',
@@ -90,6 +92,8 @@ describe('app config per build environment (§4.13, DEC-061)', () => {
       /^SPORTSPARK_AUTH_CLIENT_ID is not set: set this app's client id/,
     ],
     ['SPORTSPARK_SUPPORT_PHONE', /set at least one, so people who are stuck can reach the front/],
+    ['SPORTSPARK_PRIVACY_URL', /^SPORTSPARK_PRIVACY_URL is not set: .*both app stores ask for it/],
+    ['SPORTSPARK_TERMS_URL', /^SPORTSPARK_TERMS_URL is not set: set the https address/],
     ['SPORTSPARK_IOS_BUNDLE_ID', /^SPORTSPARK_IOS_BUNDLE_ID is not set: set the permanent iPhone/],
     ['SPORTSPARK_ANDROID_PACKAGE', /^SPORTSPARK_ANDROID_PACKAGE is not set: set the permanent/],
     ['SPORTSPARK_EAS_PROJECT_ID', /^SPORTSPARK_EAS_PROJECT_ID is not set: .*eas init/],
@@ -115,6 +119,10 @@ describe('app config per build environment (§4.13, DEC-061)', () => {
       apiBaseUrl: 'https://api.example.org/v1',
       eas: { projectId: COMPLETE.SPORTSPARK_EAS_PROJECT_ID },
       push: { android: true },
+      documents: {
+        privacy: 'https://www.example.org/privacy',
+        terms: 'https://www.example.org/terms',
+      },
     });
     expect(production.ios?.bundleIdentifier).toBe('org.example.app');
     expect(production.android?.package).toBe('org.example.app');
@@ -126,12 +134,14 @@ describe('app config per build environment (§4.13, DEC-061)', () => {
       buildProblems('production', {
         ...COMPLETE,
         SPORTSPARK_API_BASE_URL: 'http://api.example.org/v1',
+        SPORTSPARK_PRIVACY_URL: 'www.example.org/privacy',
         SPORTSPARK_ANDROID_PACKAGE: 'org.example-app.go',
         SPORTSPARK_EAS_PROJECT_ID: 'my-project',
         SPORTSPARK_LINK_HOST: 'https://links.example.org',
       }).map((problem) => problem.split(':', 1)[0]),
     ).toEqual([
       'SPORTSPARK_API_BASE_URL is "http',
+      'SPORTSPARK_PRIVACY_URL is "www.example.org/privacy"',
       'SPORTSPARK_ANDROID_PACKAGE is "org.example-app.go"',
       'SPORTSPARK_EAS_PROJECT_ID is "my-project"',
       'SPORTSPARK_LINK_HOST is "https',
@@ -248,6 +258,15 @@ describe('what the app reads from its build (§4.13)', () => {
     expect(readPushProjectId(eas, { android: false }, 'android')).toBeNull();
     expect(readPushProjectId(undefined, { android: true }, 'ios')).toBeNull();
     expect(readPushProjectId(eas, { android: true }, 'web')).toBeNull();
+  });
+
+  it('§4.14: only a document with a web address is a link; there is never an empty one', () => {
+    const privacy = 'https://www.example.org/privacy';
+    expect(readDocuments({ privacy, terms: null })).toEqual([
+      { document: 'privacy', url: privacy },
+    ]);
+    expect(readDocuments({ privacy: '', terms: 'http://www.example.org/terms' })).toEqual([]);
+    expect(readDocuments(undefined)).toEqual([]);
   });
 
   it('SPK-AT-027: the store page is this phone’s, and only a web address', () => {

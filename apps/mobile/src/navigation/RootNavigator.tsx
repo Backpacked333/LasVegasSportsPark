@@ -10,7 +10,8 @@
  * `useMotion()` like every other animation (ADR-008): with reduced motion a pushed screen appears
  * at once (`animation: 'none'`); otherwise the platform's own transition plays. Every screen is
  * behind `AccountGate`: an account with no record of its own is taken to account setup before any
- * screen about a person asks the API for anything (SCR-C-01, §4.13).
+ * screen about a person asks the API for anything (SCR-C-01, §4.13), and one with a record agrees
+ * to the operator's privacy notice and terms first (§4.14).
  */
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useMemo } from 'react';
@@ -86,6 +87,7 @@ export function RootNavigator() {
           <Stack.Screen name="invitations/[id]" options={{ title: 'Invitation' }} />
           <Stack.Screen name="family" options={{ title: 'Family' }} />
           <Stack.Screen name="forms" options={{ title: 'Forms and waivers' }} />
+          <Stack.Screen name="privacy" options={{ title: 'Privacy and your data' }} />
           <Stack.Screen name="preferences" options={{ title: 'Notifications and calendar' }} />
           <Stack.Screen name="link" options={{ title: 'Link' }} />
           <Stack.Screen name="registration/basket/[basketId]" options={{ title: 'Cart' }} />

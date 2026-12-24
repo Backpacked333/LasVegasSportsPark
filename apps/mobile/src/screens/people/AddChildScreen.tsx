@@ -3,21 +3,23 @@
  * 2f row 2; SPK-IAM-001, SPK-IAM-003, §4.14; ADR-008 visual system v2, **Proposed**):
  *
  * - First name, last name (prefilled with the account holder's) and birth date ("Used for age
- *   groups only"). The button stays grey until first name and birth date are filled, and its label
- *   uses the typed name ("Add Sofia").
+ *   groups and to find an existing record. Staff can see it."). The button stays grey until first
+ *   name and birth date are filled and the parent ticked "I am this child's parent or guardian", and
+ *   its label uses the typed name ("Add Sofia").
  * - The child's colour in the calendar. With the organization's `person_colours` capability on
  *   (SPK-IAM-008 **Proposed**, amendment PA-21, DEC-125) the family picks one of the five person
  *   colours; the next free one is preselected, the colours already used are faded (and can still
  *   be picked), and the choice is stored with the child. With the capability off the colour is
- *   the next one in the order children are added (`src/ui/person-colors.ts`), shown as theirs
- *   with "Choosing another colour" **Proposed**, as before. A photo is **Proposed** (the API
- *   stores no photos).
+ *   the next one in the order children are added (`src/ui/person-colors.ts`) and there is nothing
+ *   to choose, so nothing is shown. The API stores no photos, so none is offered (SPK-UX-011).
  * - Adding creates the child record (`POST /v1/people`, kind `child`), makes the parent their
  *   guardian (`POST /v1/relationships`, self-service: an adult may become guardian of a child
  *   record they created, with every permission, as the desk gives a parent over their own child,
  *   SPK-IAM-001, SPK-IAM-003) and adds them to the household (`POST /v1/households/{id}/members`,
  *   which needs the guardian's view over the child: without the relationship the API answers not
- *   found, §4.10), each with its own idempotency key. A step that succeeded is remembered, so a
+ *   found, §4.10), each with its own idempotency key. In between, the ticked statement is recorded
+ *   with who made it and about which child (`POST /v1/me/agreements`, `guardian_statement`,
+ *   SPK-IAM-001, §4.14). A step that succeeded is remembered, so a
  *   retry after a later step failed goes on from there and never creates a second child; then the
  *   account and
  *   household reads are refreshed so the new avatar is on You and a new chip in the who filter
@@ -34,7 +36,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
 import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
-import { useConnectivity } from '../../providers/AppProviders';
+import { useApp, useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
 import { CommandError } from '../../ui/CommandError';
@@ -43,8 +45,8 @@ import { TextField } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { colourOfSlot, PERSON_COLOUR_KEYS, type PersonColourKey } from '../../ui/person-colors';
 import { PersonColourPicker } from '../../ui/PersonColourPicker';
+import { ChoiceCard } from '../../ui/ChoiceList';
 import { Screen } from '../../ui/Screen';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import {
@@ -94,6 +96,12 @@ export const OWN_CHILD_PERMISSIONS = [
   'collect',
 ] as const;
 
+/** The parent's statement (§4.14): plain words, recorded with their version. */
+export const GUARDIAN_STATEMENT = {
+  version: '1',
+  text: "I am this child's parent or guardian",
+} as const;
+
 function AddChild() {
   const styles = useStyles();
   const theme = useTheme();
@@ -103,28 +111,30 @@ function AddChild() {
   const insets = useContext(SafeAreaInsetsContext);
   const offline = useConnectivity().reachable === false;
   const { me, people } = useHousehold();
+  const { platform } = useApp().services.config;
   const households = useApiQuery({ path: '/me/households' });
   const [given, setGiven] = useState('');
   const [family, setFamily] = useState(me.data?.person?.familyName ?? '');
   const [birth, setBirth] = useState<string | null>(null);
+  const [stated, setStated] = useState(false);
   const [thenCare, setThenCare] = useState(false);
   const create = useApiCommand('post', '/people');
   const guard = useApiCommand('post', '/relationships');
+  const state = useApiCommand('post', '/me/agreements');
   const join = useApiCommand('post', '/households/{id}/members');
   // The steps that succeeded, so a retry resumes after them (one child, one relationship).
-  const done = useRef<{ personId: string | null; guardian: boolean }>({
+  const done = useRef<{ personId: string | null; guardian: boolean; stated: boolean }>({
     personId: null,
     guardian: false,
+    stated: false,
   });
-  const children = people.filter((p) => !p.self);
-  const nextSlot = children.length;
   const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
   const used = coloursInUse(people);
   const [picked, setPicked] = useState<PersonColourKey | null>(null);
   const colour = picked ?? nextFreeColour(used);
   const ready =
-    given.trim() !== '' && birth !== null && (family.trim() !== '' || !!me.data?.person);
-  const busy = create.isProcessing || guard.isProcessing || join.isProcessing;
+    stated && given.trim() !== '' && birth !== null && (family.trim() !== '' || !!me.data?.person);
+  const busy = create.isProcessing || guard.isProcessing || state.isProcessing || join.isProcessing;
 
   const add = async () => {
     try {
@@ -155,6 +165,21 @@ function AddChild() {
         });
         done.current.guardian = true;
       }
+      if (!done.current.stated && selfId) {
+        await state.submit({
+          body: {
+            accept: [
+              {
+                document: 'guardian_statement',
+                version: GUARDIAN_STATEMENT.version,
+                childPersonId: personId,
+              },
+            ],
+            client: platform,
+          },
+        });
+        done.current.stated = true;
+      }
       const householdId = households.data?.items[0]?.id;
       if (householdId) {
         await join.submit({ path: { id: householdId }, body: { personId } });
@@ -172,7 +197,7 @@ function AddChild() {
     }
   };
 
-  const error = create.error ?? guard.error ?? join.error;
+  const error = create.error ?? guard.error ?? state.error ?? join.error;
   return (
     <View testID="add-child">
       <View style={[styles.bar, { paddingTop: (insets?.top ?? 0) + spacing.xs }]}>
@@ -192,19 +217,6 @@ function AddChild() {
       </View>
 
       <View style={styles.body}>
-        <View
-          style={styles.photo}
-          accessible
-          accessibilityLabel="Photo, optional. Proposed: photos are not stored yet."
-        >
-          <View style={styles.photoCircle}>
-            <Icon name="add_a_photo" size={30} color={theme.colors.primary} />
-          </View>
-          <Text variant="footnote" tone="muted">
-            Photo helps staff at check-in · optional
-          </Text>
-          <StatusBadge tone="pending" label="Proposed" />
-        </View>
         <View style={styles.names}>
           <TextField
             label="First name"
@@ -225,7 +237,7 @@ function AddChild() {
         </View>
         <DateField
           label="Birth date"
-          hint="Used for age groups only."
+          hint="Used for age groups and to find an existing record. Staff can see it."
           value={birth}
           onChange={setBirth}
           testID="add-child-birth"
@@ -239,43 +251,7 @@ function AddChild() {
             disabled={busy}
             testID="add-child-colour"
           />
-        ) : (
-          <View style={styles.colours} testID="add-child-colours">
-            <Text style={styles.label}>Their colour in your calendar</Text>
-            <View style={styles.swatches}>
-              {theme.personColors.map((color, index) => {
-                const used = index < nextSlot;
-                const theirs = index === nextSlot % theme.personColors.length;
-                return (
-                  <View
-                    key={color.accent}
-                    style={[
-                      styles.swatch,
-                      { backgroundColor: color.accent },
-                      used ? styles.swatchUsed : null,
-                      theirs ? styles.swatchTheirs : null,
-                    ]}
-                    accessible
-                    accessibilityLabel={
-                      theirs ? 'Their colour' : used ? 'Already used' : 'Another colour'
-                    }
-                  />
-                );
-              })}
-            </View>
-            <Text variant="footnote" tone="muted">
-              {children.length > 0
-                ? `Faded colours are already used by ${children.map((c) => c.givenName).join(' and ')}.`
-                : 'Each child keeps their colour everywhere in the app.'}
-            </Text>
-            <View style={styles.proposedLine}>
-              <StatusBadge tone="pending" label="Proposed" />
-              <Text variant="footnote" tone="muted" style={styles.flex}>
-                Choosing another colour
-              </Text>
-            </View>
-          </View>
-        )}
+        ) : null}
         <Pressable
           onPress={() => setThenCare((v) => !v)}
           accessibilityRole="checkbox"
@@ -288,6 +264,14 @@ function AddChild() {
           <Text style={styles.careText}>Allergies or care notes</Text>
           <Text style={styles.careAdd}>{thenCare ? '✓ Next' : 'Add'}</Text>
         </Pressable>
+        <ChoiceCard
+          mode="multiple"
+          option={{ value: 'guardian', label: GUARDIAN_STATEMENT.text }}
+          checked={stated}
+          disabled={busy}
+          onPress={() => setStated((v) => !v)}
+          testID="add-child-statement"
+        />
         {error ? <CommandError error={error} onRetry={() => void add()} /> : null}
         {offline ? (
           <Text variant="footnote" tone="muted">
@@ -341,25 +325,7 @@ const useStyles = makeStyles(({ colors }) => ({
     color: colors.text,
   },
   body: { paddingHorizontal: layout.gutter, gap: spacing.lg },
-  photo: { alignItems: 'center', gap: spacing.sm },
-  photoCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   names: { flexDirection: 'row', gap: spacing.md },
-  colours: { gap: spacing.sm },
-  label: { ...fonts.semibold, fontSize: 14, lineHeight: 18, color: colors.text },
-  swatches: { flexDirection: 'row', gap: spacing.md },
-  swatch: { width: 40, height: 40, borderRadius: radius.pill },
-  swatchUsed: { opacity: 0.35 },
-  swatchTheirs: { borderWidth: 3, borderColor: colors.text },
-  proposedLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   care: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -978,14 +978,25 @@ export const GrantViewSchema = z
     status: GrantStatusSchema,
     /** SPK-IAM-005: a disputed-access review's restriction is in force on this grant. */
     underReview: z.boolean(),
+    /**
+     * Only for `over_my_children`: the parent or guardian who invited the holder, null when it was
+     * recorded any other way.
+     */
+    invitedBy: z.object({ personId: z.uuid(), displayName: z.string() }).nullable().optional(),
+    /** Only for `over_my_children`: whether the caller may end it themselves now (SPK-IAM-006). */
+    mayRevoke: z.boolean().optional(),
     revision: Revision,
   })
   .openapi('GrantView');
 export type GrantView = z.infer<typeof GrantViewSchema>;
 export const GrantViewPageSchema = pageSchema(GrantViewSchema).openapi('GrantViewPage');
 export const ListMyAccessGrantsQuery = PageRequestSchema.extend({
-  /** `held`: grants I hold over others (default); `over_me`: grants others hold over me. */
-  direction: z.enum(['held', 'over_me']).optional(),
+  /**
+   * `held`: grants I hold over others (default); `over_me`: grants others hold over me;
+   * `over_my_children`: what other adults may do for the children I am a parent or guardian of now,
+   * in effect, starting later or paused. An adult who only helps out gets none of these.
+   */
+  direction: z.enum(['held', 'over_me', 'over_my_children']).optional(),
 });
 export type ListMyAccessGrantsQueryInput = z.infer<typeof ListMyAccessGrantsQuery>;
 

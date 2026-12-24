@@ -12,6 +12,7 @@ import {
   androidAssetLinks,
   appleAppSiteAssociation,
   buildLinkSite,
+  deletionPage,
   linkSiteProblems,
   page,
 } from '../../scripts/build-link-site.mjs';
@@ -66,6 +67,7 @@ describe('the files that let the app open links (DEC-061)', () => {
     const early = build({});
     expect(early.files).toEqual([
       'link/index.html',
+      'delete-account/index.html',
       'link/link.css',
       'link/link.js',
       'link/mark.svg',
@@ -96,6 +98,65 @@ describe('the files that let the app open links (DEC-061)', () => {
     const rewritten = new RegExp(`^${site.rewrites[0]?.source ?? ''}$`);
     expect(rewritten.test('/schedule/today')).toBe(true);
     expect(rewritten.test('/.well-known/assetlinks.json')).toBe(false);
+  });
+});
+
+describe('the page that says how to have an account deleted (§4.14)', () => {
+  const show = (env: Record<string, string>) => {
+    document.body.innerHTML = new DOMParser().parseFromString(
+      deletionPage(env),
+      'text/html',
+    ).body.innerHTML;
+    return (document.body.textContent ?? '').replace(/\s+/g, ' ');
+  };
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('names the app, the ways to ask with and without it, how long it takes, and what is kept', () => {
+    const text = show({ ...COMPLETE, SPORTSPARK_SUPPORT_EMAIL: 'desk@example.org' });
+    expect(text).toContain('Delete your Sportspark account');
+    expect(document.querySelector('#without-the-app a[href="tel:+17025550100"]')).not.toBeNull();
+    expect(
+      document.querySelector('#without-the-app a[href="mailto:desk@example.org"]'),
+    ).not.toBeNull();
+    expect(document.getElementById('in-the-app')).toHaveTextContent('choose “Delete my account”');
+    expect(text).toContain('We delete it within 30 days and email you when it is done.');
+    expect(document.getElementById('what-is-kept')).toHaveTextContent('Payment records: 7 years');
+    // The later of the two dates, and the names stay in what was signed.
+    expect(document.getElementById('what-is-kept')).toHaveTextContent(
+      'Signed waivers and injury reports, with the names in them: at least 7 years, and for a child also until they turn 21.',
+    );
+  });
+
+  it('follows the periods the API is set to, and shows no empty link', () => {
+    const text = show({
+      IDENTITY_PRIVACY_REQUEST_DAYS: '14',
+      IDENTITY_PAYMENT_RECORDS_KEPT_YEARS: '6',
+      IDENTITY_FORMS_KEPT_UNTIL_AGE: '20',
+    });
+    expect(text).toContain('We delete it within 14 days');
+    expect(text).toContain('Payment records: 6 years');
+    expect(text).toContain('at least 6 years, and for a child also until they turn 20');
+    expect(text).toContain('Ask at the front desk. Say that you want');
+    expect(document.querySelectorAll('a')).toHaveLength(0);
+    show({ SPORTSPARK_PRIVACY_URL: 'https://example.org/privacy' });
+    expect(document.querySelector('a[href="https://example.org/privacy"]')).toHaveTextContent(
+      'Privacy notice',
+    );
+    expect(linkSiteProblems({ IDENTITY_PRIVACY_REQUEST_DAYS: 'soon' })).toEqual([
+      'IDENTITY_PRIVACY_REQUEST_DAYS must be a whole number',
+    ]);
+  });
+
+  it('is not an address an installed app takes over', () => {
+    const taken = appleAppSiteAssociation(COMPLETE)!.applinks.details.flatMap((d) =>
+      d.components.map((c) => c['/']!),
+    );
+    expect(taken).toContain('/link/*');
+    expect(taken.some((match) => '/delete-account/'.startsWith(match.replace('*', '')))).toBe(
+      false,
+    );
   });
 });
 
