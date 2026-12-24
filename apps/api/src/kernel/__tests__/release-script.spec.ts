@@ -34,6 +34,10 @@ case "$*" in
   'compose '*' up '*)
     [ ! -f slow ] || sleep 2
     ! grep -q broken "$5" ;;
+  'compose '*' config --services') printf 'api\\nworker\\n' ;;
+  'compose '*' ps --all --format {{.Service}} {{.Health}}')
+    echo 'api healthy'
+    if grep -q idle "$5"; then echo 'worker starting'; else echo 'worker healthy'; fi ;;
 esac
 `;
 
@@ -120,6 +124,15 @@ describe.skipIf(process.platform !== 'linux')('§5.8 putting a release on a serv
     const asked = read('calls.log').trim().split('\n').at(-1) ?? '';
     const compose = /--file (\S+)/.exec(asked)?.[1] ?? '';
     expect(read(compose)).toBe('services: one\n');
+  }, 30_000);
+
+  it('goes back when a service never became healthy, although Docker ended well after waiting', async () => {
+    expect((await run([release('one', 'a')])).code).toBe(0);
+    writeFileSync(file('docker-compose.production.yml'), 'services: idle\n');
+    const second = await run([release('two', 'b')]);
+    expect(second.said).toContain('the previous release one serves again');
+    expect(second.code).toBe(1);
+    expect(read('current.env')).toContain('RELEASE_VERSION=one');
   }, 30_000);
 
   it('finishes when the connection that started it is lost', async () => {

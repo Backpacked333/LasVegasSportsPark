@@ -143,6 +143,7 @@ become superseded. Publication authority itself is enforced by the publish actio
 | -------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POST/GET/PATCH | `/competitions[/{id}]`                                           | league_manager, general_manager, system_administrator manage (`competition.manage_competitions`); every staff role and customers read                                                                                                                       |
 | POST/GET       | `/rule-sets[/{id}]`                                              | manage: posting an existing name creates the next version (never an edit); `latestOnly=true` lists current versions                                                                                                                                         |
+| GET            | `/rule-sets/starting-values?format`                              | manage: the values a new rule set of the format starts from (`proposedRuleSetContent`); nothing is stored                                                                                                                                                   |
 | POST/GET/PATCH | `/seasons[/{id}]`                                                | manage; PATCH moves status through the machine with `expectedRevision`; the rule set changes only while `draft`                                                                                                                                             |
 | GET            | `/seasons/{id}/fixtures`                                         | staff and customers (`competition.read_competitions`); paginated, filters division/entry/status/window; `needsDate` lists unscheduled and postponed games                                                                                                   |
 | POST/GET/PATCH | `/divisions[/{id}]`                                              | manage; capacity cannot drop below placed entries                                                                                                                                                                                                           |
@@ -169,7 +170,7 @@ Part 2 (contracts in `packages/contracts/src/api/competition-matches.ts`):
 | GET      | `/fixtures/{id}/results`, `/results/{id}`                         | staff see every revision; roster players and guardians with `view` see official and superseded ones only, in the customer view (no incident or dispute ids, notes, return reason or staff identifiers); others NOT_FOUND                                                                                                                                                             |
 | POST     | `/results/{id}/return`, `/results/{id}/submit`                    | return: league administration (`competition.review_result`, submitted → draft with reason); resubmit: the submitter roles (draft → submitted)                                                                                                                                                                                                                                        |
 | POST     | `/results/{id}/publish`                                           | `competition.publish_result`: `league_manager` plus the rule set's `resultApproval.approveRoles` (§4.7 invariant 8, DEC-065); recalculates standings, moves the fixture, serves and proposes suspensions, progresses the bracket; see corrections below                                                                                                                              |
-| GET      | `/seasons/{id}/standings?divisionId`                              | staff and customers: the latest projection (official league-phase results only), or a live computation when none is stored                                                                                                                                                                                                                                                           |
+| GET      | `/seasons/{id}/standings?divisionId`                              | staff and customers: the latest projection (official league-phase results only; a replayed game counts once), or a live computation when none is stored                                                                                                                                                                                                                              |
 | POST/GET | `/seasons/{id}/bracket-nodes`, POST `/bracket-nodes/{id}/publish` | manage: league administration; read: staff see all nodes, customers published ones                                                                                                                                                                                                                                                                                                   |
 | POST     | `/divisions/{id}/fixture-specifications`                          | league administration (`competition.manage_fixture_specifications`); 400 for a specification error (dates outside the season, games per team ≠ (teams − 1) × frequency, a team preference without its approved entry or times, an unapproved convenience preference)                                                                                                                 |
 | GET      | `/fixture-specifications/{id}`, `/solver-runs/{id}`               | league administration                                                                                                                                                                                                                                                                                                                                                                |
@@ -405,7 +406,13 @@ identifiers only.
   scheduling's `SpaceOccupancyService` (events of any kind with their turnover, live slot holds,
   active closures, by conflict unit; the division's own games left out) and reports the number as
   `explanation.occupiedStartTimes`. A booking made after that read is caught by the draft's own
-  conflict check. Opening hours are not read: the allowed start times are the manager's
+  conflict check. The open schedule drafts of other divisions are planned around too
+  (`SchedulePlanningService.draftedIntervals`), because whichever of two overlapping drafts is
+  published second is refused: `explanation.plannedElsewhere` names each division, its draft and
+  the start times left out for it, and a run without room says whose draft is in the way. The rest
+  between a team's games is the larger of the specification's and the least the schedule accepts at
+  the facility (`explanation.teamRest`), so a plan with less rest no longer makes a draft that
+  publication refuses. Opening hours are not read: the allowed start times are the manager's
   (**Verified**, `__tests__/fixture-regeneration.spec.ts`, also on PostgreSQL).
   SPK-AT-010 is verified with five teams in a double round robin: 20 games, 10 bye records (two
   per team, one per cycle), complete.
@@ -442,9 +449,16 @@ identifiers only.
   official publication (else the scheduled end); a dispute never changes a result by itself — a
   `correction_required` consequence is carried out by a correction revision citing the dispute. An
   open dispute is an item of the league manager's queue (`competition.dispute_open`) until it is
-  decided or withdrawn; `replay_ordered` leaves an item (`competition.replay_to_schedule`) that the
-  league manager closes once the game exists. **Pending:** nothing links a new game to the one it
-  replays, so the original result stays in the standings until it is corrected.
+  decided or withdrawn; `replay_ordered` leaves an item (`competition.replay_to_schedule`) that
+  closes when the replay is added.
+- **Replays** (SPK-RESULT-001, SPK-RESULT-005; `__tests__/replays.spec.ts`): a new game names the
+  played or forfeited game it replays (`replayOfFixtureId`; same season, division and teams, one
+  live replay per game, never re-linked: migration `0491`). The standings count exactly one game of
+  the chain: the first game until its replay has an official result that counts, the replay from
+  then on; both results and their history stay. A replay that is called off leaves the first result.
+  A replayed playoff game hands its bracket node to the replay and forgets the first outcome,
+  unless the next round already acts on it (`BRACKET_WENT_ON`: correct the result instead); a called
+  off replay hands it back. An abandoned game needs no second game: it is given a new date.
 
 ## Stage 3 (CMP-01 … CMP-15)
 
@@ -554,7 +568,7 @@ built, waiting on a decision or another module.
 ## Policy defaults (proposed, pending operator decisions §6.6)
 
 - Rule-set defaults per format (`proposedRuleSetContent`): DEC-002 / POL-026 / POL-032. They are
-  configuration a league manager starts from; evaluation always reads the season's rule-set version.
+  configuration a league manager starts from (`GET /rule-sets/starting-values`); evaluation always reads the season's rule-set version.
 - A co-captain does not satisfy captain checks (`coCaptainMayActAsCaptain: false`).
 - A team captain must be an adult (pending the guardian/child-account policy).
 - Only league staff (league manager, general manager, system administrator) may date a roster

@@ -6,8 +6,14 @@
  * with the zone named (format.ts).
  */
 import { useMemo } from 'react';
-import { hasAnswered, useFacilitySummary } from '../../api/facility-directory';
+import {
+  hasAnswered,
+  homeTimeZone,
+  useFacilityDirectory as useDirectoryRead,
+  useFacilitySummary,
+} from '../../api/facility-directory';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useApp } from '../../providers/AppProviders';
 import { knownTimeZone } from '../../ui/time';
 import type { Option } from './fields';
 
@@ -90,4 +96,30 @@ export function useDivisionClock(
   if (!enabled || !divisionSettled) return { zone: null, settled: false };
   if (!facilityId) return { zone: null, settled: true };
   return { zone: knownTimeZone(facility.summary?.timezone), settled: facility.settled };
+}
+
+/**
+ * The clock of a season's registration dates (SPK-SCHED-008). A season names no facility of its
+ * own: it is the zone its divisions play in; before they name one (or for a new season,
+ * `seasonId` null) the facility the viewer works in, or the zone all of their facilities share.
+ * Null when that names no single zone: the device's zone is used, and named.
+ */
+export function useSeasonClock(seasonId: string | null): FacilityClock {
+  const { facilityId } = useApp();
+  const directory = useDirectoryRead();
+  const divisions = useApiQuery({
+    path: '/divisions',
+    request: { query: { seasonId: seasonId ?? '' } },
+    enabled: seasonId !== null,
+  });
+  if (!hasAnswered(directory) || (seasonId !== null && !hasAnswered(divisions)))
+    return { zone: null, settled: false };
+  const items = directory.data?.items;
+  const played = new Set(
+    (divisions.data ?? []).flatMap(
+      (d) => items?.find((f) => f.id === d.facilityId)?.timezone ?? [],
+    ),
+  );
+  const zone = played.size === 1 ? [...played][0] : homeTimeZone(items, facilityId);
+  return { zone: knownTimeZone(zone), settled: true };
 }

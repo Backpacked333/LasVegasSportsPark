@@ -4,7 +4,7 @@
  * pending DEC-048 note.
  */
 import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
@@ -32,6 +32,7 @@ import { describeCriteria } from '../SeasonScreen';
 import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
+const EAST = '0192f1a0-0000-7000-8000-0000000000e2';
 const MANAGE = 'competition.manage_competitions';
 const routes = {
   'GET /me/permissions': mePermissions({ actions: [MANAGE] }),
@@ -406,7 +407,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     });
     const first = render(app.at(`/leagues/seasons/${ID.season}`));
     await user.click(await screen.findByRole('button', { name: 'Edit season details' }));
-    const form = screen.getByRole('form', { name: 'Edit Autumn 2026' });
+    const form = await screen.findByRole('form', { name: 'Edit Autumn 2026' });
     expect(within(form).queryByLabelText(/^Rule-set version/)).toBeNull();
     await user.clear(within(form).getByLabelText(/^Last day/));
     await user.type(within(form).getByLabelText(/^Last day/), '2026-10-01');
@@ -431,6 +432,59 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     const drafted = await screen.findByRole('form', { name: 'Edit Autumn 2026' });
     await waitFor(() =>
       expect(within(drafted).getByLabelText(/^Rule-set version/)).toHaveValue(ID.ruleSet),
+    );
+  });
+
+  it('SPK-SCHED-008: the registration window is shown and corrected in the zone the divisions play in; without one the device’s zone is named', async () => {
+    const user = userEvent.setup();
+    const east = {
+      ...facilities().items[0]!,
+      id: EAST,
+      name: 'East Park',
+      timezone: 'America/New_York',
+    };
+    const open = season({
+      registrationOpensAt: '2026-10-01T16:00:00.000Z',
+      registrationClosesAt: '2026-10-31T16:00:00.000Z',
+    });
+    const reads = {
+      ...routes,
+      'GET /seasons/{id}': ok(open),
+      'GET /competitions/{id}': ok(competition()),
+      'GET /rule-sets': ok([ruleSet()]),
+      'GET /facilities': ok({ items: [...facilities().items, east] }),
+    };
+    const app = createTestApp({
+      routes: {
+        ...reads,
+        'GET /divisions': ok([division({ facilityId: EAST })]),
+        'PATCH /seasons/{id}': ok({ ...open, revision: 5 }),
+      },
+    });
+    const first = render(app.at(`/leagues/seasons/${ID.season}?edit=season`));
+    const form = await screen.findByRole('form', { name: 'Edit Autumn 2026' });
+    expect(
+      await screen.findByText(/Oct 1, 2026, 12:00 PM EDT to .*Oct 31, 2026, 12:00 PM EDT/),
+    ).toBeInTheDocument();
+    const closes = within(form).getByLabelText('Registration closes');
+    expect(within(form).getByLabelText('Registration opens')).toHaveValue('2026-10-01T12:00');
+    expect(closes).toHaveValue('2026-10-31T12:00');
+    expect(closes).toHaveAccessibleDescription('Facility time (America/New_York).');
+    fireEvent.change(closes, { target: { value: '2026-10-31T18:00' } });
+    await user.click(within(form).getByRole('button', { name: 'Save the season' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
+        registrationClosesAt: '2026-10-31T22:00:00.000Z',
+        expectedRevision: open.revision,
+      }),
+    );
+    first.unmount();
+
+    const undecided = createTestApp({ routes: { ...reads, 'GET /divisions': ok([]) } });
+    render(undecided.at(`/leagues/seasons/${ID.season}?edit=season`));
+    const named = await screen.findByRole('form', { name: 'Edit Autumn 2026' });
+    expect(within(named).getByLabelText('Registration opens')).toHaveAccessibleDescription(
+      /^Your device's time zone \(.+\)\.$/,
     );
   });
 

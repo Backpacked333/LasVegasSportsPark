@@ -54,6 +54,7 @@ Every table carries `organization_id`; references use composite `(organization_i
 | GET             | `/events`, `/events/{id}`, `/reservations`    | `read_schedule`; `read_event` allows a committed participant or a guardian with `view`     |
 | POST/GET        | `/event-series`, `/event-series/{id}`         | `scheduling.manage_events`                                                                 |
 | POST            | `/event-series/{id}/edits`                    | one / this and future / entire series, `preview: true` returns exactly which events change |
+| GET             | `/facilities/{id}/schedule-limits`            | `scheduling.read_schedule`; the least rest between a team's games (SPK-SCHED-004)          |
 | POST/GET/PATCH  | `/schedule-drafts[/{id}]`                     | `scheduling.manage_drafts`                                                                 |
 | POST            | `/schedule-drafts/{id}/validate`, `/discard`  | `scheduling.manage_drafts`                                                                 |
 | POST            | `/schedule-drafts/{id}/publish`               | `scheduling.publish_schedule`                                                              |
@@ -393,6 +394,12 @@ Verified by `__tests__/timeline-commands.spec.ts`.
   services are never imported. **Not composed here:** fixture readiness, which is
   `ReadinessService` (competition depends on scheduling); the staff UI reads
   `GET /v1/fixtures/{id}/readiness` with the returned fixture id.
+- **Planning reads** (`SchedulePlanningService`, `scheduling.read_schedule`): `limits` gives the
+  least rest between a team's games the conflict check applies at the facility (its own setting,
+  else the default of 60 minutes); `draftedIntervals` gives the times the open drafts want on the
+  conflict units of a set of spaces, turnover included. A draft still holds nothing; the fixture
+  generator plans around both (SPK-SCHED-004, SPK-SCHED-005; **Verified**,
+  `__tests__/schedule-planning.spec.ts`).
 - **Occupied time** (`SpaceOccupancyService.occupiedIntervals`, `scheduling.read_schedule`): what
   the calendar holds on a set of spaces in a window, by conflict unit: active reservations with
   their turnover and owning record, live slot holds, active closures. For a module that plans many

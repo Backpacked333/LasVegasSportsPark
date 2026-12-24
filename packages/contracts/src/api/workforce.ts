@@ -368,8 +368,8 @@ export const AssignmentOutcomeSchema = z
   .object({
     assignment: AssignmentSchema,
     /**
-     * SPK-STAFF-001: what the proposal or offer should not hide, for example a coach of children
-     * without a verified background check. Empty on the assignee's own commands.
+     * SPK-STAFF-001: what the proposal or offer should not hide, for example someone at a children's
+     * session without a verified background check. Empty on the assignee's own commands.
      */
     warnings: z.array(AssignmentWarningSchema),
     /** Multi-step commands (time-bounded access, replacement) expose their outcome at GET /operations/{id}. */
@@ -395,7 +395,7 @@ export type AssignmentEventValue = z.infer<typeof AssignmentEventSchema>;
 export const StaffAssignmentSchema = AssignmentSchema.extend({
   availableActions: z.array(AssignmentEventSchema),
   /**
-   * SPK-STAFF-001: the coach's background check on the day of a children's session; null for other
+   * SPK-STAFF-001: the person's background check on the day of a children's session; null for other
    * work and in a person's own list.
    */
   safeguarding: z
@@ -932,7 +932,7 @@ query(
 );
 query(
   '/assignment-safeguarding',
-  "Whether a proposed coach of children has a verified background check on the session's day (SPK-STAFF-001)",
+  "Whether someone proposed for a children's session has a verified background check on its day (SPK-STAFF-001)",
   SafeguardingCheckQuery,
   SafeguardingCheckSchema,
 );

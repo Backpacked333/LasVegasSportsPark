@@ -28,7 +28,7 @@ import {
 } from '../../../kernel';
 import { MatchActions } from '../competition-matches.actions';
 import { MatchEvents } from '../competition-matches.events';
-import { toBracketNode } from '../competition-matches.shared';
+import { sidesOf, toBracketNode } from '../competition-matches.shared';
 import { planSingleElimination, type PlannedSource } from '../matches/bracket-plan';
 import { loadSeasonRow, teamNamesOf, type Reader } from '../competition.queries';
 import { organizationOf, staffAuthority } from '../competition.shared';
@@ -767,6 +767,114 @@ export class BracketsService {
     return changed;
   }
 
+  /**
+   * SPK-RESULT-005, SPK-COMP-001: a playoff game that is played again. Its node moves on to the
+   * replay and forgets the first outcome, so the replay's official result decides who goes
+   * through (`recordOutcome`). Refused once the next round acts on the first outcome: its games
+   * are not rewritten silently (SPK-RESULT-004). Nothing happens for a league game.
+   */
+  async replayGame(
+    trx: Trx,
+    principal: Principal,
+    input: {
+      organizationId: string;
+      fixtureId: string;
+      replayFixtureId: string;
+      correlationId: string | null;
+      operationId: string | null;
+    },
+  ): Promise<void> {
+    const { organizationId, fixtureId } = input;
+    const read = () =>
+      trx
+        .selectFrom('bracket_nodes')
+        .selectAll()
+        .where('organization_id', '=', organizationId)
+        .where('fixture_id', '=', fixtureId)
+        .forUpdate()
+        .executeTakeFirst();
+    const played = await read();
+    if (!played) return;
+    if (played.winner_entry_id !== null) {
+      const blockers = await this.revisionBlockers(trx, organizationId, fixtureId);
+      if (blockers.bracketNodeIds.length > 0) {
+        throw errors.resourceConflict(
+          'The next playoff round already builds on this result, so the game cannot be replayed. Correct the result instead.',
+          { code: 'BRACKET_WENT_ON', fixtureId, bracketNodeIds: blockers.bracketNodeIds },
+        );
+      }
+      await this.reviseOutcome(trx, principal, {
+        ...input,
+        previous: {
+          winnerEntryId: played.winner_entry_id,
+          loserEntryId:
+            played.winner_entry_id === played.home_entry_id
+              ? played.away_entry_id
+              : played.home_entry_id,
+        },
+        next: { winnerEntryId: null, loserEntryId: null },
+      });
+    }
+    const node = await read();
+    if (!node) return;
+    await this.progress(
+      trx,
+      principal,
+      node,
+      { fixture_id: input.replayFixtureId },
+      { ...input, operation: 'replay_game' },
+    );
+  }
+
+  /**
+   * SPK-RESULT-005: the replay of a playoff game was called off before it was played. The node goes
+   * back to the first game, whose official result decides who goes through again.
+   */
+  async replayCanceled(
+    trx: Trx,
+    principal: Principal,
+    input: {
+      organizationId: string;
+      fixtureId: string;
+      replayFixtureId: string;
+      correlationId: string | null;
+      operationId: string | null;
+    },
+  ): Promise<void> {
+    const { organizationId, fixtureId } = input;
+    const node = await trx
+      .selectFrom('bracket_nodes')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('fixture_id', '=', input.replayFixtureId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!node || node.winner_entry_id !== null) return;
+    await this.progress(
+      trx,
+      principal,
+      node,
+      { fixture_id: fixtureId },
+      { ...input, operation: 'replay_canceled' },
+    );
+    const game = await trx
+      .selectFrom('fixtures')
+      .select(['home_entry_id', 'away_entry_id'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', fixtureId)
+      .executeTakeFirstOrThrow();
+    const official = await trx
+      .selectFrom('result_revisions')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('fixture_id', '=', fixtureId)
+      .where('status', '=', 'official')
+      .executeTakeFirst();
+    if (official) {
+      await this.recordOutcome(trx, principal, { ...input, ...sidesOf(official, game) });
+    }
+  }
+
   /** The nodes fed (through winner_of / loser_of) directly by the node. */
   private async dependentsOf(
     db: Reader,
@@ -788,6 +896,7 @@ export class BracketsService {
       winner_entry_id?: string | null;
       home_entry_id?: string | null;
       away_entry_id?: string | null;
+      fixture_id?: string;
     },
     input: {
       fixtureId: string;

@@ -73,6 +73,11 @@ export interface TransportOptions {
   signal?: AbortSignal;
   /** Overrides the client's default timeout. A timed-out command has an unknown outcome. */
   timeoutMs?: number;
+  /**
+   * The request goes on when the page is closed or put away (`fetch` keepalive), for a small command
+   * the person already saw as done. React Native ignores it.
+   */
+  keepalive?: boolean;
 }
 
 /**

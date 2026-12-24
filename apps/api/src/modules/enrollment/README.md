@@ -85,8 +85,13 @@ redemption_limit)` is the final guarantee.
 - **SPK-YOUTH-004, one makeup per missed session:** issuing a makeup for a session the person already
   holds a makeup for is refused (409 `DUPLICATE_ENTITLEMENT`, `details.code = makeup_already_given`), so
   "a makeup for everyone" can be pressed again after a partial failure. An advisory lock on person and
-  session decides two concurrent issues; a revoked makeup may be given again. This is a service rule,
-  not a database index. **Verified**, `__tests__/youth.spec.ts`.
+  session decides two concurrent issues; a revoked makeup may be given again. The unique index
+  `makeup_entitlements_one_per_session_idx` (0535) refuses a second one from any writer. Makeups
+  that already repeated another when 0535 ran are kept, marked `duplicate_of_makeup_id` and still
+  redeemable; staff may revoke them, and while one stands no other is accepted for that session,
+  also when the first was revoked. To list them:
+  `select id, participant_person_id, duplicate_of_makeup_id from makeup_entitlements where duplicate_of_makeup_id is not null and status = 'active'`.
+  **Verified**, `__tests__/youth.spec.ts`, `__tests__/enrollment-schema.spec.ts`.
 - **SPK-YOUTH-004 / R3-TRACE-B-02:** `makeup_entitlements_origin_referenced` (0520) refuses a
   `session_canceled` or `absence` makeup without its originating session and a `policy_event` one
   without a non-blank reference (`manual` may name neither); the issue command answers 400 for the
@@ -236,7 +241,10 @@ expiresAt`): expires an active hold once due, gives the place back, emits
 - `SessionParticipants` (SESSION_AUDIENCE_IMPL) leaves the participants of a canceled session out of
   the audience of a scheduling event another linked session still holds (R2-JOURNEYS-02
   `kept_shared`; catalog `session-scheduling-follow.spec.ts` "kept_shared"); while no linked session
-  is scheduled any more they are still the event's audience, so its cancellation reaches them.
+  is scheduled any more they are still the event's audience, so its cancellation reaches them. A
+  session canceled while its event goes on (`kept_shared`, `kept_owned_elsewhere`) lets go of the
+  event, so its families, told once when it was canceled, hear nothing when the event moves or is
+  canceled later (`__tests__/session-cancel-notice.spec.ts`).
 - `enrollment.notify_session_booking_canceled` on `enrollment.session_booking_changed` (stage-6
   rework of R2-JOURNEYS-01; SPK-AT-009, SPK-COMMS-002): a booking canceled with
   `cancel_cause = 'session_canceled'` composes one `cancellation` notice ("Session canceled", the
@@ -244,10 +252,11 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   given back, or reviewed by staff) for the participant and the holders of `receive_messages`. A
   session canceled in the catalog whose event is kept (no event, or `kept_shared` /
   `kept_owned_elsewhere`) emits no scheduling change, so this is how its booked families hear of
-  it; when the catalog cancel also cancels the event (R2-JOURNEYS-02), or on the closure path communications' "Canceled:" notice reaches them as well, because
-  `SessionParticipants.participantsOfSchedulingEvent` keeps the bookings canceled with the session
-  whichever follow-up commits first (ASYNC-01 for session bookings), never one the family canceled
-  itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
+  it; when the event is canceled too (R2-JOURNEYS-02, or a closure), communications' "Canceled:"
+  notice leaves the session's bookings out (`participantsOfSchedulingEvent`, `canceled`), so a
+  booked family is told once, by the notice that says what happens to its credit. For any other
+  change of the event the audience keeps the bookings canceled with the session whichever follow-up
+  commits first (ASYNC-01 for session bookings), never one the family canceled itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
   `session-canceled.spec.ts` "stage-6 R2-JOURNEYS-01 …" and the waiter test.
 - `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session held no
   space (no scheduling event, so communications hears of no change): one notice with the old and the

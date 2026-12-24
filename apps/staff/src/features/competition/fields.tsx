@@ -10,17 +10,22 @@ import { plainWords } from '../../ui/StatusBadge';
 interface BaseProps {
   label: string;
   hint?: string;
+  /** Said below the control, so it can appear while typing without moving the control. */
+  note?: string;
   error?: string | null;
   required?: boolean;
   disabled?: boolean;
 }
 
-function useFieldIds(hint?: string, error?: string | null) {
+function useFieldIds(hint?: string, error?: string | null, note?: string) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const noteId = `${id}-note`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
-  return { id, hintId, errorId, describedBy: describedBy || undefined };
+  const describedBy = [hint ? hintId : null, note ? noteId : null, error ? errorId : null]
+    .filter(Boolean)
+    .join(' ');
+  return { id, hintId, noteId, errorId, describedBy: describedBy || undefined };
 }
 
 function FieldFrame({
@@ -29,6 +34,8 @@ function FieldFrame({
   required,
   hint,
   hintId,
+  note,
+  noteId,
   error,
   errorId,
   children,
@@ -38,6 +45,8 @@ function FieldFrame({
   required?: boolean;
   hint?: string;
   hintId: string;
+  note?: string;
+  noteId: string;
   error?: string | null;
   errorId: string;
   children: ReactNode;
@@ -54,6 +63,11 @@ function FieldFrame({
         </span>
       ) : null}
       {children}
+      {note ? (
+        <span className="caption field-note" id={noteId}>
+          {note}
+        </span>
+      ) : null}
       {error ? (
         <span className="error-text" id={errorId} role="alert">
           {error}
@@ -66,6 +80,7 @@ function FieldFrame({
 export function TextField({
   label,
   hint,
+  note,
   error,
   required,
   disabled,
@@ -87,9 +102,9 @@ export function TextField({
    */
   onEnter?: () => void;
 }) {
-  const ids = useFieldIds(hint, error);
+  const ids = useFieldIds(hint, error, note);
   return (
-    <FieldFrame {...ids} label={label} required={required} hint={hint} error={error}>
+    <FieldFrame {...ids} label={label} required={required} hint={hint} note={note} error={error}>
       <input
         id={ids.id}
         type={type}
@@ -155,6 +170,7 @@ export interface Option {
 export function SelectField({
   label,
   hint,
+  note,
   error,
   required,
   disabled,
@@ -169,9 +185,9 @@ export function SelectField({
   /** Shown as the empty choice; pass null when a value is always selected. */
   placeholder?: string | null;
 }) {
-  const ids = useFieldIds(hint, error);
+  const ids = useFieldIds(hint, error, note);
   return (
-    <FieldFrame {...ids} label={label} required={required} hint={hint} error={error}>
+    <FieldFrame {...ids} label={label} required={required} hint={hint} note={note} error={error}>
       <select
         id={ids.id}
         value={value}

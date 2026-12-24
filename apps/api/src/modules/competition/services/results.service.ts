@@ -47,6 +47,7 @@ import { ASSIGNMENT_CHECK_PORT, type AssignmentCheckPort } from '../competition-
 import {
   customerResultView,
   detailsOf,
+  sidesOf,
   toResultRevision,
   withRuleSetRoles,
 } from '../competition-matches.shared';
@@ -117,40 +118,6 @@ function outcomeOfClassification(
 
 /** Fixture states that already hold a recorded outcome (a correction keeps the fixture there). */
 const OUTCOME_STATES: readonly FixtureRow['status'][] = ['played', 'forfeit', 'abandoned'];
-
-/** Winner and loser of a decided game (forfeit: the forfeiting side loses); null when undecided. */
-function sidesOf(
-  revision: RevisionRow,
-  fixture: FixtureRow,
-): { winnerEntryId: string | null; loserEntryId: string | null } {
-  const home = fixture.home_entry_id;
-  const away = fixture.away_entry_id;
-  if (!away) return { winnerEntryId: null, loserEntryId: null };
-  if (revision.classification === 'forfeit' && revision.forfeiting_entry_id) {
-    const loser = revision.forfeiting_entry_id;
-    return { winnerEntryId: loser === home ? away : home, loserEntryId: loser };
-  }
-  if (
-    revision.classification === 'completed' &&
-    revision.home_score !== null &&
-    revision.away_score !== null &&
-    revision.home_score !== revision.away_score
-  ) {
-    return revision.home_score > revision.away_score
-      ? { winnerEntryId: home, loserEntryId: away }
-      : { winnerEntryId: away, loserEntryId: home };
-  }
-  // CMP-10: a drawn playoff game decided by a shootout (rule set tiebreak.playoff 'shootout').
-  const shootout = revision.shootout_winner_entry_id ?? null;
-  if (
-    revision.classification === 'completed' &&
-    shootout !== null &&
-    (shootout === home || shootout === away)
-  ) {
-    return { winnerEntryId: shootout, loserEntryId: shootout === home ? away : home };
-  }
-  return { winnerEntryId: null, loserEntryId: null };
-}
 
 /** STALE_REVISION: the official result a correction was based on is no longer the official one. */
 function staleCorrectionBase(

@@ -35,6 +35,7 @@
     "competition.season_created": ["communications.schedule_season_messages"],
     "competition.season_updated": ["communications.follow_season_messages"],
     "competition.suspension_changed": ["communications.notify_suspension"],
+    "competition.team_entry_placed": ["communications.notify_team_placed"],
     "competition.team_entry_status_changed": [
       "communications.notify_team_entry_decision",
       "communications.notify_team_waiting_status"

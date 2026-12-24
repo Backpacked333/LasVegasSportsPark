@@ -16,8 +16,8 @@ PA-05, message templates and sequences), see
 **Migration range:** `packages/db/migrations/1000_communications_*.sql` … `1099` (this module uses
 `1000` to `1014`; stage 3 added `1004` to `1008`, review rounds `1009` to `1011`, the result
 reminder kind `1012`, message templates and sequences `1013`, the team waiting list kinds `1014`;
-`1015` the answers of a real email or push service, `1016` the events of a grouped notice; `1017`
-to `1030` are free for this module).
+`1015` the answers of a real email or push service, `1016` the events of a grouped notice, `1046`
+the reason and the record behind each of them; `1017` to `1030` are free for this module).
 
 **Depends on:** identity (`PERSON_DIRECTORY_PORT` incl. `displayNames` and `personIdsResolvingTo`
 (IF-09), `AUTHORITY_LOOKUP_PORT`, `STAFF_DIRECTORY_PORT`, `PeopleService` for contact points and for who has
@@ -92,7 +92,7 @@ Lifecycles (`communications.machines.ts`; the database check constraints list ex
 | `reminder_marks`, `communication_merge_follow_ups` (1009)                     | the mark names its event and the follow-up its merge by organization-scoped foreign key (`reminder_marks_event_fk`, `communication_merge_follow_ups_merge_fk`; INTEGRITY-07, §4.3)                                                                                                                                                       |
 | `delivery_attempts.failure_code` (1010)                                       | gains `CHANNEL_DISABLED`: an attempt on a channel the person switched off before its hand-off (R4-COMMS-AUTOMATION-05, SPK-COMMS-007)                                                                                                                                                                                                    |
 | `notification_recipients.superseded_by_notification_id`, `_at` (1011)         | the newer notice that replaced this notice for this recipient only (SPK-COMMS-005, R4-COMMS-AUTOMATION-03), set once (trigger `notification_recipients_supersession_fixed`); trigger `delivery_attempts_supersession_guard` refuses any new attempt (a dispatch, a retry) for such a recipient or for a notice replaced as a whole       |
-| `notification_events` (1016)                                                  | append-only: the events one notice is about when it is about several (a published draft, a changed series), each with the kind and the old and new details the notice gave; a notice about one event keeps that event as its subject                                                                                                     |
+| `notification_events` (1016, 1046)                                            | append-only: the events one notice is about when it is about several (a published draft, a changed series), each with the kind, the old and new details and the reason the notice gave, and the record behind the event; a notice about one event keeps that event as its subject                                                        |
 
 Database-enforced invariants (tests in `__tests__/schema-invariants.spec.ts`): organization scope
 and composite `(organization_id, id)` foreign keys everywhere (an attempt or acknowledgment names a
@@ -256,6 +256,17 @@ dispatch creates the attempts or suppresses the notice.
   readiness (`change-notice-check.ts`), the closure impact and the replacement of older unsent
   notices read. **Verified**:
   `__tests__/schedule-digest.spec.ts`, `services/schedule-digest.spec.ts`.
+- **A grouped notice is replaced too** (`services/open-groups.ts`, SPK-COMMS-005): when one of its
+  events is moved or canceled again, a person who was not told of the group yet gets one new
+  message in its place, with the newest change and what the group said of the other events. Not
+  told yet means: the group is not dispatched, a push, email or SMS to them is still to go out, or
+  nothing reached them and they did not open it in the app. Whoever was sent it or read it keeps
+  it and is told of the new change alone, so nobody hears of a whole season twice. The repeated
+  events come from `notification_events`, which since migration 1046 also keeps the reason and the
+  record behind each event; an event that is over, that changed since, or a postponed game that
+  has its new date is not repeated, and only events that still concern the person are. A repeated
+  event replaces no reminder about itself. A notice staff write about one event does not replace a
+  grouped one. **Verified**: `__tests__/schedule-digest.spec.ts`.
 - **Obsolete reminders** (SPK-COMMS-005): queuing a `schedule_changed` or `cancellation` about a
   subject suppresses unsent `schedule_published/schedule_changed` notices about the same subject
   (`obsolete`, `supersedes_notification_id`) and points dispatched ones at the newer notice
@@ -276,7 +287,13 @@ dispatch creates the attempts or suppresses the notice.
   retry of their earlier failed attempt is refused (`NOTICE_SUPERSEDED`), the hand-off refuses an
   attempt still queued, the database refuses any new attempt for them, and their inbox item shows
   the notice that replaced it. A composed staff draft covered only in part is left alone (it has
-  no recipients yet). **Verified**: `__tests__/supersede-coverage.spec.ts`.
+  no recipients yet). **Verified**: `__tests__/supersede-coverage.spec.ts`. A module that tells
+  people their own record behind an event is over (`GroupedNotice.endsEventId`: enrollment, for a
+  canceled session) withdraws in the same way what they were told of the event and did not get
+  yet, but only where everyone the older notice was sent to them for is a subject of the newer
+  one: a parent whose other child still takes part keeps the new time. An unsent grouped notice
+  that names the event among others is not replaced by it. **Verified**:
+  `../enrollment/__tests__/session-cancel-notice.spec.ts`.
 - **Preferences** (SPK-COMMS-007): operational and promotional choices are separate rows; defaults
   come from `COMMUNICATIONS_POLICY`; the operational in-app notice is locked on. They are read
   before every send, not only at dispatch (R4-COMMS-AUTOMATION-05): a staff retry on a channel
@@ -719,6 +736,10 @@ and the outbox):
   staff accept an applied team (the league, the season, the division when it has one, the next
   step) and one when they do not. The staff reason is not put into the message (§4.14): the team's
   page in the app shows it. A team that joins or leaves the waiting list is told by the notices above.
+- `communications.notify_team_placed` (`competition.team_entry_placed`): one such notice when an
+  accepted team gets its division afterwards or moves to another one. It names the division the
+  team has when the notice is composed, so a team moved twice in a row is told once, and a division
+  the acceptance already named is not told again.
 - The provider registers its own handler, so `communications.module.ts` only lists the class.
 - The fee a team is asked to pay afterwards is told by finance
   (`finance.notify_obligation_created`), when finance staff record it.
@@ -863,10 +884,6 @@ Verified by `__tests__/composer-counts.spec.ts`:
 
 ## Known gaps
 
-- A grouped notice is not replaced by a later change of one of its games: while its email is still
-  waiting (quiet hours, a provider outage) the message can arrive after the change with the old
-  time of that game. The change is a message of its own, and every grouped message says that the
-  app shows the current schedule.
 - Pending: a per-person authority basis for protected notices to explicitly chosen people (an
   identity port for "active staff at facility"); until then protected content goes only through
   subject persons, team entries (roster and captain/co-captain holders) and staff roles.

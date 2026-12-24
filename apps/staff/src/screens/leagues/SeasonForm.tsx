@@ -3,8 +3,9 @@
  * the name, the rule-set version, the first and last day, the registration window and, for a new
  * season, the offering customers register through (an existing season chooses it on its own card,
  * `SeasonRegistration.tsx`). A correction sends only the fields that changed, with the season's
- * `expectedRevision`. The rule set can change only while the season is a draft, so the field is
- * there only then. Moving a season on (open, start, complete) is not here: it is the season's own
+ * `expectedRevision`. The registration window is typed in the facility's time zone (SPK-SCHED-008,
+ * `useSeasonClock`), or in the device's when no facility decides it; the hint names the zone. The
+ * rule set can change only while the season is a draft, so the field is there only then. Moving a season on (open, start, complete) is not here: it is the season's own
  * command.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -16,9 +17,11 @@ import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { keys, useRefetch } from '../../features/competition/feedback';
 import { SelectField, TextField } from '../../features/competition/fields';
-import { isoToLocalInput, localInputToIso } from '../../features/competition/format';
+import { useSeasonClock } from '../../features/competition/facilities';
+import { isoToZonedInput } from '../../features/competition/format';
 import { SPORT_FORMAT } from '../../features/competition/labels';
 import { OfferingPicker } from '../../features/registration-finance/OfferingPicker';
+import { readZonedInput } from '../../features/schedule-facilities/time';
 import { Button } from '../../ui/Button';
 import { StateView } from '../../ui/StateView';
 import { inputZoneHint } from '../../ui/time';
@@ -48,28 +51,44 @@ const EMPTY: SeasonValues = {
   offeringRef: '',
 };
 
-const valuesOf = (season: Season): SeasonValues => ({
+const valuesOf = (season: Season, zone: string | null): SeasonValues => ({
   name: season.name,
   ruleSetId: season.ruleSetId,
   startsOn: season.startsOn,
   endsOn: season.endsOn,
-  opensAt: season.registrationOpensAt ? isoToLocalInput(season.registrationOpensAt) : '',
-  closesAt: season.registrationClosesAt ? isoToLocalInput(season.registrationClosesAt) : '',
+  opensAt: season.registrationOpensAt ? isoToZonedInput(season.registrationOpensAt, zone) : '',
+  closesAt: season.registrationClosesAt ? isoToZonedInput(season.registrationClosesAt, zone) : '',
   offeringRef: '',
 });
 
-export function SeasonForm({
-  competition,
-  season,
-  onSaved,
-  onClose,
-}: {
+interface SeasonFormProps {
   competition: Pick<Competition, 'id' | 'sportFormat'>;
   /** The season to correct; absent adds a new one and opens it. */
   season?: Season;
   onSaved?: (season: Season) => void;
   onClose?: () => void;
-}) {
+}
+
+/** The form, once it is known which clock its registration window is read in. */
+export function SeasonForm(props: SeasonFormProps) {
+  const clock = useSeasonClock(props.season?.id ?? null);
+  // Kept from the first answer: a later one never changes what a typed time means.
+  const [zone, setZone] = useState<{ value: string | null } | null>(null);
+  if (!zone && clock.settled) setZone({ value: clock.zone });
+  return zone ? (
+    <SeasonFields {...props} zone={zone.value} />
+  ) : (
+    <StateView variant="loading" label="the facility time zone" />
+  );
+}
+
+function SeasonFields({
+  competition,
+  season,
+  zone,
+  onSaved,
+  onClose,
+}: SeasonFormProps & { zone: string | null }) {
   const navigate = useNavigate();
   const choosesRules = !season || season.status === 'draft';
   const ruleSets = useApiQuery({
@@ -87,7 +106,7 @@ export function SeasonForm({
   const update = useApiCommand('patch', '/seasons/{id}', { invalidate: SEASON_KEYS });
   const reload = useRefetch(['/seasons/{id}']);
   const command = season ? update : create;
-  const [values, setValues] = useState<SeasonValues>(season ? valuesOf(season) : EMPTY);
+  const [values, setValues] = useState<SeasonValues>(season ? valuesOf(season, zone) : EMPTY);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [unchanged, setUnchanged] = useState(false);
   const apiErrors = fieldErrorsOf(command.error);
@@ -104,13 +123,15 @@ export function SeasonForm({
     if (!startsOn) found.startsOn = 'Enter the first day.';
     if (!endsOn) found.endsOn = 'Enter the last day.';
     if (startsOn && endsOn && startsOn > endsOn) found.endsOn = 'The last day is before the first.';
-    if (opensAt && closesAt && opensAt > closesAt)
+    const opens = readZonedInput(opensAt, zone);
+    const closes = readZonedInput(closesAt, zone);
+    if (opens.error) found.opensAt = opens.error;
+    if (closes.error) found.closesAt = closes.error;
+    else if (opens.iso && closes.iso && opens.iso > closes.iso)
       found.closesAt = 'Registration closes before it opens.';
     setProblems(found);
     if (Object.keys(found).length > 0) return;
     if (!season) {
-      const registrationOpensAt = localInputToIso(opensAt);
-      const registrationClosesAt = localInputToIso(closesAt);
       void create
         .submit({
           body: {
@@ -119,8 +140,8 @@ export function SeasonForm({
             ruleSetId: values.ruleSetId,
             startsOn,
             endsOn,
-            ...(registrationOpensAt ? { registrationOpensAt } : {}),
-            ...(registrationClosesAt ? { registrationClosesAt } : {}),
+            ...(opens.iso ? { registrationOpensAt: opens.iso } : {}),
+            ...(closes.iso ? { registrationClosesAt: closes.iso } : {}),
             ...(values.offeringRef ? { registrationOfferingRef: values.offeringRef } : {}),
           },
         })
@@ -131,7 +152,7 @@ export function SeasonForm({
         .catch(() => undefined);
       return;
     }
-    const before = valuesOf(season);
+    const before = valuesOf(season, zone);
     const changed = {
       ...(values.name.trim() !== before.name ? { name: values.name.trim() } : {}),
       ...(choosesRules && values.ruleSetId !== before.ruleSetId
@@ -139,12 +160,8 @@ export function SeasonForm({
         : {}),
       ...(startsOn !== before.startsOn ? { startsOn } : {}),
       ...(endsOn !== before.endsOn ? { endsOn } : {}),
-      ...(opensAt !== before.opensAt
-        ? { registrationOpensAt: localInputToIso(opensAt) ?? null }
-        : {}),
-      ...(closesAt !== before.closesAt
-        ? { registrationClosesAt: localInputToIso(closesAt) ?? null }
-        : {}),
+      ...(opensAt !== before.opensAt ? { registrationOpensAt: opens.iso ?? null } : {}),
+      ...(closesAt !== before.closesAt ? { registrationClosesAt: closes.iso ?? null } : {}),
     };
     if (Object.keys(changed).length === 0) {
       setUnchanged(true);
@@ -226,7 +243,8 @@ export function SeasonForm({
           type="datetime-local"
           value={values.opensAt}
           onChange={set('opensAt')}
-          hint={inputZoneHint(null)}
+          error={problems.opensAt}
+          hint={inputZoneHint(zone)}
         />
         <TextField
           label="Registration closes"
@@ -234,7 +252,7 @@ export function SeasonForm({
           value={values.closesAt}
           onChange={set('closesAt')}
           error={problems.closesAt}
-          hint={inputZoneHint(null)}
+          hint={inputZoneHint(zone)}
         />
       </div>
       {season ? null : (

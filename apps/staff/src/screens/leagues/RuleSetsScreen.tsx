@@ -1,9 +1,11 @@
 /**
  * SCR-S-08 rule sets (SPK-COMP-002 configurable formats and rule sets, SPK-RESULT-003 versioned
  * rule sets, SPK-UX-008): versions are immutable; posting an existing name creates its next
- * version, never an edit. A new version starts from the version it supersedes; a new rule set
- * starts empty because the approved values are pending DEC-002. Validation failures (a rule set
- * incomplete for its format) show each field message next to its field and keep the input.
+ * version, never an edit. A new version starts from the version it supersedes, a copy from the rule
+ * set it copies, and a new rule set from the values the API serves for its format, which the form
+ * says are to be checked (DEC-002): nothing is stored before the league manager saves. Validation
+ * failures (a rule set incomplete for its format) show each field message next to its field, name
+ * those fields at the button and keep the input.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -17,34 +19,93 @@ import { formatInstant } from '../../features/competition/format';
 import { SPORT_FORMAT, humanizeCode } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
 import { Button } from '../../ui/Button';
+import { ErrorReference } from '../../ui/ErrorReference';
 import { QueryBoundary } from '../../ui/QueryBoundary';
+import { StateView } from '../../ui/StateView';
 import { FORMAT_OPTIONS } from './LeaguesScreen';
 import { RuleSetFields } from './RuleSetForm';
 import {
   buildContent,
+  changedFrom,
   contentFieldErrors,
   draftFromContent,
   emptyDraft,
+  labelOf,
   type RuleDraft,
   type SportFormat,
 } from './rule-set-form';
 
 type RuleSet = Schema<'RuleSet'>;
 
-function RuleSetEditor({ base, onDone }: { base: RuleSet | null; onDone: () => void }) {
+/** What the form starts from: a format's starting values, a copy, or the version it supersedes. */
+type Start =
+  { from: 'format' } | { from: 'copy'; ruleSet: RuleSet } | { from: 'version'; ruleSet: RuleSet };
+
+const titleOf = (start: Start): string =>
+  start.from === 'format'
+    ? 'New rule set'
+    : start.from === 'copy'
+      ? `Copy of ${start.ruleSet.name}`
+      : `New version of ${start.ruleSet.name}`;
+
+const sameName = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function RuleSetEditor({
+  start,
+  known,
+  onDone,
+}: {
+  start: Start;
+  /** The rule sets there are: a name in use would add a version to that rule set instead. */
+  known: readonly RuleSet[];
+  onDone: () => void;
+}) {
   const create = useApiCommand('post', '/rule-sets', { invalidate: keys('/rule-sets') });
-  const [name, setName] = useState(base?.name ?? '');
-  const [format, setFormat] = useState<SportFormat | ''>(base?.format ?? '');
-  const [draft, setDraft] = useState<RuleDraft>(() =>
-    base ? draftFromContent(base.content) : emptyDraft(),
+  const base = start.from === 'format' ? null : start.ruleSet;
+  const nextVersion =
+    start.from === 'version'
+      ? Math.max(
+          start.ruleSet.version,
+          ...known.filter((r) => r.name === start.ruleSet.name).map((r) => r.version),
+        ) + 1
+      : null;
+  const [name, setName] = useState(
+    start.from === 'version' ? start.ruleSet.name : base ? `${base.name} copy` : '',
   );
+  const [format, setFormat] = useState<SportFormat | ''>(base?.format ?? '');
+  // The answers as they were filled in, to say later what was changed; null until a format's
+  // starting values have arrived.
+  const [filled, setFilled] = useState<{ format: SportFormat; draft: RuleDraft } | null>(() =>
+    base ? { format: base.format, draft: draftFromContent(base.content) } : null,
+  );
+  const [draft, setDraft] = useState<RuleDraft>(() => filled?.draft ?? emptyDraft());
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const starting = useApiQuery({
+    path: '/rule-sets/starting-values',
+    request: { query: { format: format || 'outdoor' } },
+    enabled: !base && !!format,
+    staleTime: Infinity,
+  });
+  const fillIn = (from: SportFormat, values: RuleDraft) => {
+    setFilled({ format: from, draft: values });
+    setDraft(values);
+    setErrors({});
+  };
+  if (!base && format && starting.data?.format === format && filled?.format !== format) {
+    fillIn(format, draftFromContent(starting.data.content));
+  }
+  const ready = !!format && filled?.format === format;
+  const changes = ready ? changedFrom(filled.draft, draft, format) : new Map();
   const apiErrors = contentFieldErrors(fieldErrorsOf(create.error));
   const shown = { ...apiErrors, ...errors };
 
   const submit = () => {
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = 'Enter the rule set name.';
+    else if (nextVersion === null && known.some((r) => sameName(r.name, name)))
+      next.name =
+        'A rule set with this name exists. Choose another name, or use its New version button.';
     const built = buildContent(format, draft);
     Object.assign(next, built.errors);
     setErrors(next);
@@ -54,12 +115,15 @@ function RuleSetEditor({ base, onDone }: { base: RuleSet | null; onDone: () => v
       .catch(() => undefined);
   };
 
-  const missing = Object.keys(errors).length;
+  // The answers to look at again, in the words of the form: it is too long to search for them.
+  const attention = Object.keys(shown);
+  const named = attention.flatMap((path) => labelOf(path) ?? []);
+  const refused = create.error && Object.keys(apiErrors).length > 0 ? create.error : null;
   return (
     <form
       className="form rule-set-form"
       noValidate
-      aria-label={base ? `New version of ${base.name}` : 'New rule set'}
+      aria-label={titleOf(start)}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -70,8 +134,12 @@ function RuleSetEditor({ base, onDone }: { base: RuleSet | null; onDone: () => v
         required
         value={name}
         onChange={setName}
-        disabled={!!base}
-        hint={base ? 'A next version keeps the name of the version it supersedes.' : undefined}
+        disabled={nextVersion !== null}
+        hint={
+          nextVersion !== null
+            ? 'A next version keeps the name of the version it supersedes.'
+            : undefined
+        }
         error={shown.name}
       />
       <SelectField
@@ -81,17 +149,80 @@ function RuleSetEditor({ base, onDone }: { base: RuleSet | null; onDone: () => v
         onChange={(v) => setFormat(v as SportFormat | '')}
         options={FORMAT_OPTIONS}
         disabled={!!base}
+        hint={
+          base
+            ? undefined
+            : changes.size > 0
+              ? 'Choosing another format fills in its starting values and drops your changes.'
+              : 'Choosing a format fills in starting values for you to check.'
+        }
         error={shown.format}
       />
-      <RuleSetFields format={format} draft={draft} onChange={setDraft} errors={shown} />
-      {missing > 0 ? (
+      {start.from === 'copy' ? (
+        <p>
+          {`Copied from ${start.ruleSet.name}, version ${start.ruleSet.version}. Change what ` +
+            'differs and save. The original stays as it is.'}
+        </p>
+      ) : null}
+      {!base && ready && starting.data ? (
+        <p data-testid="starting-values-note">
+          <strong>{`Starting values for ${SPORT_FORMAT[format]}, not your league’s rules.`}</strong>{' '}
+          Check every answer and change what differs. Nothing is saved or used until you create the
+          rule set.
+        </p>
+      ) : null}
+      {!base && format && !ready ? (
+        starting.error || starting.fetchStatus === 'paused' ? (
+          <div className="form">
+            {starting.error ? (
+              <StateView
+                variant="error"
+                error={starting.error}
+                onRetry={() => void starting.refetch()}
+              />
+            ) : null}
+            <p>The starting values did not load. You can also answer every question yourself.</p>
+            <div className="actions">
+              <Button variant="secondary" onClick={() => fillIn(format, emptyDraft())}>
+                Start with empty answers
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <StateView variant="loading" label="the starting values" />
+        )
+      ) : (
+        <RuleSetFields
+          format={format}
+          draft={draft}
+          onChange={setDraft}
+          errors={shown}
+          changes={changes}
+          startedFrom={
+            start.from === 'format'
+              ? 'Starting value'
+              : start.from === 'copy'
+                ? `In ${start.ruleSet.name}`
+                : `In version ${start.ruleSet.version}`
+          }
+        />
+      )}
+      {changes.size > 0 ? (
+        <p>
+          {changes.size === 1 ? 'You changed 1 answer: ' : `You changed ${changes.size} answers: `}
+          {[...changes.values()].map((c) => c.label).join(', ')}.
+        </p>
+      ) : null}
+      {attention.length > 0 && named.length === attention.length ? (
         <p className="error-text" role="alert">
-          {missing === 1 ? 'One answer needs attention.' : `${missing} answers need attention.`}
+          {attention.length === 1
+            ? `One answer needs attention: ${named[0]}.`
+            : `${attention.length} answers need attention: ${named.join(', ')}.`}
         </p>
       ) : null}
       <div className="actions">
         <CommandButton type="submit" busy={create.isProcessing}>
-          {base ? `Save version ${base.version + 1}` : 'Create rule set'}
+          {nextVersion !== null ? `Save version ${nextVersion}` : 'Create rule set'}
         </CommandButton>
         <Button variant="secondary" onClick={onDone}>
           Close
@@ -100,7 +231,11 @@ function RuleSetEditor({ base, onDone }: { base: RuleSet | null; onDone: () => v
       {create.status === 'success' && create.data ? (
         <SuccessNote>{`${create.data.name}, version ${create.data.version} saved`}</SuccessNote>
       ) : null}
-      <CommandError error={create.error} onRetry={submit} />
+      {refused && named.length === attention.length ? (
+        <ErrorReference error={refused} />
+      ) : (
+        <CommandError error={create.error} onRetry={submit} />
+      )}
     </form>
   );
 }
@@ -156,7 +291,7 @@ export function publishRoles(roles: readonly string[]): string {
 
 export function RuleSetsScreen() {
   const [allVersions, setAllVersions] = useState(false);
-  const [editing, setEditing] = useState<{ base: RuleSet | null } | null>(null);
+  const [editing, setEditing] = useState<Start | null>(null);
   const ruleSets = useApiQuery({
     path: '/rule-sets',
     request: { query: { latestOnly: allVersions ? 'false' : 'true' } },
@@ -168,18 +303,17 @@ export function RuleSetsScreen() {
       <LeaguesNav />
       <div className="actions">
         <CheckboxField label="Show every version" checked={allVersions} onChange={setAllVersions} />
-        <Button variant="secondary" onClick={() => setEditing({ base: null })}>
+        <Button variant="secondary" onClick={() => setEditing({ from: 'format' })}>
           New rule set
         </Button>
       </div>
       {editing ? (
         <section className="panel" aria-labelledby="rule-set-editor-title">
-          <h3 id="rule-set-editor-title">
-            {editing.base ? `New version of ${editing.base.name}` : 'New rule set'}
-          </h3>
+          <h3 id="rule-set-editor-title">{titleOf(editing)}</h3>
           <RuleSetEditor
-            key={editing.base?.id ?? 'new'}
-            base={editing.base}
+            key={editing.from === 'format' ? 'new' : `${editing.from}:${editing.ruleSet.id}`}
+            start={editing}
+            known={ruleSets.data ?? []}
             onDone={() => setEditing(null)}
           />
         </section>
@@ -191,7 +325,7 @@ export function RuleSetsScreen() {
         empty={{
           title: 'No rule sets',
           description:
-            'Rule sets define each format’s rules. Use "New rule set" to enter the first one.',
+            'Rule sets define each format’s rules. "New rule set" fills in starting values for the format you choose; you check them and save.',
         }}
         unavailableOffline={['creating rule sets']}
       >
@@ -208,13 +342,22 @@ export function RuleSetsScreen() {
                   </span>
                   <RuleSetSummary ruleSet={ruleSet} />
                 </div>
-                <Button
-                  variant="secondary"
-                  aria-label={`New version of ${ruleSet.name}`}
-                  onClick={() => setEditing({ base: ruleSet })}
-                >
-                  New version
-                </Button>
+                <div className="actions">
+                  <Button
+                    variant="secondary"
+                    aria-label={`New version of ${ruleSet.name}`}
+                    onClick={() => setEditing({ from: 'version', ruleSet })}
+                  >
+                    New version
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    aria-label={`Copy ${ruleSet.name}, version ${ruleSet.version}`}
+                    onClick={() => setEditing({ from: 'copy', ruleSet })}
+                  >
+                    Copy
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>

@@ -66,11 +66,27 @@ interface CountedGame {
   awayPoints: number;
 }
 
+/** Every game before `fixtureId` in its chain of replays (SPK-RESULT-005), nearest first. */
+export function gamesReplayedBy(
+  fixtureId: string,
+  replayOf: ReadonlyMap<string, string>,
+): string[] {
+  const out: string[] = [];
+  let current = replayOf.get(fixtureId);
+  while (current && !out.includes(current)) {
+    out.push(current);
+    current = replayOf.get(current);
+  }
+  return out;
+}
+
 export function computeStandings(
   rules: RuleSetContent,
   entries: StandingsEntry[],
   results: OfficialResultInput[],
   fairPlayPoints: Readonly<Record<CardKind, number>>,
+  /** Fixture id of a replay to the fixture it replays (SPK-RESULT-005). */
+  replayOf: ReadonlyMap<string, string> = new Map(),
 ): StandingsComputation {
   const tallies = new Map<string, Tally>();
   for (const entry of entries) {
@@ -90,8 +106,16 @@ export function computeStandings(
   }
   const games: CountedGame[] = [];
   const countedResultIds: string[] = [];
+  // A game that was played again counts until its replay has a result that counts by itself; from
+  // then on only the replay does, so exactly one game of the chain is in the table.
+  const replaced = new Set(
+    results
+      .filter((result) => countedGame(rules, result) !== null)
+      .flatMap((result) => gamesReplayedBy(result.fixtureId, replayOf)),
+  );
 
   for (const result of results) {
+    if (replaced.has(result.fixtureId)) continue;
     const home = tallies.get(result.homeEntryId);
     const away = tallies.get(result.awayEntryId);
     if (!home || !away) continue;

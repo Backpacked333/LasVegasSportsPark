@@ -37,6 +37,7 @@ import {
 } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
 import { EntryName, useSeasonEntries } from '../../features/competition/names';
+import { useRequiredTeamRest } from '../../features/competition/teamRest';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -67,6 +68,7 @@ function SpecificationSummary({
   spec: Specification;
   entries: ReadonlyMap<string, { teamId: string }>;
 }) {
+  const requiredRest = useRequiredTeamRest(spec.facilityId);
   const hard = spec.fairnessPreferences.filter((p) => p.hard);
   const soft = spec.fairnessPreferences.filter((p) => !p.hard);
   return (
@@ -116,7 +118,12 @@ function SpecificationSummary({
           </div>
           <div>
             <dt>Minimum rest</dt>
-            <dd>{spec.minimumRestMinutes} minutes</dd>
+            <dd>
+              {spec.minimumRestMinutes} minutes
+              {requiredRest !== null && spec.minimumRestMinutes < requiredRest
+                ? `, planned as ${requiredRest}: the schedule accepts no less between a team's games`
+                : ''}
+            </dd>
           </div>
           <div>
             <dt>Allowed start times (facility-local)</dt>

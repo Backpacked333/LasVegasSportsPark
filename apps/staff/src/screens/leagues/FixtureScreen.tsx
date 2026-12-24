@@ -6,7 +6,7 @@
  * birth, contact, eligibility reason or suspension detail. RSVP counts are shown per side and
  * labelled as RSVP: they are neither attendance nor eligibility, and a missing RSVP is never a
  * block. A game's date and field are set, moved, postponed or called off here
- * (`FixtureScheduleForm.tsx`), and its referees are asked for and found (`FixtureOfficials.tsx`).
+ * (`FixtureScheduleForm.tsx`), a replay is added and linked (`FixtureReplay.tsx`), and its referees are asked for and found (`FixtureOfficials.tsx`).
  * Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results (SCR-S-11)
  * and disputes (SCR-S-12) of the fixture are linked.
  */
@@ -20,6 +20,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { PrintMatchSheet } from '../workspace/MatchSheetPaper';
 import { FixtureOfficials } from './FixtureOfficials';
+import { FixtureReplay } from './FixtureReplay';
 import { FixtureCommands } from './FixtureScheduleForm';
 import { ReadinessPanel, nothingToPrepare } from './Readiness';
 
@@ -193,6 +194,7 @@ export function FixtureScreen() {
                 </ul>
               </nav>
               <FixtureCommands fixture={data} />
+              <FixtureReplay fixture={data} />
               <FixtureOfficials fixture={data} title={fixtureTitle(data)} timeZone={zone} />
               {nothingToPrepare(data.status) ? null : data.away ? (
                 <ReadinessPanel fixtureId={data.id} timeZone={zone} />

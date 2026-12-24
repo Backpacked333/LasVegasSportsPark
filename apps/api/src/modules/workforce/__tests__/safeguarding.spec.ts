@@ -6,7 +6,7 @@ import {
   createOfferingSessionFixture,
   createProgramFixture,
 } from '../../catalog';
-import { at } from '../../scheduling';
+import { EventsService, at, createScheduledEvent, seedPitchWithHalves } from '../../scheduling';
 import { createQualificationFixture } from '../testing/workforce-fixtures';
 import {
   competitionWorld,
@@ -51,11 +51,11 @@ const coachFor = (
 });
 
 /**
- * SPK-STAFF-001, SPK-YOUTH-002: a coach of children without a verified, current background check is
- * never assigned silently. By default staff are warned, before and after the proposal; an
+ * SPK-STAFF-001, SPK-YOUTH-002: nobody is assigned to a children's session silently without a
+ * verified, current background check, whatever they do there. By default staff are warned, before and after the proposal; an
  * organization may refuse such an assignment instead.
  */
-describe('the background check of a coach of children (SPK-STAFF-001, SPK-YOUTH-002)', () => {
+describe('the background check of people who work with children (SPK-STAFF-001, SPK-YOUTH-002)', () => {
   let t: TestApp;
   let manager: Actor;
   const under10 = { minAgeYears: 7, maxAgeYears: 9 };
@@ -169,7 +169,77 @@ describe('the background check of a coach of children (SPK-STAFF-001, SPK-YOUTH-
     expect(byPerson.get(people.held.personId)).toBe('held');
   });
 
-  it('SPK-YOUTH-002: adults-only programs, other work at a session and league officials are not asked about', async () => {
+  it('SPK-STAFF-001 / SPK-YOUTH-002: every kind of assignment at a children’s session is asked about, named by the session or by its event; a valid check is silent', async () => {
+    const checked = await staffMember(t, ['coach']);
+    await createQualificationFixture(t, {
+      personId: checked.personId,
+      kind: 'background_check',
+      status: 'verified',
+    });
+    const programId = await createProgramFixture(t, { ageBand: under10 });
+    const { offeringId } = await createOfferingFixture(t, {
+      programId,
+      responsibleManagerPersonId: manager.personId,
+    });
+    for (const [index, kind] of (['supervisor', 'organizer', 'official'] as const).entries()) {
+      const day = `2027-02-0${index + 1}`;
+      const pitch = await seedPitchWithHalves(t.db, {
+        organizationId: t.organizationId,
+        facilityId: t.facilityId,
+        name: `Pitch ${kind}`,
+      });
+      const event = await createScheduledEvent(t.app.get(EventsService), {
+        organizationId: t.organizationId,
+        facilityId: t.facilityId,
+        kind: 'session',
+        resourceIds: [pitch.pitchId],
+        start: at(day, '16:00'),
+        end: at(day, '16:45'),
+      });
+      const sessionId = await createOfferingSessionFixture(t, {
+        offeringId,
+        sequence: index + 10,
+        scheduledStart: new Date(at(day, '16:00')),
+        scheduledEnd: new Date(at(day, '16:45')),
+        schedulingEventId: event.id,
+      });
+      const targets = [
+        { targetType: 'session', targetId: sessionId, offeringId },
+        { targetType: 'event', targetId: event.id },
+      ];
+      for (const target of targets) {
+        const person = await staffMember(t, ['coach', 'official']);
+        const asked = await t.http
+          .get('/v1/assignment-safeguarding')
+          .set(manager.header)
+          .query({ personId: person.personId, kind, ...target });
+        expect(asked.body, JSON.stringify(asked.body)).toMatchObject({
+          required: true,
+          enforcement: 'warn',
+          status: 'missing',
+        });
+        const proposal = { kind, role: kind, ...target };
+        const created = await post(t, '/v1/assignments', manager, {
+          ...proposal,
+          personId: person.personId,
+        });
+        expect(created.status, JSON.stringify(created.body)).toBe(201);
+        expect(created.body.warnings).toMatchObject([{ code: 'safeguarding_missing' }]);
+        const listed = await t.http
+          .get('/v1/assignments')
+          .set(manager.header)
+          .query({ targetType: target.targetType, targetId: target.targetId });
+        expect(listed.body.items[0].safeguarding).toMatchObject({ status: 'missing' });
+      }
+      const fine = await t.http
+        .get('/v1/assignment-safeguarding')
+        .set(manager.header)
+        .query({ personId: checked.personId, kind, ...targets[0] });
+      expect(fine.body).toMatchObject({ required: true, status: 'held', message: null });
+    }
+  });
+
+  it('SPK-YOUTH-002: adults-only programs and the officials of a league game are not asked about', async () => {
     const coach = await staffMember(t, ['coach', 'official']);
     const adults = await sessionFor(t, manager, { minAgeYears: 18 }, '18');
     expect(await ask(adults, coach.personId)).toMatchObject({ required: false, status: null });

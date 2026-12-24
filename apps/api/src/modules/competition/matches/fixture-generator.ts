@@ -73,6 +73,12 @@ export interface GeneratorInput {
    * time that would overlap one of them is not a candidate, so no proof ever counts it.
    */
   alreadyOccupied?: Record<string, ReadonlyArray<readonly [number, number]>>;
+  /**
+   * What the open, unpublished schedule drafts of other divisions want on the same conflict units
+   * (SPK-SCHED-005): start times that would overlap one are left out too, and counted by division,
+   * because whichever of the two drafts is published second would be refused.
+   */
+  plannedElsewhere?: PlannedElsewhere[];
   fairnessPreferences: FairnessPreference[];
   playoffStructure: PlayoffStructure | null;
   /** Facility-local wall clock to instant (DST-aware); null when the time does not exist. */
@@ -86,6 +92,14 @@ export interface GeneratorInput {
   maxGamesPerTeamPerDay?: number | null;
   /** CMP-15: officials each game needs; the per-day demand report multiplies by it. */
   officialsPerGame?: number | null;
+}
+
+/** One other division's open schedule draft and the times it wants (epoch ms, turnover included). */
+export interface PlannedElsewhere {
+  divisionId: string;
+  divisionName: string;
+  scheduleDraftId: string;
+  occupied: Record<string, ReadonlyArray<readonly [number, number]>>;
 }
 
 export interface GeneratorResult {
@@ -239,9 +253,16 @@ function inBlackout(date: string, blackouts: Blackout[]): boolean {
   return blackouts.some((b) => b.start <= date && date <= b.end);
 }
 
-function buildSlots(input: GeneratorInput): { slots: Slot[]; occupied: number } {
+function buildSlots(input: GeneratorInput): {
+  slots: Slot[];
+  occupied: number;
+  /** Start times left out for each entry of `plannedElsewhere`, in its order. */
+  planned: number[];
+} {
   const slots: Slot[] = [];
   let occupied = 0;
+  const elsewhere = input.plannedElsewhere ?? [];
+  const planned = elsewhere.map(() => 0);
   const timesByWeekday = new Map<number, string[]>();
   for (const t of input.allowedStartTimes) {
     const list = timesByWeekday.get(t.weekday) ?? [];
@@ -273,8 +294,15 @@ function buildSlots(input: GeneratorInput): { slots: Slot[]; occupied: number } 
             isEarly: position === 0 && times.length > 1,
             isLate: position === times.length - 1 && times.length > 1,
           };
-          if (heldByCalendar(input, slot)) {
+          if (overlapsAny(input, input.alreadyOccupied, slot)) {
             occupied += 1;
+            continue;
+          }
+          const inTheWay = elsewhere.map((d) => overlapsAny(input, d.occupied, slot));
+          if (inTheWay.includes(true)) {
+            inTheWay.forEach((hit, i) => {
+              if (hit) planned[i] = (planned[i] ?? 0) + 1;
+            });
             continue;
           }
           slots.push(slot);
@@ -287,14 +315,18 @@ function buildSlots(input: GeneratorInput): { slots: Slot[]; occupied: number } 
   slots.forEach((s, i) => {
     s.index = i;
   });
-  return { slots, occupied };
+  return { slots, occupied, planned };
 }
 
-/** Whether the calendar already holds a conflict unit of the slot's resource at that time. */
-function heldByCalendar(input: GeneratorInput, slot: Slot): boolean {
-  if (!input.alreadyOccupied) return false;
+/** Whether `occupied` already holds a conflict unit of the slot's resource at that time. */
+function overlapsAny(
+  input: GeneratorInput,
+  occupied: Record<string, ReadonlyArray<readonly [number, number]>> | undefined,
+  slot: Slot,
+): boolean {
+  if (!occupied) return false;
   return unitsOf(input, slot.resourceId).some((unit) =>
-    (input.alreadyOccupied?.[unit] ?? []).some(
+    (occupied[unit] ?? []).some(
       ([start, end]) => start < slot.occupiedEnd && slot.occupiedStart < end,
     ),
   );
@@ -941,13 +973,34 @@ export function generateFixtures(
 ): GeneratorResult {
   const startedAt = now();
   const teamCount = input.teamEntryIds.length;
-  const { slots, occupied: occupiedStartTimes } = buildSlots(input);
+  const { slots, occupied: occupiedStartTimes, planned } = buildSlots(input);
+  const plannedElsewhere = (input.plannedElsewhere ?? []).flatMap((d, i) => {
+    const startTimes = planned[i] ?? 0;
+    return startTimes > 0
+      ? [
+          {
+            divisionId: d.divisionId,
+            divisionName: d.divisionName,
+            scheduleDraftId: d.scheduleDraftId,
+            startTimes,
+          },
+        ]
+      : [];
+  });
   // Reported only when the calendar was read, so "0" always means "read, and nothing is taken".
-  const calendar = input.alreadyOccupied ? { occupiedStartTimes } : {};
-  const taken =
+  const calendar = {
+    ...(input.alreadyOccupied ? { occupiedStartTimes } : {}),
+    ...(plannedElsewhere.length > 0 ? { plannedElsewhere } : {}),
+  };
+  const taken = [
     occupiedStartTimes > 0
       ? `; ${occupiedStartTimes} start time(s) were left out because the space is already taken`
-      : '';
+      : '',
+    ...plannedElsewhere.map(
+      (d) =>
+        `; ${d.startTimes} start time(s) were left out because the unpublished schedule of ${d.divisionName} uses the space then`,
+    ),
+  ].join('');
   const infeasible = (
     summary: string,
     violations: ConstraintViolation[] = [],

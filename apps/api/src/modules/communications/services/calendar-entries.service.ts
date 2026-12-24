@@ -136,6 +136,50 @@ export class CalendarEntriesService {
     return new Map(rows.map((r) => [r.event_id, r.source_revision as number]));
   }
 
+  /** The events as they are now, each with the people and teams committed to it. */
+  async currentOf(
+    trx: Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<
+    Map<
+      string,
+      { entry: CalendarEntryRow; parties: Array<{ partyType: 'team' | 'person'; partyId: string }> }
+    >
+  > {
+    if (eventIds.length === 0) return new Map();
+    const entries = await trx
+      .selectFrom('calendar_entries')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('event_id', 'in', [...eventIds])
+      .execute();
+    if (entries.length === 0) return new Map();
+    const parties = await trx
+      .selectFrom('calendar_entry_parties')
+      .select(['entry_id', 'party_type', 'party_id'])
+      .where('organization_id', '=', organizationId)
+      .where(
+        'entry_id',
+        'in',
+        entries.map((e) => e.id),
+      )
+      .orderBy('party_type')
+      .orderBy('party_id')
+      .execute();
+    return new Map(
+      entries.map((entry) => [
+        entry.event_id,
+        {
+          entry,
+          parties: parties
+            .filter((p) => p.entry_id === entry.id)
+            .map((p) => ({ partyType: p.party_type, partyId: p.party_id })),
+        },
+      ]),
+    );
+  }
+
   /** Published and canceled entries any of the people or teams is committed to, within the window. */
   async entriesFor(
     db: Db | Trx,

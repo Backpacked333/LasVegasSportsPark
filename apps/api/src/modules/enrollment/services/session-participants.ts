@@ -189,9 +189,12 @@ export class SessionParticipants {
     db: Db | Trx,
     organizationId: string,
     eventId: string,
+    options: { canceled?: boolean } = {},
   ): Promise<string[]> {
     // A booking the change itself just ended (a closure, or the session's cancellation that
-    // followed it) still hears about it, whichever follow-up ran first.
+    // followed it) still hears about it, whichever follow-up ran first. Not when the event is
+    // canceled: `enrollment.notify_session_booking_canceled` tells each family whose session
+    // booking ends with it, and says what happens to its credit (SPK-COMMS-002, told once).
     const rows = await this.ofSchedulingEvents(
       db,
       organizationId,
@@ -199,7 +202,8 @@ export class SessionParticipants {
       AUDIENCE_BOOKING_STATUSES,
       { endedBySessionCancel: true },
     );
-    return [...new Set(rows.map((r) => r.personId))].sort();
+    const told = rows.filter((r) => !(options.canceled && r.via === 'booking' && r.sessionId));
+    return [...new Set(told.map((r) => r.personId))].sort();
   }
 
   /**

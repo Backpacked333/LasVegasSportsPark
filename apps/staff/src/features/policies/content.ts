@@ -59,7 +59,7 @@ export const APPROVE_PARTICIPATION = 'catalog.approve_participation_policy';
 export const APPROVE_MONEY = 'catalog.approve_financial_policy';
 export const approvalActionOf = (kind: PolicyKind): string =>
   MONEY_KINDS.includes(kind) ? APPROVE_MONEY : APPROVE_PARTICIPATION;
-/** Who may approve the kind, to finish "… approves this." */
+/** Who may approve the kind (with a role that covers every facility), to finish "… approves this." */
 export const approversOf = (kind: PolicyKind): string =>
   MONEY_KINDS.includes(kind)
     ? 'a finance operator, a general manager or a system administrator'

@@ -91,12 +91,14 @@ export class EnrollmentNotices {
     principal: Principal,
     event: DomainEvent<unknown>,
     input: Omit<ComposeInput, 'sourceEventId' | 'correlationId'>,
+    endsEventId: string | null = null,
   ): Promise<void> {
-    await this.notifications.composeAndQueueIn(trx, principal, {
-      ...input,
-      sourceEventId: event.id,
-      correlationId: event.correlationId,
-    });
+    await this.notifications.composeAndQueueIn(
+      trx,
+      principal,
+      { ...input, sourceEventId: event.id, correlationId: event.correlationId },
+      { endsEventId },
+    );
   }
 
   /** enrollment.waitlist_offer_made → `waitlist_offer`: the offering and the expiry, local time. */
@@ -250,11 +252,12 @@ export class EnrollmentNotices {
    * Stage-6 rework of R2-JOURNEYS-01 (SPK-AT-009 families are told, SPK-COMMS-002 cancellations):
    * enrollment.session_booking_changed for a booking that enrollment.follow_session_canceled
    * canceled because the facility canceled its session (`cancel_cause = 'session_canceled'`) →
-   * `cancellation`, one per booking (its own change event, so a replay composes nothing new). A
-   * session canceled in the catalog emits no scheduling change, so without this the booked family
-   * heard nothing; on the closure path communications' "Canceled:" notice reaches them too, and this
-   * one adds what happened to what they booked with (returned, or reviewed by staff when it was
-   * kept). A booking the family canceled itself is not announced here.
+   * `cancellation`, one per booking (its own change event, so a replay composes nothing new). It is
+   * all the booked family hears, whether or not a scheduling event was canceled with the session
+   * (`SessionParticipants.participantsOfSchedulingEvent`), and it says what happened to what they
+   * booked with (returned, or reviewed by staff when it was kept). What they were told of the
+   * event before and did not get yet is withdrawn (SPK-COMMS-005). A booking the family canceled
+   * itself is not announced here.
    */
   async sessionBookingCanceled(
     trx: Trx,
@@ -313,6 +316,7 @@ export class EnrollmentNotices {
         title: 'Session canceled',
         body: `The ${offering?.name ?? 'booked'} session on ${when} was canceled by the facility, so the booking is canceled.${outcome ? ` ${outcome}` : ''}`,
       },
+      event.payload.endedEventId ?? null,
     );
   }
 
@@ -322,7 +326,8 @@ export class EnrollmentNotices {
    * them. Sent only when no scheduling event announces it: a session without an event, or one
    * whose event stays because other sessions, a game or a booking use it. Holders of a booking of
    * this one session are told by `sessionBookingCanceled`. The text is the customer-safe one: the
-   * staff reason can name a coach or a child (§4.14). A session that is already over is a
+   * staff reason can name a coach or a child (§4.14). A new time of the kept event that did not
+   * go out yet is withdrawn for them (SPK-COMMS-005). A session that is already over is a
    * correction of the record, which nobody needs a message about.
    */
   async sessionCanceled(
@@ -340,17 +345,22 @@ export class EnrollmentNotices {
     const when = spokenDateTime(new Date(scheduledStart), offering?.timezone ?? 'UTC');
     const principal = enrollmentSystem(organizationId, 'enrollment.notify_session_canceled');
     for (let from = 0; from < participants.length; from += MAX_SUBJECTS) {
-      await this.notifications.composeAndQueueIn(trx, principal, {
-        kind: 'cancellation',
-        facilityId: offering?.facilityId,
-        subject: { type: 'offering_session', id: sessionId },
-        audience: { subjectPersonIds: participants.slice(from, from + MAX_SUBJECTS) },
-        protected: true,
-        title: noticeTitle('Canceled: ', name),
-        body: `${name} on ${when} is canceled. ${SESSION_CANCELED_EVENT_REASON}`,
-        sourceEventId: from === 0 ? event.id : stableId(`${event.id}:${from}`),
-        correlationId: event.correlationId,
-      });
+      await this.notifications.composeAndQueueIn(
+        trx,
+        principal,
+        {
+          kind: 'cancellation',
+          facilityId: offering?.facilityId,
+          subject: { type: 'offering_session', id: sessionId },
+          audience: { subjectPersonIds: participants.slice(from, from + MAX_SUBJECTS) },
+          protected: true,
+          title: noticeTitle('Canceled: ', name),
+          body: `${name} on ${when} is canceled. ${SESSION_CANCELED_EVENT_REASON}`,
+          sourceEventId: from === 0 ? event.id : stableId(`${event.id}:${from}`),
+          correlationId: event.correlationId,
+        },
+        { endsEventId: event.payload.schedulingEventId },
+      );
     }
   }
 

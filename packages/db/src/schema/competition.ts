@@ -289,6 +289,8 @@ export interface FixturesTable {
   first_scheduled_start: ColumnType<Date | null, undefined, undefined>;
   status: Generated<FixtureStatus>;
   notes: string | null;
+  /** Migration 0491: the game this one replays, of the same season and teams; never changed. */
+  replay_of_fixture_id: ColumnType<string | null, string | null | undefined, never>;
   /** CMP-04 (migration 0455): the venue copied from the scheduling event; null until it changes. */
   venue_facility_id: Generated<string | null>;
   venue: ColumnType<FixtureVenueJson | null, string | null | undefined, string | null>;

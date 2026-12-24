@@ -13,6 +13,7 @@ import {
 import {
   isCheckViolation,
   isForeignKeyViolation,
+  isUniqueViolation,
   json,
   pgConstraintName,
   type Db,
@@ -254,6 +255,15 @@ export class MakeupsService {
             path: 'originatingSessionId',
           });
         }
+        // The database's own rule (0535), for a writer the check above did not see.
+        if (
+          isUniqueViolation(error) &&
+          pgConstraintName(error) === 'makeup_entitlements_one_per_session_idx'
+        ) {
+          throw errors.duplicateEntitlement('A makeup was already given for this session.', {
+            code: 'makeup_already_given',
+          });
+        }
         throw error;
       }
       await this.audit.record(trx, {
@@ -301,7 +311,8 @@ export class MakeupsService {
   /**
    * SPK-YOUTH-004: one missed session is made up once. A second makeup for the same participant and
    * session is refused while the first stands (a revoked one may be given again). Commands for the
-   * same pair run one after the other, so two staff members giving it at once give it once.
+   * same pair run one after the other, so two staff members giving it at once give it once and the
+   * second is told which one stands. The unique index of migration 0535 is the guarantee.
    */
   private async requireNotGivenYet(
     trx: Trx,

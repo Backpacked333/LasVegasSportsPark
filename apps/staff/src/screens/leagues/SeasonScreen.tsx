@@ -16,7 +16,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
 import { ConfirmMove, keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
-import { useFacilityDirectory } from '../../features/competition/facilities';
+import { useFacilityDirectory, useSeasonClock } from '../../features/competition/facilities';
 import { formatDateOnly, formatInstant } from '../../features/competition/format';
 import {
   COMPETITION_KIND,
@@ -324,6 +324,15 @@ function SeasonEyebrowText({ competitionId }: { competitionId: string }) {
   );
 }
 
+/** When registration opens and closes, in the clock the form reads it in (SPK-SCHED-008). */
+function RegistrationWindow({ season }: { season: Season }) {
+  const clock = useSeasonClock(season.id);
+  const { registrationOpensAt: opens, registrationClosesAt: closes } = season;
+  if (!opens && !closes) return 'No registration window set';
+  if (!clock.settled) return 'Finding the facility’s time zone.';
+  return `${formatInstant(opens, clock.zone)} to ${formatInstant(closes, clock.zone)}`;
+}
+
 /** Correcting the season's own details; the format decides which rule sets are offered. */
 function SeasonCorrection({ season, opened }: { season: Season; opened: boolean }) {
   const competition = useApiQuery({
@@ -469,9 +478,7 @@ export function SeasonScreen() {
                   <div>
                     <dt>Registration</dt>
                     <dd>
-                      {data.registrationOpensAt || data.registrationClosesAt
-                        ? `${formatInstant(data.registrationOpensAt)} to ${formatInstant(data.registrationClosesAt)}`
-                        : 'No registration window set'}
+                      <RegistrationWindow season={data} />
                     </dd>
                   </div>
                 </dl>

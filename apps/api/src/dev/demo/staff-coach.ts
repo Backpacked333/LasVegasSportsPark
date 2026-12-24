@@ -71,10 +71,10 @@ import type { DemoAdult, DemoStaff } from './people';
  *   referee slot is open (a requirement nobody covers yet).
  *
  * Every part is optional: a refusal is reported in the summary and the rest is still built.
- * Idempotent by names and titles. The session "now" is skipped when it would cross the facility's
- * midnight or fall outside the park's opening hours (07:00 to 23:00): the park is closed then and
- * no space can be reserved for it, so a demo seeded at night has no class running, as Today has
- * no busy hour (demo/staff-today.ts).
+ * Idempotent by names and titles. No space can be reserved while the park is closed (23:00 to
+ * 07:00), so in a demo seeded at night no class runs now, as Today has no busy hour
+ * (demo/staff-today.ts): the Little Kickers session is then the first one after the park opens, at
+ * 08:00, with the same children, coach and forms, and attendance is still to be taken.
  */
 export const COACH_DEMO = {
   kickers: 'Little Kickers',
@@ -88,6 +88,8 @@ const MINUTE = 60_000;
 /** The park's opening hours (demo/spaces.ts), as local "HH:MM". */
 const OPENS = '07:00';
 const CLOSES = '23:00';
+/** When Little Kickers is on in a demo seeded while the park is closed. */
+const FIRST_CLASS = '08:00';
 
 /**
  * Where Little Kickers may play, in order: the court, the second court, then the halves and the
@@ -234,16 +236,18 @@ export async function seedStaffCoach(ctx: DemoContext, staff: DemoStaff): Promis
     );
     if (assigned) {
       const coached = { ...staff, coach: assigned };
-      await optional(ctx, "the coach's attendance so far", () =>
-        recordAttendance(
-          ctx,
-          coached,
-          people.children,
-          kickers.id,
-          kickersSessionId,
-          offerings.start,
-        ),
-      );
+      if (offerings.start.getTime() <= ctx.clock.now().getTime()) {
+        await optional(ctx, "the coach's attendance so far", () =>
+          recordAttendance(
+            ctx,
+            coached,
+            people.children,
+            kickers.id,
+            kickersSessionId,
+            offerings.start,
+          ),
+        );
+      }
       if (nextClass) {
         await optional(ctx, 'the end-of-term assessments', () =>
           assessments(ctx, coached, people.children, kickers, nextClass, calendar),
@@ -484,7 +488,7 @@ async function ensureOfferings(
           sourceType: 'offering',
           sourceId: offering.id,
           status: 'published',
-          reason: 'Demo dataset: the class running now',
+          reason: 'Demo dataset: the class of the coach screens',
         });
         return { eventId: event.id, name: space.name };
       } catch (error) {
@@ -578,30 +582,28 @@ async function ensureOfferings(
 
   // Little Kickers: started 12 minutes ago (on a five-minute mark), 45 minutes long.
   const now = ctx.clock.now().getTime();
-  const start = new Date(Math.floor((now - 12 * MINUTE) / (5 * MINUTE)) * 5 * MINUTE);
-  const end = new Date(start.getTime() + 45 * MINUTE);
-  const sameDay = localDate(ctx.timezone, start) === localDate(ctx.timezone, end);
-  // The spaces open 07:00 to 23:00 (demo/spaces.ts): at night no class runs (tour issue 2-3).
-  const open = localTime(ctx.timezone, start) >= OPENS && localTime(ctx.timezone, end) <= CLOSES;
-  let kickers: { offering: Offering; sessionIds: string[] } | null = null;
-  if (sameDay && open) {
-    const day = localDate(ctx.timezone, start);
-    kickers = await ensure({
-      name: COACH_DEMO.kickers,
-      label: 'Court',
-      startsOn: day,
-      endsOn: day,
-      sessions: [{ start, end }],
-      priceMinor: 9_000,
-      spaces: await kickersSpaces(ctx, manager),
-    });
-  } else {
-    ctx.log(
-      `  Little Kickers now: ${localTime(ctx.timezone, start)} ${
-        sameDay ? 'is outside opening hours' : 'crosses midnight'
-      }, skipped`,
-    );
+  let start = new Date(Math.floor((now - 12 * MINUTE) / (5 * MINUTE)) * 5 * MINUTE);
+  const lasting = (from: Date) => new Date(from.getTime() + 45 * MINUTE);
+  const sameDay = localDate(ctx.timezone, start) === localDate(ctx.timezone, lasting(start));
+  // The spaces open 07:00 to 23:00 (demo/spaces.ts): at night no class runs (tour issue 2-3), and
+  // the session is the next morning's.
+  const open =
+    localTime(ctx.timezone, start) >= OPENS && localTime(ctx.timezone, lasting(start)) <= CLOSES;
+  if (!sameDay || !open) {
+    const today = calendar.at(0, FIRST_CLASS);
+    start = today.getTime() > now ? today : calendar.at(1, FIRST_CLASS);
+    ctx.log(`  Little Kickers: the park is closed now, so the class is on at ${FIRST_CLASS}`);
   }
+  const day = localDate(ctx.timezone, start);
+  const kickers = await ensure({
+    name: COACH_DEMO.kickers,
+    label: 'Court',
+    startsOn: day,
+    endsOn: day,
+    sessions: [{ start, end: lasting(start) }],
+    priceMinor: 9_000,
+    spaces: await kickersSpaces(ctx, manager),
+  });
 
   // Shot Stopping Sunday: Sunday of this week, 09:00-12:00 on Field 2; the next Sunday when this
   // week's would start within the hour (assignments need an activity still to come).
@@ -632,15 +634,13 @@ async function ensureOfferings(
     priceMinor: 14_500,
   });
 
-  // The session "now", found again by its start on a re-run.
-  const kickersSession = kickers
-    ? (await sessions.list(manager, kickers.offering.id)).find(
-        (s) => s.status === 'scheduled' && new Date(s.scheduledEnd).getTime() > now,
-      )
-    : undefined;
+  // The session "now" (or the next morning's), found again by its end on a re-run.
+  const kickersSession = (await sessions.list(manager, kickers.offering.id)).find(
+    (s) => s.status === 'scheduled' && new Date(s.scheduledEnd).getTime() > now,
+  );
   return {
     start: kickersSession ? new Date(kickersSession.scheduledStart) : start,
-    kickers: kickers?.offering ?? null,
+    kickers: kickers.offering,
     kickersSessionId: kickersSession?.id ?? null,
     goalkeeper: goalkeeper.offering,
     goalkeeperSessionId: goalkeeper.sessionIds[0] ?? null,
@@ -775,7 +775,7 @@ async function assignCoach(
     } catch (error) {
       if (!DomainError.is(error) || error.code !== 'RESOURCE_CONFLICT') throw error;
       ctx.log(
-        `  Little Kickers: ${coach.subject} is committed elsewhere now, trying the next coach`,
+        `  Little Kickers: ${coach.subject} is committed elsewhere then, trying the next coach`,
       );
       if (offeredId) {
         const offered = await assignments.get(manager, offeredId);
@@ -792,7 +792,7 @@ async function assignCoach(
       }
     }
   }
-  throw new Error('no demo coach is free for Little Kickers now');
+  throw new Error('no demo coach is free for Little Kickers');
 }
 
 async function recordAttendance(

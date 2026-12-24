@@ -282,11 +282,8 @@ export class ReplacementsService {
     const end = target.scheduledEnd;
     const required = requirement?.required_qualifications ?? [];
     const configured = this.policy.candidateProfile ?? { gradeKind: null, safeguardingKind: null };
-    // A coach of children is always described by their background check, configured or not.
-    const asked = await this.safeguarding.askedOf(trx, organizationId, {
-      ...target,
-      kind: input.kind,
-    });
+    // Work with children is always described by the background check, configured or not.
+    const asked = await this.safeguarding.askedOf(trx, organizationId, target);
     const profile = {
       ...configured,
       safeguardingKind: configured.safeguardingKind ?? asked?.kind ?? null,
@@ -493,7 +490,7 @@ export class ReplacementsService {
                 }
               : {
                   code: `safeguarding_${held.status}`,
-                  // An organization that refuses unchecked coaches would refuse this offer.
+                  // An organization that refuses unchecked people would refuse this offer.
                   severity: asked?.enforcement === 'block' ? 'blocking' : 'warning',
                   message:
                     held.status === 'missing'

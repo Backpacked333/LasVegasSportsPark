@@ -3,7 +3,7 @@
  * obligations, SPK-FIX-003 hard constraints distinct from preferences, SPK-FIX-004 honest solver
  * outcomes, SPK-FIX-005 drafts only, SPK-AT-010, SPK-AT-011 no false optimality or feasibility).
  */
-import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -79,6 +79,27 @@ describe('SCR-S-09 FixtureGenerationScreen (SPK-FIX-001, SPK-FIX-003)', () => {
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
+  it('SPK-SCHED-004: the form says the least rest the schedule accepts at the chosen facility', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /facilities/{id}/schedule-limits': ok({
+          facilityId: FACILITY_A,
+          teamRestMinutes: 45,
+        }),
+      },
+    });
+    render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
+    expect(
+      await screen.findByLabelText(/^Minimum rest between a team's games/),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "The schedule accepts no less than 45 minutes between a team's games. A smaller number is planned as 45.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('requires an approval reference for a convenience preference (DEC-049)', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes });
@@ -148,10 +169,14 @@ describe('SCR-S-09 FixtureGenerationScreen (SPK-FIX-001, SPK-FIX-003)', () => {
 });
 
 describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, SPK-AT-011)', () => {
-  async function generate(run: unknown, dryRun = true) {
+  async function generate(run: unknown, dryRun = true, more: Record<string, FakeHandler> = {}) {
     const user = userEvent.setup();
     const app = createTestApp({
-      routes: { ...specRoutes, 'POST /fixture-specifications/{id}/generate': created(run) },
+      routes: {
+        ...specRoutes,
+        ...more,
+        'POST /fixture-specifications/{id}/generate': created(run),
+      },
     });
     render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
     await screen.findByRole('heading', { name: 'Division A round robin' });
@@ -181,6 +206,57 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     expect(screen.getByText(/not proven optimal/)).toBeInTheDocument();
     expect(screen.queryByText('Proven optimal proposal')).toBeNull();
     expect(screen.getByText('the candidate limit was reached')).toBeInTheDocument();
+  });
+
+  it('SPK-SCHED-004: the plan and its run say when the schedule needs more rest than the plan asks for', async () => {
+    await generate(
+      solverRun({
+        explanation: {
+          ...solverRun().explanation,
+          teamRest: { specified: 15, required: 60, applied: 60 },
+        },
+      }),
+      true,
+      {
+        'GET /fixture-specifications/{id}': ok(specification({ minimumRestMinutes: 15 })),
+        'GET /facilities/{id}/schedule-limits': ok({
+          facilityId: FACILITY_A,
+          teamRestMinutes: 60,
+        }),
+      },
+    );
+    expect(
+      await screen.findByText(
+        /15 minutes, planned as 60: the schedule accepts no less between a team's games/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('60 minutes (the plan asks for 15; the schedule accepts no less than 60)'),
+    ).toBeInTheDocument();
+  });
+
+  it('SPK-SCHED-005: a run names the division whose unpublished schedule was planned around', async () => {
+    await generate(
+      solverRun({
+        explanation: {
+          ...solverRun().explanation,
+          occupiedStartTimes: 0,
+          plannedElsewhere: [
+            {
+              divisionId: ID.division2,
+              divisionName: 'Division B',
+              scheduleDraftId: ID.draft,
+              startTimes: 6,
+            },
+          ],
+        },
+      }),
+    );
+    const entry = screen.getByText(/Division B: 6 left out for/);
+    expect(within(entry).getByRole('link', { name: 'its unpublished schedule' })).toHaveAttribute(
+      'href',
+      `/schedule/drafts/${ID.draft}`,
+    );
   });
 
   it('never labels a search that hit its limit as impossible', async () => {

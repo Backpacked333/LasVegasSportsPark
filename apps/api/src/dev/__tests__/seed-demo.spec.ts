@@ -1108,7 +1108,7 @@ describe('demo dataset (ADR-007)', () => {
 });
 
 describe('demo dataset in the middle of the night (tour issue 2-3)', () => {
-  it('SPK-SCHED-001: seeded at 1:30 AM, when the park is closed, no class runs now and nothing is refused', async () => {
+  it('SPK-SCHED-001: seeded at 1:30 AM, when the park is closed, no class runs now, the coach has the one of the next morning and nothing is refused', async () => {
     // 01:30 on a Saturday at the facility, outside the 07:00 to 23:00 opening hours.
     const t = await createTestApp({
       imports: DOMAIN_MODULES,
@@ -1131,8 +1131,36 @@ describe('demo dataset in the middle of the night (tour issue 2-3)', () => {
         .selectFrom('offerings')
         .select('id')
         .where('name', '=', 'Little Kickers')
+        .executeTakeFirstOrThrow();
+      const sessions = await t.db
+        .selectFrom('offering_sessions')
+        .select(['id', 'scheduled_start', 'scheduling_event_id'])
+        .where('offering_id', '=', kickers.id)
         .execute();
-      expect(kickers).toEqual([]);
+      // 08:00 the same Saturday, in a space of its own.
+      expect(sessions.map((s) => new Date(s.scheduled_start).toISOString())).toEqual([
+        '2026-11-21T16:00:00.000Z',
+      ]);
+      expect(sessions[0]?.scheduling_event_id).not.toBeNull();
+      const children = await t.db
+        .selectFrom('enrollments')
+        .select('id')
+        .where('offering_id', '=', kickers.id)
+        .execute();
+      expect(children).toHaveLength(14);
+      const coached = await t.db
+        .selectFrom('assignments')
+        .select(['kind', 'status'])
+        .where('target_id', '=', sessions[0]!.id)
+        .execute();
+      expect(coached).toContainEqual({ kind: 'coach', status: 'accepted' });
+      // Nobody came in or was marked before the class began.
+      const marked = await t.db
+        .selectFrom('attendance_observations')
+        .select('id')
+        .where('activity_id', '=', sessions[0]!.id)
+        .execute();
+      expect(marked).toEqual([]);
     } finally {
       await t.close();
     }
@@ -1155,11 +1183,13 @@ describe('demo dataset late on a Sunday evening', () => {
       const assignments = await t.db.selectFrom('assignments').select(['status']).execute();
       // demo/staff-coach.ts adds next Sunday's class: its duty manager (accepted), the coach's
       // decline and the replacement proposed for it (the swap); Little Kickers "now" would cross
-      // midnight, so it is skipped at this hour.
+      // midnight, so it is on the next morning, with its coach and its duty manager (accepted).
       // The coach's next game is tomorrow then, with its referee request (demo/staff-crew.ts).
       // The futsal clinic's next two sessions are coached by the Desert Foxes' coach, accepted
       // (demo/parent-register.ts, M 3d).
       expect(assignments.map((a) => a.status).sort()).toEqual([
+        'accepted',
+        'accepted',
         'accepted',
         'accepted',
         'accepted',

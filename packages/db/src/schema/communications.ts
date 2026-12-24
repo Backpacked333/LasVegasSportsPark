@@ -9,7 +9,7 @@ import type {
 } from './core';
 
 /**
- * Communications module tables (migrations 1000-1016, specification §3.18 SPK-COMMS-001..008,
+ * Communications module tables (migrations 1000-1046, specification §3.18 SPK-COMMS-001..008,
  * §4.4 Communications, §4.5 "Messages must represent actual delivery states", §4.7 invariant 10).
  */
 
@@ -336,6 +336,10 @@ export interface NotificationEventsTable {
   kind: 'schedule_published' | 'schedule_changed' | 'cancellation';
   details_before: Json<JsonObject> | null;
   details_after: Json<JsonObject> | null;
+  /** Why this event changed, and the record behind it (migration 1046); null on older rows. */
+  reason: Generated<string | null>;
+  source_type: Generated<string | null>;
+  source_id: Generated<string | null>;
   created_at: GeneratedTimestamp;
 }
 

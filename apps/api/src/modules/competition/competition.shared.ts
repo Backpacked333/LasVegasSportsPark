@@ -503,6 +503,7 @@ export function toFixture(row: Selectable<FixturesTable>): Fixture {
     scheduledEnd: isoOrNull(row.scheduled_end),
     status: row.status,
     notes: row.notes,
+    ...(row.replay_of_fixture_id ? { replayOfFixtureId: row.replay_of_fixture_id } : {}),
     revision: row.revision,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),

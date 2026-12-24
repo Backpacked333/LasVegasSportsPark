@@ -173,6 +173,12 @@ export function FixturesScreen() {
                               · {divisionName.get(fixture.divisionId) ?? 'Division'}
                             </span>
                           ) : null}
+                          {fixture.replayOfFixtureId ? (
+                            <span className="caption"> · Replay</span>
+                          ) : null}
+                          {fixture.replayedByFixtureId ? (
+                            <span className="caption"> · Played again</span>
+                          ) : null}
                         </td>
                         <td>
                           {fixture.scheduledStart

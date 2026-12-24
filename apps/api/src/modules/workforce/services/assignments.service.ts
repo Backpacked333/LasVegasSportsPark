@@ -111,7 +111,7 @@ export interface AssignabilityInput {
   organizationId: string;
   facility: FacilityFacts;
   personId: string;
-  /** What the work is, for the background check of a coach of children (SafeguardingService). */
+  /** What the work is, for the background check of work with children (SafeguardingService). */
   activity: SafeguardedActivity;
   requirement: RequirementRow | undefined;
   scheduledStart: Date;
@@ -124,7 +124,6 @@ export interface AssignabilityInput {
 }
 
 const activityOf = (row: AssignmentRow): SafeguardedActivity => ({
-  kind: row.kind,
   targetType: row.target_type,
   offeringId: row.offering_id,
   schedulingEventId: row.scheduling_event_id,
@@ -648,7 +647,7 @@ export class AssignmentsService {
     };
   }
 
-  /** The background check of a live coach of children, for the staff list (SPK-STAFF-001). */
+  /** The background check of a live assignment with children, for the staff list (SPK-STAFF-001). */
   private async safeguardingOf(row: AssignmentRow): Promise<StaffAssignment['safeguarding']> {
     if (!LIVE_STATUSES.includes(row.status)) return null;
     const held = await this.safeguarding.statusOf(
@@ -848,7 +847,6 @@ export class AssignmentsService {
       facility,
       personId: input.personId,
       activity: {
-        kind: input.kind,
         targetType: input.target.targetType,
         offeringId: input.target.offeringId,
         schedulingEventId: input.target.schedulingEventId,

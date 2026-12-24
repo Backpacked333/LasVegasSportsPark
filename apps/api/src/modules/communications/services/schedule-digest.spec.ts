@@ -190,6 +190,26 @@ describe('what staff read about a publication (SPK-SCHED-006, SPK-UX-006)', () =
     );
   });
 
+  it('SPK-COMMS-005: changes made at different times keep their own reasons, one that is shared is said once', () => {
+    const items = digestItems([canceled(7), moved(14, 15)]);
+    const text = describeTogether(
+      items.map((item, i) => ({ ...item, reason: i === 0 ? 'Rain' : null })),
+      'not used',
+    );
+    expect(text.body.split('\n')[0]).toMatch(/^Canceled: .* at Field 2\. Reason: Rain$/);
+    expect(text.body.match(/Reason/g)).toHaveLength(1);
+    const same = describeTogether(
+      items.map((item) => ({ ...item, reason: 'Rain' })),
+      null,
+    );
+    expect(same.body).toContain('\n\nReason: Rain\n\n');
+    expect(same.body.match(/Reason/g)).toHaveLength(1);
+    // Left with one event, the message is the ordinary notice with that event's own reason.
+    expect(describeTogether([{ ...items[0]!, reason: 'Rain' }], 'not used').body).toContain(
+      'Reason: Rain',
+    );
+  });
+
   it('says when nothing is left', () => {
     expect(
       describePublication({ changes: [change('create', 1)], remainingObligations: [] }, 'UTC').body,

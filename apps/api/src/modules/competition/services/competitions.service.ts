@@ -9,6 +9,8 @@ import {
   type ListRuleSetsQuery,
   type Principal,
   type RuleSet,
+  type RuleSetStartingValues,
+  type SportFormat,
   type UpdateCompetitionInput,
 } from '@sportspark/contracts';
 import { isUniqueViolation, json, type Db } from '@sportspark/db';
@@ -30,6 +32,7 @@ import { CompetitionEvents } from '../competition.events';
 import { organizationOf, toCompetition, toRuleSet } from '../competition.shared';
 import { CompetitionMachine, eventTo } from '../competition.state-machines';
 import { loadRuleSetRow } from '../competition.queries';
+import { proposedRuleSetContent } from '../competition.policy';
 
 /**
  * Target for reads that any member of the organization may perform (customers read as themselves).
@@ -321,6 +324,22 @@ export class CompetitionsService {
       if (!row) throw errors.internal('rule set vanished after insert');
       return toRuleSet(row);
     });
+  }
+
+  /**
+   * SPK-COMP-002: the values a new rule set of a format may start from. They are configuration the
+   * league manager checks, never the organization's rules: nothing is stored, and no season can
+   * use them until someone saves them as a rule set.
+   */
+  async ruleSetStartingValues(
+    principal: Principal,
+    format: SportFormat,
+  ): Promise<RuleSetStartingValues> {
+    await this.authorization.require(principal, CompetitionActions.manageCompetitions, {
+      type: 'rule_set',
+      organizationId: organizationOf(principal),
+    });
+    return { format, content: proposedRuleSetContent(format) };
   }
 
   async getRuleSet(principal: Principal, id: string): Promise<RuleSet> {

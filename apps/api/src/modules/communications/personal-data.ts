@@ -25,7 +25,7 @@ export const communicationsPersonalData: PersonalDataMap = {
     communication_preference_imports: ['content', 'outcome'],
     delivery_attempts: ['provider_response', 'error'],
     notification_acknowledgments: ['note'],
-    notification_events: ['details_before', 'details_after'],
+    notification_events: ['details_before', 'details_after', 'reason'],
     notification_recipients: ['basis_detail', 'revocation_reason'],
     notifications: ['title', 'body', 'details_before', 'details_after'],
     push_devices: ['revoked_reason'],

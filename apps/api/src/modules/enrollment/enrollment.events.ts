@@ -324,6 +324,11 @@ export const EnrollmentEvents = {
       participantPersonId: z.uuid(),
       status: z.string(),
       reason: z.string().nullable(),
+      /**
+       * SPK-COMMS-005: the scheduling event the session had, when the booking ended because the
+       * facility canceled the session. Absent otherwise, and from an event recorded before.
+       */
+      endedEventId: z.uuid().optional(),
     }),
   ),
   makeupIssued: defineEvent(

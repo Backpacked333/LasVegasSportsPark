@@ -18,6 +18,7 @@ import {
   ok,
   page,
   readiness,
+  season,
   seasonReadiness,
   specification,
   venue,
@@ -148,6 +149,52 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
     await user.clear(within(form).getByLabelText('Date'));
     await user.type(within(form).getByLabelText('Date'), '2026-11-14');
     expect(within(form).queryByText('This time is in the past')).toBeNull();
+  });
+
+  it('SPK-FIX-002: a date outside the season is pointed out with the season’s days, and can still be saved', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(without),
+        'GET /seasons/{id}': ok(season()),
+        'PATCH /fixtures/{id}': ok({
+          fixture: fixture({ status: 'scheduled' }),
+          operationId: ID.operation,
+          operationStatus: 'succeeded',
+        }),
+      },
+      now: () => new Date('2026-10-01T12:00:00.000Z'),
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    await user.click(await screen.findByRole('button', { name: 'Set date and field' }));
+    const form = await screen.findByRole('form', { name: 'Set date and field' });
+    const outside = () => within(form).queryByText('This date is outside the season');
+    const date = within(form).getByLabelText('Date');
+    await user.type(date, '2026-12-20');
+    await user.type(within(form).getByLabelText('Time'), '10:30');
+    expect(outside()).toBeNull();
+    // The day before the season starts, and a year mistyped into the past: both are named.
+    await user.clear(date);
+    await user.type(date, '2026-10-31');
+    expect(outside()).toBeInTheDocument();
+    expect(within(form).queryByText('This time is in the past')).toBeNull();
+    expect(
+      within(form).getByText('Autumn 2026 runs from Nov 1, 2026 to Dec 20, 2026.'),
+    ).toBeInTheDocument();
+    await user.clear(date);
+    await user.type(date, '2025-11-14');
+    expect(outside()).toBeInTheDocument();
+    expect(within(form).getByText('This time is in the past')).toBeInTheDocument();
+    // The day after the season ends is warned about and never refused.
+    await user.clear(date);
+    await user.type(date, '2026-12-21');
+    expect(outside()).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Save the date' }));
+    expect(await screen.findByTestId('command-success')).toHaveTextContent(/Game set for/);
+    expect(patchBody(app)).toMatchObject({
+      action: 'schedule',
+      schedule: { scheduledStart: '2026-12-21T18:30:00.000Z' },
+    });
   });
 
   it('SPK-SCHED-002: a clash says what is in the way, links the event and keeps the form', async () => {

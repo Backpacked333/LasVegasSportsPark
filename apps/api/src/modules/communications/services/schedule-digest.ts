@@ -23,16 +23,23 @@ export interface DigestItem extends GroupChange {
   kind: ScheduleNoticeKind;
   /** What the league knows about the game behind the event (SPK-FIX-002, SPK-CAP-003). */
   facts?: GameFacts;
+  /** The reason given for this event's change; undefined: the reason of the whole group. */
+  reason?: string | null;
 }
 
 /** The changes people are told about; one that never left the draft is nobody's news. */
 export function digestItems(changes: readonly GroupChange[]): DigestItem[] {
-  return changes
-    .flatMap((change) => {
+  return inOrder(
+    changes.flatMap((change) => {
       const kind = noticeKindFor(change);
       return kind ? [{ ...change, kind }] : [];
-    })
-    .sort((a, b) => startOf(a) - startOf(b) || a.eventId.localeCompare(b.eventId));
+    }),
+  );
+}
+
+/** In the order of their dates, as a message lists them. */
+export function inOrder(items: readonly DigestItem[]): DigestItem[] {
+  return [...items].sort((a, b) => startOf(a) - startOf(b) || a.eventId.localeCompare(b.eventId));
 }
 
 export function digestKind(items: readonly DigestItem[]): ScheduleNoticeKind {
@@ -51,7 +58,11 @@ export function describeTogether(
   reason: string | null,
 ): { title: string; body: string } {
   const [only] = items;
-  if (items.length === 1 && only) return describe(only.kind, { ...only, reason }, only.facts);
+  const reasonOf = (item: DigestItem): string | null =>
+    (item.reason === undefined ? reason : item.reason) || null;
+  if (items.length === 1 && only) {
+    return describe(only.kind, { ...only, reason: reasonOf(only) }, only.facts);
+  }
   const kind = digestKind(items);
   const first = detailsOf(items[0] as DigestItem);
   const what = `${items.length} ${noun(items)}`;
@@ -68,10 +79,14 @@ export function describeTogether(
   ];
   const mixed = new Set(items.map(wordOf)).size > 1;
   const sorted = order.flatMap((k) => items.filter((i) => i.kind === k));
+  // Changes made at different times can have different reasons: each then stands with its event.
+  const reasons = new Set(items.map(reasonOf));
+  const [shared] = reasons;
   const lines: string[] = [];
   let length = 0;
   for (const item of sorted) {
-    const line = lineOf(item, mixed);
+    const own = reasons.size > 1 ? reasonOf(item) : null;
+    const line = `${lineOf(item, mixed)}${own ? `. Reason: ${own}` : ''}`;
     if (lines.length === DIGEST_LINES || length + line.length > DIGEST_LENGTH) break;
     lines.push(line);
     length += line.length + 1;
@@ -81,7 +96,7 @@ export function describeTogether(
   const after = [
     ...(items.some(waits) ? ['You will be told when a postponed game has a new date.'] : []),
     ...(items.some((i) => asksAgain(i, i.facts ?? {})) ? [ANSWER_AGAIN] : []),
-    ...(reason ? [`Reason: ${reason}`] : []),
+    ...(reasons.size === 1 && shared ? [`Reason: ${shared}`] : []),
     'Times can still change. The app always shows the current schedule.',
   ];
   return { title, body: [lines.join('\n'), ...after].join('\n\n') };

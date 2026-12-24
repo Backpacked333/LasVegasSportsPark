@@ -1,10 +1,11 @@
 import { newId, systemPrincipal, type Principal } from '@sportspark/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { EventHandlerRegistry, UnitOfWork } from '../../../kernel';
+import { EventHandlerRegistry, OutboxDispatcher, UnitOfWork } from '../../../kernel';
 import { createTestApp, type TestApp } from '../../../testing';
 import {
   CompetitionModule,
   addRosterMemberFixture,
+  createFixtureFixture,
   createSeasonFixture,
   createTeamEntryFixture,
 } from '../../competition';
@@ -30,6 +31,7 @@ import { CommunicationsModule } from '../communications.module';
 import { ChangeNoticeCheck } from '../services/change-notice-check';
 import { ScheduleNotices } from '../services/schedule-notices';
 import {
+  attemptsOf,
   deliverQueued,
   dispatchOutbox,
   fakeProviders,
@@ -58,6 +60,7 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
   const teams = {} as Record<'lions' | 'tigers' | 'bears', string>;
   const players = {} as Record<'lion' | 'tiger' | 'bear', string>;
   let parent: string;
+  let seasonId: string;
 
   beforeAll(async () => {
     t = await createTestApp({
@@ -75,6 +78,7 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     scheduler = staff.personId;
     auth = await authHeaderForPerson(t, scheduler);
     const season = await createSeasonFixture(t, {});
+    seasonId = season.seasonId;
     const adult = async (name: string): Promise<string> => {
       const personId = await createPersonFixture(t, { kind: 'adult' });
       await createAccountFixture(t, { personId });
@@ -135,7 +139,8 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     },
     resourceIds: [pitch.pitchId],
   });
-  const publish = async (changes: Change[]) => {
+  /** Publishes a draft; the messages are written when the outbox runs. */
+  const publishOnly = async (changes: Change[]) => {
     const draft = await t.http
       .post('/v1/schedule-drafts')
       .set(auth)
@@ -148,9 +153,13 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
       .set('Idempotency-Key', key())
       .send({});
     expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as { id: string; eventIds: string[] };
+  };
+  const publish = async (changes: Change[]) => {
+    const published = await publishOnly(changes);
     await dispatchOutbox(t.app);
     await deliverQueued(t.app);
-    return res.body as { id: string; eventIds: string[] };
+    return published;
   };
   const emailsTo = (name: string) =>
     fakes.email.sent.filter((m) => m.addresses.includes(`${name}@example.test`));
@@ -334,6 +343,320 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     expect(older.every((n) => n.superseded_by_notification_id !== null)).toBe(true);
   });
 
+  /** Moves one game by hand, as a scheduler does on the calendar. */
+  const moveOne = (id: string, day: string, start: string, end: string, reason?: string) =>
+    events.moveEvent(system, id, {
+      scheduledStart: at(day, start),
+      scheduledEnd: at(day, end),
+      ...(reason ? { reason } : {}),
+    });
+  const moveTo = (id: string, day: string): Change => ({
+    kind: 'move',
+    targetEventId: id,
+    proposed: { scheduledStart: at(day, '12:00'), scheduledEnd: at(day, '13:00') },
+  });
+  const load = (id: string) =>
+    t.db.selectFrom('notifications').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+
+  it('SPK-COMMS-005: a game of a grouped message changes again before its emails went out: one message replaces it, with the newest change and the other games', async () => {
+    const { eventIds } = await publish([
+      game('2027-06-05', 'lions', 'bears'),
+      game('2027-06-12', 'lions', 'bears'),
+      game('2027-06-19', 'lions', 'bears'),
+    ]);
+    const [one, two, three] = eventIds as [string, string, string];
+    const since = await start();
+    fakes.email.reset();
+    await publishOnly([
+      moveTo(one, '2027-06-06'),
+      moveTo(two, '2027-06-13'),
+      moveTo(three, '2027-06-20'),
+    ]);
+    await dispatchOutbox(t.app); // in the app; the emails wait to be handed over
+    await moveOne(one, '2027-06-07', '15:00', '16:00', 'The field is taken');
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+
+    for (const name of ['lion', 'bear', 'parent']) {
+      expect(
+        emailsTo(name).map((m) => m.title),
+        name,
+      ).toEqual(['Schedule changed: 3 changed']);
+    }
+    const { body } = emailsTo('lion')[0]!;
+    expect(body).toMatch(
+      /Was Sun, Jun 6, 12:00 PM to 1:00 PM at .*Now Mon, Jun 7, 3:00 PM to 4:00 PM at .*Reason: The field is taken/,
+    );
+    expect(body).toMatch(/Now Sun, Jun 13, 12:00 PM to 1:00 PM/);
+    expect(body).toMatch(/Now Sun, Jun 20, 12:00 PM to 1:00 PM/);
+    // The reason is the one of the game it was given for.
+    expect(body.match(/The field is taken/g)).toHaveLength(1);
+
+    const [older, newer] = await noticesOf(players.lion, since);
+    expect(older).toMatchObject({
+      status: 'dispatched',
+      superseded_by_notification_id: newer!.id,
+    });
+    expect(
+      (await attemptsOf(t.db, org, older!.id))
+        .filter((a) => a.channel === 'email')
+        .every((a) => a.status === 'failed' && a.failure_code === 'SUPERSEDED'),
+    ).toBe(true);
+
+    // Told of the current time of every one of the games (SPK-READY-001).
+    const check = t.app.get(ChangeNoticeCheck);
+    for (const [eventId, day, from, to] of [
+      [one, '2027-06-07', '15:00', '16:00'],
+      [two, '2027-06-13', '12:00', '13:00'],
+    ] as const) {
+      expect(
+        await check.changeNotices(org, {
+          fixtureId: newId(),
+          schedulingEventId: eventId,
+          changedAt: t.clock.now(),
+          scheduledStart: at(day, from),
+          scheduledEnd: at(day, to),
+        } as never),
+        day,
+      ).toEqual([]);
+    }
+
+    // The same facts delivered again tell nobody again (§4.12).
+    fakes.email.reset();
+    await t.db
+      .updateTable('outbox_events')
+      .set({ status: 'pending', dispatched_at: null })
+      .where('event_type', 'in', ['scheduling.events_changed_together', 'scheduling.event_changed'])
+      .execute();
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+    expect(await noticesOf(players.lion, since)).toHaveLength(2);
+    expect(emailsTo('lion')).toEqual([]);
+  });
+
+  it('SPK-COMMS-005: a grouped message that was not dispatched yet is never sent once one of its games is canceled', async () => {
+    const { eventIds } = await publish([
+      game('2027-07-03', 'lions', 'bears'),
+      game('2027-07-10', 'lions', 'bears'),
+    ]);
+    const [one, two] = eventIds as [string, string];
+    const since = await start();
+    fakes.email.reset();
+    await publishOnly([moveTo(one, '2027-07-04'), moveTo(two, '2027-07-11')]);
+    await events.cancelEvent(system, one, { reason: 'Heat warning' });
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+    const mine = await noticesOf(players.lion, since);
+    expect(mine.map((n) => [n.title, n.status, n.suppression_reason])).toEqual([
+      ['Schedule changed: 2 changed', 'suppressed', 'obsolete'],
+      ['Schedule changed: 1 canceled, 1 changed', 'dispatched', null],
+    ]);
+    expect(mine[1]).toMatchObject({
+      supersedes_notification_id: mine[0]!.id,
+      subject_type: 'event_group',
+    });
+    expect(emailsTo('lion').map((m) => m.title)).toEqual([
+      'Schedule changed: 1 canceled, 1 changed',
+    ]);
+    expect(emailsTo('lion')[0]?.body).toMatch(
+      /Canceled: lions vs bears, Sun, Jul 4, .*Reason: Heat warning\nChanged: lions vs bears\. Was Sat, Jul 10, .*Now Sun, Jul 11,/,
+    );
+  });
+
+  it('SPK-COMMS-005: whoever was sent the grouped message, or read it, is told of the new change alone; the others get everything again', async () => {
+    const { eventIds } = await publish([
+      game('2027-08-07', 'lions', 'bears'),
+      game('2027-08-14', 'lions', 'bears'),
+      game('2027-08-21', 'lions', 'bears'),
+    ]);
+    const since = await start();
+    fakes.email.reset();
+    // The mail to the Bears' player and to the parent is refused; the Lions' player gets it.
+    fakes.email.scriptAddress('bear@example.test', 'failed');
+    fakes.email.scriptAddress('parent@example.test', 'failed');
+    await publish(eventIds.map((id, i) => moveTo(id, `2027-08-${['08', '15', '22'][i]}`)));
+    const [group] = await noticesOf(players.lion, since);
+    expect(group).toMatchObject({ title: 'Schedule changed: 3 changed', status: 'dispatched' });
+    // The parent opens it in the app.
+    const parentCopy = (await recipientsOf(t.db, org, group!.id)).find(
+      (r) => r.person_id === parent,
+    );
+    const inApp = (await attemptsOf(t.db, org, group!.id)).find(
+      (a) => a.recipient_id === parentCopy?.id && a.channel === 'in_app',
+    );
+    const read = await t.http
+      .post(`/v1/me/inbox/${inApp?.id}/read`)
+      .set(await authHeaderForPerson(t, parent))
+      .set('Idempotency-Key', key())
+      .send({});
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+
+    fakes.email.reset();
+    await moveOne(eventIds[0]!, '2027-08-09', '15:00', '16:00');
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+    expect(emailsTo('lion').map((m) => m.title)).toEqual(['Schedule changed: lions vs bears']);
+    expect(emailsTo('parent').map((m) => m.title)).toEqual(['Schedule changed: lions vs bears']);
+    expect(emailsTo('bear').map((m) => m.title)).toEqual(['Schedule changed: 3 changed']);
+
+    // The group stands for those who have it, and is replaced for the one who does not.
+    expect((await load(group!.id)).superseded_by_notification_id).toBeNull();
+    const replacedFor = (await recipientsOf(t.db, org, group!.id))
+      .filter((r) => r.superseded_by_notification_id !== null)
+      .map((r) => r.person_id);
+    expect(replacedFor).toEqual([players.bear]);
+  });
+
+  it('§4.12 / SPK-COMMS-005: two games of a waiting grouped message change at the same moment: still one message, with both new times', async () => {
+    const { eventIds } = await publish([
+      game('2027-08-28', 'lions', 'bears'),
+      game('2027-08-29', 'lions', 'bears'),
+      game('2027-08-30', 'lions', 'bears'),
+    ]);
+    fakes.email.reset();
+    await publishOnly(
+      eventIds.map((id, i) => ({
+        kind: 'move',
+        targetEventId: id,
+        proposed: {
+          scheduledStart: at(`2027-08-${28 + i}`, '12:00'),
+          scheduledEnd: at(`2027-08-${28 + i}`, '13:00'),
+        },
+      })),
+    );
+    await dispatchOutbox(t.app);
+    await moveOne(eventIds[0]!, '2027-08-28', '15:00', '16:00');
+    await moveOne(eventIds[1]!, '2027-08-29', '17:00', '18:00');
+    // Two workers, each with one of the two changes in hand.
+    const dispatcher = t.app.get(OutboxDispatcher);
+    await Promise.all(Array.from({ length: 4 }, () => dispatcher.runOnce(1)));
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+    for (const name of ['lion', 'bear', 'parent']) {
+      expect(
+        emailsTo(name).map((m) => m.title),
+        name,
+      ).toEqual(['Schedule changed: 3 changed']);
+      const { body } = emailsTo(name)[0]!;
+      expect(body).toContain('Now Sat, Aug 28, 3:00 PM to 4:00 PM');
+      expect(body).toContain('Now Sun, Aug 29, 5:00 PM to 6:00 PM');
+      expect(body).toContain('Now Mon, Aug 30, 12:00 PM to 1:00 PM');
+    }
+  });
+
+  it('SPK-COMMS-005: a team the changed game does not concern keeps its grouped message', async () => {
+    const { eventIds } = await publish([
+      game('2027-09-04', 'lions', 'tigers'),
+      game('2027-09-11', 'lions', 'tigers'),
+      game('2027-09-18', 'lions', 'bears'),
+      game('2027-09-25', 'bears', 'tigers'),
+    ]);
+    const since = await start();
+    fakes.email.reset();
+    await publishOnly(
+      eventIds.map((id, i) => moveTo(id, `2027-09-${['05', '12', '19', '26'][i]}`)),
+    );
+    await dispatchOutbox(t.app);
+    await moveOne(eventIds[0]!, '2027-09-06', '15:00', '16:00');
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+    // Each family hears of all of its games once, and of no other team's.
+    for (const [name, games] of [
+      ['lion', 3],
+      ['tiger', 3],
+      ['parent', 4],
+      ['bear', 2],
+    ] as const) {
+      expect(
+        emailsTo(name).map((m) => m.title),
+        name,
+      ).toEqual([`Schedule changed: ${games} changed`]);
+    }
+    expect(emailsTo('bear')[0]?.body).not.toContain('lions vs tigers');
+    expect(await noticesOf(players.bear, since)).toHaveLength(1);
+    expect(await noticesOf(players.tiger, since)).toHaveLength(2);
+  });
+
+  it('SPK-FIX-002 / SPK-COMMS-005: a postponed game stays postponed in the message that replaces the group, and is left out once it has a new date; so is a game that is over', async () => {
+    const lost = await createFixtureFixture(t, {
+      seasonId,
+      homeEntryId: teams.lions,
+      awayEntryId: teams.bears,
+      status: 'postponed',
+    });
+    const made = async (day: string, sourceId?: string) =>
+      (
+        await createScheduledEvent(events, {
+          organizationId: org,
+          facilityId: t.facilityId,
+          resourceIds: [pitch.pitchId],
+          start: at(day, '10:00'),
+          end: at(day, '11:00'),
+          title: 'lions vs bears',
+          commitments: [teamCommitment(teams.lions), teamCommitment(teams.bears, 'away_team')],
+          ...(sourceId ? { sourceId } : {}),
+        })
+      ).id;
+    const soon = await made('2026-10-24');
+    const postponed = await made('2027-10-02', lost);
+    const other = await made('2027-10-09');
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+    fakes.email.reset();
+    await publishOnly([
+      {
+        kind: 'move',
+        targetEventId: soon,
+        proposed: {
+          scheduledStart: at('2026-10-24', '12:00'),
+          scheduledEnd: at('2026-10-24', '13:00'),
+        },
+      },
+      { kind: 'cancel', targetEventId: postponed, proposed: {} },
+      moveTo(other, '2027-10-10'),
+    ]);
+    await dispatchOutbox(t.app);
+    await moveOne(other, '2027-10-11', '15:00', '16:00');
+    await dispatchOutbox(t.app);
+    const last = async () => (await noticesOf(players.lion, new Date(0))).at(-1)!;
+    let notice = await last();
+    expect(notice.title).toBe('Schedule changed: 1 postponed, 2 changed');
+    expect(notice.body).toContain('You will be told when a postponed game has a new date.');
+
+    // The game got its new date (an event of its own), and the first game was played.
+    const again = await made('2027-10-16', lost);
+    await t.db
+      .updateTable('fixtures')
+      .set({
+        status: 'scheduled',
+        scheduling_event_id: again,
+        scheduled_start: at('2027-10-16', '10:00'),
+        scheduled_end: at('2027-10-16', '11:00'),
+      })
+      .where('id', '=', lost)
+      .execute();
+    const then = t.clock.now();
+    t.clock.set(new Date('2026-10-25T12:00:00Z'));
+    try {
+      await moveOne(other, '2027-10-12', '15:00', '16:00');
+      await dispatchOutbox(t.app);
+      notice = await last();
+      expect(notice).toMatchObject({
+        title: 'Schedule changed: lions vs bears',
+        subject_type: 'event',
+        subject_id: other,
+      });
+      await deliverQueued(t.app);
+      expect(
+        emailsTo('lion')
+          .map((m) => m.title)
+          .sort(),
+      ).toEqual(['Schedule changed: lions vs bears', 'Scheduled: lions vs bears']);
+    } finally {
+      t.clock.set(then);
+    }
+  });
+
   it('SPK-READY-001: a team told of a new time in a grouped message counts as told of it', async () => {
     const { eventIds } = await publish([
       game('2027-03-06', 'lions', 'bears'),
@@ -417,9 +740,9 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
 
   it('SPK-COMMS-002, SPK-SCHED-009: a closure that calls off several games tells each person once about their own games', async () => {
     const { eventIds } = await publish([
-      game('2027-08-07', 'lions', 'tigers'),
-      game('2027-08-14', 'lions', 'bears'),
-      game('2027-08-21', 'tigers', 'bears'),
+      game('2027-12-04', 'lions', 'tigers'),
+      game('2027-12-11', 'lions', 'bears'),
+      game('2027-12-18', 'tigers', 'bears'),
     ]);
     const since = await start();
     fakes.email.reset();
@@ -430,7 +753,7 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
       .send({
         facilityId: t.facilityId,
         resourceId: pitch.pitchId,
-        interval: { start: at('2027-08-02', '00:00'), end: at('2027-08-28', '00:00') },
+        interval: { start: at('2027-12-01', '00:00'), end: at('2027-12-28', '00:00') },
         reason: 'Drainage work',
       });
     expect(closure.status, JSON.stringify(closure.body)).toBe(201);
@@ -547,5 +870,18 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     await expect(insert({ event_id: newId() })).rejects.toThrow(); // no such event here
     await expect(insert({})).rejects.toThrow(); // said once per notice and event
     await expect(insert({ details_after: null })).rejects.toThrow();
+    // Migration 1046: no reason is null, never an empty text a message would print.
+    const unsaid = await t.db
+      .selectFrom('events')
+      .select('id')
+      .where('id', 'not in', (eb) =>
+        eb
+          .selectFrom('notification_events')
+          .select('event_id')
+          .where('notification_id', '=', said.notification_id),
+      )
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    await expect(insert({ event_id: unsaid.id, reason: '' })).rejects.toThrow(/reason/);
   });
 });

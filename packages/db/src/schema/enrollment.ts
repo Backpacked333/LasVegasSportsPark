@@ -312,6 +312,8 @@ export interface MakeupEntitlementsTable {
   redemption_limit: Generated<number>;
   redeemed_count: Generated<number>;
   status: Generated<MakeupEntitlementStatus>;
+  /** Migration 0535: set only on rows that already repeated another makeup then; never written. */
+  duplicate_of_makeup_id: ColumnType<string | null, never, never>;
   revoked_at: NullableTimestamp;
   revoked_reason: string | null;
   revision: Generated<number>;

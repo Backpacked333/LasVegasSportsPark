@@ -221,7 +221,17 @@ say "the new API answers: $answer"
 docker rm --force "$candidate" >/dev/null
 
 # --- Replace, wait, and go back when it is not healthy ------------------------------------------
-bring_up() { "$1" up --detach --no-build --remove-orphans --wait --wait-timeout "$HEALTHY_SECONDS"; }
+bring_up() {
+  "$1" up --detach --no-build --remove-orphans --wait --wait-timeout "$HEALTHY_SECONDS" || return 1
+  # Some versions of Docker Compose also end well when the time is over and a service never became
+  # healthy, so every service is asked for itself.
+  local services states service
+  services=$("$1" config --services) && states=$("$1" ps --all --format '{{.Service}} {{.Health}}') || return 1
+  [ -n "$services" ] || return 1
+  for service in $services; do
+    grep -qx "$service healthy" <<<"$states" || return 1
+  done
+}
 # What a visitor gets: the certificate, every security header, the page and the API behind it.
 visit() {
   local address

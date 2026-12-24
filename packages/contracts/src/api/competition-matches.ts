@@ -776,6 +776,33 @@ export const SolverExplanationSchema = z
      */
     occupiedStartTimes: z.number().int().optional(),
     /**
+     * SPK-FIX-001, SPK-SCHED-005: start times left out because the unpublished schedule draft of
+     * another division wants the space then, one per space and start, by division. Absent when no
+     * such draft was in the way.
+     */
+    plannedElsewhere: z
+      .array(
+        z.object({
+          divisionId: z.uuid(),
+          divisionName: z.string(),
+          scheduleDraftId: z.uuid(),
+          startTimes: z.number().int(),
+        }),
+      )
+      .optional(),
+    /**
+     * SPK-SCHED-004: the minutes between two games of one team the run planned with: the larger
+     * of the specification's own minimum and the least the schedule accepts at the facility.
+     * Absent on runs recorded before this was kept.
+     */
+    teamRest: z
+      .object({
+        specified: z.number().int(),
+        required: z.number().int(),
+        applied: z.number().int(),
+      })
+      .optional(),
+    /**
      * CMP-15 (compressed play, SPK-FIX-004): per facility-local day, the games proposed, the most
      * games running at once, and the official assignments they need (null when the specification
      * states no officials per game). Absent on runs recorded before this report existed.

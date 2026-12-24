@@ -785,7 +785,8 @@ export class SessionBookingsService {
    * expired package or makeup, one past its expiry while still exhausted, an ended membership;
    * §4.6 terminal states are final); on the facility's cancellation that loss raises the same
    * exception. The booking records who ended it (`cancel_cause`, migration 0519): the session
-   * audience and the family's own cancellation notice follow it.
+   * audience and the family's own cancellation notice follow it; `endedEventId` is the scheduling
+   * event the canceled session had, for that notice (SPK-COMMS-005).
    */
   async cancelInTrx(
     trx: Trx,
@@ -795,6 +796,7 @@ export class SessionBookingsService {
     actor: Principal,
     correlationId: string | null,
     cause: BookingCancellationCause = 'customer',
+    endedEventId: string | null = null,
   ): Promise<SessionBookingRow> {
     const now = this.clock.now();
     const status = SessionBookingMachine.next(row.status, 'cancel');
@@ -902,6 +904,7 @@ export class SessionBookingsService {
         participantPersonId: row.participant_person_id,
         status,
         reason,
+        ...(endedEventId ? { endedEventId } : {}),
       },
     });
     await this.capacity.enqueueCapacityReleased(
@@ -1053,6 +1056,7 @@ export class SessionBookingsService {
     sessionId: string,
     reason: string,
     correlationId: string | null,
+    endedEventId: string | null,
   ): Promise<number> {
     const live = await this.lockLiveOfSession(trx, organizationId, sessionId);
     const actor = enrollmentSystem(organizationId, 'enrollment.follow_session_canceled');
@@ -1065,6 +1069,7 @@ export class SessionBookingsService {
         actor,
         correlationId,
         'session_canceled',
+        endedEventId,
       );
     }
     return live.length;
