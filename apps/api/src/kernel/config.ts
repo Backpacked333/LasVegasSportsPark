@@ -996,6 +996,7 @@ export const RATE_LIMIT_NAMES = [
   'public_catalog',
   'calendar_feeds',
   'payment_checks',
+  'discount_codes',
 ] as const;
 type RateLimitOverrides = Readonly<
   Partial<Record<(typeof RATE_LIMIT_NAMES)[number], { limit: number; windowSeconds: number }>>
