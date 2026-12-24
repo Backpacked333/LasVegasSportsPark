@@ -260,6 +260,7 @@ export async function startSignInService({ site, settings = {}, name = 'spk-sign
       GOTRUE_JWT_DEFAULT_GROUP_NAME: 'authenticated',
       GOTRUE_JWT_ISSUER: issuer,
       GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true',
+      GOTRUE_EXTERNAL_EMAIL_MAGIC_LINK_ENABLED: 'false',
       GOTRUE_MAILER_AUTOCONFIRM: 'false',
       GOTRUE_MAILER_OTP_LENGTH: '6',
       GOTRUE_PASSWORD_MIN_LENGTH: '10',

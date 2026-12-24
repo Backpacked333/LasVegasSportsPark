@@ -432,6 +432,9 @@ async function rehearse() {
     await expect(admin.getByRole('alert')).toHaveText(
       'The email address or the password is not right.',
     );
+    // SPK-UX-009: the keyboard is still where it was, though the button rested meanwhile.
+    const form = admin.getByRole('form', { name: 'Sign in' });
+    await expect(form.getByRole('button', { name: 'Sign in' })).toBeFocused();
     await picture(admin, 'staff-wrong-password');
   });
   await step(
@@ -654,8 +657,10 @@ async function rehearse() {
     '§4.14: no email the public key can have sent holds a link, whatever the service is asked for',
     async () => {
       const before = service.mails.length;
-      const asked = await serviceCall('/otp', { email: parentEmail, create_user: false });
-      expect(asked.status).toBe(200);
+      for (const email of [parentEmail, 'nobody.yet@example.test']) {
+        const asked = await serviceCall('/otp', { email, create_user: true });
+        expect([asked.status, asked.body.error_code]).toEqual([422, 'email_provider_disabled']);
+      }
       const { access_token: token } = kept(
         await serviceCall('/token?grant_type=password', {
           email: parentEmail,
@@ -760,8 +765,23 @@ async function rehearse() {
   let checkedAfterExpiry = null;
   async function workedAfterExpiry() {
     if (checkedAfterExpiry) return checkedAfterExpiry;
-    await sleep(Math.max(0, claimsOf(beforeRest.token).exp * 1000 + 2_000 - Date.now()));
+    // The service cannot be reached until after the token ran out: that ends no session (§4.13,
+    // SPK-UX-008).
+    let cut = 0;
+    const renewal = '**/auth/v1/token**';
+    await admin.route(renewal, async (route) => {
+      cut += 1;
+      await route.abort();
+    });
+    const { token: held } = await storedToken();
+    await sleep(Math.max(0, claimsOf(secret(held)).exp * 1000 + 2_000 - Date.now()));
+    cut = 0;
     await admin.getByRole('link', { name: 'Audit records', exact: true }).click();
+    await expect.poll(() => cut).toBeGreaterThan(0);
+    await expect(admin.getByRole('heading', { name: 'Audit records' })).toBeVisible();
+    expect((await storedToken()).token).toBe(held);
+    await admin.unroute(renewal);
+    await admin.reload();
     await expect(admin.getByRole('heading', { name: 'Audit records' })).toBeVisible();
     await admin.getByRole('button', { name: 'Show records' }).click();
     await expect
@@ -783,7 +803,13 @@ async function rehearse() {
       expect(claimsOf(secret(after.token)).aal).toBe('aal2');
     },
   );
-  await step('signing out ends the session at the service too', async () => {
+  await step('signing out ends the session at the service too, and in every tab', async () => {
+    // A tab opened from this one gets a copy of its session, as a duplicated tab does.
+    const [copy] = await Promise.all([
+      desk.context.waitForEvent('page'),
+      admin.evaluate(() => void window.open('/admin/accounts')),
+    ]);
+    await expect(copy.getByRole('heading', { name: /Accounts, roles/ }).first()).toBeVisible();
     const sessions = () =>
       service.sql(
         `select count(*) from auth.sessions where user_id = '${adminSubject}' and aal = 'aal2'`,
@@ -792,6 +818,8 @@ async function rehearse() {
     const { refreshToken } = await storedToken();
     await admin.getByRole('button', { name: 'Sign out' }).first().click();
     await expect(admin.getByRole('form', { name: 'Sign in' })).toBeVisible();
+    await expect(copy.getByRole('form', { name: 'Sign in' })).toBeVisible();
+    await copy.close();
     await expect.poll(sessions).toBe('0');
     expect(await storedToken()).toBeUndefined();
     const again = await serviceCall('/token?grant_type=refresh_token', {
