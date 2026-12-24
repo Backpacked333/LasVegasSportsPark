@@ -1,4 +1,4 @@
-import { newId } from '@sportspark/contracts';
+import { newId, type StaffRole } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from '../../../testing';
 import {
@@ -59,6 +59,59 @@ describe('policy versions and acknowledgments (§4.4 Policies, SPK-REG-002, SPK-
         effectiveFrom: '2026-11-01T00:00:00Z',
         ...body,
       });
+
+  it('§2.1 / §4.14: a role limited to one facility approves and retires no policy, which applies to all of them; the refusal says who can', async () => {
+    const at = async (roles: StaffRole[], facilityIds: string[]) =>
+      authHeaderForPerson(t, (await createStaffMemberFixture(t, { roles, facilityIds })).personId);
+    const one = await at(['general_manager'], [t.facilityId]);
+    const whole = await at(['general_manager'], []);
+    const decide = (
+      id: string,
+      command: 'approve' | 'retire',
+      auth: { Authorization: string },
+      body: Record<string, unknown> = {},
+    ) =>
+      t.http
+        .post(`/v1/policy-versions/${id}/${command}`)
+        .set(auth)
+        .set('Idempotency-Key', key())
+        .send(body);
+    const status = async (id: string) =>
+      (await t.http.get(`/v1/policy-versions/${id}`).set(whole)).body.approvalStatus;
+
+    for (const [kind, owner, who] of [
+      [
+        'eligibility',
+        'program_manager',
+        'a program manager, a league manager, a general manager or a system administrator',
+      ],
+      [
+        'cancellation',
+        'finance_operator',
+        'a finance operator, a general manager or a system administrator',
+      ],
+    ] as const) {
+      const familyKey = `wide-${newId().slice(-6)}`;
+      const draft = await createVersion(whole, { kind, key: familyKey });
+      expect(draft.status, JSON.stringify(draft.body)).toBe(201);
+      const id = draft.body.id as string;
+      // The kind's own manager is held to the same rule as the general manager.
+      for (const limited of [one, await at([owner], [t.facilityId])]) {
+        const refused = await decide(id, 'approve', limited);
+        expect(refused.status).toBe(403);
+        expect(refused.body).toMatchObject({
+          code: 'ACCESS_DENIED',
+          message: `This policy applies to every facility, and your role covers only some of them. It can be approved or retired by ${who} whose role covers the whole organization.`,
+          details: { code: 'ORGANIZATION_WIDE_ROLE_REQUIRED' },
+        });
+      }
+      expect(await status(id)).toBe('draft');
+      expect((await decide(id, 'approve', whole)).status).toBe(200);
+      expect((await decide(id, 'retire', one, { reason: 'Not mine to end' })).status).toBe(403);
+      expect(await status(id)).toBe('approved');
+      expect((await decide(id, 'retire', whole, { reason: 'Replaced' })).status).toBe(200);
+    }
+  });
 
   it('SPK-REG-002: versions of a policy family are numbered; approval is per kind and retires nothing automatically', async () => {
     const familyKey = `youth-eligibility-${newId().slice(-6)}`;

@@ -292,7 +292,10 @@ function PolicyRow({
   const invalidate = [POLICIES_KEY, ['api', '/policy-versions/{id}/approvals']] as const;
   const approve = useApiCommand('post', '/policy-versions/{id}/approve', { invalidate });
   const retire = useApiCommand('post', '/policy-versions/{id}/retire', { invalidate });
-  const mayApprove = permissions.isPermitted(approvalActionOf(policy.kind)) === true;
+  // A policy applies at every facility, so a role limited to some of them does not decide it.
+  const held = permissions.actionPermission(approvalActionOf(policy.kind));
+  const mayApprove = held?.kind === 'outright' && held.facilityIds === null;
+  const limited = held?.kind === 'outright' && !mayApprove;
   const mayDraft = permissions.isPermitted(CREATE) === true;
   const name = `${policy.title}, version ${policy.version}`;
   const text = (policy.content as Record<string, unknown>)['text'];
@@ -354,7 +357,11 @@ function PolicyRow({
           </>
         ) : null}
         {policy.approvalStatus === 'draft' && !mayApprove ? (
-          <span className="caption">Waiting for {approversOf(policy.kind)} to approve it.</span>
+          <span className="caption">
+            {limited
+              ? `This rule applies to every facility, and your role covers only some of them. Waiting for ${approversOf(policy.kind)} whose role covers all of them to approve it.`
+              : `Waiting for ${approversOf(policy.kind)} to approve it.`}
+          </span>
         ) : null}
         {action ? (
           <form

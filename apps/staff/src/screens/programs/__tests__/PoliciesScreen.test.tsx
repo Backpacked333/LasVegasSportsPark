@@ -18,10 +18,11 @@ import {
   ok,
   policy,
 } from '../../../features/registration-finance/__tests__/fixtures';
-import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 
 type Version = Schema<'PolicyVersion'>;
-type Enabled = NonNullable<NonNullable<Parameters<typeof mePermissions>[0]>['enabled']>;
+type FakeOptions = NonNullable<Parameters<typeof mePermissions>[0]>;
+type Enabled = NonNullable<FakeOptions['enabled']>;
 
 const ALL = [
   'catalog.create_policy_version',
@@ -42,7 +43,11 @@ const terms: Version = {
 
 function setup(
   versions: Version[],
-  { actions = ALL, enabled = [] as Enabled, extra = {} as Record<string, FakeHandler> } = {},
+  {
+    actions = ALL as FakeOptions['actions'],
+    enabled = [] as Enabled,
+    extra = {} as Record<string, FakeHandler>,
+  } = {},
 ) {
   const app = createTestApp({
     routes: {
@@ -107,6 +112,23 @@ describe('policies and waivers', () => {
     expect(within(needs).queryByRole('button', { name: 'Write it: Who may register' })).toBeNull();
     expect(
       within(needs).getByRole('button', { name: 'Write it: Cancellation terms' }),
+    ).toBeInTheDocument();
+  });
+
+  it('§2.1: a role limited to one facility reads who approves a policy for all of them, and gets no approve or retire', async () => {
+    const actions = ALL.map((id) => ({ id, facilityIds: [FACILITY_A] }));
+    const { app } = setup([draftRule, terms], { actions });
+    render(app.at('/programs/policies'));
+    expect(
+      await screen.findByText(
+        /applies to every facility, and your role covers only some of them\. Waiting for a program manager, .*or a system administrator whose role covers all of them to approve it\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Approve / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Retire / })).toBeNull();
+    // Writing the next version is still theirs.
+    expect(
+      screen.getByRole('button', { name: /^Write a new version of Open to all ages/ }),
     ).toBeInTheDocument();
   });
 
