@@ -853,8 +853,8 @@ export const PersonAuthoritySchema = z
     accountLinked: z.boolean(),
     /**
      * SPK-AT-025: that account, only for staff who may recover login accounts
-     * (`identity.manage_account`): what `POST /accounts/{id}/relink` needs. Never the sign-in's
-     * own identifier.
+     * (`identity.manage_account`, and for a staff member's login also the authority that assigns
+     * staff roles): what `POST /accounts/{id}/relink` needs. Never the sign-in's own identifier.
      */
     account: z.object({ id: z.uuid(), issuer: z.string(), revision: Revision }).optional(),
     claims: z.array(ClaimSummarySchema),

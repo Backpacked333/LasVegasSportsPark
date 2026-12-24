@@ -27,6 +27,7 @@ import { IdentityActions } from '../identity.actions';
 import {
   displayNameOf,
   displayNamesOf,
+  hasStaffLoginAuthority,
   iso,
   isoOrNull,
   isSuspendedAt,
@@ -217,14 +218,24 @@ export class AuthorityReadsService {
       .where('person_id', '=', personId)
       .where('status', '=', 'active')
       .executeTakeFirst();
-    // SPK-AT-025: which account a recovery re-links, for the staff who may recover one.
-    const recovers = account
-      ? await this.authorization.decide(principal, IdentityActions.manageAccount, {
+    // SPK-AT-025, §4.14: which account a recovery re-links, for the staff the command would accept:
+    // a staff member's login needs the authority that assigns staff roles as well.
+    const recovers =
+      account !== undefined &&
+      (
+        await this.authorization.decide(principal, IdentityActions.manageAccount, {
           type: 'account',
           id: account.id,
           organizationId,
         })
-      : null;
+      ).allowed &&
+      (await hasStaffLoginAuthority(
+        this.authorization,
+        this.db,
+        principal,
+        organizationId,
+        personId,
+      ));
     const claims = await this.db
       .selectFrom('claims')
       .select([
@@ -257,7 +268,7 @@ export class AuthorityReadsService {
         personId,
       ),
       accountLinked: account !== undefined,
-      ...(account && recovers?.allowed ? { account } : {}),
+      ...(recovers ? { account } : {}),
       claims: claims.map((c) => ({
         id: c.id,
         kind: c.kind,
