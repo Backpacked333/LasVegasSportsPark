@@ -60,29 +60,29 @@ describe.skipIf(!url)('§5.11 lost database connections (PostgreSQL)', () => {
   });
 
   it('without a handler the process logs one line without the connection string and keeps running', () => {
+    // CommonJS, as the image runs it, and loadable by every Node 22: a named ES import of a
+    // TypeScript file is refused by some of them.
     const program = `
-      import { sql } from 'kysely';
-      import { createPgDatabase } from ${JSON.stringify(path.join(__dirname, 'client.ts'))};
+      const { sql } = require('kysely');
+      const { createPgDatabase } = require(${JSON.stringify(path.join(__dirname, 'client.ts'))});
       const url = process.env.TEST_DATABASE_URL;
       const app = createPgDatabase({ connectionString: url, max: 1 });
       const admin = createPgDatabase({ connectionString: url, max: 1 });
       const pid = async () => (await sql\`select pg_backend_pid() as pid\`.execute(app.db)).rows[0].pid;
-      const first = await pid();
-      await sql\`select pg_terminate_backend(\${first})\`.execute(admin.db);
-      await new Promise((r) => setTimeout(r, 500));
-      console.error('recovered', (await pid()) !== first);
-      await app.close();
-      await admin.close();
+      void (async () => {
+        const first = await pid();
+        await sql\`select pg_terminate_backend(\${first})\`.execute(admin.db);
+        await new Promise((r) => setTimeout(r, 500));
+        console.error('recovered', (await pid()) !== first);
+        await app.close();
+        await admin.close();
+      })();
     `;
-    const run = spawnSync(
-      process.execPath,
-      ['--import', 'tsx', '--input-type=module', '-e', program],
-      {
-        env: process.env,
-        encoding: 'utf8',
-        cwd: __dirname,
-      },
-    );
+    const run = spawnSync(process.execPath, ['--require', 'tsx/cjs', '-e', program], {
+      env: process.env,
+      encoding: 'utf8',
+      cwd: __dirname,
+    });
     expect(run.stderr).toContain('recovered true');
     expect(run.status).toBe(0);
     const line = run.stderr.split('\n').find((l) => l.startsWith('{'));

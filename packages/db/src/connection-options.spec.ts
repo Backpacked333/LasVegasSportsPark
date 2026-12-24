@@ -132,6 +132,7 @@ describe('§4.14: the database commands check the settings before they connect',
     path.dirname(createRequire(__filename).resolve('tsx/package.json')),
     'dist/cli.mjs',
   );
+  const sources = path.join(__dirname, '../tsconfig.sources.json');
   for (const [name, args, env] of [
     ['migrate', ['--status'], { DATABASE_URL: url }],
     ['backup', ['--out', '/tmp/never-written.dump'], { DATABASE_URL: url }],
@@ -145,7 +146,11 @@ describe('§4.14: the database commands check the settings before they connect',
       const run = spawnSync(
         process.execPath,
         [tsx, path.join(__dirname, 'cli', `${name}.ts`), ...args],
-        { env: { PATH: process.env['PATH'], ...env }, encoding: 'utf8' },
+        {
+          // Reads the sources of the shared package, so the test needs no build before it.
+          env: { PATH: process.env['PATH'], TSX_TSCONFIG_PATH: sources, ...env },
+          encoding: 'utf8',
+        },
       );
       expect(run.stderr).toMatch(/DATABASE_SSL must be require or verify-full/);
       expect(run.stderr).not.toContain('secret-word');
