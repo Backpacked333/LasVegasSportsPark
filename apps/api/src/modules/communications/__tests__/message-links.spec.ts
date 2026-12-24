@@ -237,6 +237,15 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
     expect(page.text).toContain('Open the app');
   });
 
+  it('SPK-CAP-001: somebody invited to a team, who may have no account yet, is told how to begin', async () => {
+    const page = await t.http.get('/v1/open?to=invitations');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('href="sportspark://link?to=invitations"');
+    expect(page.text).toContain(
+      'create an account with the email address the invitation was sent to',
+    );
+  });
+
   it('§4.13: the page opens only places on its list', async () => {
     for (const query of [
       '',

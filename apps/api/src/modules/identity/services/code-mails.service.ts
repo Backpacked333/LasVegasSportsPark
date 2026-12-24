@@ -8,9 +8,23 @@ import {
 } from '@sportspark/contracts';
 import { json, type CodeMailPurpose, type CodeMailStatus, type Db } from '@sportspark/db';
 import { sql } from 'kysely';
-import { CLOCK, DATABASE, UnitOfWork, snapshotActor, type Clock, type Trx } from '../../../kernel';
+import {
+  APP_CONFIG,
+  CLOCK,
+  DATABASE,
+  UnitOfWork,
+  snapshotActor,
+  type AppConfig,
+  type Clock,
+  type Trx,
+} from '../../../kernel';
 import { CodeMailMachine, type CodeMailEvent } from '../identity.machines';
-import { bookingRosterInvitationText, teamInvitationText, validFor } from './code-mail-drafts';
+import {
+  bookingRosterInvitationText,
+  invitationsPage,
+  teamInvitationText,
+  validFor,
+} from './code-mail-drafts';
 import {
   displayNamesOf,
   hashToken,
@@ -119,6 +133,7 @@ export class CodeMailsService {
     @Inject(DATABASE) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly uow: UnitOfWork,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   connect(sender: CodeMailSender): void {
@@ -230,7 +245,12 @@ export class CodeMailsService {
     const recipientEmail = invitation.contact.value;
     const text =
       invitation.purpose === 'team_invitation'
-        ? teamInvitationText({ ...words, recipientEmail, subjectName: invitation.teamName })
+        ? teamInvitationText({
+            ...words,
+            recipientEmail,
+            subjectName: invitation.teamName,
+            page: invitationsPage(this.config.PUBLIC_LINK_BASE_URL),
+          })
         : bookingRosterInvitationText({ ...words, invitationId: invitation.id });
     return this.queue(
       trx,
