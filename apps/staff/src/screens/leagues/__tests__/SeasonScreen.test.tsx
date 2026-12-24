@@ -3,7 +3,7 @@
  * expectedRevision, STALE_REVISION with "Reload", divisions with documented criteria and the
  * pending DEC-048 note.
  */
-import { fakeResponse } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -203,7 +203,8 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
 
   it('SPK-COMP-003 / §4.9: a division is corrected with only the changed fields and its revision; a capacity below the placed teams is refused in the API’s words', async () => {
     const user = userEvent.setup();
-    const refused = fail(400, 'VALIDATION_FAILED', 'correct_input', {
+    const refusal = apiErrorBody('VALIDATION_FAILED', {
+      nextAction: 'correct_input',
       message: 'Capacity 1 is below the 2 entries already placed in this division.',
     });
     const app = createTestApp({
@@ -212,7 +213,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
         'GET /facilities': ok(facilities()),
         'PATCH /divisions/{id}': (request) =>
           (request.body as { capacityTeamEntries?: number }).capacityTeamEntries === 1
-            ? refused(request)
+            ? fakeResponse(400, refusal)
             : fakeResponse(
                 200,
                 division({ capacityTeamEntries: 6, facilityId: ID.facility, revision: 2 }),
