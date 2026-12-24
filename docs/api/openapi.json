@@ -62198,6 +62198,12 @@
               "facility": {
                 "$ref": "#/components/schemas/AssignmentFacility"
               },
+              "spaces": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "scheduledStart": {
                 "type": "string",
                 "format": "date-time"

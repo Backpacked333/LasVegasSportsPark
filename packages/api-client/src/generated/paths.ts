@@ -83744,6 +83744,7 @@ export type components = {
                 scheduledEnd: string;
                 /** Format: date-time */
                 scheduledStart: string;
+                spaces?: string[];
                 /** Format: uuid */
                 targetId: string;
                 targetType: components["schemas"]["AssignmentTargetType"];

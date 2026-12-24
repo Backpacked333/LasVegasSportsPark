@@ -590,6 +590,35 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
     return row !== undefined;
   }
 
+  /**
+   * The names of the spaces each event is on, in the event's order. An in-process lookup for a
+   * caller that authorized itself (somebody's own work, SPK-UX-007), not an authorization.
+   */
+  async spacesOf(
+    db: Db | Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<Map<string, string[]>> {
+    if (eventIds.length === 0) return new Map();
+    const events = await db
+      .selectFrom('events')
+      .select(['id', 'resource_ids'])
+      .where('organization_id', '=', organizationId)
+      .where('id', 'in', [...new Set(eventIds)])
+      .execute();
+    const resourceIds = [...new Set(events.flatMap((e) => e.resource_ids))];
+    const resources = resourceIds.length
+      ? await db
+          .selectFrom('resources')
+          .select(['id', 'name'])
+          .where('organization_id', '=', organizationId)
+          .where('id', 'in', resourceIds)
+          .execute()
+      : [];
+    const names = new Map(resources.map((r) => [r.id, r.name]));
+    return new Map(events.map((e) => [e.id, e.resource_ids.flatMap((id) => names.get(id) ?? [])]));
+  }
+
   /** Staff in scope, a committed participant (self) or a guardian with view permission; otherwise not found (§4.10). */
   async getEvent(principal: Principal, eventId: string): Promise<Event> {
     const organizationId = organizationOf(principal);

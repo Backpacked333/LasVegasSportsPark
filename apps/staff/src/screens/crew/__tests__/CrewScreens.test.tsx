@@ -511,6 +511,7 @@ function offered(id: string, revision: number) {
       title: 'Hawks U10 v Sun Devils U10',
       facilityId: FACILITY_A,
       facility: { id: FACILITY_A, name: 'North Park 1', timezone: 'America/Los_Angeles' },
+      spaces: ['Field 2'],
       scheduledStart: '2026-10-24T17:00:00.000Z',
       scheduledEnd: '2026-10-24T17:50:00.000Z',
       participants: [],
@@ -545,6 +546,8 @@ describe('Phase 8 item 5: Referee home', () => {
     const request = await screen.findByRole('heading', { name: 'Hawks U10 v Sun Devils U10' });
     const card = request.closest('li') as HTMLElement;
     expect(card).toHaveTextContent('Please answer soon');
+    // SPK-UX-007: the field first, a facility has several at one hour.
+    expect(card).toHaveTextContent('Field 2, North Park 1');
     await userEvent.click(within(card).getByRole('button', { name: 'Accept' }));
     await waitFor(() =>
       expect(posts(app.fake.requests, '/assignments/{id}/accept')).toHaveLength(1),

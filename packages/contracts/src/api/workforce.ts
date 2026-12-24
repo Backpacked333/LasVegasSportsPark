@@ -743,6 +743,8 @@ export const WorkspaceAssignmentSchema = z
       facilityId: z.uuid(),
       /** WRK-01, SPK-SCHED-008, SPK-UX-007: show the activity's times in this facility's zone. */
       facility: AssignmentFacilitySchema,
+      /** SPK-UX-007: the fields or rooms the activity is on now, by name; empty when it has none. */
+      spaces: z.array(z.string()).optional(),
       scheduledStart: Instant,
       scheduledEnd: Instant,
       /** Team names only for fixtures; never dates of birth, contacts or payment data (§4.14). */

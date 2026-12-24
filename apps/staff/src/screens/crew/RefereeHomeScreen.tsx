@@ -33,6 +33,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Skeleton, SkeletonGroup } from '../../ui/Skeleton';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { useToast } from '../../ui/Toast';
+import { placeOf } from '../workspace/place';
 import { clockOf, countdownText, CrewHero, dayLabelOf, localDayOf } from './crew-ui';
 import './crew.css';
 
@@ -48,10 +49,6 @@ export const DECLINE_REASONS = [
   'Injured or unwell',
   'Other',
 ] as const;
-
-function placeOf(item: WorkspaceAssignment): string {
-  return item.activity.facility?.name ?? '';
-}
 
 function Request({ item }: { item: WorkspaceAssignment }) {
   const { online } = useApp();
