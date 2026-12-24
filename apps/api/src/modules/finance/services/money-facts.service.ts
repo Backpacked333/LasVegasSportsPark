@@ -195,6 +195,17 @@ export class MoneyFacts {
     );
   }
 
+  /** Money at the desk is taken at a facility of the organization. */
+  async assertFacility(db: Reader, organizationId: string, id: string): Promise<void> {
+    const facility = await db
+      .selectFrom('facilities')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (!facility) throw errors.notFound('facility', id);
+  }
+
   /**
    * SPK-PAY-007, SPK-PAY-012: no money at the desk for a player's share of a team fee while a card
    * payment of that share is in flight or unknown. Several shares may be paid side by side, so

@@ -23,6 +23,7 @@ import {
   snapshotActor,
   type Clock,
 } from '../../../kernel';
+import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
 import { FinanceActions } from '../finance.actions';
 import { FinanceEvents } from '../finance.events';
 import {
@@ -80,6 +81,7 @@ export class CashTendersService {
     private readonly facts: MoneyFacts,
     private readonly scope: FinanceCustomerScope,
     private readonly payments: PaymentsService,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
   ) {}
 
   /**
@@ -225,11 +227,9 @@ export class CashTendersService {
     });
     if (!principal.personId)
       throw errors.accessDenied('A tender is recorded by a named staff member.');
-    // What would be refused anyway (a mistyped amount) is refused before the family's page is
-    // touched; the transaction below decides it again under its locks.
-    const seen = await this.facts.loadObligation(this.db, organizationId, input.obligationId);
-    if (seen) assertTenderFits(seen, input);
-    const payer = seen ? (input.payerPersonId ?? defaultPayer(seen)) : null;
+    // What would be refused anyway (a mistyped amount, a payer nobody knows) is refused before the
+    // family's page is touched; the transaction below decides it again under its locks.
+    const payer = await this.payerOf(organizationId, input);
     // SPK-PAY-007: a family that opened a card page and now pays at the desk is not charged twice:
     // the page is closed first, and without the provider's answer no money is taken here.
     await this.payments.closeForAnotherPayment(
@@ -237,22 +237,12 @@ export class CashTendersService {
       {
         obligationId: input.obligationId,
         contributionRequestId: input.contributionRequestId,
-        shareOf:
-          payer && !input.contributionRequestId
-            ? await this.scope.idsOf(organizationId, payer)
-            : [],
+        shareOf: input.contributionRequestId ? [] : await this.scope.idsOf(organizationId, payer),
       },
       null,
       correlationId,
     );
     return this.uow.run(async ({ trx }) => {
-      const facility = await trx
-        .selectFrom('facilities')
-        .select('id')
-        .where('organization_id', '=', organizationId)
-        .where('id', '=', input.facilityId)
-        .executeTakeFirst();
-      if (!facility) throw errors.notFound('facility', input.facilityId);
       const obligation = await this.facts.loadObligation(
         trx,
         organizationId,
@@ -264,32 +254,9 @@ export class CashTendersService {
       // SPK-PAY-007 (MONEY-06), §4.11 (MONEY-01): no tender beside a provider charge still in
       // flight or unknown, and none into a checkout's order while that checkout awaits payment.
       await this.facts.assertPayableOutsideCheckout(trx, obligation, principal);
-      const share = input.contributionRequestId
-        ? await trx
-            .selectFrom('contribution_requests')
-            .select(['id', 'requested_person_id', 'status'])
-            .where('organization_id', '=', organizationId)
-            .where('obligation_id', '=', obligation.id)
-            .where('id', '=', input.contributionRequestId)
-            .forUpdate()
-            .executeTakeFirst()
-        : undefined;
-      if (input.contributionRequestId && !share) {
-        throw errors.validation('That share was not asked for on this fee.', {
-          field: 'contributionRequestId',
-        });
-      }
-      if (share && share.status !== 'requested') {
-        throw errors.resourceConflict('That share is already paid or no longer asked for.', {
-          code: 'CONTRIBUTION_NOT_OPEN',
-          status: share.status,
-        });
-      }
+      const share = await this.askedShare(trx, organizationId, input, true);
       assertTenderFits(obligation, input);
-      const payerPersonId =
-        input.payerPersonId ?? share?.requested_person_id ?? defaultPayer(obligation);
-      if (!payerPersonId)
-        throw errors.validation('payerPersonId is required for a team obligation.');
+      const payerPersonId = payerFor(obligation, input, share);
       await this.facts.assertShareNotBeingPaid(
         trx,
         obligation,
@@ -378,11 +345,65 @@ export class CashTendersService {
       return tenderView(row as CashTenderRow, facts.get(id) as TenderFacts);
     });
   }
+
+  /** Who pays, once everything the command names is known and the amount fits what is owed. */
+  private async payerOf(organizationId: string, input: RecordCashTenderInput): Promise<string> {
+    await this.facts.assertFacility(this.db, organizationId, input.facilityId);
+    const obligation = await this.facts.loadObligation(this.db, organizationId, input.obligationId);
+    if (!obligation) throw errors.notFound('obligation', input.obligationId);
+    assertTenderFits(obligation, input);
+    const share = await this.askedShare(this.db, organizationId, input);
+    const payer = payerFor(obligation, input, share);
+    if (!(await this.persons.findPerson(organizationId, payer))) {
+      throw errors.protectedNotFound('person');
+    }
+    return payer;
+  }
+
+  /** The share of a team fee the money is named for: asked for on this fee and still open. */
+  private async askedShare(
+    db: Reader,
+    organizationId: string,
+    input: RecordCashTenderInput,
+    forUpdate = false,
+  ): Promise<{ id: string; requested_person_id: string } | undefined> {
+    if (!input.contributionRequestId) return undefined;
+    let q = db
+      .selectFrom('contribution_requests')
+      .select(['id', 'requested_person_id', 'status'])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', input.obligationId)
+      .where('id', '=', input.contributionRequestId);
+    if (forUpdate) q = q.forUpdate();
+    const share = await q.executeTakeFirst();
+    if (!share) {
+      throw errors.validation('That share was not asked for on this fee.', {
+        field: 'contributionRequestId',
+      });
+    }
+    if (share.status !== 'requested') {
+      throw errors.resourceConflict('That share is already paid or no longer asked for.', {
+        code: 'CONTRIBUTION_NOT_OPEN',
+        status: share.status,
+      });
+    }
+    return share;
+  }
 }
 
 /** Who pays a fee when the desk names nobody; a team fee may have no one. */
 function defaultPayer(obligation: ObligationRow): string | null {
   return obligation.debtor_person_id ?? obligation.responsible_payer_person_id;
+}
+
+function payerFor(
+  obligation: ObligationRow,
+  input: RecordCashTenderInput,
+  share: { requested_person_id: string } | undefined,
+): string {
+  const payer = input.payerPersonId ?? share?.requested_person_id ?? defaultPayer(obligation);
+  if (!payer) throw errors.validation('payerPersonId is required for a team obligation.');
+  return payer;
 }
 
 function assertTenderOpen(obligation: ObligationRow, input: RecordCashTenderInput): void {
