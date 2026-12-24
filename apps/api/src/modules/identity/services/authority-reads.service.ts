@@ -96,8 +96,9 @@ export class AuthorityReadsService {
   /**
    * GET /v1/me/access-grants (SPK-IAM-006): `held` lists the grants I hold over others, `over_me`
    * the grants others hold over me, and `over_my_children` what other adults may do for the
-   * children the caller is a parent or guardian of now (SPK-IAM-003). Each names its id, relationship, source, dates and state, and whether a
-   * disputed-access review restricts it (SPK-IAM-005 "under review"). Keyset (created_at desc).
+   * children the caller is a parent or guardian of now (SPK-IAM-003). Each names its id,
+   * relationship, source, dates and state, and whether a disputed-access review restricts it
+   * (SPK-IAM-005 "under review"). Keyset (created_at desc).
    */
   async myAccessGrants(
     principal: Principal,

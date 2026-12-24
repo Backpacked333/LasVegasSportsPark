@@ -156,7 +156,11 @@ describe('Privacy and your data (§4.13, §4.14)', () => {
         routes: {
           'POST /me/privacy-requests/{id}/withdraw': () => {
             answers += 1;
-            if (answers === 1) return fakeResponse(409, apiErrorBody('STALE_REVISION', { nextAction: 'reload_and_retry' }));
+            if (answers === 1)
+              return fakeResponse(
+                409,
+                apiErrorBody('STALE_REVISION', { nextAction: 'reload_and_retry' }),
+              );
             state.requests = [request({ status: 'withdrawn', revision: 4 })];
             return fakeResponse(200, state.requests[0]);
           },
