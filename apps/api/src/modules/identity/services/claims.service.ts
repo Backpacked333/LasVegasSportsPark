@@ -494,6 +494,8 @@ export class ClaimsService {
           kind: 'guardian',
           permissions: claim.requested_permissions,
           source: 'claim',
+          // One moment for the whole claim, so the answer lists what it just gave as effective.
+          effectiveFrom: now,
           correlationId,
         });
         relationship = toRelationship(result.relationship);
