@@ -1369,6 +1369,14 @@ export const SettlementReconciliationSchema = z
     acceptedReason: z.string().nullable().optional(),
     /** The recount that replaced this one (the reconciliation report). */
     supersededById: z.uuid().nullable().optional(),
+    /**
+     * Only in the answer to a desk count: the last count that already holds payments of these
+     * days, which this one therefore does not expect again.
+     */
+    countedBefore: z
+      .object({ countedAt: Instant, countedByPersonId: z.uuid().nullable() })
+      .nullable()
+      .optional(),
   })
   .openapi('SettlementReconciliation');
 export type SettlementReconciliation = z.infer<typeof SettlementReconciliationSchema>;
@@ -1827,7 +1835,7 @@ command(
 );
 command(
   '/settlement-reconciliations',
-  'Reconcile a processor settlement or count a desk drawer by kind of tender (SPK-PAY-011)',
+  'Reconcile a processor settlement or count a desk drawer by kind of tender; days counted before with nothing new to count are refused with `details.code` DESK_ALREADY_COUNTED, when and by whom (SPK-PAY-011)',
   CreateSettlementReconciliationBody,
   SettlementReconciliationSchema,
 );

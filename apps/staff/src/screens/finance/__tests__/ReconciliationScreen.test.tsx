@@ -20,18 +20,19 @@ import {
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { expectNothingUndecided } from '../../../testing/decisions';
 
+const organization = ok({ id: 'org', name: 'Park', defaultCurrency: 'USD', revision: 1 });
+
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return { 'GET /finance/reconciliation-report': ok(reconciliationReport()), ...extra };
 }
 
 describe('SCR-S-38 ReconciliationScreen', () => {
   it('SPK-PAY-011: reports each category apart, never as revenue, with the subledger as posted', async () => {
-    const user = userEvent.setup();
-    const app = createTestApp({ routes: routes() });
+    const app = createTestApp({ routes: routes({ 'GET /organization': organization }) });
     render(app.at('/finance/reconciliation'));
-    expect(await screen.findByText(/Enter a period/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/^Report currency/), 'usd');
+    // SPK-PAY-001: the organization's own currency is filled in, so the report is there at once.
     expect(await screen.findByText(/Payment volume is not revenue/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Report currency/)).toHaveValue('USD');
     for (const name of [
       'Orders',
       'Obligations',
@@ -72,13 +73,16 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     expect(
       screen.getByText(/For your books, copy the figures from this report/),
     ).toBeInTheDocument();
-    expect(
-      app.fake.requests.find((r) => r.route === '/finance/reconciliation-report')?.query,
-    ).toEqual({
-      from: '2026-10-01T00:00:00.000Z',
-      to: '2026-10-25T00:00:00.000Z',
-      currency: 'USD',
-    });
+    // SPK-SCHED-008: this month so far in days at the facility (America/Los_Angeles, PDT); the
+    // report is never asked for in other days first.
+    expect(screen.getByLabelText(/^From/)).toHaveValue('2026-10-01');
+    expect(screen.getByLabelText(/^To/)).toHaveValue('2026-10-24');
+    expect(screen.getAllByText('A day at the facility (America/Los_Angeles).')).not.toHaveLength(0);
+    expect(document.body).not.toHaveTextContent('UTC');
+    const reports = app.fake.requests.filter((r) => r.route === '/finance/reconciliation-report');
+    expect(reports.map((r) => r.query)).toEqual([
+      { from: '2026-10-01T07:00:00.000Z', to: '2026-10-25T07:00:00.000Z', currency: 'USD' },
+    ]);
   });
 
   it('SPK-PAY-010/011: card disputes show what banks hold, what was lost, the fees and the next answer due, and open their list', async () => {
@@ -137,7 +141,9 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       routes: routes({ 'GET /finance/reconciliation-report': ok(empty) }),
     });
     render(app.at('/finance/reconciliation'));
-    await user.type(await screen.findByLabelText(/^Report currency/), 'USD');
+    // No default currency is known here: none is assumed, and the screen says what to enter.
+    expect(await screen.findByText(/Enter a period/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Report currency/), 'usd');
     expect(await screen.findByRole('heading', { name: 'No movements' })).toBeInTheDocument();
   });
 
@@ -244,6 +250,62 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     expect(bodies[2]).toMatchObject({ acceptDifference: true, reason: 'Wrong change given' });
   });
 
+  it('SPK-PAY-011: days counted before say when and by whom, never "too much"', async () => {
+    const user = userEvent.setup();
+    const COLLEAGUE = '0192f1a0-0000-7000-8000-00000000d701';
+    const countedBefore = {
+      countedAt: '2026-10-24T04:12:00.000Z',
+      countedByPersonId: COLLEAGUE,
+    };
+    let sent = 0;
+    const app = createTestApp({
+      routes: routes({
+        'GET /person-names': ok({
+          items: [
+            {
+              personId: COLLEAGUE,
+              canonicalPersonId: COLLEAGUE,
+              givenName: 'Dana',
+              familyName: 'Reyes',
+              displayName: 'Dana Reyes',
+              kind: 'adult',
+            },
+          ],
+        }),
+        'POST /settlement-reconciliations': () => {
+          sent += 1;
+          return sent === 1
+            ? fakeResponse(409, {
+                code: 'RESOURCE_CONFLICT',
+                message: 'These days were counted before, and nothing was taken at the desk since.',
+                correlationId: 'c',
+                nextAction: 'refresh',
+                details: { code: 'DESK_ALREADY_COUNTED', ...countedBefore },
+              })
+            : fakeResponse(201, { ...reconciliationReport().settlements[0], countedBefore });
+        },
+      }),
+    });
+    render(app.at('/finance/reconciliation'));
+    const form = await screen.findByRole('form', { name: 'Count the desk' });
+    const f = within(form);
+    await chooseFacility(user, f);
+    await user.type(f.getByLabelText(/^Cash in the drawer/), '50');
+    await user.type(f.getByLabelText(/^Checks/), '0');
+    await user.type(f.getByLabelText(/^Card terminal total/), '75');
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    const words = /These days were counted before: Fri, Oct 23, 2026, 9:12 PM PDT by Dana Reyes\./;
+    await waitFor(() => expect(f.getByRole('status')).toHaveTextContent(words));
+    expect(form).toHaveTextContent('Nothing was taken at the desk since then');
+    expect(form).not.toHaveTextContent(/too much|does not match|conflict/i);
+    expect(f.queryByRole('button', { name: 'Accept the difference' })).toBeNull();
+    // Newer payments are counted on their own, and the earlier count is still named.
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    expect(await f.findByRole('table', { name: 'Count by payment method' })).toBeInTheDocument();
+    expect(f.getByRole('status')).toHaveTextContent(words);
+    expect(form).toHaveTextContent('Only what was taken since then is expected.');
+  });
+
   it('SPK-PAY-011: only the difference on the screen can be accepted, not one of a changed count', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -323,7 +385,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     });
   });
 
-  it('records a card processor settlement in UTC days', async () => {
+  it('SPK-SCHED-008: records a card processor settlement in days at the facility', async () => {
     const user = userEvent.setup();
     const settled = {
       ...reconciliationReport().settlements[0]!,
@@ -333,22 +395,26 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       kinds: null,
     };
     const app = createTestApp({
-      routes: routes({ 'POST /settlement-reconciliations': ok(settled, 201) }),
+      routes: routes({
+        'GET /organization': organization,
+        'POST /settlement-reconciliations': ok(settled, 201),
+      }),
     });
     render(app.at('/finance/reconciliation'));
-    await user.click(await screen.findByText('Record a card processor settlement'));
+    expect(await screen.findByText(/Payment volume is not revenue/)).toBeInTheDocument();
+    await user.click(screen.getByText('Record a card processor settlement'));
     const f = within(screen.getByRole('form', { name: 'Record a card processor settlement' }));
     await user.type(f.getByLabelText(/^Processor/), 'fake');
-    await user.type(f.getByLabelText(/^First day \(UTC\)/), '2026-10-23');
-    await user.type(f.getByLabelText(/^Last day \(UTC\)/), '2026-10-23');
-    await user.type(f.getByLabelText(/^Settlement currency/), 'USD');
+    await user.type(f.getByLabelText(/^First day/), '2026-10-23');
+    await user.type(f.getByLabelText(/^Last day/), '2026-10-23');
+    expect(f.getByLabelText(/^Settlement currency/)).toHaveValue('USD');
     await user.type(f.getByLabelText(/^Reported total/), '120.00');
     await user.click(f.getByRole('button', { name: 'Reconcile' }));
     expect(await f.findByText(/never netted against other differences/)).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/settlement-reconciliations')?.body).toEqual({
       kind: 'processor_settlement',
-      periodStart: '2026-10-23T00:00:00.000Z',
-      periodEnd: '2026-10-24T00:00:00.000Z',
+      periodStart: '2026-10-23T07:00:00.000Z',
+      periodEnd: '2026-10-24T07:00:00.000Z',
       currency: 'USD',
       reportedMinor: 12000,
       provider: 'fake',

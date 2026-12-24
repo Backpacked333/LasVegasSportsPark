@@ -181,6 +181,11 @@ export function localDayToInstant(date: string, timeZone: string, endOfDay = fal
   return localToInstant(`${endOfDay ? nextDay(date) : date}T00:00`, timeZone);
 }
 
+/** The calendar day in the zone at an instant, "2027-03-05". */
+export function localDay(now: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
+}
+
 /** Start of a calendar day in UTC as an instant, for report periods ("2026-10-01" -> instant). */
 export function dateToInstant(date: string, endOfDay = false): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;

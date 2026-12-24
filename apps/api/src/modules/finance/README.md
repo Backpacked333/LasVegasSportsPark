@@ -456,7 +456,11 @@ external_terminal}`; the API compares each kind on its own (never netted) with w
   less what was taken off or handed back in the period. The count holds its payments only when
   every kind matches or the difference is accepted with a reason (`acceptDifference`); otherwise a
   new count of the period replaces it (`supersedesId`) and expects everything again. A payment is
-  held by at most one count. A difference raises `finance.settlement_discrepancy`; a recount
+  held by at most one count. Counting days again whose payments are all held answers 409 with
+  `details {code: DESK_ALREADY_COUNTED, countedAt, countedByPersonId}` and keeps nothing (with
+  `acceptDifference` and a reason, money that belongs to no payment is still written down); a count
+  that finds newer payments expects only those and names the earlier count in `countedBefore`. A
+  difference raises `finance.settlement_discrepancy`; a recount
   resolves the one before. Only finance roles count (`finance.reconcile`); the front desk answers
   403 by design. **Verified**, `__tests__/drawer-counts.spec.ts`.
 - **Reconciliation (SPK-PAY-010/011):** balances are computed from journal entries; the report

@@ -53,6 +53,8 @@ interface DrawerExpectation {
   ownDayReversalIds: string[];
 }
 
+type CountedBefore = NonNullable<SettlementReconciliation['countedBefore']>;
+
 /**
  * Reconciliation (SPK-PAY-010/011, §4.11 step 10). A settlement reconciliation compares what the
  * subledger expects — provider receipts and point-of-sale card captures minus processor fees minus
@@ -61,7 +63,8 @@ interface DrawerExpectation {
  * handed back; the kinds are never netted (§4.11 step 10). Any difference is a discrepancy with an
  * owned exception. A desk count holds its payments only when it matches or its difference was
  * accepted with a reason; otherwise the next count of the same period supersedes it and expects
- * all of them again (0689). The report keeps orders, obligations, receipts,
+ * all of them again (0689). Days whose payments are all held already are not counted twice: the
+ * answer says when and by whom they were counted. The report keeps orders, obligations, receipts,
  * refunds, credits, processor fees, disputes, settlements and cash apart: payment volume is not
  * revenue, and balances are always computed from the append-only journal.
  */
@@ -108,6 +111,7 @@ export class ReconciliationService {
         let breakdown: Record<string, unknown>;
         let drawer: DrawerExpectation | null = null;
         let supersedes: { id: string } | undefined;
+        let countedBefore: CountedBefore | null = null;
         if (input.kind === 'processor_settlement') {
           const computed = await this.processorExpectation(
             trx,
@@ -131,6 +135,28 @@ export class ReconciliationService {
             to,
             input.counted as Record<DrawerCountKind['tenderKind'], number>,
           );
+          countedBefore = await this.countedBefore(
+            trx,
+            organizationId,
+            facilityId,
+            input.currency,
+            from,
+            to,
+          );
+          // Counting the same days twice finds no money too much: it was counted, and by whom is
+          // known. Money that belongs to no payment can still be accepted with a reason.
+          if (
+            countedBefore &&
+            !input.acceptDifference &&
+            drawer.tenderIds.length === 0 &&
+            drawer.ownDayReversalIds.length === 0 &&
+            drawer.kinds.some((k) => k.countedMinor !== 0)
+          ) {
+            throw errors.resourceConflict(
+              'These days were counted before, and nothing was taken at the desk since.',
+              { code: 'DESK_ALREADY_COUNTED', ...countedBefore },
+            );
+          }
           expected = drawer.kinds.reduce((acc, k) => acc + k.expectedMinor, 0);
           reported = drawer.kinds.reduce((acc, k) => acc + k.countedMinor, 0);
           breakdown = {
@@ -257,7 +283,7 @@ export class ReconciliationService {
           .selectAll()
           .where('id', '=', id)
           .executeTakeFirstOrThrow();
-        return toSettlement(row);
+        return drawer ? { ...toSettlement(row), countedBefore } : toSettlement(row);
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -348,6 +374,53 @@ export class ReconciliationService {
       };
     });
     return { kinds, tenderIds, ownDayReversalIds: ownDay.map((r) => r.id) };
+  }
+
+  /** The last count that holds payments taken, or money handed back, in this period. */
+  private async countedBefore(
+    trx: Trx,
+    organizationId: string,
+    facilityId: string,
+    currency: string,
+    from: Date,
+    to: Date,
+  ): Promise<CountedBefore | null> {
+    const row = await trx
+      .selectFrom('settlement_reconciliations as c')
+      .select(['c.performed_at', 'c.performed_by_person_id'])
+      .where('c.organization_id', '=', organizationId)
+      .where('c.kind', '=', 'cash_drawer')
+      .where('c.facility_id', '=', facilityId)
+      .where('c.currency', '=', currency)
+      .where((eb) =>
+        eb.or([
+          eb.exists(
+            eb
+              .selectFrom('cash_tenders as t')
+              .select('t.id')
+              .whereRef('t.organization_id', '=', 'c.organization_id')
+              .whereRef('t.reconciliation_id', '=', 'c.id')
+              .where('t.recorded_at', '>=', from)
+              .where('t.recorded_at', '<', to),
+          ),
+          eb.exists(
+            eb
+              .selectFrom('drawer_count_reversals as d')
+              .innerJoin('cash_tender_reversals as r', 'r.id', 'd.cash_tender_reversal_id')
+              .select('r.id')
+              .whereRef('d.organization_id', '=', 'c.organization_id')
+              .whereRef('d.reconciliation_id', '=', 'c.id')
+              .where('r.reversed_at', '>=', from)
+              .where('r.reversed_at', '<', to),
+          ),
+        ]),
+      )
+      .orderBy('c.performed_at', 'desc')
+      .orderBy('c.id', 'desc')
+      .executeTakeFirst();
+    return row
+      ? { countedAt: row.performed_at.toISOString(), countedByPersonId: row.performed_by_person_id }
+      : null;
   }
 
   /**

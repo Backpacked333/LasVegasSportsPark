@@ -115,6 +115,43 @@ describe('SPK-PAY-011: the count at the end of a desk day', () => {
     expect(again.body).toMatchObject({ status: 'balanced', expectedMinor: 0 });
   });
 
+  it('days counted before are not counted twice: the answer says when and by whom, not "too much"', async () => {
+    await take('cash', 5_000);
+    const other = await staff(t, ['finance_operator']);
+    const countedAt = t.clock.now().toISOString();
+    const first = await count({ cash: 5_000 }, {}, other);
+    expect(first.body).toMatchObject({ status: 'balanced', countedBefore: null });
+    t.clock.advance(3_600_000);
+    const before = { countedAt, countedByPersonId: other.personId };
+    const again = await count({ cash: 5_000 });
+    expect(again.status, JSON.stringify(again.body)).toBe(409);
+    expect(again.body).toMatchObject({
+      code: 'RESOURCE_CONFLICT',
+      details: { code: 'DESK_ALREADY_COUNTED', ...before },
+    });
+    // No second count was kept, and no false alarm reached the finance queue.
+    const kept = await t.db
+      .selectFrom('settlement_reconciliations')
+      .select('id')
+      .where('period_start', '=', dayStart)
+      .execute();
+    expect(kept).toEqual([{ id: first.body.id }]);
+    // Money that belongs to no payment can still be written down, with a reason.
+    const extra = await count(
+      { cash: 1_000 },
+      { acceptDifference: true, reason: 'Found under the drawer' },
+    );
+    expect(extra.body).toMatchObject({ differenceMinor: 1_000, countedBefore: before });
+    // A payment since then is counted, and only that one is expected.
+    await take('cash', 2_000);
+    const evening = await count({ cash: 2_000 });
+    expect(evening.body).toMatchObject({
+      status: 'balanced',
+      expectedMinor: 2_000,
+      countedBefore: before,
+    });
+  });
+
   it('kinds that are off in opposite directions do not balance although the total does', async () => {
     const cash = await take('cash', 5_000);
     await take('external_terminal', 5_000);
