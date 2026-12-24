@@ -133,6 +133,49 @@ describe('generating a schedule again, around what the calendar holds (SPK-FIX-0
       .filter((start): start is string => start !== null)
       .sort();
 
+  it('SPK-COMP-004 / SPK-FIX-002: a team moved while its schedule is generated is either in the schedule or in the other division, never both', async () => {
+    const pitch = await field('Moving field');
+    const divisionId = await division('Moving');
+    const other = await division('Moved to', 2);
+    const spec = await specify(divisionId, pitch);
+    const mover = await t.db
+      .selectFrom('team_entries')
+      .select(['id', 'revision'])
+      .where('division_id', '=', divisionId)
+      .orderBy('id')
+      .executeTakeFirstOrThrow();
+    const [run, moved] = await Promise.all([
+      generate(spec.id),
+      post(`/team-entries/${mover.id}/division`, {
+        divisionId: other,
+        expectedRevision: mover.revision,
+        reason: 'Plays at the other level',
+      }),
+    ]);
+    // neither command fails for having met the other: a database deadlock would answer 5xx
+    expect(run.status, JSON.stringify(run.body)).toBeLessThan(500);
+    expect([200, 409]).toContain(moved.status);
+    if (moved.status === 409) {
+      expect(moved.body).toMatchObject({ details: { code: 'ENTRY_HAS_GAMES' } });
+    }
+    const wrong = await t.db
+      .selectFrom('fixtures as f')
+      .innerJoin('team_entries as e', (join) =>
+        join.on((eb) =>
+          eb.or([
+            eb('e.id', '=', eb.ref('f.home_entry_id')),
+            eb('e.id', '=', eb.ref('f.away_entry_id')),
+          ]),
+        ),
+      )
+      .select('f.id')
+      .where('f.division_id', '=', divisionId)
+      .where('f.status', '<>', 'canceled')
+      .where('e.division_id', '<>', divisionId)
+      .execute();
+    expect(wrong).toEqual([]);
+  });
+
   it('SPK-FIX-002 / SPK-FIX-005: a discarded proposal, a changed specification and a second generation leave one set of games; the first set never shows as canceled games', async () => {
     const pitch = await field('Regeneration field');
     const divisionId = await division('Regenerated');

@@ -674,19 +674,35 @@ export class TeamEntriesService implements TeamEntryQueryPort {
     const organizationId = organizationOf(principal);
     const now = this.clock.now();
     return this.uow.run(async ({ trx }) => {
-      const context = await loadEntryContext(trx, organizationId, id, { forUpdate: true });
-      if (!context) throw errors.protectedNotFound('team_entry');
-      const { entry } = context;
+      const seen = await loadEntryContext(trx, organizationId, id);
+      if (!seen) throw errors.protectedNotFound('team_entry');
       await this.authorization.require(principal, CompetitionActions.approveTeamEntry, {
         type: 'team_entry',
         id,
         organizationId,
       });
+      // SPK-FIX-002: a schedule being generated holds its division and then refers to its teams, so
+      // both divisions are locked before the entry, in one order: the move waits for the schedule
+      // and then sees its games, and two moves between the same divisions never block each other.
+      const from = seen.entry.division_id;
+      await trx
+        .selectFrom('divisions')
+        .select('id')
+        .where('organization_id', '=', organizationId)
+        .where('id', 'in', from ? [from, input.divisionId] : [input.divisionId])
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      const context = await loadEntryContext(trx, organizationId, id, { forUpdate: true });
+      if (!context) throw errors.protectedNotFound('team_entry');
+      const { entry } = context;
+      if (entry.division_id !== from) {
+        throw errors.staleRevision(input.expectedRevision, entry.revision);
+      }
       assertExpectedRevision(input.expectedRevision, entry.revision);
       if (entry.status !== 'approved') {
         throw errors.invalidTransition('TeamEntry', entry.status, 'place');
       }
-      const from = entry.division_id;
       if (from === input.divisionId) {
         throw errors.validation('The team is already in this division.', {
           code: 'ALREADY_IN_DIVISION',
