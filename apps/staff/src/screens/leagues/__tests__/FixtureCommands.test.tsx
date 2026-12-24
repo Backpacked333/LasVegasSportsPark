@@ -133,6 +133,23 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
     });
   });
 
+  it('SPK-FIX-002: a date in the past, such as a mistyped year, is pointed out before both teams are told it', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes(without),
+      now: () => new Date('2026-11-01T12:00:00.000Z'),
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    await user.click(await screen.findByRole('button', { name: 'Set date and field' }));
+    const form = await screen.findByRole('form', { name: 'Set date and field' });
+    await user.type(within(form).getByLabelText('Date'), '2025-11-14');
+    await user.type(within(form).getByLabelText('Time'), '10:30');
+    expect(within(form).getByText('This time is in the past')).toBeInTheDocument();
+    await user.clear(within(form).getByLabelText('Date'));
+    await user.type(within(form).getByLabelText('Date'), '2026-11-14');
+    expect(within(form).queryByText('This time is in the past')).toBeNull();
+  });
+
   it('SPK-SCHED-002: a clash says what is in the way, links the event and keeps the form', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
