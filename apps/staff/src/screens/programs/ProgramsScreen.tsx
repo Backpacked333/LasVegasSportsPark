@@ -34,6 +34,8 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import {
   SPORT_ICON,
   capacityOf,
+  noPlacesText,
+  placesOf,
   poolsOf,
   sportOf,
   staffing,
@@ -304,9 +306,7 @@ function ProgramCard({
           />
         ) : (
           <span className="caption">
-            {offerings.length === 0
-              ? 'No dated offerings yet.'
-              : 'No capacity pool is set on its offerings.'}
+            {offerings.length === 0 ? 'No dated offerings yet.' : noPlacesText(offerings)}
           </span>
         )}
       </div>
@@ -391,7 +391,7 @@ function ReadinessRail({
         ) : (
           <ul className="readiness-list" aria-label="Enrollment by offering">
             {offerings.map((o) => {
-              const { capacity } = capacityOf(poolsOf(o.id, pools));
+              const { capacity } = capacityOf(placesOf(o, pools));
               return (
                 <li key={o.id} className="readiness-week">
                   <span className="readiness-week-head">
@@ -405,7 +405,7 @@ function ReadinessRail({
                       held={capacity.held}
                     />
                   ) : capacityKnown ? (
-                    <span className="caption">No capacity pool.</span>
+                    <span className="caption">{noPlacesText([o])}</span>
                   ) : null}
                   {enrollment?.get(o.id) ? <AgeSplit summary={enrollment.get(o.id)!} /> : null}
                   {mayOpen('/registrations/waitlists') ? (

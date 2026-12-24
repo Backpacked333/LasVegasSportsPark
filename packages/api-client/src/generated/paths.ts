@@ -39225,7 +39225,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Discover offerings: published offerings with child-safe fields only; with view=staff, holders of catalog.manage_offerings get every state with staff details in their facilities (SPK-CAT-001, SPK-SCHED-008) */
+        /** Discover offerings: published offerings with child-safe fields only; with view=staff, holders of catalog.manage_offerings or catalog.manage_price_rules get every state with staff details in their facilities (SPK-CAT-001, SPK-SCHED-008) */
         get: {
             parameters: {
                 query?: {
