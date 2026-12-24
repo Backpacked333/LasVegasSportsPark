@@ -28,10 +28,32 @@ export function noticeKindFor(
     case 'resized':
     case 'resource_changed':
     case 'updated':
-      return payload.after?.status === 'published' ? 'schedule_changed' : null;
+      // SPK-COMMS-005: a new name, or the space it already had, is no news. "Was: X. Now: X."
+      // would make a family look for a change that is not there.
+      return payload.after?.status === 'published' && practicalDetailsDiffer(payload)
+        ? 'schedule_changed'
+        : null;
     case 'canceled':
       return payload.before?.status === 'published' ? 'cancellation' : null;
   }
+}
+
+/** Whether the time or the space is another one; true when the change does not say what was. */
+function practicalDetailsDiffer({
+  before,
+  after,
+}: Pick<EventChangedPayload, 'before' | 'after'>): boolean {
+  if (!before || !after) return true;
+  const spaces = (d: EventDetails) =>
+    d.resources
+      .map((r) => r.id)
+      .sort()
+      .join();
+  return (
+    before.scheduledStart !== after.scheduledStart ||
+    before.scheduledEnd !== after.scheduledEnd ||
+    spaces(before) !== spaces(after)
+  );
 }
 
 export function describe(

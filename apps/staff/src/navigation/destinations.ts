@@ -54,6 +54,14 @@ const AREA_SCREENS: Readonly<
     ['/leagues/disputes', 'Disputes', 'protest result'],
     ['/leagues/discipline', 'Discipline', 'cards suspension'],
   ],
+  programs: [
+    [
+      '/programs/policies',
+      'Policies and waivers',
+      'eligibility age cancellation refund terms liability waiver form approve',
+    ],
+    ['/programs/entitlements', 'What a registration gives', 'entitlement seat place team entry'],
+  ],
   teams: [['/teams/youth-groups', 'Youth group placement', 'placement board groups']],
   staff: [
     ['/staff/availability', 'Availability and qualifications', 'referee coach certification'],

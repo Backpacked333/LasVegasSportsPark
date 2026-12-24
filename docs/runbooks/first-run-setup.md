@@ -1,0 +1,83 @@
+# First-run setup
+
+**Status (§6.7):** the command, and the path from it to a published program and league, are
+**Verified** in tests on an empty migrated database with `NODE_ENV=production` and managed identity
+(`apps/api/src/cli/__tests__/bootstrap.spec.ts`,
+`apps/api/src/__tests__/journeys/first-run-to-published.spec.ts`). Neither has run on a real
+deployment, because the host is not chosen yet.
+
+An empty production database has no organization, no facility and nobody who may sign in. This
+command creates all three. Run it once, after the first migration and before anyone uses the
+product.
+
+## 1. What to have ready
+
+- The organization's name and a short name for links (`example-park`).
+- The facility's official name, street address and time zone (`America/Los_Angeles`).
+- The first administrator's name and email address.
+- That person's user id at the sign-in provider. Create the user there first, then copy the id from
+  their user page. It is the `sub` of their tokens.
+
+## 2. Run it
+
+Use the same environment as the API (`docs/deploy/production.md` section 3), and a database user
+that owns the tables. Start with a dry run:
+
+```bash
+node dist/cli/bootstrap.js \
+  --org-slug example-park --org-name "Example Park" --currency USD \
+  --facility-slug main --facility-name "Example Park" --timezone America/Los_Angeles \
+  --address-line "100 Example Way" --address-line "Las Vegas, NV 89101" \
+  --admin-given-name Alex --admin-family-name Rivera \
+  --admin-email alex@example.com --admin-subject "<user id at the sign-in provider>" \
+  --dry-run
+```
+
+The dry run prints every record it would create and changes nothing. Run it again without
+`--dry-run` to create them. The same values can come from a JSON file with `--file setup.json`;
+`--help` lists every option.
+
+In one transaction it creates the organization, the facility, the administrator (a person with a
+verified email, their sign-in and their staff roles), two ready-made entitlement definitions and one
+draft eligibility rule. Each record has an audit entry by `kernel.bootstrap`.
+
+The administrator gets these roles unless `--admin-roles` names others: system administrator,
+general manager, program manager, league manager and finance operator.
+
+## 3. Run it again
+
+- With the same values nothing changes. A run that was interrupted wrote nothing.
+- A value that differs from what is stored is printed as `Different` and kept. `--update` corrects the
+  names, the address, the currency, and the administrator's name and email address. The time zone
+  can change only while nothing has been scheduled. Roles are changed on the dashboard, under
+  Administration, Accounts and roles.
+- The administrator cannot sign in because the user id was wrong: run it with the right
+  `--admin-subject` and `--update`.
+- It refuses a second administrator, facility or organization. `--add-admin`, `--add-facility` and
+  `--add-organization` allow one. When the user id already belongs to somebody, `--add-admin` makes
+  that person an administrator and prints their name: check it in a dry run first.
+
+## 4. Continue on the dashboard
+
+Sign in to the staff dashboard as the administrator, then in this order:
+
+1. **Administration, Accounts and roles:** give the rest of the staff their roles. A role is given to
+   a person who already has an account, so each of them signs in and registers first.
+2. **Schedule, Resource inventory:** add the fields, their halves if you use them separately, and the
+   operating hours.
+3. **Administration, Capability switches:** turn on what the pilot uses. Liability waivers must be on
+   before a waiver can be written.
+4. **Programs, Policies and waivers:** approve the ready-made rule about who may register or write
+   your own, then write and approve the cancellation terms and the waiver. The waiver wording must be
+   the text your lawyer or insurer approved.
+5. **Programs:** create the program and its offering, then its price, the waivers it requires and its
+   sessions. A session holds its field as soon as it is added. "Publication and registration" says
+   what is missing, publishes the offering and opens registration. "Assign a coach" gives one person
+   every upcoming session.
+6. **Leagues:** enter the rule set, create the competition and the season, then choose the offering
+   its teams register through. That offering has the kind "Season participation" and counts team
+   entries.
+
+**Programs, What a registration gives** lists the two ready-made choices an offering uses: a place in
+a class or camp, and a team place in a league. The facility's name and address are corrected under
+**Administration, Integrations and settings**.

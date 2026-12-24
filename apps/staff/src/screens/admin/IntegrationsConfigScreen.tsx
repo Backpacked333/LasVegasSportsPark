@@ -13,8 +13,8 @@
  * - API connection: `GET /v1/health` (version and database), "Check again" is the connection test.
  * - Organization and facility settings: `GET /v1/admin/settings` with each record's revision, the
  *   facility time zone checked as an IANA name (SPK-SCHED-008) and the facility's local date from
- *   that zone. Changing settings stays Proposed (no API command, DEC-013; addresses DEC-001), so
- *   they are read-only here.
+ *   that zone. A system administrator corrects a facility's name and address (FacilityForm); its
+ *   time zone and the organization's own settings are read-only here.
  * - Capability switches and provider events have their own pages (linked).
  * - Policy versions and effective dates: `GET /v1/policy-versions` with their approvals.
  * Offline, everything is read-only with the age of what is shown.
@@ -24,7 +24,6 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import {
-  ApiGap,
   CommandError,
   InsightQueryBoundary,
   PendingNote,
@@ -58,6 +57,7 @@ import { codeLabel, decisionWords, providerLabel } from '../../ui/codes';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { addressLines, FacilityForm } from './FacilityForm';
 type PolicyVersion = Schema<'PolicyVersion'>;
 
 const POLICY_KINDS = Object.keys(POLICY_KIND_LABELS) as Schema<'PolicyKind'>[];
@@ -285,10 +285,14 @@ function FacilitySettingsRow({ facility }: { facility: Schema<'AdminFacilitySett
             : 'Facility-local times cannot be shown until the time zone is a valid IANA name.'}
         </span>
         <span className="caption">
-          {facility.slug} · revision {facility.revision} · address{' '}
-          {facility.address ? formatScalar(facility.address) : 'not set (waiting on a decision)'}
+          {facility.slug} · revision {facility.revision}
+        </span>
+        <span>
+          Address: {addressLines(facility.address).join(', ') || 'not set'}
+          {facility.address ? '' : ', so directions search for the name'}
         </span>
         <SettingsValues settings={facility.settings} label={`settings of ${facility.name}`} />
+        <FacilityForm key={facility.revision} facility={facility} />
       </div>
     </li>
   );
@@ -364,11 +368,10 @@ function OrganizationSettings() {
           );
         }}
       </InsightQueryBoundary>
-      <ApiGap title="Editing organization and facility settings">
-        Changing organization or facility settings, such as a facility time zone, is proposed and
-        cannot be changed here yet (waiting on the provider decision); addresses wait on the
-        facility inventory decision. They are read-only here.
-      </ApiGap>
+      <p className="caption">
+        A facility&apos;s time zone cannot be changed here: every session, game and booking was
+        placed in it.
+      </p>
       <p className="caption">
         <Link to="/admin/capabilities">Capability switches (conditional capabilities)</Link>
       </p>
@@ -442,6 +445,10 @@ function PolicyVersions() {
   return (
     <section className="ia-section" aria-labelledby="policies-title">
       <h3 id="policies-title">Policy versions and effective dates</h3>
+      <p className="caption">
+        Write, approve and retire them under{' '}
+        <Link to="/programs/policies">Policies and waivers</Link>.
+      </p>
       <div className="ia-filters">
         <SelectField
           label="Kind"

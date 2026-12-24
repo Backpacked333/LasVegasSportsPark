@@ -20,7 +20,10 @@ import {
   SchedulingModule,
 } from '../scheduling';
 import { AssignedStaffController } from './controllers/assigned-staff.controller';
-import { AssignmentsController } from './controllers/assignments.controller';
+import {
+  AssignmentSafeguardingController,
+  AssignmentsController,
+} from './controllers/assignments.controller';
 import { AvailabilityController } from './controllers/availability.controller';
 import { FeesController } from './controllers/fees.controller';
 import { OfferingCoachesController } from './controllers/offering-coaches.controller';
@@ -46,6 +49,7 @@ import { MergedPersons } from './services/merged-persons';
 import { OfferingCoachesService } from './services/offering-coaches.service';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
 import { QualificationsService } from './services/qualifications.service';
+import { SafeguardingService } from './services/safeguarding.service';
 import { ReplacementsService } from './services/replacements.service';
 import { RequirementsService } from './services/requirements.service';
 import { StaffingService } from './services/staffing.service';
@@ -76,6 +80,7 @@ const providers: Provider[] = [
   CommitmentChecker,
   AvailabilityService,
   QualificationsService,
+  SafeguardingService,
   CoverageService,
   RequirementsService,
   TemporaryAccessService,
@@ -137,6 +142,7 @@ const providers: Provider[] = [
     QualificationsController,
     RequirementsController,
     AssignmentsController,
+    AssignmentSafeguardingController,
     FeesController,
     WorkspaceController,
     AssignedStaffController,
@@ -188,29 +194,8 @@ export class WorkforceModule implements OnModuleInit {
     this.impactContributors.register(
       'workforce.staff_assignments',
       async (db, organizationId, events) => {
-        if (events.length === 0) return { staff: [] };
-        const rows = await db
-          .selectFrom('assignments')
-          .select(['id', 'person_id', 'scheduling_event_id', 'kind', 'role', 'status'])
-          .where('organization_id', '=', organizationId)
-          .where(
-            'scheduling_event_id',
-            'in',
-            events.map((e) => e.eventId),
-          )
-          .where('status', 'in', ['proposed', 'offered', 'accepted'])
-          .orderBy('id')
-          .execute();
-        return {
-          staff: rows.map((r) => ({
-            assignmentId: r.id,
-            personId: r.person_id,
-            eventId: r.scheduling_event_id as string,
-            kind: r.kind,
-            role: r.role,
-            status: r.status,
-          })),
-        };
+        const eventIds = events.map((e) => e.eventId);
+        return { staff: await this.assignments.liveOnEvents(db, organizationId, eventIds) };
       },
     );
     // SPK-STAFF-002 / SPK-READY-001: required officials are satisfied only by accepted assignments.

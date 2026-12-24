@@ -73,3 +73,9 @@ export const FINANCE_LINKS: readonly SectionLink[] = [
     capability: 'accounting',
   },
 ];
+
+export const PROGRAM_LINKS: readonly SectionLink[] = [
+  { to: '/programs', label: 'Programs', end: true },
+  { to: '/programs/policies', label: 'Policies and waivers' },
+  { to: '/programs/entitlements', label: 'What a registration gives' },
+];

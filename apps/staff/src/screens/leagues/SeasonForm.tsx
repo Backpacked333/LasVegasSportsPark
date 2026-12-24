@@ -1,7 +1,8 @@
 /**
  * Adding a season to a competition and correcting one (SCR-S-08; SPK-COMP-001, SPK-COMP-002, §4.9):
- * the name, the rule-set version, the first and last day, the registration window and the offering
- * customers register through. A correction sends only the fields that changed, with the season's
+ * the name, the rule-set version, the first and last day, the registration window and, for a new
+ * season, the offering customers register through (an existing season chooses it on its own card,
+ * `SeasonRegistration.tsx`). A correction sends only the fields that changed, with the season's
  * `expectedRevision`. The rule set can change only while the season is a draft, so the field is
  * there only then. Moving a season on (open, start, complete) is not here: it is the season's own
  * command.
@@ -17,6 +18,7 @@ import { keys, useRefetch } from '../../features/competition/feedback';
 import { SelectField, TextField } from '../../features/competition/fields';
 import { isoToLocalInput, localInputToIso } from '../../features/competition/format';
 import { SPORT_FORMAT } from '../../features/competition/labels';
+import { OfferingPicker } from '../../features/registration-finance/OfferingPicker';
 import { Button } from '../../ui/Button';
 import { StateView } from '../../ui/StateView';
 import { inputZoneHint } from '../../ui/time';
@@ -53,7 +55,7 @@ const valuesOf = (season: Season): SeasonValues => ({
   endsOn: season.endsOn,
   opensAt: season.registrationOpensAt ? isoToLocalInput(season.registrationOpensAt) : '',
   closesAt: season.registrationClosesAt ? isoToLocalInput(season.registrationClosesAt) : '',
-  offeringRef: season.registrationOfferingRef ?? '',
+  offeringRef: '',
 });
 
 export function SeasonForm({
@@ -119,9 +121,7 @@ export function SeasonForm({
             endsOn,
             ...(registrationOpensAt ? { registrationOpensAt } : {}),
             ...(registrationClosesAt ? { registrationClosesAt } : {}),
-            ...(values.offeringRef.trim()
-              ? { registrationOfferingRef: values.offeringRef.trim() }
-              : {}),
+            ...(values.offeringRef ? { registrationOfferingRef: values.offeringRef } : {}),
           },
         })
         .then((saved) => {
@@ -144,9 +144,6 @@ export function SeasonForm({
         : {}),
       ...(closesAt !== before.closesAt
         ? { registrationClosesAt: localInputToIso(closesAt) ?? null }
-        : {}),
-      ...(values.offeringRef.trim() !== before.offeringRef
-        ? { registrationOfferingRef: values.offeringRef.trim() || null }
         : {}),
     };
     if (Object.keys(changed).length === 0) {
@@ -240,12 +237,20 @@ export function SeasonForm({
           hint={inputZoneHint(null)}
         />
       </div>
-      <TextField
-        label="Registration offering reference"
-        value={values.offeringRef}
-        onChange={set('offeringRef')}
-        hint="The catalog offering customers register through, when there is one."
-      />
+      {season ? null : (
+        <fieldset>
+          <legend>Registration offering</legend>
+          <p className="caption">
+            The offering teams and players register through. The waivers and forms it requires are
+            checked before each game. You can also choose it later on the season.
+          </p>
+          <OfferingPicker
+            label="Registration"
+            value={values.offeringRef}
+            onChange={set('offeringRef')}
+          />
+        </fieldset>
+      )}
       <div className="actions">
         <CommandButton type="submit" busy={command.isProcessing}>
           {season ? 'Save the season' : 'Create season (draft)'}

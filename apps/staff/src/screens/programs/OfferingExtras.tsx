@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useCurrencyField } from '../../features/registration-finance/currency';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { CheckboxField, SelectField, TextField } from '../../features/registration-finance/fields';
 import {
@@ -270,7 +271,7 @@ export function OfferingAddons({ offering }: { offering: Offering }) {
   });
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState(offering.price?.currency ?? '');
+  const [currency, setCurrency] = useCurrencyField(offering.price?.currency);
   const [selection, setSelection] = useState<'per_registration' | 'per_session'>(
     'per_registration',
   );
@@ -452,7 +453,7 @@ export function OfferingUniform({ offering }: { offering: Offering }) {
   const [sizes, setSizes] = useState('');
   const [required, setRequired] = useState(false);
   const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState(offering.price?.currency ?? '');
+  const [currency, setCurrency] = useCurrencyField(offering.price?.currency);
   const [returningFree, setReturningFree] = useState(false);
   const [local, setLocal] = useState<Record<string, string>>({});
   const server = fieldErrorsOf(create.error);

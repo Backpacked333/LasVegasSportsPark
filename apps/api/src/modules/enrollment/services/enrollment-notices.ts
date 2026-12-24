@@ -414,6 +414,56 @@ export class EnrollmentNotices {
   }
 
   /**
+   * SPK-AT-009, SPK-COMMS-002, SPK-COMMS-005: catalog.session_retimed → `schedule_changed` with the
+   * old and the new time, to the registered participants and the session's live bookings. Sent only
+   * for a session that held no space before the change: one that did is announced by its
+   * scheduling change (communications). A delivery overtaken by a newer change says nothing; the
+   * newer one does.
+   */
+  async sessionWithoutSpaceRetimed(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof CatalogEvents.sessionRetimed>>,
+  ): Promise<void> {
+    const { sessionId, schedulingEventId, spaceBooked, revision, previousStart } = event.payload;
+    if (schedulingEventId && !spaceBooked) return;
+    const organizationId = event.organizationId;
+    const session = await this.sessions.sessionNow(trx, organizationId, sessionId);
+    if (!session || session.status !== 'scheduled' || session.revision !== revision) return;
+    const booked = await trx
+      .selectFrom('session_bookings')
+      .select('participant_person_id')
+      .where('organization_id', '=', organizationId)
+      .where('session_id', '=', session.id)
+      .where('status', 'in', ['pending', 'confirmed'])
+      .orderBy('id')
+      .execute();
+    const people = [
+      ...new Set([
+        ...(await attendeesOfSession(trx, organizationId, session.offeringId, session.id)),
+        ...booked.map((b) => b.participant_person_id),
+      ]),
+    ];
+    if (people.length === 0) return;
+    const offering = await this.offeringFacts(trx, organizationId, session.offeringId);
+    const name = offering?.name ?? 'A session';
+    const at = (instant: string) => spokenDateTime(new Date(instant), offering?.timezone ?? 'UTC');
+    const principal = enrollmentSystem(organizationId, 'enrollment.notify_session_retimed');
+    for (let from = 0; from < people.length; from += MAX_SUBJECTS) {
+      await this.notifications.composeAndQueueIn(trx, principal, {
+        kind: 'schedule_changed',
+        facilityId: offering?.facilityId,
+        subject: { type: 'offering_session', id: session.id },
+        audience: { subjectPersonIds: people.slice(from, from + MAX_SUBJECTS) },
+        protected: true,
+        title: noticeTitle('Schedule changed: ', name),
+        body: `Was: ${at(previousStart)}. Now: ${at(session.scheduledStart)}.`,
+        sourceEventId: from === 0 ? event.id : stableId(`${event.id}:${from}`),
+        correlationId: event.correlationId,
+      });
+    }
+  }
+
+  /**
    * SPK-COMMS-002, SPK-REG-010: enrollment.enrollment_transferred → `registration_outcome` to the
    * participant and the holders of `receive_messages` over them: from which activity to which, and
    * the next session of the new one. The place left emits no cancellation, so a move is one notice.
@@ -464,6 +514,59 @@ export class EnrollmentNotices {
         ]
           .filter(Boolean)
           .join(' '),
+      },
+    );
+  }
+
+  /**
+   * SPK-YOUTH-004, SPK-COMMS-002: enrollment.makeup_issued → `registration_outcome`: the family
+   * hears that it has a makeup, which session it replaces and until when it can be used. The staff
+   * member's reason stays with staff.
+   */
+  async makeupIssued(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof EnrollmentEvents.makeupIssued>>,
+  ): Promise<void> {
+    const organizationId = event.organizationId;
+    const makeup = await trx
+      .selectFrom('makeup_entitlements')
+      .select([
+        'id',
+        'participant_person_id',
+        'originating_session_id',
+        'eligible_offering_ids',
+        'expires_at',
+        'status',
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', event.payload.makeupEntitlementId)
+      .executeTakeFirst();
+    if (!makeup || makeup.status !== 'active') return;
+    const missed = makeup.originating_session_id
+      ? await this.sessions.sessionNow(trx, organizationId, makeup.originating_session_id)
+      : undefined;
+    const usable = (makeup.eligible_offering_ids as string[])[0] ?? null;
+    const offering = await this.offeringFacts(
+      trx,
+      organizationId,
+      missed ? missed.offeringId : usable,
+    );
+    const at = (instant: Date) => spokenDateTime(instant, offering?.timezone ?? 'UTC');
+    await this.compose(
+      trx,
+      enrollmentSystem(organizationId, 'enrollment.notify_makeup_issued'),
+      event,
+      {
+        kind: 'registration_outcome',
+        facilityId: offering?.facilityId,
+        subject: { type: 'makeup_entitlement', id: makeup.id },
+        audience: { subjectPersonIds: [makeup.participant_person_id] },
+        protected: true,
+        title: 'You have a makeup session',
+        body:
+          (missed && offering
+            ? `It replaces the ${offering.name} session on ${at(new Date(missed.scheduledStart))}. `
+            : '') + `Choose another session to use it for by ${at(new Date(makeup.expires_at))}.`,
       },
     );
   }

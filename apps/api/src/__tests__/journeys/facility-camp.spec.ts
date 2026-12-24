@@ -446,14 +446,9 @@ describe('Facility camp scenarios: price tiers, add-ons and uniforms (assembled 
         get(t, `/v1/offerings/${week.offeringId}/purchase-options`, parent.header),
       );
       expect(off).toMatchObject({ tiers: [], addons: [] });
-      const attendanceOff = await ok<Body>(
-        get(
-          t,
-          `/v1/attendance?activityType=session&activityId=${mon}&offeringId=${week.offeringId}`,
-          desk.header,
-        ),
-      );
-      expect(attendanceOff['expected']).toBeNull();
+      // SPK-ENTRY-001: the session still names who it expects; only the add-ons go away.
+      expect(await expectedOn(mon)).toEqual([[ben, []]]);
+      expect(await expectedOn(wed)).toEqual([[ben, []]]);
       const offBasket = await ok<Body>(
         post(t, '/v1/baskets', other.header, { ownerPersonId: other.personId }),
         201,
@@ -545,7 +540,11 @@ describe('Facility camp scenarios: price tiers, add-ons and uniforms (assembled 
           desk.header,
         ),
       );
-      expect(attendance).toMatchObject({ people: [], expected: null });
+      // SPK-ENTRY-001: the session still names who it expects; only the add-ons are off.
+      expect(attendance).toMatchObject({
+        people: [],
+        expected: [{ personId: kid, via: 'enrollment', addons: [] }],
+      });
       const offering = await ok<{ price: Body }>(
         get(t, `/v1/offerings/${week.offeringId}`, parent.header),
       );

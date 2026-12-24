@@ -552,7 +552,8 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     expect(row).toHaveTextContent('4:00 PM to 5:00 PM PDT');
     expect(within(row).getByText('scheduled')).toBeInTheDocument();
     expect(
-      within(row).getByRole('link', { name: 'Offering setup for U8 Saturday skills' }),
+      // it holds no space yet, so the link says what to do there
+      within(row).getByRole('link', { name: 'Book the space for U8 Saturday skills' }),
     ).toHaveAttribute('href', `/programs/offerings/${OFFERING_ID}`);
     expect(app.fake.requests.find((r) => r.route === '/sessions')?.query).toMatchObject({
       facilityId: FACILITY_A,
@@ -582,6 +583,9 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     const booked = screen.getByTestId(`facility-session-${BOOKED}`);
     expect(booked).toHaveTextContent('space booked through its scheduling event');
     expect(within(booked).queryByText('No space booked')).toBeNull();
+    expect(
+      within(booked).getByRole('link', { name: 'Offering setup for U8 Saturday skills' }),
+    ).toHaveAttribute('href', `/programs/offerings/${OFFERING_ID}`);
     expect(app.fake.requests.filter((r) => r.route === '/sessions')).toHaveLength(1);
   });
 

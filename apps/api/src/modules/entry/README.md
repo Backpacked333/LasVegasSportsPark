@@ -414,19 +414,22 @@ check-in and no database check lists their codes.
 **Pending decision** (DEC-095): whether a missing waiver blocks at the door or only alerts. The
 facility's current system only alerts; that is the assumed default and lives in the waiver version.
 
-## Who a session expects (PA-03): implemented behind the capability `price_tiers_addons`
+## Who a session expects (SPK-ENTRY-001, SPK-UX-007; add-ons PA-03)
 
-SPK-PAY-014 is a **Proposed** requirement (`docs/package-a/proposed-specification-amendments.md`),
-off for an organization until `price_tiers_addons` is turned on (**Pending decision** DEC-097).
+**Verified** (`__tests__/coach-roster.spec.ts`): `GET /v1/attendance` for a session, read by staff
+or by the assigned coach for the whole activity, answers `expected`: everyone with a confirmed
+registration whose day selection includes that session (a registration without a selection attends
+every session), and everyone with a confirmed booking of that one session (a makeup, a trial, a
+pickup game), once per person, from enrollment's `SESSION_ROSTER_PORT`. `via` says which. No optional
+capability is needed. Names are read after the read was authorized; a date of birth or a contact is
+never part of it. For an event and for a read of one person (a customer's read) `expected` is null.
+This is a read only: nothing about recording an observation changed.
 
-**Verified** (`apps/api/src/__tests__/journeys/facility-camp.spec.ts`): `GET /v1/attendance` for a
-session, read by staff or by the assigned coach for the whole activity while the capability is on,
-also answers `expected`: the participants of confirmed registrations whose day selection includes
-that session (a registration without a selection attends every session), each with the add-ons
-bought for that day, from enrollment's `SESSION_ROSTER_PORT`; names are read after the read was
-authorized. For an event, for a read of one person (a customer's read) and while the capability is
-off, `expected` is null and the answer is otherwise exactly as before. This is a read only: nothing
-about recording an observation changed.
+Each registration also comes with the add-ons bought for that day while `price_tiers_addons` is on
+(**Verified**, `apps/api/src/__tests__/journeys/facility-camp.spec.ts`); while it is off the add-ons
+are empty. SPK-PAY-014 is a **Proposed** requirement
+(`docs/package-a/proposed-specification-amendments.md`), off for an organization until the capability
+is turned on (**Pending decision** DEC-097).
 
 **Verified** (`__tests__/arrival-days.spec.ts`; quality review M-1): the arrival checks and the
 pass scan use the same rule, enrollment's `enrollmentAttendsSession` (every session when no day

@@ -433,6 +433,10 @@ function memberDetail(member: RosterMember): string | undefined {
   if (member.jerseyNumber !== null) parts.push(`Jersey ${member.jerseyNumber}`);
   const eligibility = eligibilityIndicatorStatus(member.eligibility);
   if (eligibility && member.status !== 'removed') parts.push(eligibility.label);
+  // SPK-REG-011: only whether every waiver the season asks for is signed, never by whom or which.
+  if (member.waiversSigned !== null && member.status !== 'removed') {
+    parts.push(member.waiversSigned ? 'Waiver signed' : 'Waiver not signed');
+  }
   if (member.removalReason) parts.push(`Reason: ${member.removalReason}`);
   return parts.length > 0 ? parts.join('. ') : undefined;
 }

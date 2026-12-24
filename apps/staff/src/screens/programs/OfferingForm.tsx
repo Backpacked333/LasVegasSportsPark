@@ -21,6 +21,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { useOperatingFacility } from '../../features/operations/context';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -75,7 +76,49 @@ function usePolicyOptions(kind: 'eligibility' | 'cancellation' | 'form') {
       label: `${p.title} (version ${p.version})`,
     })),
     unavailable: policies.error !== null && policies.data === undefined,
+    known: policies.data !== undefined,
   };
+}
+
+/** Where the choices above come from, and the one to write when a list is still empty. */
+function SetupLinks({
+  noEligibility,
+  noCancellation,
+  noEntitlement,
+}: {
+  noEligibility: boolean;
+  noCancellation: boolean;
+  noEntitlement: boolean;
+}) {
+  const missing: readonly (readonly [to: string, label: string])[] = [
+    ...(noEligibility ? [['/programs/policies?new=eligibility', 'who may register'] as const] : []),
+    ...(noCancellation
+      ? [['/programs/policies?new=cancellation', 'your cancellation terms'] as const]
+      : []),
+    ...(noEntitlement
+      ? [['/programs/entitlements?new=1', 'what a registration gives'] as const]
+      : []),
+  ];
+  if (missing.length === 0) {
+    return (
+      <p className="caption">
+        Only approved versions are listed. Write or approve others under{' '}
+        <Link to="/programs/policies">Policies and waivers</Link>.
+      </p>
+    );
+  }
+  return (
+    <div role="note">
+      <p>Nothing is approved yet for some of these. An offering needs them to be published:</p>
+      <ul>
+        {missing.map(([to, label]) => (
+          <li key={to}>
+            <Link to={to}>Write {label}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export const MANAGE_REQUIRED_WAIVERS_ACTION = 'catalog.manage_required_waivers';
@@ -139,9 +182,9 @@ export function RequiredWaivers({
     <section className="rf-panel" aria-labelledby="required-waivers-title">
       <h4 id="required-waivers-title">Requires waiver</h4>
       <p className="caption">
-        Proposed, waiting on a decision. A participant&apos;s waiver is judged current, lapsed or
-        missing at registration, on rosters and at check-in. Whether a missing waiver warns or
-        blocks, and how often it is renewed, is what the approved waiver says.
+        A participant&apos;s waiver is judged current, lapsed or missing at registration, on rosters
+        and at check-in. Whether a missing waiver warns or blocks, and how often it is renewed, is
+        what the approved waiver says.
       </p>
       {required.error && required.data === undefined ? (
         <CommandError error={required.error} onRetry={() => void required.refetch()} />
@@ -152,7 +195,7 @@ export function RequiredWaivers({
             families.error && families.data === undefined
               ? 'Waivers are not available to you.'
               : options.length === 0
-                ? 'No approved waiver exists yet. Draft and approve one under policies first.'
+                ? 'No approved waiver exists yet.'
                 : undefined
           }
           options={options}
@@ -160,6 +203,12 @@ export function RequiredWaivers({
           onChange={setChosen}
         />
       )}
+      {families.data && options.length === 0 ? (
+        <p>
+          <Link to="/programs/policies?new=waiver">Write and approve the waiver</Link>, then come
+          back and choose it here.
+        </p>
+      ) : null}
       <div className="rf-actions">
         <Button
           variant="secondary"
@@ -555,6 +604,11 @@ export function OfferingForm({
             />
           )}
         </div>
+        <SetupLinks
+          noEligibility={eligibility.known && eligibility.options.length === 0}
+          noCancellation={cancellation.known && cancellation.options.length === 0}
+          noEntitlement={entitlements.data !== undefined && entitlementOptions.length === 0}
+        />
         <CheckboxGroup
           legend="Required forms (approved versions)"
           hint={formPolicies.unavailable ? 'Form policies are not available to you.' : undefined}
@@ -567,9 +621,11 @@ export function OfferingForm({
       <fieldset className="rf-fieldset">
         <legend>Capacity units</legend>
         <p className="caption">
-          Capacity counts active holds and accepted commitments. Group size and the staffing ratio
-          limit what commercial capacity can sell. Approved youth values are pending a decision
-          (owner: {PENDING.youthStaffing.owner}); nothing is preset.
+          How many can register: choose Offering seats for a class or term program, Camp-group
+          places for a camp and Team entries for a league. Registrations and places held in a
+          checkout both count. Group size and the staffing ratio limit what commercial capacity can
+          sell. Approved youth values are pending a decision (owner: {PENDING.youthStaffing.owner});
+          nothing is preset.
         </p>
         {err('capacityUnits') ? <p className="rf-error">{err('capacityUnits')}</p> : null}
         <ul className="list" aria-label="Capacity units">

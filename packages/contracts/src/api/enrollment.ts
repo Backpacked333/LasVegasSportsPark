@@ -1484,7 +1484,8 @@ export const MakeupEntitlementSchema = z
     originReference: z.string().nullable(),
     eligibleOfferingIds: z.array(z.uuid()),
     eligibleProgramIds: z.array(z.uuid()),
-    reason: z.string(),
+    /** The staff member's own words, for staff only (§4.14): null for the family. */
+    reason: z.string().nullable(),
     expiresAt: Instant,
     redemptionLimit: z.number().int(),
     redeemedCount: z.number().int(),

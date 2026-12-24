@@ -17,7 +17,6 @@ import { isUniqueViolation, json, type Db, type ObservationFlag } from '@sportsp
 import {
   AuditWriter,
   AuthorizationService,
-  CapabilityService,
   CLOCK,
   OperationalExceptions,
   Outbox,
@@ -144,7 +143,6 @@ export class AttendanceService implements AttendancePort {
     private readonly resolver: ActivityResolver,
     private readonly scope: StaffScope,
     @Inject(SESSION_ROSTER_PORT) private readonly roster: SessionRosterPort,
-    private readonly capabilities: CapabilityService,
     private readonly expectedAbsences: ExpectedAbsencesService,
   ) {}
 
@@ -368,12 +366,12 @@ export class AttendanceService implements AttendancePort {
   }
 
   /**
-   * SPK-PAY-014 (proposed amendment PA-03): who a session expects, for staff and the assigned
-   * coach reading the whole activity while `price_tiers_addons` is on: only the participants
-   * whose day selection includes this session (enrollment's SESSION_ROSTER_PORT), each with the
-   * add-ons bought for the day. Null for an event, for a read of one person and while the
-   * capability is off, where the read answers exactly as before. Names are read only after the
-   * attendance read was authorized (§4.14).
+   * SPK-ENTRY-001, SPK-UX-007: who a session expects, for staff and the assigned coach reading the
+   * whole activity (enrollment's SESSION_ROSTER_PORT): everyone registered whose days include it
+   * and everyone with a booking of it, whatever optional capabilities are on (add-ons for the day
+   * come only with `price_tiers_addons`, SPK-PAY-014, proposed amendment PA-03). Null for an event
+   * and for a read of one person. Names are read only after the attendance read was authorized,
+   * and never a date of birth or a contact (§4.14).
    */
   private async expected(
     organizationId: string,
@@ -383,7 +381,6 @@ export class AttendanceService implements AttendancePort {
   ): Promise<ExpectedParticipant[] | null> {
     if (activity.type !== 'session' || audience !== 'staff' || personFilter !== null) return null;
     if (!activity.offeringId || !activity.sessionId) return null;
-    if (!(await this.capabilities.isEnabled(organizationId, 'price_tiers_addons'))) return null;
     const rows = await this.roster.expectedAtSession(
       organizationId,
       activity.offeringId,
@@ -396,6 +393,7 @@ export class AttendanceService implements AttendancePort {
     return rows.map((row) => ({
       personId: row.participantPersonId,
       ...nameFields(names.get(row.participantPersonId)),
+      via: row.via,
       enrollmentId: row.enrollmentId,
       addons: row.addons,
     }));

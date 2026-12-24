@@ -25,6 +25,7 @@ import {
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
 import { PENDING } from '../../features/registration-finance/pending';
+import { PROGRAM_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
@@ -578,6 +579,7 @@ export function ProgramsScreen() {
           </span>
         }
       />
+      <SectionNav label="Programs pages" links={PROGRAM_LINKS} />
       <div className="split">
         <div className="split-main">
           <QueryBoundary

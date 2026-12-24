@@ -17,6 +17,7 @@ import {
   AuditWriter,
   AuthorizationService,
   DATABASE,
+  executorFor,
   snapshotActor,
   UnitOfWork,
   type Trx,
@@ -292,7 +293,7 @@ export class EntitlementDefinitionsService {
       type: 'entitlement_definition',
       organizationId,
     });
-    let q = this.db
+    let q = executorFor(this.db)
       .selectFrom('entitlement_definitions')
       .selectAll()
       .where('organization_id', '=', organizationId)

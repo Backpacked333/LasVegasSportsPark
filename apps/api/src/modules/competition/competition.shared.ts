@@ -429,6 +429,7 @@ export function toRosterMember(
   row: Selectable<RosterMembershipsTable>,
   person: RosterPerson,
   eligibility: RosterMember['eligibility'],
+  waiversSigned: boolean | null = null,
 ): RosterMember {
   return {
     id: row.id,
@@ -446,6 +447,7 @@ export function toRosterMember(
     removedAt: isoOrNull(row.removed_at),
     removalReason: row.removal_reason,
     eligibility,
+    waiversSigned,
   };
 }
 

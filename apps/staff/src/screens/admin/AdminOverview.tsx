@@ -222,6 +222,24 @@ function InviteStaffLink() {
   );
 }
 
+/** The rules an administrator writes and approves live with the programs that use them. */
+function PoliciesCard() {
+  const permissions = usePermissions();
+  if (permissions.isPermitted('catalog.create_policy_version') !== true) return null;
+  return (
+    <section className="card adm-card" aria-labelledby="adm-policies-title">
+      <h3 id="adm-policies-title">Policies and waivers</h3>
+      <p className="caption">
+        Who may register, cancellation terms and the liability waiver. An offering needs approved
+        ones before it can be published.
+      </p>
+      <Link to="/programs/policies" className="adm-head-link">
+        Write and approve <Icon name="chevron_right" size={18} />
+      </Link>
+    </section>
+  );
+}
+
 /** Each preview shows only to a role that may read the screen it previews. */
 export function AdminOverview() {
   const { mayRead } = usePermissions();
@@ -237,6 +255,7 @@ export function AdminOverview() {
         {integrations ? <IntegrationsCard /> : null}
       </div>
       <div className="split-side">
+        <PoliciesCard />
         {capabilities ? <CapabilitiesCard /> : null}
         <DefaultCurrencyCard />
       </div>

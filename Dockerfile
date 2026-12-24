@@ -5,6 +5,8 @@
 #     api     node dist/main.js     (default command; listens on PORT, default 3000)
 #     worker  node dist/worker.js   (outbox, inbox, background workers, periodic jobs)
 #     migrate node /app/packages/db/dist/cli/migrate.js [--status | --dry-run]
+#     setup   node dist/cli/bootstrap.js --help   (once, after the first migrate: the organization,
+#             its facility and the first administrator; docs/runbooks/first-run-setup.md)
 #   --target web         the built staff site behind a reverse proxy that terminates TLS
 #   --target operations  backups, restores and the health watch (PostgreSQL 16, 17 and 18 tools)
 # deploy/docker-compose.production.yml runs them on any Linux server with Docker, and

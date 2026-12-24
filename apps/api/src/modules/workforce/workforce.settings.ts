@@ -61,11 +61,21 @@ export const WorkforceSettings = defineModuleSettings('workforce', {
    * The qualification kind that records a safeguarding certification with its expiry
    * (SPK-STAFF-001), shown in replacement candidate reasons: current is a positive reason,
    * missing, unverified or expired a warning (a requirement that names the kind still blocks).
-   * Absent: candidates name no safeguarding status.
+   * Absent: candidates for officials name no safeguarding status; the coach of a children's
+   * session is asked for a `background_check` (`DEFAULT_SAFEGUARDING`).
    */
   SAFEGUARDING_QUALIFICATION_KIND: policySetting(
     z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
     'Suggested replacements do not show whether a safeguarding certificate is current.',
+  ),
+  /**
+   * What a coach of children without a verified, current safeguarding qualification means
+   * (SPK-STAFF-001, SPK-YOUTH-002). `warn`: the assignment is made and says so to staff. `block`:
+   * proposing, offering, replacing and accepting answer ELIGIBILITY_FAILED. Absent: `warn`.
+   */
+  SAFEGUARDING_ENFORCEMENT: policySetting(
+    z.enum(['warn', 'block']),
+    'A coach of children without a current safeguarding qualification is assigned with a warning, never refused.',
   ),
 });
 export type WorkforceSettingsValue = ModuleSettingsOf<typeof WorkforceSettings>;

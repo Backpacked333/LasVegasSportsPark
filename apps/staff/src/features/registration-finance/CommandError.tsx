@@ -271,9 +271,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
         {problems.length > 0 ? (
           <ul aria-label="Publication problems">
             {problems.map((problem, i) => (
-              <li key={`${problem.code}-${i}`}>
-                {problem.message} <span className="caption">({humanize(problem.code)})</span>
-              </li>
+              <li key={`${problem.code}-${i}`}>{problem.message}</li>
             ))}
           </ul>
         ) : null}

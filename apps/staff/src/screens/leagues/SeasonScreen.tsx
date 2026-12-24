@@ -48,6 +48,7 @@ import { NeedsYourCall } from './NeedsYourCall';
 import { MessageScheduleLink } from '../communications/sequences/MessageScheduleLink';
 import { SeasonForm } from './SeasonForm';
 import { GameReadinessCard, SeasonStandingsCard } from './SeasonHome';
+import { SeasonRegistrationCard } from './SeasonRegistration';
 
 type Season = Schema<'Season'>;
 type Division = Schema<'Division'>;
@@ -448,6 +449,7 @@ export function SeasonScreen() {
             </div>
             <aside className="season-side" aria-label="Season decisions and details">
               <NeedsYourCall seasonId={data.id} />
+              <SeasonRegistrationCard season={data} />
               <section className="card" aria-labelledby="season-details-title">
                 <h3 id="season-details-title">Season details</h3>
                 <dl className="facets" aria-label="Season details">

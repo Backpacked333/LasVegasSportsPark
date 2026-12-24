@@ -96,6 +96,28 @@ describe('SCR-C-23 RosterScreen', () => {
     });
   });
 
+  it('SPK-REG-011 / SPK-CAP-002: the captain sees who still has to sign the waiver, and nothing when the season asks for none', async () => {
+    renderRoster({
+      routes: routes({
+        'GET /team-entries/{id}/roster': {
+          status: 200,
+          body: {
+            ...roster,
+            members: [
+              member({ personId: IDS.me, displayName: 'Casey Captain', waiversSigned: true }),
+              member({ personId: IDS.player2, displayName: 'Quinn New', waiversSigned: false }),
+              member({ personId: IDS.player3, displayName: 'Rae Friendly' }),
+            ],
+          },
+        },
+      }),
+    });
+    const current = await screen.findByTestId('roster-current');
+    expect(within(current).getByText('Eligible. Waiver signed')).toBeOnTheScreen();
+    expect(within(current).getByText('Eligible. Waiver not signed')).toBeOnTheScreen();
+    expect(within(current).getByText('Eligible')).toBeOnTheScreen();
+  });
+
   it('SPK-UX-009: roster completeness is stated in words, not by colour or glyph alone', async () => {
     renderRoster();
     expect(

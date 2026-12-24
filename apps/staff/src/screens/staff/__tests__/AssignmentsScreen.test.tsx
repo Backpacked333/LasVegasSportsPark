@@ -288,7 +288,10 @@ describe('SCR-S-33 AssignmentsScreen', () => {
       expect(within(picker).getByRole('option', { name: 'Casey Lee (coach)' })).toBeInTheDocument(),
     );
     await user.selectOptions(picker, CANDIDATE);
-    await user.type(screen.getByLabelText('Role'), 'head_coach');
+    // the usual role is filled in with the kind; a typed name becomes the API's form of it
+    expect(screen.getByLabelText('Role')).toHaveValue('coach');
+    await user.clear(screen.getByLabelText('Role'));
+    await user.type(screen.getByLabelText('Role'), 'Head coach');
     await user.click(screen.getByRole('button', { name: 'Propose and offer' }));
     const proposal = screen.getByRole('heading', { name: 'Propose an assignment' })
       .parentElement as HTMLElement;
@@ -303,6 +306,247 @@ describe('SCR-S-33 AssignmentsScreen', () => {
       role: 'head_coach',
       engagement: 'regular',
       offer: true,
+    });
+  });
+
+  describe('a coach for an offering’s sessions (SPK-STAFF-001, SPK-STAFF-002, SPK-YOUTH-002)', () => {
+    const SECOND = '0192f1a0-0000-7000-8000-0000000005a2';
+    const THIRD = '0192f1a0-0000-7000-8000-0000000005a3';
+    const session = (id: string, sequence: number, day: string, status = 'scheduled') => ({
+      id,
+      offeringId: OFFERING,
+      sequence,
+      title: null,
+      scheduledStart: `${day}T16:00:00.000Z`,
+      scheduledEnd: `${day}T17:00:00.000Z`,
+      status,
+      revision: 1,
+    });
+    const coachRoutes = (extra: Record<string, FakeHandler> = {}) =>
+      routes({
+        'GET /offerings/{id}': { status: 200, body: { id: OFFERING, name: 'Junior skills' } },
+        'GET /offerings/{id}/sessions': {
+          status: 200,
+          body: [
+            // already over, and canceled: neither is offered to a coach
+            session('0192f1a0-0000-7000-8000-0000000005a0', 1, '2026-10-17'),
+            session('0192f1a0-0000-7000-8000-0000000005a1', 2, '2026-10-25', 'canceled'),
+            session(THIRD, 5, '2026-11-08'),
+            session(SESSION_1, 3, '2026-10-25'),
+            session(SECOND, 4, '2026-11-01'),
+          ],
+        },
+        'GET /assignment-safeguarding': {
+          status: 200,
+          body: {
+            required: true,
+            enforcement: 'warn',
+            status: 'missing',
+            validTo: null,
+            message: 'No background check is on file for this person.',
+          },
+        },
+        'GET /staff-directory': {
+          status: 200,
+          body: {
+            items: [
+              {
+                personId: CANDIDATE,
+                displayName: 'Casey Lee',
+                roles: ['coach'],
+                facilityIds: [],
+                scopes: [{ role: 'coach', facilityIds: [] }],
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        ...extra,
+      });
+
+    it('assigns every upcoming session with one key each, warns about the background check, names the refused date and sends only that one again', async () => {
+      const user = userEvent.setup();
+      let conflict = true;
+      const app = createTestApp({
+        routes: coachRoutes({
+          'POST /assignments': (request) => {
+            const body = request.body as { targetId: string };
+            if (body.targetId === SECOND && conflict) {
+              return fakeResponse(
+                409,
+                apiErrorBody('RESOURCE_CONFLICT', {
+                  message: 'The person has conflicting commitments for this time.',
+                  details: { conflicts: [{ message: 'Already coaching U10 Friday.' }] },
+                }),
+              );
+            }
+            return fakeResponse(201, {
+              assignment: assignmentRecord({ kind: 'coach', targetId: body.targetId }),
+              uncovered: null,
+              warnings: [
+                {
+                  code: 'safeguarding_missing',
+                  message: 'No background check is on file for this person.',
+                  qualificationKind: 'background_check',
+                },
+              ],
+            });
+          },
+        }),
+      });
+      render(app.at(`/staff?offering=${OFFERING}`));
+      const run = await screen.findByRole('group', { name: 'The sessions to staff' });
+      await waitFor(() =>
+        expect(run).toHaveTextContent('Junior skills: every upcoming session (3)'),
+      );
+      const picker = screen.getByLabelText('Person');
+      await waitFor(() =>
+        expect(
+          within(picker).getByRole('option', { name: 'Casey Lee (coach)' }),
+        ).toBeInTheDocument(),
+      );
+      expect(screen.queryByRole('status', { name: 'Background check' })).toBeNull();
+      await user.selectOptions(picker, CANDIDATE);
+      // said before anything is sent, for the last of the sessions
+      expect(await screen.findByRole('status', { name: 'Background check' })).toHaveTextContent(
+        'No background check on file',
+      );
+      expect(
+        app.fake.requests.find((r) => r.route === '/assignment-safeguarding')?.query,
+      ).toMatchObject({ personId: CANDIDATE, targetId: THIRD, offeringId: OFFERING });
+
+      await user.click(screen.getByRole('button', { name: 'Propose and offer for 3 sessions' }));
+      const result = await screen.findByRole('status', { name: 'What was assigned' });
+      expect(result).toHaveTextContent('2 sessions assigned. 1 was not:');
+      const refused = within(result).getByRole('list', { name: 'Sessions that were not assigned' });
+      expect(refused).toHaveTextContent('Session 4');
+      expect(refused).toHaveTextContent('Already coaching U10 Friday.');
+      expect(result).toHaveTextContent('No background check is on file for this person.');
+      const posts = () =>
+        app.fake.requests.filter((r) => r.route === '/assignments' && r.method === 'POST');
+      expect(posts().map((r) => (r.body as { targetId: string }).targetId)).toEqual([
+        SESSION_1,
+        SECOND,
+        THIRD,
+      ]);
+      expect(posts()[0]?.body).toEqual({
+        personId: CANDIDATE,
+        kind: 'coach',
+        targetType: 'session',
+        targetId: SESSION_1,
+        offeringId: OFFERING,
+        role: 'coach',
+        engagement: 'regular',
+        offer: true,
+      });
+      expect(new Set(posts().map((r) => r.headers['idempotency-key'])).size).toBe(3);
+
+      conflict = false;
+      await user.click(screen.getByRole('button', { name: 'Propose and offer for 3 sessions' }));
+      await waitFor(() => expect(posts()).toHaveLength(4));
+      expect((posts()[3]?.body as { targetId: string }).targetId).toBe(SECOND);
+      expect(await screen.findByText('1 session assigned.')).toBeInTheDocument();
+    });
+
+    it('SPK-STAFF-002: a session added later is assigned alone; the ones this coach already had are counted, not listed as refused', async () => {
+      const user = userEvent.setup();
+      const app = createTestApp({
+        routes: coachRoutes({
+          'POST /assignments': (request) =>
+            (request.body as { targetId: string }).targetId === THIRD
+              ? fakeResponse(201, {
+                  assignment: assignmentRecord({ kind: 'coach', targetId: THIRD }),
+                  uncovered: null,
+                  warnings: [],
+                })
+              : fakeResponse(
+                  409,
+                  apiErrorBody('RESOURCE_CONFLICT', {
+                    message: 'The person already holds a live assignment for this slot.',
+                    details: { conflicts: [{ code: 'already_assigned_to_slot' }] },
+                  }),
+                ),
+        }),
+      });
+      render(app.at(`/staff?offering=${OFFERING}`));
+      const picker = await screen.findByLabelText('Person');
+      await waitFor(() =>
+        expect(
+          within(picker).getByRole('option', { name: 'Casey Lee (coach)' }),
+        ).toBeInTheDocument(),
+      );
+      await user.selectOptions(picker, CANDIDATE);
+      await user.click(
+        await screen.findByRole('button', { name: 'Propose and offer for 3 sessions' }),
+      );
+      const result = await screen.findByRole('status', { name: 'What was assigned' });
+      expect(result).toHaveTextContent('1 session assigned. 2 already had this person.');
+      expect(
+        within(result).queryByRole('list', { name: 'Sessions that were not assigned' }),
+      ).toBeNull();
+    });
+
+    it('says that the organization refuses an unchecked coach, and says nothing when the check is in order', async () => {
+      const user = userEvent.setup();
+      let status = 'expired';
+      const app = createTestApp({
+        routes: coachRoutes({
+          'GET /assignment-safeguarding': () =>
+            fakeResponse(200, {
+              required: true,
+              enforcement: 'block',
+              status,
+              validTo: null,
+              message: status === 'held' ? null : 'Not valid on the day of the session.',
+            }),
+        }),
+      });
+      const { unmount } = render(app.at(`/staff?offering=${OFFERING}`));
+      const pick = async () => {
+        const picker = await screen.findByLabelText('Person');
+        await waitFor(() =>
+          expect(
+            within(picker).getByRole('option', { name: 'Casey Lee (coach)' }),
+          ).toBeInTheDocument(),
+        );
+        await user.selectOptions(picker, CANDIDATE);
+      };
+      await pick();
+      expect(await screen.findByRole('status', { name: 'Background check' })).toHaveTextContent(
+        'this will be refused',
+      );
+      unmount();
+      status = 'held';
+      app.queryClient.clear();
+      const read = app.fake.requests.length;
+      render(app.at(`/staff?offering=${OFFERING}`));
+      await pick();
+      await waitFor(() =>
+        expect(
+          app.fake.requests.slice(read).some((r) => r.route === '/assignment-safeguarding'),
+        ).toBe(true),
+      );
+      expect(screen.queryByRole('status', { name: 'Background check' })).toBeNull();
+    });
+
+    it('marks a coach without a background check on the list of assignments', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /assignments': staffList(
+            [
+              assignmentRecord({
+                kind: 'coach',
+                role: 'coach',
+                safeguarding: { status: 'missing', validTo: null },
+              }),
+            ],
+            [],
+          ),
+        }),
+      });
+      render(app.at('/staff'));
+      const list = await screen.findByRole('list', { name: 'Assignments' });
+      expect(within(list).getByText('No background check on file')).toBeInTheDocument();
     });
   });
 
@@ -373,7 +617,7 @@ describe('SCR-S-33 AssignmentsScreen', () => {
       ).toBeInTheDocument(),
     );
     await user.selectOptions(picker, OFFICIAL);
-    await user.type(screen.getByLabelText('Role'), 'referee');
+    expect(screen.getByLabelText('Role')).toHaveValue('referee');
     await user.click(screen.getByRole('button', { name: 'Propose and offer' }));
     expect(await findErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/assignments' && r.method === 'POST');

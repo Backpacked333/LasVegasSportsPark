@@ -146,7 +146,7 @@ function MakeupCard({ makeup }: { makeup: MakeupEntitlement }) {
   return (
     <Card testID={`makeup-${makeup.id}`}>
       <StatusBadge {...makeupStatus(makeup, now)} />
-      <Field label="Why" value={`${MAKEUP_ORIGIN_LABELS[makeup.originKind]}. ${makeup.reason}`} />
+      <Field label="Why" value={MAKEUP_ORIGIN_LABELS[makeup.originKind]} />
       <Field label="Used" value={`${makeup.redeemedCount} of ${makeup.redemptionLimit}`} />
       <Field label="Expires" value={formatInstant(makeup.expiresAt)} />
       <Field

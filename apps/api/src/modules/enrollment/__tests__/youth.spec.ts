@@ -546,6 +546,56 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
       expect(manual.status, JSON.stringify(manual.body)).toBe(201);
     });
 
+    it('SPK-YOUTH-004: one missed session is made up once, also when two people give it at the same moment, and can be given again after it was revoked', async () => {
+      const mine = await child(t, [parent]);
+      const origin = await offering(t);
+      const lost = await session(origin, '2026-11-14T23:00:00Z');
+      await createEnrollmentFixture(t, {
+        offeringId: origin.offeringId,
+        participantPersonId: mine,
+        status: 'confirmed',
+      });
+      const give = () => issue({ participantPersonId: mine, originatingSessionId: lost });
+      const answers = await Promise.all([give(), give()]);
+      expect(answers.map((r) => r.status).sort()).toEqual([201, 409]);
+      const first = answers.find((r) => r.status === 201)!.body as { id: string; revision: number };
+      expect(answers.find((r) => r.status === 409)!.body).toMatchObject({
+        code: 'DUPLICATE_ENTITLEMENT',
+        details: { code: 'makeup_already_given', makeupEntitlementId: first.id },
+      });
+
+      // the family hears of it once, without the staff member's reason
+      await drain(t);
+      const inbox = await t.http.get('/v1/me/inbox').set(parent.header);
+      const told = (
+        inbox.body.items as Array<{ title: string; body: string; subject: { id: string } }>
+      ).filter((n) => n.subject?.id === first.id);
+      expect(told).toHaveLength(1);
+      expect(told[0]!.title).toBe('You have a makeup session');
+      expect(told[0]!.body).toContain('It replaces the');
+      expect(told[0]!.body).not.toContain('frost');
+
+      // nor reads it on the makeup itself; staff do (§4.14, the staff screen says so)
+      const one = `/v1/makeup-entitlements/${first.id}`;
+      const every = `/v1/makeup-entitlements?participantPersonId=${mine}`;
+      for (const path of [one, every]) {
+        const family = await t.http.get(path).set(parent.header);
+        expect(family.status, JSON.stringify(family.body)).toBe(200);
+        expect(JSON.stringify(family.body)).not.toContain('frost');
+        const desk = await t.http.get(path).set(frontDesk.header);
+        expect(JSON.stringify(desk.body)).toContain('Pitch closed for frost');
+      }
+
+      const revoked = await post(
+        t,
+        `/v1/makeup-entitlements/${first.id}/revoke`,
+        frontDesk.header,
+        { reason: 'Given by mistake', expectedRevision: first.revision },
+      );
+      expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
+      expect((await give()).status).toBe(201);
+    });
+
     it('two concurrent redemptions of a single-use makeup yield exactly one booking', async () => {
       expect(
         (await post(t, '/v1/makeup-entitlements', parent.header, { participantPersonId: kid }))
@@ -763,6 +813,9 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
 
     it('redeems only in eligible replacements, before expiry, and never for another household', async () => {
       const issued = await issue({
+        // a manual makeup: the missed session already has its own
+        originKind: 'manual',
+        originatingSessionId: undefined,
         expiresAt: new Date(t.clock.now().getTime() + 2 * DAY).toISOString(),
       });
       const id = issued.body.id as string;

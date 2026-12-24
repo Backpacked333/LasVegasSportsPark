@@ -90,6 +90,9 @@ details }] }` and writes nothing. A concurrent winner fails a reservation (exclu
   - §5.6 (K-11, IF-42): `createEvent`, `createEventSeries`, `moveEvent`, `cancelEvent` and
     `cancelEventSeries` assert `RECORD_AUTHORITY_PORT 'future_schedule'` for the facility inside
     the unit (ACCESS_DENIED `LEGACY_AUTHORITY`); `importEvent` never does.
+  - `createEvents` (SPK-CAT-002, SPK-SCHED-001): up to 60 published events at the caller's own dates
+    in the same spaces, all or nothing; every conflicting date is named and nothing is written
+    (`__tests__/event-scheduling-port.spec.ts`).
   - `importEvent` (SCH-04, IF-40): see "Import" below.
 - `AVAILABILITY_PORT` → `findAvailableSlots(resource, interval, duration, buffers)`.
 - `CLOSURE_PORT` → `previewImpact`, `createClosure`, `applyClosure`, `liftClosure`,

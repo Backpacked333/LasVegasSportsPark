@@ -77,7 +77,7 @@ export function TextField({
 }: BaseProps & {
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'date' | 'datetime-local' | 'number';
+  type?: 'text' | 'date' | 'time' | 'datetime-local' | 'number';
   inputMode?: 'numeric' | 'decimal' | 'text';
   /**
    * Enter runs this instead of submitting an enclosing form (for a search field inside a command

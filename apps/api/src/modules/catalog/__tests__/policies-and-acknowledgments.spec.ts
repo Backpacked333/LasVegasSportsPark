@@ -239,7 +239,31 @@ describe('policy versions and acknowledgments (§4.4 Policies, SPK-REG-002, SPK-
     });
   });
 
-  it('SPK-PAY-003: financial policy kinds are approved by the finance operator only', async () => {
+  it('§6.6: the general manager and the system administrator approve every policy kind, each recorded as the approver', async () => {
+    for (const role of ['general_manager', 'system_administrator'] as const) {
+      const { personId } = await createStaffMemberFixture(t, { roles: [role] });
+      const auth = await authHeaderForPerson(t, personId);
+      for (const kind of ['eligibility', 'cancellation'] as const) {
+        const draft = await createVersion(auth, {
+          kind,
+          key: `${kind}-by-${role.replace('_', '-')}`,
+        });
+        expect(draft.status).toBe(201);
+        const approved = await t.http
+          .post(`/v1/policy-versions/${draft.body.id}/approve`)
+          .set(auth)
+          .set('Idempotency-Key', key())
+          .send({});
+        expect(approved.status).toBe(200);
+        const approvals = await t.http
+          .get(`/v1/policy-versions/${draft.body.id}/approvals`)
+          .set(auth);
+        expect(approvals.body).toMatchObject([{ decision: 'approved', actorPersonId: personId }]);
+      }
+    }
+  });
+
+  it('SPK-PAY-003: financial policy kinds are not approved by program or league managers', async () => {
     const draft = await createVersion(finance, {
       kind: 'discount',
       key: 'sibling-rules',

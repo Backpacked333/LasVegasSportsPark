@@ -4,11 +4,13 @@ import {
   CopyOfferingBody,
   CreateOfferingBody,
   CreateOfferingSessionBody,
+  CreateOfferingSessionsBody,
   CreatePriceRuleBody,
   ListFacilitySessionsQuery,
   ListPublicOfferingsQuery,
   OfferingTransitionBody,
   UpdateOfferingBody,
+  UpdateOfferingSessionBody,
   z,
   type FacilitySession,
   type Offering,
@@ -203,6 +205,18 @@ export class OfferingsController {
     return this.sessions.create(principal, params.id, body, correlationId);
   }
 
+  /** SPK-CAT-002, SPK-SCHED-001: a program's dates at once, with their space, all or nothing. */
+  @Post('offerings/:id/sessions/batch')
+  @Idempotent()
+  addSessions(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(CreateOfferingSessionsBody) body: z.infer<typeof CreateOfferingSessionsBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<OfferingSession[]> {
+    return this.sessions.createMany(principal, params.id, body, correlationId);
+  }
+
   @Get('offerings/:id/sessions')
   @Public()
   @RateLimited('public_catalog')
@@ -211,6 +225,18 @@ export class OfferingsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
   ): Promise<OfferingSession[]> {
     return this.sessions.list(principal, params.id);
+  }
+
+  /** SPK-AT-009: a new time, name or space for a session that has not started. */
+  @Patch('sessions/:id')
+  @Idempotent()
+  updateSession(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(UpdateOfferingSessionBody) body: z.infer<typeof UpdateOfferingSessionBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<OfferingSession> {
+    return this.sessions.update(principal, params.id, body, correlationId);
   }
 
   @Post('sessions/:id/cancel')

@@ -61,7 +61,11 @@ export const AREA_READS: Readonly<
     ['/leagues/disputes', ['competition.read_dispute']],
     ['/leagues/discipline', ['competition.read_discipline']],
   ],
-  programs: [['/programs', ['catalog.read_catalog']]],
+  programs: [
+    ['/programs', ['catalog.read_catalog']],
+    ['/programs/policies', ['catalog.read_catalog']],
+    ['/programs/entitlements', ['catalog.read_catalog']],
+  ],
   teams: [
     ['/teams', ['competition.list_team_entries']],
     ['/teams/youth-groups', ['enrollment.read_capacity']],

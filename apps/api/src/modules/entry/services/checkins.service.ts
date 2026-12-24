@@ -455,7 +455,6 @@ export class CheckinsService {
     organizationId: string,
     activityType: 'session' | 'event',
     activityId: string,
-    schedulingEventId: string | null,
     source: string,
     correlationId: string | null,
   ): Promise<{ moved: number; withdrawn: number; keptForReview: number }> {
@@ -472,13 +471,7 @@ export class CheckinsService {
       .execute();
     const outcome = { moved: 0, withdrawn: 0, keptForReview: 0 };
     if (live.length === 0) return outcome;
-    const current = await this.currentTimes(
-      trx,
-      organizationId,
-      activityType,
-      activityId,
-      schedulingEventId ?? live[0]!.scheduling_event_id,
-    );
+    const current = await this.currentTimes(trx, organizationId, activityType, activityId);
     if (!current || current.canceled) return outcome;
     const system = systemPrincipal(organizationId, source);
     const now = this.clock.now();
@@ -587,13 +580,9 @@ export class CheckinsService {
     organizationId: string,
     activityType: 'session' | 'event',
     activityId: string,
-    schedulingEventId: string | null,
   ): Promise<CurrentActivityTimes | null> {
     if (activityType === 'session') {
-      if (!schedulingEventId) return null;
-      const session = (
-        await this.sessions.sessionsOfSchedulingEvents(trx, organizationId, [schedulingEventId])
-      ).find((s) => s.id === activityId);
+      const session = await this.sessions.sessionNow(trx, organizationId, activityId);
       if (!session) return null;
       return {
         start: new Date(session.scheduledStart),
@@ -720,7 +709,6 @@ export class CheckinsService {
       organizationId,
       resolved.detail.type,
       resolved.detail.id,
-      resolved.schedulingEventId,
     );
     const activity: ResolvedActivity =
       fresh && !fresh.canceled ? { ...resolved, start: fresh.start, end: fresh.end } : resolved;

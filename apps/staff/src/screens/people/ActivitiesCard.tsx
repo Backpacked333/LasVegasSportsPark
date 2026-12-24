@@ -4,7 +4,8 @@
  * started sessions from `GET /v1/participants/{personId}/activities` (observed attendance as
  * recorded, never inferred; a session under review says so). Roles that may read enrollments but
  * not attendance (the API refuses the combined read) still see the enrollments
- * (`GET /v1/enrollments`), without attendance.
+ * (`GET /v1/enrollments`), without attendance. Each opens its registration, where it is changed or
+ * a makeup is given.
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
@@ -95,7 +96,9 @@ function EnrollmentRow({ enrollment, children }: { enrollment: Enrollment; child
         }}
       />
       <div className="row-text">
-        <span className="row-title">{e.offering?.name ?? 'An offering'}</span>
+        <Link className="row-title" to={`/registrations/enrollments/${e.id}`}>
+          {e.offering?.name ?? 'An offering'}
+        </Link>
         {e.offering ? (
           <span className="caption">
             {OFFERING_KIND[e.offering.kind]} · {formatDate(e.offering.startsOn)} to{' '}

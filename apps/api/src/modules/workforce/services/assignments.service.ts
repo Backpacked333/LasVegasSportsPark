@@ -11,6 +11,8 @@ import {
   type AssignmentOutcome,
   type AssignmentStatus,
   type AssignmentTransitionBody,
+  type AssignmentWarning,
+  type ClosureImpact,
   type CreateAssignmentBody,
   type DeclineAssignmentBody,
   type DomainEvent,
@@ -73,6 +75,7 @@ import { AvailabilityService } from './availability.service';
 import { CommitmentChecker, lockPerson } from './commitment-checker';
 import { CoverageService, type UncoveredCause, type UncoveredNotice } from './coverage.service';
 import { QualificationsService } from './qualifications.service';
+import { SafeguardingService, type SafeguardedActivity } from './safeguarding.service';
 import { TargetResolver, type FacilityFacts, type ResolvedTarget } from './target-resolver';
 import { TemporaryAccessService } from './temporary-access.service';
 
@@ -108,6 +111,8 @@ export interface AssignabilityInput {
   organizationId: string;
   facility: FacilityFacts;
   personId: string;
+  /** What the work is, for the background check of a coach of children (SafeguardingService). */
+  activity: SafeguardedActivity;
   requirement: RequirementRow | undefined;
   scheduledStart: Date;
   scheduledEnd: Date;
@@ -117,6 +122,13 @@ export interface AssignabilityInput {
   /** Declared unavailability blocks proposals and offers (staff acts); the assignee may still accept. */
   checkAvailability: boolean;
 }
+
+const activityOf = (row: AssignmentRow): SafeguardedActivity => ({
+  kind: row.kind,
+  targetType: row.target_type,
+  offeringId: row.offering_id,
+  schedulingEventId: row.scheduling_event_id,
+});
 
 export interface NewAssignmentInput {
   organizationId: string;
@@ -170,6 +182,7 @@ export class AssignmentsService {
     private readonly qualifications: QualificationsService,
     private readonly availability: AvailabilityService,
     private readonly access: TemporaryAccessService,
+    private readonly safeguarding: SafeguardingService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -218,7 +231,7 @@ export class AssignmentsService {
         });
       }
     }
-    const row = await this.uow.run(async ({ trx }) => {
+    const { row, warnings } = await this.uow.run(async ({ trx }) => {
       // WRK-02: the requirement's share lock comes first (the order a retirement takes too).
       const locked = await this.coverage.lockRequirementShared(
         trx,
@@ -259,7 +272,12 @@ export class AssignmentsService {
         correlationId,
       });
     });
-    return { assignment: toAssignment(row, this.clock.now()), operationId: null, uncovered: null };
+    return {
+      assignment: toAssignment(row, this.clock.now()),
+      operationId: null,
+      uncovered: null,
+      warnings,
+    };
   }
 
   async offer(
@@ -278,16 +296,17 @@ export class AssignmentsService {
     });
     await this.assertTargetScheduled(organizationId, existing);
     const facility = await this.targets.facility(this.db, organizationId, existing.facility_id);
-    const row = await this.uow.run(async ({ trx }) => {
+    const { row, warnings } = await this.uow.run(async ({ trx }) => {
       await this.lockRequirementOf(trx, existing);
       const current = await this.lock(trx, organizationId, id);
       assertExpectedRevision(body.expectedRevision, current.revision);
       const next = AssignmentMachine.next(current.status, 'offer');
       this.assertNotEnded(current);
-      await this.assertAssignable(trx, {
+      const warnings = await this.assertAssignable(trx, {
         organizationId,
         facility,
         personId: current.person_id,
+        activity: activityOf(current),
         requirement: await this.coverage.requirementFor(
           trx,
           organizationId,
@@ -302,14 +321,21 @@ export class AssignmentsService {
         ignoreAssignmentIds: [current.id],
         checkAvailability: true,
       });
-      return this.transition(trx, principal, current, next, {
+      const row = await this.transition(trx, principal, current, next, {
         set: { offered_at: this.clock.now() },
         action: 'workforce.assignment_offered',
         reason: body.reason ?? null,
         correlationId,
+        ...(warnings.length > 0 ? { details: { warnings: warnings.map((w) => w.code) } } : {}),
       });
+      return { row, warnings };
     });
-    return { assignment: toAssignment(row, this.clock.now()), operationId: null, uncovered: null };
+    return {
+      assignment: toAssignment(row, this.clock.now()),
+      operationId: null,
+      uncovered: null,
+      warnings,
+    };
   }
 
   async accept(
@@ -342,6 +368,7 @@ export class AssignmentsService {
         organizationId,
         facility,
         personId: current.person_id,
+        activity: activityOf(current),
         requirement: await this.coverage.requirementFor(
           trx,
           organizationId,
@@ -392,6 +419,7 @@ export class AssignmentsService {
       assignment: toAssignment(final ?? row, this.clock.now()),
       operationId,
       uncovered: null,
+      warnings: [],
     };
   }
 
@@ -439,7 +467,12 @@ export class AssignmentsService {
       );
       return { row: updated, uncovered: notice };
     });
-    return { assignment: toAssignment(row, this.clock.now()), operationId: null, uncovered };
+    return {
+      assignment: toAssignment(row, this.clock.now()),
+      warnings: [],
+      operationId: null,
+      uncovered,
+    };
   }
 
   async withdraw(
@@ -493,6 +526,7 @@ export class AssignmentsService {
       assignment: toAssignment(final ?? result.row, this.clock.now()),
       operationId: result.operationId,
       uncovered: result.uncovered,
+      warnings: [],
     };
   }
 
@@ -528,7 +562,12 @@ export class AssignmentsService {
         correlationId,
       });
     });
-    return { assignment: toAssignment(row, this.clock.now()), operationId: null, uncovered: null };
+    return {
+      assignment: toAssignment(row, this.clock.now()),
+      operationId: null,
+      uncovered: null,
+      warnings: [],
+    };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -593,6 +632,7 @@ export class AssignmentsService {
       items.push({
         ...toAssignment(row, now),
         availableActions: await this.availableActions(principal, row, now, decisions),
+        safeguarding: selfOnly ? null : await this.safeguardingOf(row),
       });
     }
     return {
@@ -606,6 +646,19 @@ export class AssignmentsService {
             })
           : null,
     };
+  }
+
+  /** The background check of a live coach of children, for the staff list (SPK-STAFF-001). */
+  private async safeguardingOf(row: AssignmentRow): Promise<StaffAssignment['safeguarding']> {
+    if (!LIVE_STATUSES.includes(row.status)) return null;
+    const held = await this.safeguarding.statusOf(
+      this.db,
+      row.organization_id,
+      row.person_id,
+      activityOf(row),
+      new Date(row.scheduled_start),
+    );
+    return held ? { status: held.status, validTo: held.validTo } : null;
   }
 
   /**
@@ -698,7 +751,7 @@ export class AssignmentsService {
    * either reads the revocation (and is refused) or commits before the revocation looks for the
    * accepted assignments it must raise `workforce.unqualified_assignment` for.
    */
-  async assertAssignable(trx: Trx, input: AssignabilityInput): Promise<void> {
+  async assertAssignable(trx: Trx, input: AssignabilityInput): Promise<AssignmentWarning[]> {
     await lockPerson(trx, input.organizationId, input.personId);
     const person = await this.people.findPerson(input.organizationId, input.personId, trx);
     if (!person || person.status !== 'active') {
@@ -724,6 +777,13 @@ export class AssignmentsService {
         });
       }
     }
+    const warnings = await this.safeguarding.warningsFor(
+      trx,
+      input.organizationId,
+      input.personId,
+      input.activity,
+      input.scheduledStart,
+    );
     const conflicts: Array<Record<string, unknown>> = [];
     if (input.checkAvailability) {
       const windows = await this.availability.overlapping(
@@ -760,10 +820,14 @@ export class AssignmentsService {
         conflictingEventIds: [...new Set(commitments.flatMap((c) => c.conflictingEventIds))].sort(),
       });
     }
+    return warnings;
   }
 
   /** Inserts a proposed (or offered) assignment after the assignability checks. */
-  async insertAssignment(trx: Trx, input: NewAssignmentInput): Promise<AssignmentRow> {
+  async insertAssignment(
+    trx: Trx,
+    input: NewAssignmentInput,
+  ): Promise<{ row: AssignmentRow; warnings: AssignmentWarning[] }> {
     const facility = await this.targets.facility(
       trx,
       input.organizationId,
@@ -779,10 +843,16 @@ export class AssignmentsService {
     );
     if (locked?.retired_at) throw requirementRetired(input.role);
     const requirement = locked;
-    await this.assertAssignable(trx, {
+    const warnings = await this.assertAssignable(trx, {
       organizationId: input.organizationId,
       facility,
       personId: input.personId,
+      activity: {
+        kind: input.kind,
+        targetType: input.target.targetType,
+        offeringId: input.target.offeringId,
+        schedulingEventId: input.target.schedulingEventId,
+      },
       requirement,
       scheduledStart: input.target.scheduledStart,
       scheduledEnd: input.target.scheduledEnd,
@@ -873,11 +943,12 @@ export class AssignmentsService {
         input.turnaroundMinutes < input.policyTurnaroundMinutes
           ? { policyTurnaroundMinutes: input.policyTurnaroundMinutes, turnaroundOverride: true }
           : {}),
+        ...(warnings.length > 0 ? { warnings: warnings.map((w) => w.code) } : {}),
       },
     });
     const row = (await this.load(trx, input.organizationId, id)) as AssignmentRow;
     await this.notify(trx, row, null, input.reason, input.correlationId, input.operationId ?? null);
-    return row;
+    return { row, warnings };
   }
 
   /**
@@ -1065,21 +1136,57 @@ export class AssignmentsService {
     const p = event.payload;
     const rows = await this.liveFor(ctx.trx, event.organizationId, 'session', p.sessionId);
     if (rows.length === 0) return;
-    const current = await this.targets.currentSession(
-      ctx.trx,
-      event.organizationId,
-      p.schedulingEventId,
-      p.sessionId,
-    );
+    const current = await this.targets.currentSession(ctx.trx, event.organizationId, p.sessionId);
     if (!current || current.status !== 'scheduled') return;
     await this.retime(
       ctx.trx,
       rows,
       new Date(current.scheduledStart),
       new Date(current.scheduledEnd),
-      p.schedulingEventId,
+      current.schedulingEventId,
       event,
     );
+  }
+
+  /**
+   * SPK-SCHED-009: the live assignments on scheduling events, for the closure impact. A session's
+   * assignment is found through the session as it is now as well: a session can get its space after
+   * its coach, and the event id the assignment copied is then still empty.
+   */
+  async liveOnEvents(
+    db: Db | Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<NonNullable<ClosureImpact['staff']>> {
+    if (eventIds.length === 0) return [];
+    const eventOfSession = await this.targets.eventsOfSessions(db, organizationId, eventIds);
+    const sessionIds = [...eventOfSession.keys()];
+    const rows = await db
+      .selectFrom('assignments')
+      .select(['id', 'person_id', 'scheduling_event_id', 'target_type', 'target_id'])
+      .select(['kind', 'role', 'status'])
+      .where('organization_id', '=', organizationId)
+      .where((eb) =>
+        eb.or([
+          eb('scheduling_event_id', 'in', [...eventIds]),
+          ...(sessionIds.length > 0
+            ? [eb.and([eb('target_type', '=', 'session'), eb('target_id', 'in', sessionIds)])]
+            : []),
+        ]),
+      )
+      .where('status', 'in', [...LIVE_STATUSES])
+      .orderBy('id')
+      .execute();
+    return rows.map((r) => ({
+      assignmentId: r.id,
+      personId: r.person_id,
+      eventId: (r.target_type === 'session'
+        ? (eventOfSession.get(r.target_id) ?? r.scheduling_event_id)
+        : r.scheduling_event_id) as string,
+      kind: r.kind,
+      role: r.role,
+      status: r.status,
+    }));
   }
 
   private async liveFor(

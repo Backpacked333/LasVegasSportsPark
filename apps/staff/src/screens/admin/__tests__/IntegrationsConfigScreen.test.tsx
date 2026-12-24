@@ -18,7 +18,7 @@ import {
   policyVersion,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { findErrorCode } from '../../../testing/error-code';
 
 function app(routes: Record<string, FakeHandler> = {}) {
@@ -200,7 +200,57 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(settings).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('SPK-SCHED-008: reads the settings with revisions, checks each time zone, stays read-only', async () => {
+  it('§4.3 / §4.9: the system administrator corrects a facility name and address with its revision and a reason; other roles see no form', async () => {
+    const user = userEvent.setup();
+    let saved = adminSettings([
+      { name: 'Main park', address: { line1: '1 Park Way', line2: 'Example City, NV 89000' } },
+    ]);
+    const routes = {
+      'GET /admin/settings': () => fakeResponse(200, saved),
+      'GET /me/permissions': mePermissions({ actions: ['core.manage_facility'] }),
+      'PATCH /facilities/{id}': () => {
+        saved = adminSettings([
+          { name: 'Main park', address: { line1: '2 Park Way' }, revision: 8 },
+        ]);
+        return fakeResponse(200, saved.facilities[0]);
+      },
+    };
+    const admin = app(routes);
+    const { unmount } = render(admin.at('/admin/integrations'));
+    const list = await screen.findByRole('list', { name: 'Facility settings' });
+    expect(list).toHaveTextContent('Address: 1 Park Way, Example City, NV 89000');
+    await user.click(
+      await within(list).findByRole('button', { name: 'Change the name or address of Main park' }),
+    );
+    const form = within(list).getByRole('form', { name: 'Name and address of Main park' });
+    const save = within(form).getByRole('button', { name: 'Save' });
+    await user.type(within(form).getByLabelText(/^Reason/), 'Moved next door');
+    // nothing changed yet
+    expect(save).toBeDisabled();
+    await user.clear(within(form).getByLabelText(/^Street/));
+    await user.type(within(form).getByLabelText(/^Street/), '2 Park Way');
+    await user.clear(within(form).getByLabelText(/^City/));
+    await user.click(save);
+    expect(await within(list).findByText(/Address: 2 Park Way/)).toBeInTheDocument();
+    const sent = admin.fake.requests.find((r) => r.method === 'PATCH');
+    expect(sent?.body).toEqual({
+      name: 'Main park',
+      addressLines: ['2 Park Way'],
+      expectedRevision: expect.any(Number),
+      reason: 'Moved next door',
+    });
+    unmount();
+
+    render(
+      app({ ...routes, 'GET /me/permissions': mePermissions({ actions: [] }) }).at(
+        '/admin/integrations',
+      ),
+    );
+    expect(await screen.findByText(/Address: 2 Park Way/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Change the name or address/ })).toBeNull();
+  });
+
+  it('SPK-SCHED-008: reads the settings with revisions, checks each time zone, which cannot be changed', async () => {
     render(
       app({
         'GET /admin/settings': ok(
@@ -224,19 +274,14 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(first!).getByText(/Local date 2026-10-24/)).toBeInTheDocument();
     expect(within(first!).getByText('checkInOpensMinutesBefore')).toBeInTheDocument();
     expect(
-      within(first!).getByText(/address not set \(waiting on a decision\)/),
+      within(first!).getByText(/Address: not set, so directions search for the name/),
     ).toBeInTheDocument();
     expect(within(second!).getByText('not a recognised IANA time zone')).toBeInTheDocument();
     expect(within(second!).getByText(/revision 4/)).toBeInTheDocument();
     expect(
       within(second!).getByText(/Facility-local times cannot be shown until the time zone/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', {
-        name: 'Editing organization and facility settings: not available yet',
-      }),
-    ).toHaveTextContent('waiting on the provider decision');
-    // Walkthrough issue 7 (adapted): the decision in words; no code in the text.
+    expect(settings).toHaveTextContent('time zone cannot be changed here');
   });
 
   it('shows settings the API refuses as not available to the viewer', async () => {

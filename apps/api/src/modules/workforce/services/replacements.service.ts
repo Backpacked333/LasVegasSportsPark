@@ -45,6 +45,7 @@ import { AvailabilityService } from './availability.service';
 import { CommitmentChecker } from './commitment-checker';
 import { CoverageService } from './coverage.service';
 import { QualificationsService } from './qualifications.service';
+import { SafeguardingService } from './safeguarding.service';
 import { TargetResolver, type ResolvedTarget } from './target-resolver';
 import { TemporaryAccessService } from './temporary-access.service';
 
@@ -74,6 +75,7 @@ export class ReplacementsService {
     private readonly checker: CommitmentChecker,
     private readonly targets: TargetResolver,
     private readonly access: TemporaryAccessService,
+    private readonly safeguarding: SafeguardingService,
   ) {}
 
   async candidates(principal: Principal, assignmentId: string): Promise<ReplacementList> {
@@ -279,7 +281,16 @@ export class ReplacementsService {
     const start = target.scheduledStart;
     const end = target.scheduledEnd;
     const required = requirement?.required_qualifications ?? [];
-    const profile = this.policy.candidateProfile ?? { gradeKind: null, safeguardingKind: null };
+    const configured = this.policy.candidateProfile ?? { gradeKind: null, safeguardingKind: null };
+    // A coach of children is always described by their background check, configured or not.
+    const asked = await this.safeguarding.askedOf(trx, organizationId, {
+      ...target,
+      kind: input.kind,
+    });
+    const profile = {
+      ...configured,
+      safeguardingKind: configured.safeguardingKind ?? asked?.kind ?? null,
+    };
     const candidates: Array<ReplacementCandidate & { positives: number }> = [];
     const unit = input.scope === 'slot' ? 'slot' : 'role';
     for (const personId of [...input.pool].sort()) {
@@ -482,7 +493,8 @@ export class ReplacementsService {
                 }
               : {
                   code: `safeguarding_${held.status}`,
-                  severity: 'warning',
+                  // An organization that refuses unchecked coaches would refuse this offer.
+                  severity: asked?.enforcement === 'block' ? 'blocking' : 'warning',
                   message:
                     held.status === 'missing'
                       ? 'No safeguarding certification on record.'
@@ -590,7 +602,7 @@ export class ReplacementsService {
       } else if (original.status !== 'declined' && original.status !== 'withdrawn') {
         throw errors.invalidTransition('Assignment', original.status, 'replace');
       }
-      const replacement = await this.assignments.insertAssignment(trx, {
+      const { row: replacement } = await this.assignments.insertAssignment(trx, {
         organizationId,
         principal,
         target,

@@ -1311,8 +1311,8 @@ export type PublicationProblem = z.infer<typeof PublicationProblemSchema>;
 /**
  * CAT-01 (SPK-CAT-004): the dry run of publication. `problems` are what publish would report
  * (configuration, plus `capability_disabled` when the organization has not enabled the kind);
- * `publishable` is also false when the offering's state does not allow publication. Nothing is
- * written.
+ * `publishable` is also false when the offering's state does not allow publication. `warnings` do
+ * not stop publication: upcoming sessions that hold no space (SPK-CAT-002). Nothing is written.
  */
 export const PublicationCheckSchema = z
   .object({
@@ -1321,6 +1321,7 @@ export const PublicationCheckSchema = z
     revision: Revision,
     publishable: z.boolean(),
     problems: z.array(PublicationProblemSchema),
+    warnings: z.array(PublicationProblemSchema),
   })
   .openapi('PublicationCheck');
 export type PublicationCheck = z.infer<typeof PublicationCheckSchema>;
@@ -1382,12 +1383,20 @@ export const OfferingSessionSchema = z
   .openapi('OfferingSession');
 export type OfferingSession = z.infer<typeof OfferingSessionSchema>;
 
+/** Spaces of the offering's facility a session books through scheduling. */
+const SessionSpaces = z.array(z.uuid()).min(1).max(20);
+
 export const CreateOfferingSessionBody = withCommandMeta({
   sequence: z.number().int().min(1).optional(),
   title: Name.optional(),
   scheduledStart: Instant,
   scheduledEnd: Instant,
   schedulingEventId: z.uuid().optional(),
+  /**
+   * Books these spaces of the offering's facility for the session, in the same command
+   * (SPK-CAT-002, SPK-SCHED-001): RESOURCE_CONFLICT names what holds them and nothing is written.
+   */
+  resourceIds: SessionSpaces.optional(),
   capacityOverride: CapacityUnitsSchema.optional(),
   /**
    * Where this session takes place when it is more specific than the offering (one pitch of the
@@ -1402,8 +1411,59 @@ export const CreateOfferingSessionBody = withCommandMeta({
     message: 'scheduledStart must be before scheduledEnd',
     path: ['scheduledEnd'],
   })
+  .refine((v) => v.resourceIds === undefined || v.schedulingEventId === undefined, {
+    message: 'give the spaces to book or an existing scheduling event, not both',
+    path: ['resourceIds'],
+  })
   .openapi('CreateOfferingSessionRequest');
 export type CreateOfferingSessionInput = z.infer<typeof CreateOfferingSessionBody>;
+
+/** The most sessions one command adds: a season of three a week, or a summer of daily camps. */
+export const OFFERING_SESSIONS_MAX_BATCH = 60;
+
+/**
+ * SPK-CAT-002: a program's dates in one command, all or nothing. The dates are explicit instants,
+ * so a weekly plan is worked out (and single dates removed) before it is sent, in the facility's
+ * time zone across a clock change (SPK-SCHED-008).
+ */
+export const CreateOfferingSessionsBody = withCommandMeta({
+  sessions: z
+    .array(
+      z
+        .object({ title: Name.optional(), scheduledStart: Instant, scheduledEnd: Instant })
+        .refine((v) => new Date(v.scheduledStart) < new Date(v.scheduledEnd), {
+          message: 'scheduledStart must be before scheduledEnd',
+          path: ['scheduledEnd'],
+        }),
+    )
+    .min(1)
+    .max(OFFERING_SESSIONS_MAX_BATCH),
+  /** The spaces every one of them books; absent: the sessions hold no space. */
+  resourceIds: SessionSpaces.optional(),
+}).openapi('CreateOfferingSessionsRequest');
+export type CreateOfferingSessionsInput = z.infer<typeof CreateOfferingSessionsBody>;
+
+/**
+ * SPK-CAT-002, SPK-AT-009: change a scheduled session that has not started. Its booked space moves
+ * with it; `resourceIds` books a space for a session that has none, or moves it to another one.
+ */
+export const UpdateOfferingSessionBody = withCommandMeta({
+  title: Name.nullable().optional(),
+  scheduledStart: Instant.optional(),
+  scheduledEnd: Instant.optional(),
+  resourceIds: SessionSpaces.optional(),
+})
+  .extend({ expectedRevision: Revision })
+  .refine(
+    (v) =>
+      v.title !== undefined ||
+      v.scheduledStart !== undefined ||
+      v.scheduledEnd !== undefined ||
+      v.resourceIds !== undefined,
+    { message: 'nothing to change' },
+  )
+  .openapi('UpdateOfferingSessionRequest');
+export type UpdateOfferingSessionInput = z.infer<typeof UpdateOfferingSessionBody>;
 
 export const CancelOfferingSessionBody = withCommandMeta({})
   .extend({ reason: Reason })
@@ -1962,6 +2022,13 @@ command(
   CreateOfferingSessionBody,
   OfferingSessionSchema,
 );
+command(
+  'post',
+  '/offerings/{id}/sessions/batch',
+  'Add several sessions of an offering at once, optionally booking the same space for each (SPK-CAT-002, SPK-SCHED-001): all or nothing, every conflict named',
+  CreateOfferingSessionsBody,
+  z.array(OfferingSessionSchema),
+);
 query(
   '/offerings/{id}/sessions',
   'List the sessions of an offering; readers who are not catalog staff get the child-safe view (no cancel reason, scheduling event id or capacity staffing internals, §4.14)',
@@ -1976,6 +2043,14 @@ query(
   'List the sessions at a facility overlapping a window of at most 31 days, with the facility time zone (staff; SPK-SCHED-008)',
   ListFacilitySessionsQuery,
   pageSchema(FacilitySessionSchema),
+);
+command(
+  'patch',
+  '/sessions/{id}',
+  'Change the name, time or space of a session that has not started (SPK-CAT-002, SPK-AT-009): its booked space moves with it and the families are told of a new time',
+  UpdateOfferingSessionBody,
+  OfferingSessionSchema,
+  200,
 );
 command(
   'post',

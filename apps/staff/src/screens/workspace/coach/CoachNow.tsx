@@ -90,6 +90,8 @@ function CoachNowSession({
   const notComing = views.filter((v) => v.child.notComing && v.view.state === 'unmarked').length;
   const phase = phaseText(item.activity.scheduledStart, item.activity.scheduledEnd, now);
   const loading = roster.attendance.isLoading;
+  // An empty list nobody could read is not "no children" (SPK-UX-007).
+  const noList = roster.unavailable && roster.children.length === 0;
   const shown = expanded ? views : views.slice(0, FIRST_TILES);
   const flagChild = flag ? roster.children.find((c) => c.personId === flag.personId) : undefined;
   return (
@@ -106,7 +108,7 @@ function CoachNowSession({
           {clockText(item.activity.scheduledStart, zone)}–
           {clockText(item.activity.scheduledEnd, zone)}
           {roster.location ? ` · ${roster.location}` : ''}
-          {loading ? '' : ` · ${roster.children.length} registered`}
+          {loading || noList ? '' : ` · ${roster.children.length} registered`}
         </span>
         <ul className="coach-counts" aria-label="Attendance so far">
           <li>
@@ -151,6 +153,12 @@ function CoachNowSession({
               </li>
             ))}
           </ul>
+        ) : noList ? (
+          <StateView
+            variant="unavailable"
+            title="The list is not available"
+            description="We could not read who is registered for this session. Ask the front desk for the list, and try again."
+          />
         ) : roster.children.length === 0 ? (
           <StateView
             variant="empty"

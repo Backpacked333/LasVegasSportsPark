@@ -43,6 +43,17 @@ const POLICY_AUTHORS: readonly StaffRole[] = [
   'general_manager',
   'system_administrator',
 ];
+/**
+ * Roles that approve and retire every policy kind besides the kind's own manager (§4.4, §6.6). A
+ * pilot has few people, so the general manager and the system administrator may approve any
+ * policy; each approval records who gave it (`approvals`, the audit trail). Proposed: an owner who
+ * wants participation rules approved by program and league managers only, and money rules by
+ * finance only, empties this list.
+ */
+export const EVERY_POLICY_APPROVERS: readonly StaffRole[] = [
+  'general_manager',
+  'system_administrator',
+];
 /** Staff who record assisted acknowledgments at the desk (SPK-REG-009); never as the signer. */
 const ACKNOWLEDGMENT_STAFF: readonly StaffRole[] = [
   'front_desk',
@@ -122,14 +133,14 @@ export const CatalogActions = defineActions({
     id: 'catalog.approve_participation_policy',
     description:
       'Approve or retire eligibility, waitlist, hold, approval, form and waiver policies',
-    staffRoles: ['program_manager', 'league_manager'],
+    staffRoles: ['program_manager', 'league_manager', ...EVERY_POLICY_APPROVERS],
     requirements: ['SPK-REG-002', '§4.4', '§6.6'],
   },
   approveFinancialPolicy: {
     id: 'catalog.approve_financial_policy',
     description:
       'Approve or retire cancellation, refund, discount, overpayment, installment, booking terms and tax or fee policies',
-    staffRoles: ['finance_operator'],
+    staffRoles: ['finance_operator', ...EVERY_POLICY_APPROVERS],
     requirements: ['SPK-PAY-003', 'SPK-COND-003', '§4.4', '§6.6'],
   },
   recordAcknowledgment: {

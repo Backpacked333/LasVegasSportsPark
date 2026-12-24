@@ -7,6 +7,11 @@ import {
   fixtureWaiverContent,
   requireWaiverFixture,
 } from '../../catalog';
+import {
+  addRosterMemberFixture,
+  createSeasonFixture,
+  createTeamEntryFixture,
+} from '../../competition/testing/competition-fixtures';
 import { createPersonFixture } from '../../identity';
 import { CompetitionFormsCheck } from '../services/competition-forms-check';
 import {
@@ -302,6 +307,59 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
     expect(
       await forms.requiredForms(t.organizationId, { ...context, personIds: [current] }),
     ).toEqual([]);
+  });
+
+  it("SPK-REG-011 / SPK-CAP-002: linking the season's registration offering later makes games count missing waivers, and the captain sees yes or no per player", async () => {
+    const policyKey = waiverKey();
+    const version = await waiver(policyKey);
+    const setup = await offeringRequiring(policyKey);
+    const captain = await adult(t);
+    const player = await adult(t);
+    const otherCaptain = await adult(t);
+    const { seasonId } = await createSeasonFixture(t);
+    const team = await createTeamEntryFixture(t, { seasonId, captainPersonId: captain.personId });
+    await createTeamEntryFixture(t, { seasonId, captainPersonId: otherCaptain.personId });
+    for (const personId of [captain.personId, player.personId]) {
+      await addRosterMemberFixture(t, { teamEntryId: team.teamEntryId, personId });
+    }
+    await createAcknowledgmentFixture(t, {
+      subjectPersonId: captain.personId,
+      policyVersionId: version,
+      signedByPersonId: captain.personId,
+    });
+    const signed = async (reader: Actor) => {
+      const res = await t.http.get(`/v1/team-entries/${team.teamEntryId}`).set(reader.header);
+      if (res.status !== 200) return res.status;
+      const roster = res.body.roster as Array<{ personId: string; waiversSigned: boolean | null }>;
+      return Object.fromEntries(roster.map((m) => [m.personId, m.waiversSigned]));
+    };
+    // no registration offering on the season: nothing is required, and nobody reads as signed
+    expect(await signed(captain)).toEqual({ [captain.personId]: null, [player.personId]: null });
+
+    const league = await staff(t, ['league_manager']);
+    const season = await t.http.get(`/v1/seasons/${seasonId}`).set(league.header).expect(200);
+    await t.http
+      .patch(`/v1/seasons/${seasonId}`)
+      .set(league.header)
+      .set('Idempotency-Key', key())
+      .send({ expectedRevision: season.body.revision, registrationOfferingRef: setup.offeringId })
+      .expect(200);
+
+    expect(await signed(captain)).toEqual({ [captain.personId]: true, [player.personId]: false });
+    // a teammate does not learn who has signed; another team's captain sees nothing at all
+    expect(await signed(player)).toEqual({ [captain.personId]: null, [player.personId]: null });
+    expect(await signed(otherCaptain)).toBe(404);
+    const findings = await forms.requiredForms(t.organizationId, {
+      fixtureId: newId(),
+      seasonId,
+      teamEntryIds: [team.teamEntryId],
+      personIds: [captain.personId, player.personId],
+      at: t.clock.now(),
+      registrationOfferingRef: setup.offeringId,
+    });
+    expect(findings.filter((f) => f.code === 'waiver_missing').map((f) => f.message)).toEqual([
+      '1 rostered participant(s) have not accepted "Liability waiver".',
+    ]);
   });
 
   it('SPK-REG-011 with liability waivers turned off: registration and roster readiness evaluate and show nothing new', async () => {

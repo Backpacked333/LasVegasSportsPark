@@ -133,6 +133,7 @@ export function member(
     removedAt: null,
     removalReason: null,
     eligibility: { status: 'eligible', blocking: 0, warnings: 0, codes: [] },
+    waiversSigned: null,
     ...overrides,
   };
 }

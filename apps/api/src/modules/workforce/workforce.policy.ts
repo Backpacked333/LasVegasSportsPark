@@ -48,7 +48,24 @@ export interface WorkforcePolicy {
    * operator records is pending DEC-011; the values are configuration, never defaults.
    */
   candidateProfile?: { gradeKind: string | null; safeguardingKind: string | null };
+  /**
+   * The background check of a coach of children (SPK-STAFF-001, SPK-YOUTH-002): the qualification
+   * kind that records it and whether its absence warns or refuses. Absent:
+   * {@link DEFAULT_SAFEGUARDING}.
+   */
+  safeguarding?: SafeguardingPolicy;
 }
+
+export interface SafeguardingPolicy {
+  kind: string;
+  enforcement: 'warn' | 'block';
+}
+
+/** Unconfigured, an unchecked coach is pointed out to staff and never silently accepted. */
+export const DEFAULT_SAFEGUARDING: SafeguardingPolicy = {
+  kind: 'background_check',
+  enforcement: 'warn',
+};
 
 export const WORKFORCE_POLICY = Symbol('WORKFORCE_POLICY');
 
@@ -85,6 +102,10 @@ export function workforcePolicyFromSettings(
     candidateProfile: {
       gradeKind: settings.OFFICIAL_GRADE_QUALIFICATION_KIND ?? null,
       safeguardingKind: settings.SAFEGUARDING_QUALIFICATION_KIND ?? null,
+    },
+    safeguarding: {
+      kind: settings.SAFEGUARDING_QUALIFICATION_KIND ?? DEFAULT_SAFEGUARDING.kind,
+      enforcement: settings.SAFEGUARDING_ENFORCEMENT ?? DEFAULT_SAFEGUARDING.enforcement,
     },
   };
 }

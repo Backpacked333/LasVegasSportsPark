@@ -671,6 +671,22 @@ export class EnrollmentModule implements OnModuleInit {
         runWithTransaction(ctx.trx, () => this.notices.sessionBookingCanceled(ctx.trx, event)),
       { failureOwner: 'program_manager' },
     );
+    // SPK-AT-009, SPK-COMMS-002: a session without a booked space has no scheduling change to tell
+    // its families of a new time. A cancellation is told by `enrollment.follow_session_canceled`.
+    this.registry.on<EventPayload<typeof CatalogEvents.sessionRetimed>>(
+      CatalogEvents.sessionRetimed.type,
+      'enrollment.notify_session_retimed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.sessionWithoutSpaceRetimed(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    // SPK-YOUTH-004: a makeup nobody hears about is never used.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.makeupIssued>>(
+      EnrollmentEvents.makeupIssued.type,
+      'enrollment.notify_makeup_issued',
+      (event, ctx) => runWithTransaction(ctx.trx, () => this.notices.makeupIssued(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
     this.registry.on<EventPayload<typeof EnrollmentEvents.applicationDecided>>(
       EnrollmentEvents.applicationDecided.type,
       'enrollment.notify_registration_outcome',

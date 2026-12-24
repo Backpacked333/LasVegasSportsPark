@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
+import { createOfferingFixture, createOfferingSessionFixture } from '../../catalog';
 import { at } from '../../scheduling';
+import { createAssignmentFixture } from '../testing/workforce-fixtures';
 import {
   competitionWorld,
+  drainOutbox,
   key,
   post,
   scheduleFixture,
@@ -103,5 +106,49 @@ describe('closure impact names the staff on the affected events (SPK-SCHED-009, 
     const preview = await impact('2027-02-11');
     expect(preview.staff).toEqual([]);
     expect(preview.summary.staff).toBe(0);
+  });
+
+  it('SPK-SCHED-009: the coach of a session that got its space after the assignment is on the affected staff', async () => {
+    const manager = await staffMember(t, ['program_manager']);
+    const coach = await staffMember(t, ['coach']);
+    const { offeringId } = await createOfferingFixture(t, {
+      responsibleManagerPersonId: manager.personId,
+    });
+    const start = new Date(at('2027-02-24', '18:00'));
+    const end = new Date(at('2027-02-24', '19:00'));
+    const sessionId = await createOfferingSessionFixture(t, {
+      offeringId,
+      scheduledStart: start,
+      scheduledEnd: end,
+    });
+    const assignmentId = await createAssignmentFixture(t, {
+      targetType: 'session',
+      targetId: sessionId,
+      offeringId,
+      personId: coach.personId,
+      kind: 'coach',
+      role: 'coach',
+      status: 'accepted',
+      scheduledStart: start,
+      scheduledEnd: end,
+    });
+    const booked = await t.http
+      .patch(`/v1/sessions/${sessionId}`)
+      .set(manager.header)
+      .set('Idempotency-Key', key())
+      .send({ expectedRevision: 1, resourceIds: [world.pitch.pitchId] });
+    expect(booked.status, JSON.stringify(booked.body)).toBe(200);
+    await drainOutbox(t);
+
+    expect((await impact('2027-02-24')).staff).toEqual([
+      {
+        assignmentId,
+        personId: coach.personId,
+        eventId: booked.body.schedulingEventId,
+        kind: 'coach',
+        role: 'coach',
+        status: 'accepted',
+      },
+    ]);
   });
 });
