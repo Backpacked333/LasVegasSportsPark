@@ -349,6 +349,24 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
     expect(await within(calls).findByText('Reminded 2 captains')).toBeInTheDocument();
   });
 
+  it('SPK-RESULT-001: a reminder that reached nobody is a warning, not a success', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...base,
+        'GET /seasons/{id}/results-awaiting': ok(awaiting(false, 0)),
+        'POST /fixtures/{id}/result-reminders': reminder(0, 0),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    await user.click(
+      await within(calls).findByRole('button', { name: 'Remind captains: Red v Blue' }),
+    );
+    const said = await within(calls).findByText('There was nobody to remind');
+    expect(said.closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
+  });
+
   it('accepts a submitted referee report inline with its revision', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
