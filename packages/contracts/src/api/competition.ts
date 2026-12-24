@@ -460,6 +460,17 @@ export const CreateRuleSetBody = withCommandMeta({
   .openapi('CreateRuleSetRequest');
 export type CreateRuleSetInput = z.infer<typeof CreateRuleSetBody>;
 
+/**
+ * The values a new rule set of a format may start from (SPK-COMP-002). They are not a rule set:
+ * nothing is stored or applied to a season until a league manager checks them and saves.
+ */
+export const RuleSetStartingValuesQuery = z.object({ format: SportFormatSchema });
+export type RuleSetStartingValuesQuery = z.infer<typeof RuleSetStartingValuesQuery>;
+export const RuleSetStartingValuesSchema = z
+  .object({ format: SportFormatSchema, content: RuleSetContentSchema })
+  .openapi('RuleSetStartingValues');
+export type RuleSetStartingValues = z.infer<typeof RuleSetStartingValuesSchema>;
+
 export const ListRuleSetsQuery = z.object({
   name: Name.optional(),
   format: SportFormatSchema.optional(),
@@ -1594,6 +1605,12 @@ command(
   RuleSetSchema,
 );
 query('/rule-sets', 'List rule sets', ListRuleSetsQuery, z.array(RuleSetSchema));
+query(
+  '/rule-sets/starting-values',
+  'Values a new rule set of this format may start from; nothing is stored (SPK-COMP-002)',
+  RuleSetStartingValuesQuery,
+  RuleSetStartingValuesSchema,
+);
 query('/rule-sets/{id}', 'Read a rule set version', null, RuleSetSchema);
 
 command('post', '/seasons', 'Create a season (SPK-COMP-001)', CreateSeasonBody, SeasonSchema);

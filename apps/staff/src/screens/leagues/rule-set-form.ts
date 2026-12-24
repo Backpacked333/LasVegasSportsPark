@@ -1,9 +1,10 @@
 /**
  * SCR-S-08 rule-set form model (SPK-COMP-002): every field the requirement lists, with the
- * sections that do not apply to the chosen format disabled and sent as null. No rule value is
- * preset (DEC-002 is pending): a new rule set starts empty, and a next version starts from the
- * version it supersedes. The API validates the content again (`RuleSetContentSchema` plus
- * `ruleSetFormatIssues`); its field messages are mapped back onto these paths.
+ * sections that do not apply to the chosen format disabled and sent as null. This file holds no
+ * rule value (DEC-002): a new rule set starts from the values the API serves for its format, a
+ * copy from the rule set it copies and a next version from the one it supersedes; `changedFrom`
+ * says what differs from that start. The API validates the content again (`RuleSetContentSchema`
+ * plus `ruleSetFormatIssues`); its field messages are mapped back onto these paths.
  */
 import type { Schema } from '@sportspark/api-client';
 
@@ -30,6 +31,8 @@ export type Leaf =
       label: string;
       hint?: string;
       options: readonly { value: string; label: string }[];
+      /** Empty means the rule set does not say; the rule is then left out. */
+      optional?: boolean;
     };
 
 export interface Section {
@@ -158,6 +161,18 @@ export const COMMON_SECTIONS: readonly Section[] = [
       { kind: 'bool', path: 'overtime.goldenGoal', label: 'Golden goal' },
       { kind: 'bool', path: 'shootout.enabled', label: 'Shootout' },
       { kind: 'int', path: 'shootout.kicks', label: 'Shootout kicks per team', min: 1 },
+      {
+        kind: 'enum',
+        path: 'tiebreak.playoff',
+        label: 'A drawn playoff game is decided by',
+        hint: 'Leave empty when the league plays no playoffs.',
+        optional: true,
+        options: [
+          { value: 'shootout', label: 'A shootout' },
+          { value: 'replay', label: 'A replay' },
+          { value: 'league_decision', label: 'The league manager' },
+        ],
+      },
     ],
   },
   {
@@ -258,6 +273,21 @@ export const COMMON_SECTIONS: readonly Section[] = [
         kind: 'bool',
         path: 'roster.coCaptainMayActAsCaptain',
         label: 'A co-captain may act as captain',
+      },
+      {
+        kind: 'int',
+        path: 'roster.jerseyNumbers.min',
+        label: 'Lowest jersey number',
+        hint: 'Leave both empty to allow any number.',
+        nullable: true,
+        min: 0,
+      },
+      {
+        kind: 'int',
+        path: 'roster.jerseyNumbers.max',
+        label: 'Highest jersey number',
+        nullable: true,
+        min: 0,
       },
     ],
   },
@@ -366,6 +396,72 @@ export function draftFromContent(content: RuleSetContent): RuleDraft {
   };
 }
 
+/** One answer that differs from what the form started from, in the words the form shows. */
+export interface RuleChange {
+  path: string;
+  label: string;
+  /** The value the form started from, as shown on the field. */
+  from: string;
+}
+
+const listed = (labels: readonly string[]): string => labels.join(', ') || 'none';
+
+/** What the form started from, in words: the text beside a changed answer. */
+function shownValue(leaf: Leaf, value: string | undefined): string {
+  if (!value) return 'empty';
+  if (leaf.kind === 'bool') return value === 'yes' ? 'Yes' : 'No';
+  if (leaf.kind === 'enum') return leaf.options.find((o) => o.value === value)?.label ?? value;
+  return value;
+}
+
+/**
+ * The answers that differ from the values the form started from (SPK-COMP-002), for the format's
+ * own questions only: an answer that does not apply is not saved, so it is not a change.
+ */
+export function changedFrom(
+  start: RuleDraft,
+  draft: RuleDraft,
+  format: SportFormat | '',
+): Map<string, RuleChange> {
+  const changes = new Map<string, RuleChange>();
+  const sections = [...COMMON_SECTIONS, ...FORMAT_SECTIONS.filter((s) => s.format === format)];
+  for (const leaf of sections.flatMap((s) => s.leaves)) {
+    if (leafDisabled(leaf, format, draft.values)) continue;
+    const from = start.values[leaf.path];
+    if ((from ?? '').trim() === (draft.values[leaf.path] ?? '').trim()) continue;
+    changes.set(leaf.path, { path: leaf.path, label: leaf.label, from: shownValue(leaf, from) });
+  }
+  const lists = [
+    ['tiebreakers', 'Tiebreakers', start.tiebreakers, draft.tiebreakers, TIEBREAKERS],
+    [
+      'resultApproval.submitRoles',
+      'Roles that submit results',
+      start.submitRoles,
+      draft.submitRoles,
+      STAFF_ROLES,
+    ],
+    [
+      'resultApproval.approveRoles',
+      'Roles that publish results',
+      start.approveRoles,
+      draft.approveRoles,
+      STAFF_ROLES,
+    ],
+  ] as const;
+  for (const [path, label, before, after, names] of lists) {
+    // The order of tiebreakers is the rule; the order roles were ticked in is not.
+    const key = (list: readonly string[]) =>
+      (path === 'tiebreakers' ? [...list] : [...list].sort()).join('|');
+    if (key(before) === key(after)) continue;
+    changes.set(path, {
+      path,
+      label,
+      from: listed(before.map((v) => names.find((n) => n.value === v)?.label ?? v)),
+    });
+  }
+  return changes;
+}
+
 /** Whether a leaf is disabled for the format and the answers given so far. */
 export function leafDisabled(leaf: Leaf, format: SportFormat | '', values: Record<string, string>) {
   switch (leaf.path) {
@@ -432,11 +528,19 @@ export function buildContent(format: SportFormat | '', draft: RuleDraft): BuildR
       } else if (leaf.kind === 'text') {
         if (!raw) errors[leaf.path] = 'Enter a value.';
         else set(out, leaf.path, raw);
-      } else {
-        if (!raw) errors[leaf.path] = 'Choose one.';
-        else set(out, leaf.path, raw);
-      }
+      } else if (raw) set(out, leaf.path, raw);
+      else if (!leaf.optional) errors[leaf.path] = 'Choose one.';
     }
+  }
+  // Jersey numbers are one range: both ends, or no range at all (CMP-13).
+  const roster = out.roster as {
+    jerseyNumbers?: { min: number | null; max: number | null } | null;
+  };
+  const jerseys = roster?.jerseyNumbers;
+  if (jerseys) {
+    if (jerseys.min === null && jerseys.max === null) delete roster.jerseyNumbers;
+    else if (jerseys.min === null) errors['roster.jerseyNumbers.min'] = 'Enter the lowest number.';
+    else if (jerseys.max === null) errors['roster.jerseyNumbers.max'] = 'Enter the highest number.';
   }
   // The eligibility reference date is a tagged union: the date exists only for a fixed date.
   const refRule = values['eligibilityReferenceDate.rule'];

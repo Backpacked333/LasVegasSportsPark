@@ -1,7 +1,8 @@
 /**
  * SCR-S-08 rule sets (SPK-COMP-002 every listed rule, irrelevant format fields disabled;
  * SPK-RESULT-003 versioned rule sets; SPK-UX-008 validation failure; SPK-UX-009 keyboard-operable
- * tiebreaker order). Nothing is preset (DEC-002 pending).
+ * tiebreaker order). A new rule set starts from the values the API serves, which the form says are
+ * to be checked; the client holds none (DEC-002).
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,9 +16,31 @@ import {
   ruleSet,
   ruleSetContent,
 } from '../../../features/competition/__tests__/fixtures';
-import { buildContent, contentFieldErrors, draftFromContent, emptyDraft } from '../rule-set-form';
+import {
+  buildContent,
+  changedFrom,
+  contentFieldErrors,
+  draftFromContent,
+  emptyDraft,
+} from '../rule-set-form';
 import { expectDecisions } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
+
+/** What `GET /rule-sets/starting-values?format=futsal` answers here (made-up values). */
+const futsalStart = () => ({
+  format: 'futsal',
+  content: ruleSetContent({
+    playersOnField: 5,
+    rosterMin: 5,
+    indoorBoarded: null,
+    futsal: {
+      accumulatedFoulsLimit: 5,
+      secondPenaltySpot: true,
+      kickIns: true,
+      timeoutsPerHalf: 1,
+    },
+  }),
+});
 
 describe('SCR-S-08 rule-set form model (SPK-COMP-002)', () => {
   it('round-trips a stored version into the next version unchanged', () => {
@@ -25,6 +48,41 @@ describe('SCR-S-08 rule-set form model (SPK-COMP-002)', () => {
     const built = buildContent('indoor_boarded', draftFromContent(content as never));
     expect(built.errors).toEqual({});
     expect(built.content).toEqual(content);
+  });
+
+  it('keeps how a drawn playoff game is decided and the jersey numbers of a stored version', () => {
+    const content = ruleSetContent({
+      shootout: { enabled: true, kicks: 5 },
+      tiebreak: { playoff: 'shootout' },
+      roster: { ...ruleSetContent().roster, jerseyNumbers: { min: 0, max: 99 } },
+    });
+    const draft = draftFromContent(content as never);
+    expect(buildContent('indoor_boarded', draft)).toEqual({ content, errors: {} });
+    draft.values['roster.jerseyNumbers.max'] = '';
+    expect(buildContent('indoor_boarded', draft).errors).toEqual({
+      'roster.jerseyNumbers.max': 'Enter the highest number.',
+    });
+  });
+
+  it('says which answers differ from the start, in the words of the form', () => {
+    const start = draftFromContent(ruleSetContent() as never);
+    const draft = {
+      ...start,
+      values: {
+        ...start.values,
+        protestDeadlineHours: '24',
+        drawsAllowed: 'no',
+        // Not asked for this format, so not a change.
+        'futsal.kickIns': 'yes',
+      },
+      submitRoles: [...start.submitRoles, 'league_manager' as const],
+    };
+    expect([...changedFrom(start, draft, 'indoor_boarded').values()]).toEqual([
+      { path: 'drawsAllowed', label: 'Draws allowed', from: 'Yes' },
+      { path: 'protestDeadlineHours', label: 'Protest deadline (hours)', from: '48' },
+      { path: 'resultApproval.submitRoles', label: 'Roles that submit results', from: 'Official' },
+    ]);
+    expect(changedFrom(start, start, 'indoor_boarded').size).toBe(0);
   });
 
   it('presets nothing: an empty draft lists every unanswered rule', () => {
@@ -76,14 +134,16 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
 
   it('disables the sections that do not apply to the chosen format', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: { 'GET /rule-sets': ok([]) } });
+    const app = createTestApp({
+      routes: { 'GET /rule-sets': ok([]), 'GET /rule-sets/starting-values': ok(futsalStart()) },
+    });
     render(app.at('/leagues/rule-sets'));
     await user.click(await screen.findByRole('button', { name: 'New rule set' }));
     const form = screen.getByRole('form', { name: 'New rule set' });
     // Before a format is chosen every rule is disabled.
     expect(within(form).getByRole('group', { name: 'Players and match length' })).toBeDisabled();
     await user.selectOptions(within(form).getByLabelText(/^Format \(required\)/), 'futsal');
-    expect(within(form).getByRole('group', { name: 'Futsal rules' })).toBeEnabled();
+    expect(await within(form).findByRole('group', { name: 'Futsal rules' })).toBeEnabled();
     expect(within(form).getByRole('group', { name: 'Outdoor soccer rules' })).toBeDisabled();
     expect(within(form).getByRole('group', { name: 'Boarded indoor soccer rules' })).toBeDisabled();
     expect(
@@ -93,18 +153,102 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
     ).toHaveLength(3);
   });
 
-  it('refuses to send an incomplete rule set and keeps the input', async () => {
+  it('SPK-COMP-002: a new rule set starts from the values served for its format, says they are to be checked, and stores only what is saved', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: { 'GET /rule-sets': ok([]) } });
+    const app = createTestApp({
+      routes: {
+        'GET /rule-sets': ok([ruleSet()]),
+        'GET /rule-sets/starting-values': ok(futsalStart()),
+        'POST /rule-sets': created(ruleSet({ name: 'Futsal open', format: 'futsal' })),
+      },
+    });
+    render(app.at('/leagues/rule-sets'));
+    await user.click(await screen.findByRole('button', { name: 'New rule set' }));
+    const form = screen.getByRole('form', { name: 'New rule set' });
+    expect(app.fake.requests.some((r) => r.route === '/rule-sets/starting-values')).toBe(false);
+    await user.selectOptions(within(form).getByLabelText(/^Format \(required\)/), 'futsal');
+    expect(await within(form).findByTestId('starting-values-note')).toHaveTextContent(
+      'Starting values for Futsal, not your league’s rules. Check every answer and change what differs. Nothing is saved or used until you create the rule set.',
+    );
+    expect(app.fake.requests.find((r) => r.route === '/rule-sets/starting-values')?.query).toEqual({
+      format: 'futsal',
+    });
+    const protest = within(form).getByLabelText(/^Protest deadline/);
+    expect(protest).toHaveValue('48');
+    expect(within(form).getByLabelText(/^Kick-ins/)).toHaveValue('yes');
+
+    // What was changed from the starting values stands at the field and before the button.
+    await user.clear(protest);
+    await user.type(protest, '24');
+    expect(protest).toHaveAccessibleDescription('Changed. Starting value: 48');
+    expect(
+      within(form).getByText('You changed 1 answer: Protest deadline (hours).'),
+    ).toBeInTheDocument();
+
+    // A name in use would add a version to that rule set: the form asks for another one.
+    const name = within(form).getByLabelText(/^Rule set name/);
+    await user.type(name, 'Indoor 6v6');
+    await user.click(within(form).getByRole('button', { name: 'Create rule set' }));
+    expect(name).toHaveAccessibleDescription(/A rule set with this name exists/);
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+
+    await user.clear(name);
+    await user.type(name, 'Futsal open');
+    await user.click(within(form).getByRole('button', { name: 'Create rule set' }));
+    expect(await within(form).findByText('Futsal open, version 1 saved')).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+      name: 'Futsal open',
+      format: 'futsal',
+      content: { ...futsalStart().content, protestDeadlineHours: 24 },
+    });
+  });
+
+  it('SPK-UX-008: when the starting values do not load, the form can be answered from empty; an incomplete one is not sent and keeps its input', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        'GET /rule-sets': ok([]),
+        'GET /rule-sets/starting-values': fail(503, 'INTERNAL_ERROR', 'retry'),
+      },
+    });
     render(app.at('/leagues/rule-sets'));
     await user.click(await screen.findByRole('button', { name: 'New rule set' }));
     const form = screen.getByRole('form', { name: 'New rule set' });
     await user.type(within(form).getByLabelText(/^Rule set name/), 'Futsal open');
     await user.selectOptions(within(form).getByLabelText(/^Format \(required\)/), 'futsal');
+    await user.click(await within(form).findByRole('button', { name: 'Start with empty answers' }));
+    expect(within(form).queryByTestId('starting-values-note')).toBeNull();
     await user.click(within(form).getByRole('button', { name: 'Create rule set' }));
     expect(within(form).getByText(/answers need attention/)).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Rule set name/)).toHaveValue('Futsal open');
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('SPK-COMP-002: a copy starts from an existing rule set, under its own name and as version 1', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        'GET /rule-sets': ok([ruleSet()]),
+        'POST /rule-sets': created(ruleSet({ name: 'Indoor 6v6 copy', id: ID.season })),
+      },
+    });
+    render(app.at('/leagues/rule-sets'));
+    await user.click(await screen.findByRole('button', { name: 'Copy Indoor 6v6, version 1' }));
+    const form = screen.getByRole('form', { name: 'Copy of Indoor 6v6' });
+    expect(within(form).getByLabelText(/^Rule set name/)).toHaveValue('Indoor 6v6 copy');
+    const win = within(form).getByLabelText(/^Points for a win/);
+    await user.clear(win);
+    await user.type(win, '2');
+    expect(win).toHaveAccessibleDescription('Changed. In Indoor 6v6: 3');
+    await user.click(within(form).getByRole('button', { name: 'Create rule set' }));
+    expect(await within(form).findByText('Indoor 6v6 copy, version 1 saved')).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+      name: 'Indoor 6v6 copy',
+      format: 'indoor_boarded',
+      content: ruleSetContent({
+        scoring: { win: 2, draw: 1, loss: 0, forfeitWin: 3, forfeitLoss: 0 },
+      }),
+    });
   });
 
   it('saves the next version prefilled from the version it supersedes', async () => {

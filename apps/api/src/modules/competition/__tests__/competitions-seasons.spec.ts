@@ -1,4 +1,5 @@
 import { proposedRuleSetContent } from '../competition.policy';
+import { CreateRuleSetBody } from '@sportspark/contracts';
 import { json, seedOrganization } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
@@ -192,6 +193,35 @@ describe('competitions, rule sets, seasons and divisions (SPK-COMP-001, SPK-COMP
       .set('Idempotency-Key', key())
       .send({ name: 'Nope', format: 'futsal', content });
     expect(denied.status).toBe(403);
+  });
+
+  it('SPK-COMP-002: the values a new rule set starts from are served per format, can be saved as they are, and store nothing', async () => {
+    const before = await t.db.selectFrom('rule_sets').select('id').execute();
+    for (const format of ['outdoor', 'indoor_boarded', 'futsal', 'small_sided_other'] as const) {
+      const values = await t.http
+        .get('/v1/rule-sets/starting-values')
+        .set(leagueManager.header)
+        .query({ format });
+      expect(values.status).toBe(200);
+      expect(values.body).toEqual({ format, content: proposedRuleSetContent(format) });
+      expect(
+        CreateRuleSetBody.safeParse({ name: 'As served', format, content: values.body.content })
+          .success,
+      ).toBe(true);
+    }
+    expect(await t.db.selectFrom('rule_sets').select('id').execute()).toHaveLength(before.length);
+
+    // Only someone who may save a rule set is offered them, and only for a format there is.
+    const denied = await t.http
+      .get('/v1/rule-sets/starting-values')
+      .set(frontDesk.header)
+      .query({ format: 'futsal' });
+    expect(denied.status).toBe(403);
+    const unknown = await t.http
+      .get('/v1/rule-sets/starting-values')
+      .set(leagueManager.header)
+      .query({ format: 'beach' });
+    expect(unknown.status).toBe(400);
   });
 
   it('SPK-COMP-001: a season adopts one rule-set version of its competition format and moves through its lifecycle with revision guards', async () => {

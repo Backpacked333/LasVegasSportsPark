@@ -4,11 +4,13 @@ import {
   CreateRuleSetBody,
   ListCompetitionsQuery,
   ListRuleSetsQuery,
+  RuleSetStartingValuesQuery,
   UpdateCompetitionBody,
   z,
   type Competition,
   type Principal,
   type RuleSet,
+  type RuleSetStartingValues,
 } from '@sportspark/contracts';
 import { CurrentPrincipal, Idempotent, ZodBody, ZodParams, ZodQuery } from '../../../kernel';
 import { CorrelationId } from '../competition.shared';
@@ -75,6 +77,15 @@ export class CompetitionsController {
     @ZodQuery(ListRuleSetsQuery) query: z.infer<typeof ListRuleSetsQuery>,
   ): Promise<RuleSet[]> {
     return this.competitions.listRuleSets(principal, query);
+  }
+
+  /** Values to start a new rule set from; saving is a separate `POST /rule-sets` (SPK-COMP-002). */
+  @Get('rule-sets/starting-values')
+  ruleSetStartingValues(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(RuleSetStartingValuesQuery) query: z.infer<typeof RuleSetStartingValuesQuery>,
+  ): Promise<RuleSetStartingValues> {
+    return this.competitions.ruleSetStartingValues(principal, query.format);
   }
 
   @Get('rule-sets/:id')
