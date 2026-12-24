@@ -2,6 +2,7 @@
  * Staff S 4b: approving a family's refund request (SPK-REG-010, SPK-PAY-008, SPK-PAY-009,
  * SPK-SUPPORT-002, §4.9 money never optimistic).
  */
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -578,6 +579,114 @@ describe('S 4b refund request', () => {
     await user.click(screen.getByRole('button', { name: 'Refund $104.40' }));
     expect(await screen.findByText(/Refund of \$104\.40 sent to the card/)).toBeVisible();
     expect(app.fake.requests.filter((r) => r.route === '/enrollments/{id}/cancel')).toHaveLength(1);
+  });
+
+  it.each([
+    { choice: /To the card/, button: 'Refund $104.40', route: '/cases/{id}/request-refund' },
+    { choice: /Family credit/, button: 'Credit $104.40', route: '/credits' },
+  ])(
+    '§4.9, SPK-PAY-008: when the answer to "$button" is lost, only "Try again" is offered and it finishes the request, so the money is never sent twice',
+    async ({ choice, button, route }) => {
+      const user = userEvent.setup();
+      const app = createTestApp({ routes: { ...routes(), ...followUp } });
+      const answer =
+        route === '/credits'
+          ? { id: 'c' }
+          : { case: request, action: { status: 'succeeded' as const } };
+      let lost = true;
+      app.fake.set(`POST ${route}`, () => {
+        if (!lost) return fakeResponse(201, answer);
+        lost = false;
+        return fakeResponse(500, apiErrorBody('INTERNAL_ERROR'));
+      });
+      render(app.at(`/finance/refund-requests/${CASE}`));
+      await user.click(await screen.findByRole('radio', { name: choice }));
+      await user.click(screen.getByRole('button', { name: button }));
+      const again = await screen.findByRole('button', { name: 'Try again' });
+      // A new amount, the other way of giving back or a second click would be a second payment.
+      expect(screen.getByRole('button', { name: button })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Change amount' })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: /Family credit/ })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: /To the card/ })).toBeDisabled();
+
+      await user.click(again);
+      expect(await screen.findByText(/The family (sees|gets)/)).toBeVisible();
+      const sent = app.fake.requests.filter((r) => r.route === route);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]?.headers['idempotency-key']).toBe(sent[0]?.headers['idempotency-key']);
+      expect(sent[1]?.body).toEqual(sent[0]?.body);
+      expect(app.fake.requests.map((r) => r.route)).toContain('/cases/{id}/transition');
+      expect(screen.getByRole('button', { name: button })).toBeDisabled();
+    },
+  );
+
+  it('§4.9, SPK-PAY-008: when the answer to a desk refund is lost, "Try again" finishes it for the payment it was sent for, although nothing is left to return on it', async () => {
+    const user = userEvent.setup();
+    const ORDER = '0192f1a0-0000-7000-8000-00000000fb01';
+    const TENDER = '0192f1a0-0000-7000-8000-00000000fb02';
+    const tender = (refundableMinor: number) => ({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: TENDER,
+            tenderKind: 'cash',
+            facilityId: FACILITY_A,
+            amountMinor: 10_440,
+            refundableMinor,
+            currency: 'USD',
+          },
+        ],
+        nextCursor: null,
+      },
+    });
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /me/permissions': mePermissions({
+          actions: ['finance.refund', 'finance.issue_credit', 'finance.read_tenders'],
+        }),
+        'GET /cases/{id}': {
+          status: 200,
+          body: { ...request, relatedRecords: [{ type: 'enrollment', id: ENROLLMENT }] },
+        },
+        'GET /enrollments/{id}': {
+          status: 200,
+          body: {
+            id: ENROLLMENT,
+            revision: 4,
+            payerPersonId: DANA,
+            status: 'confirmed',
+            orderRef: ORDER,
+          },
+        },
+        'GET /cash-tenders': tender(10_440),
+      },
+    });
+    let lost = true;
+    app.fake.set('POST /cash-tenders/{id}/refunds', () => {
+      if (!lost) return fakeResponse(201, { id: TENDER });
+      lost = false;
+      // It was recorded; only the answer did not arrive.
+      app.fake.set('GET /cash-tenders', tender(0));
+      return fakeResponse(500, apiErrorBody('INTERNAL_ERROR'));
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    await user.click(await screen.findByRole('button', { name: 'Give back $104.40' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    await waitFor(() =>
+      expect(app.fake.requests.filter((r) => r.route === '/cash-tenders')).toHaveLength(3),
+    );
+    expect(screen.getByRole('button', { name: 'Give back $104.40' })).toBeDisabled();
+    expect(screen.queryByText(/nothing to refund/)).toBeNull();
+
+    await user.click(again);
+    expect(await screen.findByText(/\$104\.40 recorded as given back in cash/)).toBeVisible();
+    const sent = app.fake.requests.filter((r) => r.route === '/cash-tenders/{id}/refunds');
+    expect(new Set(sent.map((r) => r.headers['idempotency-key'])).size).toBe(1);
+    expect(app.fake.requests.find((r) => r.route === '/cases/{id}/transition')?.body).toMatchObject(
+      { resolution: { summary: '$104.40 was given back in cash.' } },
+    );
   });
 
   it('SPK-PAY-009: a registration without a payer is offered no credit, instead of saying that one was issued', async () => {

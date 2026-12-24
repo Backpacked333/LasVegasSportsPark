@@ -38,7 +38,7 @@
  *   a role without them sees the request with "Ask a manager". Amounts over $200 need a manager
  *   (general manager or administrator): a proposed threshold, not an approved policy.
  */
-import type { ApiError, Schema } from '@sportspark/api-client';
+import { outcomeStillOpen, type ApiError, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { usePermissions } from '../../../api/permissions';
@@ -61,6 +61,14 @@ type CaseDetail = Schema<'CaseDetail'>;
 /** Proposed: refunds above this many minor units need a manager (not an approved policy). */
 export const MANAGER_REFUND_THRESHOLD_MINOR = 20_000;
 const MANAGER_ROLES = ['general_manager', 'system_administrator'];
+/** The place and its money: each needs the answer of the one before it. */
+const STEPS: readonly string[] = ['cancel', 'refund', 'return', 'credit'];
+type Answered = {
+  cancel?: unknown;
+  refund?: { action: { status: Schema<'CaseActionStatus'> } };
+  return?: unknown;
+  credit?: unknown;
+};
 /** Finance's open question about the money of a canceled place. */
 const CANCELLATION_FOLLOW_UP = 'enrollment.cancellation_consequence_pending';
 
@@ -165,7 +173,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       orderId !== null &&
       permissions.isPermitted('finance.read_tenders') === true,
   });
-  const desk =
+  const deskNow =
     [...(deskPayments.data?.items ?? [])]
       .filter((t) => (t.refundableMinor ?? 0) > 0)
       .sort((a, b) => (b.refundableMinor ?? 0) - (a.refundableMinor ?? 0))[0] ?? null;
@@ -207,6 +215,8 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
   const [offerNext, setOfferNext] = useState(true);
   const [done, setDone] = useState<string | null>(null);
   const [notReturned, setNotReturned] = useState<string | null>(null);
+  // The desk payment the money was sent back from: read again, a payment given back is not listed.
+  const [returnedFrom, setReturnedFrom] = useState<Schema<'CashTender'> | null>(null);
   const api = useApi();
   const commands = useKeyedCommands({
     invalidate: [
@@ -217,6 +227,15 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       ['api', '/exceptions'],
     ],
   });
+
+  // §4.9: a step whose answer was lost may have been done. Nothing else can be chosen or sent until
+  // "Try again" tells, because a changed request or a second click would be a second payment.
+  const open = STEPS.some((k) => outcomeStillOpen(commands.outcome(k).error));
+  const returning = commands.outcome('return');
+  const desk =
+    returnedFrom && (returning.status !== 'error' || outcomeStillOpen(returning.error))
+      ? returnedFrom
+      : deskNow;
 
   const consequence = preview.data?.financialConsequence;
   const currency = consequence?.currency ?? preview.data?.existing.price?.currency ?? 'USD';
@@ -302,7 +321,8 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     });
   };
 
-  const approve = async () => {
+  /** The steps in order; `answered` holds a step whose lost answer "Try again" has just brought. */
+  const approve = async (answered: Answered = {}) => {
     if (!preview.data || !enrollment.data || amount === null || amount <= 0) return;
     setNotReturned(null);
     // Whether the request holds the finished command that gave the money back.
@@ -310,7 +330,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     // Whether finance does not know yet if the card refund went through.
     let unconfirmed = false;
     // Canceled once: a second try after a refused refund goes straight to the money.
-    if (!canceledHere) {
+    if (!canceledHere && !answered.cancel) {
       const cancelled = await commands.run('cancel', 'post', '/enrollments/{id}/cancel', {
         path: { id: preview.data.enrollmentId },
         body: {
@@ -326,14 +346,16 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       if (!cancelled) return;
     }
     if (giveBack === 'refund' && paymentId) {
-      const refunded = await commands.run('refund', 'post', '/cases/{id}/request-refund', {
-        path: { id: request.id },
-        body: {
-          paymentAttemptId: paymentId,
-          amountMinor: amount,
-          reason: reason('Refund as the cancellation policy allows'),
-        },
-      });
+      const refunded =
+        answered.refund ??
+        (await commands.run('refund', 'post', '/cases/{id}/request-refund', {
+          path: { id: request.id },
+          body: {
+            paymentAttemptId: paymentId,
+            amountMinor: amount,
+            reason: reason('Refund as the cancellation policy allows'),
+          },
+        }));
       if (!refunded) return;
       if (refunded.action.status === 'failed') {
         // Finance answered: the refund was refused, and nothing was reserved or moved.
@@ -351,29 +373,34 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         );
       }
     } else if (giveBack === 'refund' && desk && handBack) {
-      const returned = await commands.run('return', 'post', '/cash-tenders/{id}/refunds', {
-        path: { id: desk.id },
-        body: {
-          amountMinor: amount,
-          from: 'payment',
-          facilityId: desk.facilityId,
-          evidence: { reference: slip.trim() || handBack.fallback },
-          settlesEnrollmentId: preview.data.enrollmentId,
-          reason: reason('Refund as the cancellation policy allows'),
-        },
-      });
+      setReturnedFrom(desk);
+      const returned =
+        answered.return ??
+        (await commands.run('return', 'post', '/cash-tenders/{id}/refunds', {
+          path: { id: desk.id },
+          body: {
+            amountMinor: amount,
+            from: 'payment',
+            facilityId: desk.facilityId,
+            evidence: { reference: slip.trim() || handBack.fallback },
+            settlesEnrollmentId: preview.data.enrollmentId,
+            reason: reason('Refund as the cancellation policy allows'),
+          },
+        }));
       if (!returned) return;
     } else if (giveBack === 'credit' && enrollment.data.payerPersonId) {
-      const credited = await commands.run('credit', 'post', '/credits', {
-        body: {
-          ownerPersonId: enrollment.data.payerPersonId,
-          amountMinor: amount,
-          currency,
-          permittedUses: ['registration', 'obligation'],
-          sourceKind: 'adjustment',
-          reason: reason('Credit for a canceled place'),
-        },
-      });
+      const credited =
+        answered.credit ??
+        (await commands.run('credit', 'post', '/credits', {
+          body: {
+            ownerPersonId: enrollment.data.payerPersonId,
+            amountMinor: amount,
+            currency,
+            permittedUses: ['registration', 'obligation'],
+            sourceKind: 'adjustment',
+            reason: reason('Credit for a canceled place'),
+          },
+        }));
       if (!credited) return;
       await settleFollowUp(
         preview.data.enrollmentId,
@@ -421,6 +448,16 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           }: call or email them.`,
     );
     onChanged();
+  };
+
+  /**
+   * "Try again": the same request with the same key (§4.9). For the place and its money the steps
+   * after it follow, as if the answer had come at once: left to a second click on "Refund", the
+   * money would be sent again under a new key.
+   */
+  const tryAgain = async (key: string) => {
+    const answer = await commands.resend(key);
+    if (answer !== undefined && STEPS.includes(key)) await approve({ [key]: answer });
   };
 
   const decline = async () => {
@@ -534,7 +571,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             role="radio"
             aria-checked={giveBack === 'refund'}
             onClick={() => setGiveBack('refund')}
-            disabled={busy || resolved}
+            disabled={busy || resolved || open}
           >
             {target.choice} · {amount !== null ? formatMoney(amount, currency) : '—'}
           </button>
@@ -543,7 +580,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             role="radio"
             aria-checked={giveBack === 'credit'}
             onClick={() => setGiveBack('credit')}
-            disabled={busy || resolved}
+            disabled={busy || resolved || open}
           >
             Family credit · {amount !== null ? formatMoney(amount, currency) : '—'}
           </button>
@@ -621,7 +658,14 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           </p>
         ) : null}
         {errors.map(({ key, error }) => (
-          <CommandError key={key} error={error} onRetry={() => void commands.resend(key)} />
+          <CommandError
+            key={key}
+            error={error}
+            // A step that was refused is sent again with the button below, as it is chosen then.
+            onRetry={
+              STEPS.includes(key) && !outcomeStillOpen(error) ? undefined : () => void tryAgain(key)
+            }
+          />
         ))}
       </div>
       <footer className="rr-foot">
@@ -642,7 +686,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               setChanging((v) => !v);
               if (!changing && worked !== null) setAmountText((worked / 100).toFixed(2));
             }}
-            disabled={busy || resolved || done !== null}
+            disabled={busy || resolved || open || done !== null}
           >
             {changing ? 'Use the worked-out amount' : 'Change amount'}
           </button>
@@ -663,7 +707,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               type="button"
               className="rr-button rr-secondary"
               onClick={() => setDeclining(true)}
-              disabled={busy || resolved || done !== null}
+              disabled={busy || resolved || open || done !== null}
             >
               Decline
             </button>
@@ -672,6 +716,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
               className="rr-button rr-primary"
               disabled={
                 busy ||
+                open ||
                 blockedReason !== null ||
                 noteMissing ||
                 Boolean(slipMissing) ||
