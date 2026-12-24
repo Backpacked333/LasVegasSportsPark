@@ -9,7 +9,7 @@
  *
  * It fails when a security header listed in apps/staff/vercel.json is missing or different on the
  * page, a deep link or a script; when a source map or the page is served in place of a missing
- * file; and, unless --no-api is given, when /v1/ready is not answered by the API.
+ * file, or a browser may keep the answer that it is missing; and, unless --no-api is given, when /v1/ready is not answered by the API.
  */
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -82,6 +82,10 @@ export async function checkSite(address, { api = true, headers = requiredHeaders
   const absent = await get(missing);
   if (absent.response.status !== 404) {
     wrong.push(`${missing}: a missing file must be 404, not ${absent.response.status}`);
+  }
+  // Going back and forward again brings a file back; a browser that kept the 404 stays blank.
+  if (/immutable|max-age=[1-9]/.test(absent.response.headers.get('cache-control') ?? '')) {
+    wrong.push(`${missing}: a browser is told to keep the answer that the file is missing`);
   }
 
   if (api) {

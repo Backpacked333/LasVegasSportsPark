@@ -275,7 +275,9 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
   // As built: a small script beside the page, which is not in the folder of built files.
   const page =
     '<script src="/theme.js"></script><div id="root"></div><script type="module" src="/assets/index-1.js"></script>';
-  function site(options: { drop?: string; map?: boolean; fallback?: boolean } = {}) {
+  function site(
+    options: { drop?: string; map?: boolean; fallback?: boolean; keepMissing?: boolean } = {},
+  ) {
     return serve((request, response) => {
       const { pathname } = new URL(request.url ?? '/', 'http://site');
       for (const { key, value } of requiredHeaders()) {
@@ -288,6 +290,7 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
       }
       if (pathname.endsWith('.map') && options.map) return response.end('{"mappings":""}');
       if (pathname.startsWith('/assets/') && !options.fallback) response.statusCode = 404;
+      if (options.keepMissing) response.setHeader('cache-control', 'max-age=31536000, immutable');
       return response.end(page);
     });
   }
@@ -307,5 +310,9 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
   it('fails when a source map is served or a missing file answers with the page', async () => {
     expect((await check({ map: true })).join()).toMatch(/the source map is served/);
     expect((await check({ fallback: true })).join()).toMatch(/a missing file must be 404/);
+  });
+
+  it('fails when a browser may keep the answer that a file is missing', async () => {
+    expect((await check({ keepMissing: true })).join()).toMatch(/told to keep the answer/);
   });
 });
