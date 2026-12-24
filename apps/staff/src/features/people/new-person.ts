@@ -185,7 +185,7 @@ export const GUARDIAN_PERMISSIONS: readonly { value: GrantPermission; label: str
   { value: 'pay', label: 'Pay for them' },
   { value: 'receive_messages', label: 'Get messages about them' },
   { value: 'complete_forms', label: 'Sign forms for them' },
-  { value: 'collect', label: 'Collect them at pickup' },
+  { value: 'collect', label: 'Take them home afterwards' },
 ];
 
 /** The date the browser shows today, as the API writes dates. */

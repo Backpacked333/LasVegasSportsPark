@@ -55,6 +55,9 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
     (id) => `/facilities/restrictions/${id}`,
   ],
   [/^\/v1\/fixtures\/([^/]+)(?:\/readiness)?$/, (id) => `/leagues/fixtures/${id}`],
+  [/^\/v1\/access-reviews\/([^/]+)$/, (id) => `/people/access-reviews/${id}`],
+  [/^\/v1\/releases()$/, () => '/arrival/release'],
+  [/^\/v1\/injury-notices\/([^/]+)$/, (id) => `/arrival/injuries?injury=${id}`],
   [/^\/v1\/fixtures\/([^/]+)\/disputes$/, (id) => `/leagues/fixtures/${id}/disputes`],
 ];
 

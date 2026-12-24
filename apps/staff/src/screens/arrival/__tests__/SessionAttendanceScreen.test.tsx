@@ -217,6 +217,63 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/attendance-observations')).toBe(false);
   });
 
+  it('SPK-IAM-001: a child without an emergency contact says so on the list, and "Call family" reads the numbers only when it is opened', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: [
+            'enrollment.read_enrollment',
+            'enrollment.read_capacity',
+            'entry.read_participant_contacts',
+          ],
+        }),
+        'GET /attendance/contact-flags': {
+          status: 200,
+          body: {
+            items: [
+              { personId: CHILD_1, hasEmergencyContact: true },
+              { personId: CHILD_2, hasEmergencyContact: false },
+            ],
+          },
+        },
+        'GET /attendance/contacts': {
+          status: 200,
+          body: {
+            personId: CHILD_2,
+            guardians: [
+              {
+                personId: '0192f1a0-0000-7000-8000-0000000000d1',
+                displayName: 'Sam Rivera',
+                phone: '+15550100001',
+                mayCollect: true,
+              },
+            ],
+            emergencyContacts: [],
+          },
+        },
+      }),
+    });
+    render(app.at(SESSION_URL));
+    const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
+    expect(await within(blake).findByText('No emergency contact')).toBeInTheDocument();
+    const alex = screen.getByRole('listitem', { name: 'Alex Rivera' });
+    expect(within(alex).queryByText('No emergency contact')).toBeNull();
+    // §4.14: the audited read waits until somebody needs the numbers.
+    expect(app.fake.requests.some((r) => r.route === '/attendance/contacts')).toBe(false);
+    await user.click(within(blake).getByRole('button', { name: 'Call family: Blake Rivera' }));
+    expect(await within(blake).findByRole('link', { name: /Call Sam/ })).toHaveAttribute(
+      'href',
+      'tel:+15550100001',
+    );
+    // DEC-075: while staff do not check who collects a child, nothing speaks of collecting.
+    expect(within(blake).queryByText(/collect/)).toBeNull();
+    expect(app.fake.requests.find((r) => r.route === '/attendance/contacts')?.query).toMatchObject({
+      personId: CHILD_2,
+    });
+  });
+
   it('shows conflicting observations for review and offers to correct each one', async () => {
     const app = createTestApp({
       routes: routes({

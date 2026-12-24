@@ -25,9 +25,12 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
 const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'communications.recipients_not_reachable': 'People to call',
   'competition.dispute_open': 'Dispute to decide',
+  'competition.incident_family_contact': 'Injury: phone the family',
   'competition.replay_to_schedule': 'Replay to add',
   'enrollment.cancellation_consequence_pending': 'Cancellation money to settle',
   'enrollment.transfer_consequence_pending': 'Transfer money to settle',
+  'entry.child_still_on_site': 'Child still here',
+  'identity.access_review_opened': 'Access dispute to decide',
   'finance.unknown_payment_outcome': 'Payment outcome unknown',
   'finance.unknown_refund_outcome': 'Refund outcome unknown',
   'finance.fulfillment_incomplete': 'Paid, not fulfilled',

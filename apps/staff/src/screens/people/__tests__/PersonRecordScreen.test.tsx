@@ -171,7 +171,10 @@ describe('SCR-S-20 PersonRecordScreen', () => {
   it('SPK-IAM-005: shows who may pick the person up, with each permission written, and the households', async () => {
     const app = createTestApp({
       routes: {
-        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority'],
+          enabled: ['supervised_pickup'],
+        }),
         'GET /people/{id}': { status: 200, body: person() },
         'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
         'GET /people/{id}/authority': {
@@ -196,10 +199,31 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     expect(screen.getByText(/Rivera household \(3 members\)/)).toBeInTheDocument();
   });
 
-  it('tour issue 9 (SPK-IAM-003): on a guardian\'s own record the child they act for reads "this person is their guardian", never the other way round', async () => {
+  it('DEC-075: while nobody checks who collects a child, the household shows guardians and no pickup wording', async () => {
     const app = createTestApp({
       routes: {
         'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': {
+          status: 200,
+          body: authority({ grants: [grantView('collect'), grantView('pay', OTHER_ID)] }),
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const household = await screen.findByRole('list', { name: 'Household and guardians' });
+    expect(household).toHaveTextContent('guardian · collect, pay');
+    expect(document.body).not.toHaveTextContent(/pick ?s? ?up/i);
+  });
+
+  it('tour issue 9 (SPK-IAM-003): on a guardian\'s own record the child they act for reads "this person is their guardian", never the other way round', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority'],
+          enabled: ['supervised_pickup'],
+        }),
         'GET /people/{id}': { status: 200, body: person() },
         'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
         'GET /people/{id}/authority': {

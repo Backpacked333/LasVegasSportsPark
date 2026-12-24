@@ -9,6 +9,7 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useMayOpen } from '../../navigation/screen-reads';
 import {
   activityFromSearch,
   activitySearch,
@@ -35,13 +36,24 @@ export function SessionAttendanceScreen() {
   const [params] = useSearchParams();
   const activity = useMemo(() => activityFromSearch(params), [params]);
   const facility = useOperatingFacility();
+  const mayPrint = useMayOpen()('/arrival/print');
   return (
     <section aria-labelledby="attendance-title" className="ops-screen">
       <PageHeader
         eyebrow="Operate · Arrival and attendance"
         title="Session attendance"
         titleId="attendance-title"
-        actions={<OfflineQueueChip />}
+        actions={
+          <>
+            <OfflineQueueChip />
+            {mayPrint ? (
+              <Link to="/arrival/print" className="button button-secondary">
+                <Icon name="print" size={18} />
+                Print today&rsquo;s sheets
+              </Link>
+            ) : null}
+          </>
+        }
       />
       <AreaTabs label="Arrival and attendance screens" tabs={ARRIVAL_TABS} />
       <OfflineQueueStatus />

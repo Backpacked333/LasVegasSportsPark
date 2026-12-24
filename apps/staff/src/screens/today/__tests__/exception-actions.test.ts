@@ -18,6 +18,11 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     // SPK-RESULT-005: a dispute is decided on its game's disputes, a replay starts at the game.
     [`/v1/fixtures/${ID}/disputes`, `/leagues/fixtures/${ID}/disputes`],
     [`/v1/fixtures/${ID}`, `/leagues/fixtures/${ID}`],
+    // SPK-ENTRY-007: a child still here is released; SPK-DISC-001: the family of a hurt child is
+    // phoned; SPK-IAM-005: a dispute is decided on its review.
+    ['/v1/releases', '/arrival/release'],
+    [`/v1/injury-notices/${ID}`, `/arrival/injuries?injury=${ID}`],
+    [`/v1/access-reviews/${ID}`, `/people/access-reviews/${ID}`],
     // SPK-COMMS-004: whom a notice cannot reach is listed on the notice.
     [`/v1/notifications/${ID}/not-seen`, `/communications/notifications/${ID}`],
   ])('%s opens %s', (href, screen) => {
@@ -26,6 +31,16 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
 
   it('names what no staff screen serves as text', () => {
     expect(staffScreenFor(action(`/v1/fixtures/${ID}/something-else`))).toBeNull();
+  });
+
+  it('SPK-UX-006: the tasks about a child read as work, not as codes', () => {
+    expect(exceptionCategoryLabel('entry.child_still_on_site')).toBe('Child still here');
+    expect(exceptionCategoryLabel('competition.incident_family_contact')).toBe(
+      'Injury: phone the family',
+    );
+    expect(exceptionCategoryLabel('identity.access_review_opened')).toBe(
+      'Access dispute to decide',
+    );
   });
 
   it('SPK-RESULT-005: the dispute and replay tasks read as work, not as codes', () => {

@@ -136,10 +136,10 @@ export function PeopleScreen() {
             </Link>
           ) : undefined
         }
-        eyebrow="Grow · Households, pickup authority and history"
+        eyebrow="Grow · Households, guardians and history"
         title="People and families"
         titleId="people-title"
-        intro="Find a participant or adult; their record brings household and pickup authority, activities, money and history together."
+        intro="Find a participant or adult; their record brings household and guardians, activities, money and history together."
       />
       <PeopleNav />
       <div className="split">
@@ -233,7 +233,7 @@ export function PeopleScreen() {
                     Access reviews
                   </Link>
                   <span className="caption">
-                    Disputed guardian or pickup access, decided with evidence.
+                    A disputed guardian or collecting adult, decided with evidence.
                   </span>
                 </div>
               </li>

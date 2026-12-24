@@ -20,6 +20,7 @@ import {
   REVIEW_ID,
   accessReview,
   authority,
+  grantView,
   person,
   personNames,
   reviewSummary,
@@ -643,6 +644,169 @@ describe('SCR-S-22 AccessReviewScreen', () => {
  * SPK-SCHED-008: an access review names no facility, so its date-and-time fields are read in the
  * device's time zone, and each hint names that zone so it is never mistaken for facility time.
  */
+describe('holding pickup while a dispute waits (SPK-IAM-005, SPK-ENTRY-007)', () => {
+  const HOLDER = mePermissions({
+    staffRoles: ['front_desk'],
+    enabled: ['supervised_pickup'],
+    actions: [
+      'identity.read_access_review',
+      'identity.open_access_review',
+      'identity.place_pickup_hold',
+    ],
+  });
+  /** Two adults may collect the child; a third adult only views, and one grant has ended. */
+  const childAuthority = authority({
+    personId: CHILD_ID,
+    grants: [
+      grantView('collect', GRANT_ID, { subjectPersonId: CHILD_ID, actorPersonId: OTHER_ID }),
+      grantView('collect', `${GRANT_ID.slice(0, -1)}2`, {
+        subjectPersonId: CHILD_ID,
+        actorPersonId: PERSON_ID,
+        actorDisplayName: 'Alex Rivera',
+      }),
+      grantView('view', `${GRANT_ID.slice(0, -1)}3`, {
+        subjectPersonId: CHILD_ID,
+        actorPersonId: UNKNOWN_ID,
+        actorDisplayName: 'Only Views',
+      }),
+      grantView('collect', `${GRANT_ID.slice(0, -1)}4`, {
+        subjectPersonId: CHILD_ID,
+        actorPersonId: UNKNOWN_ID,
+        actorDisplayName: 'Used To Collect',
+        status: 'ended',
+      }),
+    ],
+  });
+  const review = accessReview({ subjectPersonId: CHILD_ID });
+  const placed = {
+    reviewId: REVIEW_ID,
+    subjectPersonId: CHILD_ID,
+    heldPersonIds: [OTHER_ID],
+    heldUntil: '2026-10-25T12:00:00.000Z',
+  };
+
+  async function openWithHold(app: ReturnType<typeof createTestApp>) {
+    const user = userEvent.setup();
+    render(app.at(`/people/access-reviews/new?subject=${CHILD_ID}`));
+    const form = await screen.findByRole('form', { name: 'Open an access review' });
+    const group = await within(form).findByRole('group', {
+      name: /Hold pickup for this adult until a manager decides/,
+    });
+    // Only the adults who may collect the child now can be held.
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(2);
+    expect(within(group).queryByText(/Only Views|Used To Collect/)).toBeNull();
+    // The words say that a review alone stops nobody.
+    expect(within(group).getByText(/opening the review alone stops nobody/)).toBeInTheDocument();
+    await user.click(within(group).getByRole('checkbox', { name: /Sam Rivera/ }));
+    await user.type(within(form).getByLabelText(/^Reason/), 'Two guardians disagree');
+    await user.selectOptions(within(form).getByLabelText(/Review owner/), 'support_operator');
+    await user.click(within(form).getByRole('button', { name: 'Open review' }));
+    return user;
+  }
+
+  it('SPK-IAM-005: opening a review for a pickup dispute holds the chosen adult at once and leaves the other parent alone', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': HOLDER,
+        'GET /people/{id}': { status: 200, body: person(CHILD_ID, { kind: 'child' }) },
+        'GET /people/{id}/authority': { status: 200, body: childAuthority },
+        'POST /access-reviews': { status: 201, body: review },
+        'POST /access-reviews/{id}/pickup-hold': { status: 200, body: placed },
+        'GET /access-reviews/{id}': { status: 200, body: review },
+      },
+    });
+    await openWithHold(app);
+    expect(await screen.findByRole('heading', { name: 'Access review' })).toBeInTheDocument();
+    const hold = app.fake.requests.find((r) => r.route === '/access-reviews/{id}/pickup-hold');
+    expect(hold?.params).toEqual({ id: REVIEW_ID });
+    expect(hold?.body).toEqual({ personIds: [OTHER_ID], reason: 'Two guardians disagree' });
+    expect(hold?.headers['idempotency-key']).toMatch(/^key-/);
+  });
+
+  it('SPK-UX-008: when the hold fails after the review opened, the desk reads that pickup is not on hold and can try again without a second review', async () => {
+    let tries = 0;
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': HOLDER,
+        'GET /people/{id}': { status: 200, body: person(CHILD_ID, { kind: 'child' }) },
+        'GET /people/{id}/authority': { status: 200, body: childAuthority },
+        'POST /access-reviews': { status: 201, body: review },
+        'POST /access-reviews/{id}/pickup-hold': () => {
+          tries += 1;
+          return tries === 1
+            ? fakeResponse(503, apiErrorBody('SERVICE_UNAVAILABLE', { retryable: true }))
+            : fakeResponse(200, placed);
+        },
+        'GET /access-reviews/{id}': { status: 200, body: review },
+      },
+    });
+    const user = await openWithHold(app);
+    expect(await screen.findByText(/The review is open, but pickup is/)).toHaveTextContent(
+      'not on hold',
+    );
+    expect(screen.getByRole('link', { name: 'Go to the review' })).toHaveAttribute('href', PATH);
+    await user.click(screen.getByRole('button', { name: /Try again|Retry/ }));
+    expect(await screen.findByRole('heading', { name: 'Access review' })).toBeInTheDocument();
+    expect(app.fake.requests.filter((r) => r.route === '/access-reviews')).toHaveLength(1);
+    expect(tries).toBe(2);
+  });
+
+  it('SPK-IAM-005: an open review offers the hold too, with the reason and the revision read, and says until when it lasts', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': HOLDER,
+        'GET /people/{id}/authority': { status: 200, body: childAuthority },
+        'GET /access-reviews/{id}': { status: 200, body: review },
+        'POST /access-reviews/{id}/pickup-hold': { status: 200, body: placed },
+      },
+    });
+    render(app.at(PATH));
+    const form = await screen.findByRole('form', { name: 'Hold pickup' });
+    await user.click(await within(form).findByRole('checkbox', { name: /Sam Rivera/ }));
+    await user.click(within(form).getByRole('button', { name: 'Hold pickup' }));
+    expect(within(form).getByText('Say why pickup is on hold.')).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/Why pickup is on hold/), 'Order shown at desk');
+    await user.click(within(form).getByRole('button', { name: 'Hold pickup' }));
+    expect(await screen.findByText(/^Pickup is on hold until/)).toHaveTextContent(
+      'Tell the manager on duty now.',
+    );
+    expect(
+      app.fake.requests.find((r) => r.route === '/access-reviews/{id}/pickup-hold')?.body,
+    ).toEqual({
+      personIds: [OTHER_ID],
+      reason: 'Order shown at desk',
+      expectedRevision: review.revision,
+    });
+  });
+
+  it('DEC-075: while staff do not check who collects a child, neither screen mentions a pickup hold', async () => {
+    const off = mePermissions({
+      staffRoles: ['front_desk'],
+      actions: [
+        'identity.read_access_review',
+        'identity.open_access_review',
+        'identity.place_pickup_hold',
+      ],
+    });
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': off,
+        'GET /people/{id}': { status: 200, body: person(CHILD_ID, { kind: 'child' }) },
+        'GET /people/{id}/authority': { status: 200, body: childAuthority },
+        'GET /access-reviews/{id}': { status: 200, body: review },
+      },
+    });
+    const first = render(app.at(`/people/access-reviews/new?subject=${CHILD_ID}`));
+    await screen.findByRole('form', { name: 'Open an access review' });
+    expect(screen.queryByText(/Hold pickup/)).toBeNull();
+    first.unmount();
+    render(app.at(PATH));
+    await screen.findByText('Status: open');
+    expect(screen.queryByText(/Hold pickup/)).toBeNull();
+  });
+});
+
 describe('SPK-SCHED-008 access review times name the device time zone', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

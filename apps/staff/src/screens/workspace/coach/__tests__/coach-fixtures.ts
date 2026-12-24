@@ -1,6 +1,6 @@
 /** Shared fixtures of the coach workspace tests (S 2d, S 3g, S 4d, S 5c). Not a spec file. */
 import { fakeResponse, type FakeHandler, type FakeRequest } from '@sportspark/api-client/testing';
-import { FACILITY_A } from '../../../../testing/test-app';
+import { FACILITY_A, mePermissions } from '../../../../testing/test-app';
 
 export const OFFERING = '0192f1a0-0000-7000-8000-00000000of01';
 export const SESSION = '0192f1a0-0000-7000-8000-00000000se01';
@@ -160,9 +160,67 @@ export const DEFAULT_PEOPLE = () => [
   }),
 ];
 
+/** `GET /attendance/contacts` for one child: a guardian and an emergency contact, made up. */
+export const contacts = (overrides: Record<string, unknown> = {}) => ({
+  status: 200,
+  body: {
+    personId: AVA,
+    guardians: [
+      {
+        personId: DANA,
+        givenName: 'Dana',
+        displayName: 'Dana Kim',
+        phone: '+1 555 0100',
+        mayCollect: true,
+      },
+      {
+        personId: ROSA,
+        givenName: 'Rosa',
+        displayName: 'Rosa Kim',
+        phone: null,
+        mayCollect: false,
+      },
+    ],
+    emergencyContacts: [{ name: 'Ira Example', phone: '+1 555 0101', relationship: 'Uncle' }],
+    readAt: '2026-10-24T12:00:00.000Z',
+    ...overrides,
+  },
+});
+
+/** The injury as `GET /injury-notices/{id}` and `POST /incidents/{id}/family-contact` answer it. */
+export const injuryNotice = (contactsMade: Record<string, unknown>[] = []) => ({
+  incidentId: 'inc-1',
+  personId: NOAH,
+  personDisplayName: 'Noah B.',
+  occurredAt: '2026-10-24T12:00:00.000Z',
+  severity: 'low',
+  summary: 'Ankle / foot: ice and rest',
+  sessionId: SESSION,
+  fixtureId: null,
+  facilityId: FACILITY_A,
+  reportedByName: 'Coach Kai',
+  familyReachedAt: contactsMade.find((c) => c['answered'])?.['contactedAt'] ?? null,
+  familyContacts: contactsMade,
+});
+
+export const familyNotice = (channels: Record<string, unknown>[], extra = {}) => ({
+  status: 200,
+  body: {
+    incidentId: 'inc-1',
+    state: channels.length > 0 ? 'sent' : 'none',
+    adults: 1,
+    channels,
+    opened: false,
+    readAt: '2026-10-24T12:00:00.000Z',
+    ...extra,
+  },
+});
+
 /** The reads every coach screen makes, answered as the API would for the session. */
 export function coachRoutes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
+    // The organization's staff check who collects a child (`supervised_pickup`, DEC-075).
+    'GET /me/permissions': mePermissions({ enabled: ['supervised_pickup'] }),
     'GET /me/assignments': ASSIGNMENTS,
     'GET /attendance': attendance(DEFAULT_PEOPLE()),
     'GET /enrollments': { status: 200, body: { items: [], nextCursor: null } },
@@ -181,6 +239,8 @@ export function coachRoutes(extra: Record<string, FakeHandler> = {}): Record<str
       status: 200,
       body: { items: [{ personId: NOAH, kinds: ['allergy'] }] },
     },
+    'GET /attendance/contacts': contacts(),
+    'GET /attendance/contact-flags': { status: 200, body: { items: [] } },
     'GET /offerings/{id}/required-waivers': {
       status: 200,
       body: {

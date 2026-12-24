@@ -26,6 +26,7 @@ import { Link, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { PickupHoldPanel } from '../../features/people/PickupHold';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { PersonReferenceField, referenceError } from '../../features/people/PersonReferenceField';
 import {
@@ -534,6 +535,7 @@ function ReviewView({ review }: { review: AccessReview }) {
   return (
     <>
       <ReviewFacts review={review} names={names} />
+      <PickupHoldPanel review={review} />
       <DecisionForm review={review} />
       <AuditHistory targetType="access_review" targetId={review.id} />
     </>

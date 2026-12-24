@@ -9,7 +9,7 @@
  * the generated permission matrix against them. This never grants anything: the API still decides
  * each request, and a screen opened by its address renders what it answers.
  */
-import type { NavigationAreaId } from '@sportspark/api-client';
+import type { CapabilityId, NavigationAreaId } from '@sportspark/api-client';
 import { usePermissions, type ExceptionQueueRole, type PermissionsState } from '../api/permissions';
 import { STAFF_AREAS, type StaffArea } from './areas';
 
@@ -84,7 +84,9 @@ export const AREA_READS: Readonly<
     ['/arrival', ['entry.read_attendance']],
     ['/arrival/select', ['entry.check_in']],
     ['/arrival/attendance', ['entry.read_attendance']],
-    ['/arrival/release', ['entry.read_release']],
+    ['/arrival/release', ['entry.record_release']],
+    ['/arrival/injuries', ['competition.read_injury_notices']],
+    ['/arrival/print', ['entry.read_day_sheet']],
     ['/arrival/offline', ['entry.read_offline_batch']],
   ],
   staff: [
@@ -144,7 +146,19 @@ export const SCREEN_QUEUES: ReadonlyMap<string, ExceptionQueueRole> = new Map([
   ['/leagues/results-review', 'league_manager'],
 ]);
 
-type Viewer = Pick<PermissionsState, 'isPermitted' | 'isAreaVisible' | 'readsQueue'>;
+/**
+ * Screens that exist only while the organization uses the capability (DEC-016). The API still lists
+ * the action, so the menu asks the switch; unknown counts as off, so an entry never appears and
+ * then disappears.
+ */
+export const SCREEN_CAPABILITIES: ReadonlyMap<string, CapabilityId> = new Map([
+  ['/arrival/release', 'supervised_pickup'],
+]);
+
+type Viewer = Pick<
+  PermissionsState,
+  'isPermitted' | 'isAreaVisible' | 'readsQueue' | 'isCapabilityEnabled'
+>;
 
 /**
  * Whether the viewer may open the screen: undefined while their permissions have not loaded, true
@@ -153,6 +167,8 @@ type Viewer = Pick<PermissionsState, 'isPermitted' | 'isAreaVisible' | 'readsQue
 export function mayOpen(viewer: Viewer, path: string): boolean | undefined {
   const reads = SCREEN_READS.get(path);
   if (!reads) return true;
+  const capability = SCREEN_CAPABILITIES.get(path);
+  if (capability && viewer.isCapabilityEnabled(capability) !== true) return false;
   const queue = SCREEN_QUEUES.get(path);
   if (queue && viewer.readsQueue(queue) !== true) return viewer.readsQueue(queue);
   const answers = reads.map((id) => viewer.isPermitted(id));

@@ -23,6 +23,7 @@ import { useQueries } from '@tanstack/react-query';
 import { Link, Navigate, useParams } from 'react-router';
 import { usePermissions } from '../../../api/permissions';
 import { useApiQuery } from '../../../api/useApiQuery';
+import { useSupervisedPickup } from '../../../features/operations/supervised-pickup';
 import { useOperatingFacility } from '../../../features/operations/context';
 import { formatMoney } from '../../../features/operations/format';
 import { useApi, useNow } from '../../../providers/AppProviders';
@@ -390,9 +391,11 @@ function ChildColumn({ child }: { child: Person }) {
     enabled: mayReadCare,
   });
   const waivers = useWaivers(child.id);
+  const checked = useSupervisedPickup();
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: child.id } },
+    enabled: checked,
   });
   const age = ageOn(child.dateOfBirth, now);
   const active = (enrollments.data?.items ?? []).filter(
@@ -451,18 +454,20 @@ function ChildColumn({ child }: { child: Person }) {
           <li className="caption">No current activity.</li>
         ) : null}
       </ul>
-      <div className="hh-pickup">
-        <span className="caption">Pickup allowed</span>
-        <span>
-          {authority.data
-            ? pickup.length > 0
-              ? pickup.join(', ')
-              : 'Nobody holds pickup permission'
-            : authority.error
-              ? 'Not available'
-              : '…'}
-        </span>
-      </div>
+      {checked ? (
+        <div className="hh-pickup">
+          <span className="caption">Pickup allowed</span>
+          <span>
+            {authority.data
+              ? pickup.length > 0
+                ? pickup.join(', ')
+                : 'Nobody holds pickup permission'
+              : authority.error
+                ? 'Not available'
+                : '…'}
+          </span>
+        </div>
+      ) : null}
     </section>
   );
 }

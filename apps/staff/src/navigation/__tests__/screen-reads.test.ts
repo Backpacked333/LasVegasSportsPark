@@ -47,6 +47,7 @@ const viewer = (role: Role) => ({
   isPermitted: (id: string) => HOLDERS.get(id)?.has(role) ?? false,
   readsQueue: (queue: string) => role === queue || OVERSIGHT_ROLES.includes(role),
   isAreaVisible: () => true,
+  isCapabilityEnabled: () => true,
 });
 
 const menuOf = (role: Role) =>
@@ -69,6 +70,15 @@ describe('what each role finds in the menu (SPK-UX-005)', () => {
     for (const path of [...tabs, ...links, ...destinations, ...tiles]) {
       expect(SCREEN_READS.has(path), path).toBe(true);
     }
+  });
+
+  it('DEC-075: supervised release is in the menu only while the organization checks who collects a child', () => {
+    const desk = viewer('front_desk');
+    expect(mayOpen(desk, '/arrival/release')).toBe(true);
+    expect(mayOpen({ ...desk, isCapabilityEnabled: () => false }, '/arrival/release')).toBe(false);
+    // Not known yet: not offered, so it never appears and then disappears.
+    const loading = { ...desk, isCapabilityEnabled: () => undefined };
+    expect(mayOpen(loading, '/arrival/release')).toBe(false);
   });
 
   it.each(STAFF_ROLES)('%s: every menu entry opens on a read the role holds', (role) => {

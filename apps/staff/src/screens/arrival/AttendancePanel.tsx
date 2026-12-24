@@ -15,6 +15,8 @@
  * - Conflicting observations (for example two offline devices) are shown as conflicts for review,
  *   never resolved silently; each conflicting observation can be corrected with a reason.
  * - Counts are observed attendance, never verified occupancy (SPK-ENTRY-008).
+ * - A child without an emergency contact on file says so, and "Call family" opens the numbers of
+ *   the adults to phone, on the activity's day and audited (`FamilyContacts`, SPK-ENTRY-004).
  * - Offline, observations are queued against the roster as last loaded (its age shown) and
  *   synchronised once on reconnection; corrections need a connection. The snapshot and observed
  *   times are on the service's clock as seen at that load (`offline/clock.ts`).
@@ -30,6 +32,7 @@ import {
 } from '../../features/operations/activity';
 import { useKeyedCommands } from '../../features/operations/commands';
 import { nameOf, usePersonNames } from '../../features/operations/context';
+import { CallFamilyButton, useEmergencyContactFlags } from '../../features/operations/FamilyContacts';
 import { useExpectedFallback } from '../../features/operations/expected';
 import { CommandError } from '../../features/operations/feedback';
 import { TextAreaField, fieldErrorsOf } from '../../features/operations/fields';
@@ -114,6 +117,9 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
       ),
     [people, labelOf],
   );
+
+  const personIds = useMemo(() => people.map((p) => p.personId), [people]);
+  const contactFlags = useEmergencyContactFlags(activity, personIds);
 
   // One snapshot per roster load: queued items name the roster they were observed against. The
   // snapshot and every observation queued against it are dated on one clock, the service's as
@@ -252,6 +258,8 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                   key={personId}
                   name={labelOf(personId, rec)}
                   personId={personId}
+                  activity={activity}
+                  hasEmergencyContact={contactFlags.get(personId) ?? null}
                   record={rec}
                   timezone={timezone}
                   online={online}
@@ -274,6 +282,8 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
 function AttendanceRow({
   name,
   personId,
+  activity,
+  hasEmergencyContact,
   record,
   timezone,
   online,
@@ -284,6 +294,9 @@ function AttendanceRow({
 }: {
   name: string;
   personId: string;
+  activity: ActivityRef;
+  /** For a child on the activity's day; null for an adult, another day or a role without it. */
+  hasEmergencyContact: boolean | null;
   record: PersonAttendance | null;
   timezone: string | null;
   online: boolean;
@@ -342,6 +355,9 @@ function AttendanceRow({
         ) : (
           <StatusBadge tone="neutral" label="Not recorded" />
         )}
+        {hasEmergencyContact === false ? (
+          <StatusBadge tone="warning" label="No emergency contact" />
+        ) : null}
         {queued.map((state, i) => (
           <StatusBadge
             key={`${state}-${i}`}
@@ -389,6 +405,9 @@ function AttendanceRow({
           ))}
         </div>
       )}
+      {hasEmergencyContact !== null ? (
+        <CallFamilyButton activity={activity} personId={personId} name={name} />
+      ) : null}
       {!online && currentIds.length > 0 ? (
         <span className="caption">Corrections need a connection.</span>
       ) : null}

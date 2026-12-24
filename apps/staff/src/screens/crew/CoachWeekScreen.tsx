@@ -24,6 +24,7 @@ import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApi, useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -236,6 +237,7 @@ function NextCard({
   sheet: TeamSheet | undefined;
   now: Date;
 }) {
+  const pickup = useSupervisedPickup();
   const titleId = useId();
   const live = new Date(item.start).getTime() <= now.getTime();
   const going = item.availability?.available ?? 0;
@@ -310,13 +312,15 @@ function NextCard({
             <Icon name="how_to_reg" size={18} />
             Attendance
           </Link>
-          <Link
-            className="button button-lime"
-            to={`/workspace/assignments/${item.assignmentId}/release`}
-          >
-            <Icon name="family_restroom" size={18} />
-            Pickup
-          </Link>
+          {pickup ? (
+            <Link
+              className="button button-lime"
+              to={`/workspace/assignments/${item.assignmentId}/release`}
+            >
+              <Icon name="family_restroom" size={18} />
+              Pickup
+            </Link>
+          ) : null}
         </div>
       )}
     </section>

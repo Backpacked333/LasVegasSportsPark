@@ -7,15 +7,19 @@
  * what (where the injury is, what was done) → review; a head injury adds a concussion checklist
  * step. Sending records one restricted `injury` incident on the session (`POST /v1/incidents` with
  * the offering and session, one intent per report): the API raises an issue on the manager's
- * Today, tells the child's guardians through their notification settings, and keeps it with the
- * child's record. Sending waits for the answer (a safety record is never shown as sent before it
- * is), and needs a connection: offline the coach is told to call the desk.
+ * Today, sends the child's guardians a message, and keeps it with the child's record. Sending waits
+ * for the answer (a safety record is never shown as sent before it is), and needs a connection:
+ * offline the coach is told to call the desk.
+ *
+ * A message is not a call (SPK-COMMS-004): nothing here says that the family knows. The coach is
+ * asked to phone them, from the step where the injury is described and again once the report is
+ * sent (`FamilyContactList`, the family's numbers on the day of the session, audited); the sent
+ * screen shows how far the message got (`FamilyNoticeState`) and records what came of each call
+ * (`FamilyCallLog`), which is what closes the desk's "Phone the family".
  *
  * The summary carries only where and what was done (it is the Today title, read by staff); the
  * concussion signs and the coach's note go in the restricted narrative (SPK-DISC-004).
  *
- * Proposed (shown in the pending tone): a voice note instead of typing. Browsers can record, but
- * the API stores no attachments, so the button is disabled and a typed note stands in.
  * A field or equipment problem is still reported from here (`/workspace/report-problem`).
  */
 import { useMemo, useState } from 'react';
@@ -23,6 +27,13 @@ import { Link, useNavigate } from 'react-router';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { useIntentSend } from '../../../api/useIntentSend';
 import { activityFromAssignment, type ActivityRef } from '../../../features/operations/activity';
+import {
+  FamilyCallLog,
+  FamilyContactList,
+  FamilyNoticeState,
+  type InjuryNotice,
+  type PersonToCall,
+} from '../../../features/operations/FamilyContacts';
 import { useApp, useNow } from '../../../providers/AppProviders';
 import { Avatar } from '../../../ui/Avatar';
 import { Icon } from '../../../ui/Icon';
@@ -50,9 +61,6 @@ export const CONCUSSION_SIGNS = [
   'Felt sick or vomited',
   'Blurry vision or sensitive to light',
 ] as const;
-
-/** The voice note waits on attachment storage in the API (none today): shown as proposed. */
-export const VOICE_NOTES_AVAILABLE = false;
 
 type Severity = 'low' | 'medium' | 'high';
 
@@ -152,6 +160,8 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
   const [signs, setSigns] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [typing, setTyping] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const [incidentId, setIncidentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [at] = useState(() => services.now().toISOString());
@@ -184,7 +194,7 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
       .filter(Boolean)
       .join('\n');
     try {
-      await send(`injury|${child.personId}|${at}`, 'post', '/incidents', {
+      const incident = await send(`injury|${child.personId}|${at}`, 'post', '/incidents', {
         body: {
           kind: 'injury',
           offeringId: activity.offeringId,
@@ -197,6 +207,7 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
           evidence: [],
         },
       });
+      setIncidentId(incident.id);
       setStep('sent');
     } catch (cause) {
       const code = (cause as { code?: string }).code;
@@ -308,24 +319,24 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
               ))}
             </ul>
             <div className="coach-callout">
-              <Icon name="sms" size={20} />
+              <Icon name="call" size={20} />
               <p>
-                {first}&apos;s family is texted when you send, through their notification settings.
-                Call the desk now if it&apos;s serious.
+                The family gets a message in their app when you send. Phone them now. If it&apos;s
+                serious, call the desk too.
               </p>
             </div>
             <button
               type="button"
-              className="coach-voice"
-              disabled={!VOICE_NOTES_AVAILABLE}
-              aria-describedby="voice-proposed"
+              className="coach-secondary"
+              aria-expanded={calling}
+              onClick={() => setCalling((open) => !open)}
             >
-              <Icon name="campaign" size={20} />
-              Add a voice note
-              <span className="coach-tag" id="voice-proposed">
-                ◷ Proposed
-              </span>
+              <Icon name="call" size={20} />
+              Call {first}&apos;s family
             </button>
+            {calling ? (
+              <FamilyContactList activity={activity} personId={child.personId} name={child.name} />
+            ) : null}
             {typing ? (
               <label className="coach-note">
                 A short note (optional)
@@ -368,7 +379,9 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
             {signs.length > 0 ? (
               <div className="coach-callout" data-tone="warning" role="status">
                 <Icon name="warning" size={20} />
-                <p>{first} sits out for the rest of the session. Tell the adult at pickup.</p>
+                <p>
+                  {first} sits out for the rest of the session. Tell the adult who comes for {first}.
+                </p>
               </div>
             ) : null}
           </>
@@ -404,8 +417,9 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
               </li>
             </ul>
             <p className="coach-note">
-              Sending texts {first}&apos;s family, puts the report on the manager&apos;s Today and
-              saves it to {first}&apos;s record. Facts only: no diagnosis.
+              Sending puts the report on the manager&apos;s Today and saves it to {first}&apos;s
+              record. The family gets a message in their app. Phone them now. Facts only: no
+              diagnosis.
             </p>
             {!online ? (
               <div className="coach-callout" data-tone="warning" role="status">
@@ -422,12 +436,16 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
           </>
         ) : null}
 
-        {step === 'sent' && child ? (
+        {step === 'sent' && child && incidentId ? (
           <>
-            <ul className="coach-review" aria-label="What happens next">
-              <li>
-                <b>✓ {first}&apos;s family is told</b>
-              </li>
+            <PhoneTheFamily
+              activity={activity}
+              child={child}
+              first={first}
+              incidentId={incidentId}
+              zone={zone}
+            />
+            <ul className="coach-review" aria-label="What was sent">
               <li>
                 <b>✓ On the manager&apos;s Today</b>
               </li>
@@ -475,6 +493,53 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
           </div>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+/**
+ * After the report is sent: phone the family, with the numbers open, then say whether they
+ * answered. The heading says they know only once somebody answered (SPK-COMMS-004).
+ */
+function PhoneTheFamily({
+  activity,
+  child,
+  first,
+  incidentId,
+  zone,
+}: {
+  activity: SessionRef;
+  child: RosterChild;
+  first: string;
+  incidentId: string;
+  zone: string | null;
+}) {
+  const [called, setCalled] = useState<PersonToCall | null>(null);
+  const [notice, setNotice] = useState<InjuryNotice | null>(null);
+  const reached = notice?.familyContacts.find((c) => c.answered) ?? null;
+  return (
+    <section className="coach-family" aria-labelledby="phone-title">
+      <h3 id="phone-title">
+        {reached ? `✓ ${reached.contactedName} answered` : `Phone ${first}'s family now`}
+      </h3>
+      {reached ? (
+        <p className="coach-note">
+          Saved at {clockText(reached.contactedAt, zone)}. The desk and the manager see it.
+        </p>
+      ) : (
+        <p className="coach-note">
+          The desk was asked to phone them too. Say here if somebody answered.
+        </p>
+      )}
+      <FamilyContactList
+        activity={activity}
+        personId={child.personId}
+        name={child.name}
+        onCalled={setCalled}
+      />
+      <FamilyCallLog incidentId={incidentId} called={called} onRecorded={setNotice} />
+      <h4 className="coach-family-message">Message to the family</h4>
+      <FamilyNoticeState incidentId={incidentId} />
     </section>
   );
 }

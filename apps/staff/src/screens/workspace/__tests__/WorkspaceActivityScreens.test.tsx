@@ -47,6 +47,8 @@ function routes(
 ): Record<string, FakeHandler> {
   return {
     'GET /me': oneFacilityMe(),
+    // The organization's staff check who collects a child (`supervised_pickup`, DEC-075).
+    'GET /me/permissions': mePermissions({ enabled: ['supervised_pickup'] }),
     'GET /me/assignments': myAssignments(items),
     'GET /person-names': personNames([nameEntry(CHILD_1, 'Alex', 'Rivera')]),
     ...extra,
@@ -822,6 +824,22 @@ describe('SCR-W-09 WorkspaceReleaseScreen', () => {
     render(app.at(`${BASE}/release`));
     expect(await screen.findByRole('radio', { name: 'Alex Rivera' })).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/visits')).toBe(false);
+  });
+
+  it('DEC-075: with the pickup check off the page is not there and the assignment does not offer it', async () => {
+    const off = () =>
+      createTestApp({
+        routes: routes([workspaceItem(SESSION_ASSIGNMENT, [])], {
+          'GET /me/permissions': mePermissions(),
+        }),
+      });
+    const page = render(off().at(`${BASE}/release`));
+    expect(await screen.findByText('Not available')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pick ?up|supervised release/i);
+    page.unmount();
+    render(off().at(BASE));
+    expect(await screen.findByRole('link', { name: 'Record attendance' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pick ?up|supervised release/i);
   });
 });
 

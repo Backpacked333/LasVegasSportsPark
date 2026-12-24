@@ -261,6 +261,32 @@
   color: var(--tone-info);
 }
 
+/* SPK-ENTRY-004: the family's phone numbers, one tap from the child's tile. */
+.coach-tile-call {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--tone-info-bg);
+  color: var(--tone-info);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.coach-tile-call::after {
+  content: '';
+  position: absolute;
+  inset: -4px -4px -10px -10px;
+}
+.coach-tile-call:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .coach-showall {
   align-self: center;
   border: 0;
@@ -620,36 +646,6 @@
   margin: 0;
   flex: 1;
 }
-.coach-voice {
-  min-height: 48px;
-  border-radius: 14px;
-  border: 1px dashed var(--line-strong);
-  background: none;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--pitch);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
-}
-.coach-voice:disabled {
-  color: var(--tone-pending);
-  cursor: default;
-}
-.coach-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 11px;
-  font-weight: 700;
-}
 .coach-review {
   list-style: none;
   margin: 0;
@@ -814,4 +810,17 @@
   .coach-switch::after {
     transition: none;
   }
+}
+
+.coach-family {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.coach-family h3,
+.coach-family h4 {
+  margin: 0;
+}
+.coach-family-message {
+  font-size: 14px;
 }

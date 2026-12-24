@@ -24,6 +24,7 @@ import {
   useTodaySessions,
   type FacilitySession,
 } from '../../features/operations/sessions';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Icon } from '../../ui/Icon';
 import { nowAndLater } from './desk/deskModel';
@@ -60,6 +61,7 @@ export function SessionsNow({
 }) {
   const now = useNow(60_000);
   const { online } = useApp();
+  const pickup = useSupervisedPickup();
   const sessions = useTodaySessions({ facilityId, window });
   const split = nowAndLater(sessions.data ?? [], now);
   const remaining = [...split.now, ...split.later];
@@ -155,44 +157,46 @@ export function SessionsNow({
         </div>
         <div className="card-foot">Observed attendance, not verified occupancy.</div>
       </section>
-      <section className="card card-flush" aria-labelledby="release-next-title">
-        <div className="card-head">
-          <h3 id="release-next-title">Supervised release</h3>
-        </div>
-        <div className="card-body">
-          {body(
-            () => (
-              <ul className="ops-link-list" aria-label="Sessions ending next">
-                {endingNext.map((s) => (
-                  <li key={s.sessionId}>
-                    <Link
-                      className="ops-link-row release-next-row"
-                      to={`/arrival/release?session=${encodeURIComponent(s.sessionId)}`}
-                    >
-                      <span className="ops-time">
-                        {formatClock(s.scheduledEnd, s.timezone ?? timezone)}
-                      </span>
-                      <span className="row-text">
-                        <span className="row-title">{sessionTitle(s)}</span>
-                        <span className="caption">Ends · release children from this session</span>
-                      </span>
-                      <Icon name="chevron_right" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ),
-            'No session ends later today.',
-          )}
-          <Link to="/arrival/release" className="caption">
-            Release a child on site without a session
-          </Link>
-        </div>
-        <div className="card-foot">
-          Only an adult with current pickup authority can collect.{' '}
-          {online ? 'Authority is checked online at release.' : 'Release needs a connection.'}
-        </div>
-      </section>
+      {pickup ? (
+        <section className="card card-flush" aria-labelledby="release-next-title">
+          <div className="card-head">
+            <h3 id="release-next-title">Supervised release</h3>
+          </div>
+          <div className="card-body">
+            {body(
+              () => (
+                <ul className="ops-link-list" aria-label="Sessions ending next">
+                  {endingNext.map((s) => (
+                    <li key={s.sessionId}>
+                      <Link
+                        className="ops-link-row release-next-row"
+                        to={`/arrival/release?session=${encodeURIComponent(s.sessionId)}`}
+                      >
+                        <span className="ops-time">
+                          {formatClock(s.scheduledEnd, s.timezone ?? timezone)}
+                        </span>
+                        <span className="row-text">
+                          <span className="row-title">{sessionTitle(s)}</span>
+                          <span className="caption">Ends · release children from this session</span>
+                        </span>
+                        <Icon name="chevron_right" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ),
+              'No session ends later today.',
+            )}
+            <Link to="/arrival/release" className="caption">
+              Release a child on site without a session
+            </Link>
+          </div>
+          <div className="card-foot">
+            Only an adult with current pickup authority can collect.{' '}
+            {online ? 'Authority is checked online at release.' : 'Release needs a connection.'}
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }
