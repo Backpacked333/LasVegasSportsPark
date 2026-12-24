@@ -8,6 +8,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { chooseFacility } from '../../../features/registration-finance/__tests__/choose-facility';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
@@ -89,7 +90,7 @@ describe('taking a payment on a balance (SCR-S-35)', () => {
     await user.click(f.getByRole('button', { name: 'Record the payment' }));
     expect(f.getByText('Choose how the money was taken.')).toBeInTheDocument();
     await user.selectOptions(f.getByLabelText(/^Payment method/), 'check');
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     await user.click(f.getByRole('button', { name: 'Record the payment' }));
     expect(f.getByText('Enter the check number.')).toBeInTheDocument();
     expect(sent(app, '/cash-tenders')).toHaveLength(0);
@@ -121,7 +122,7 @@ describe('taking a payment on a balance (SCR-S-35)', () => {
     render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
     const f = await paymentForm();
     await user.selectOptions(f.getByLabelText(/^Payment method/), 'cash');
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     await user.clear(f.getByLabelText(/^Amount taken/));
     await user.type(f.getByLabelText(/^Amount taken/), '80');
     await user.click(f.getByRole('button', { name: 'Record the payment' }));
@@ -198,7 +199,7 @@ describe('taking a payment on a balance (SCR-S-35)', () => {
     expect(within(share).getAllByRole('option')).toHaveLength(2);
     await user.selectOptions(share, SHARE_ID);
     expect(f.getByLabelText(/^Amount taken/)).toHaveValue('50.00');
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     await user.type(f.getByLabelText(/^Terminal slip number/), 'A-778');
     await user.click(f.getByRole('button', { name: 'Record the payment' }));
     await waitFor(() =>

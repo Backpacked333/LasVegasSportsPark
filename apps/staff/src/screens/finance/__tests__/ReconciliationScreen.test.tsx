@@ -9,6 +9,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { chooseFacility } from '../../../features/registration-finance/__tests__/choose-facility';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   apiError,
@@ -112,7 +113,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     render(app.at('/finance/reconciliation'));
     const form = await screen.findByRole('form', { name: 'Count the desk' });
     const f = within(form);
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     // The day at the facility is filled in; one day is the usual count.
     expect(f.getByLabelText(/^First day/)).toHaveValue('2026-10-24');
     expect(f.getByLabelText(/^Last day/)).toHaveValue('2026-10-24');
@@ -162,7 +163,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     });
     render(app.at('/finance/reconciliation'));
     const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     await user.type(f.getByLabelText(/^Cash in the drawer/), '45');
     await user.type(f.getByLabelText(/^Checks/), '0');
     await user.type(f.getByLabelText(/^Card terminal total/), '75');
@@ -193,7 +194,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     });
     render(app.at('/finance/reconciliation'));
     const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     await user.clear(f.getByLabelText(/^First day/));
     await user.type(f.getByLabelText(/^First day/), '2026-11-01');
     for (const label of [/^Cash in the drawer/, /^Checks/, /^Card terminal total/])
@@ -225,7 +226,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     });
     render(app.at('/finance/reconciliation'));
     const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
-    await user.selectOptions(await f.findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, f);
     const list = await screen.findByRole('list', { name: 'Payments taken in these days' });
     expect(list).toHaveTextContent('$75.00 · Check, number 1043');
     expect(within(list).getByRole('button', { name: 'Entered by mistake' })).toBeInTheDocument();

@@ -10,6 +10,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { chooseFacility } from '../../../features/registration-finance/__tests__/choose-facility';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
@@ -162,7 +163,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
     expect(within(pay).getByText('Choose how the money was taken.')).toBeInTheDocument();
     await user.selectOptions(method, 'external_terminal');
-    await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, within(pay));
     // A terminal payment is found again by its slip number, so it is required.
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
     expect(within(pay).getByText('Enter the number on the terminal slip.')).toBeInTheDocument();
@@ -294,7 +295,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
     const pay = await screen.findByRole('form', { name: 'Take payment' });
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
-    await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
+    await chooseFacility(user, within(pay));
     await user.type(within(pay).getByLabelText(/^Receipt number/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
     expect(await screen.findByText('Quote expired')).toBeInTheDocument();
@@ -448,14 +449,14 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
       const first = await screen.findByRole('form', { name: 'Take payment' });
       await user.selectOptions(within(first).getByLabelText(/^Payment method/), 'cash');
-      await user.selectOptions(await within(first).findByLabelText(/^Facility/), FACILITY_A);
+      await chooseFacility(user, within(first));
       await user.click(within(first).getByRole('button', { name: 'Record payment and check out' }));
 
       expect(await screen.findByText(/This payment was not recorded/)).toBeInTheDocument();
       const finish = await screen.findByRole('form', { name: 'Take payment at the desk' });
       expect(screen.queryByRole('form', { name: 'Take payment' })).toBeNull();
       await user.selectOptions(within(finish).getByLabelText(/^Payment method/), 'check');
-      await user.selectOptions(await within(finish).findByLabelText(/^Facility/), FACILITY_A);
+      await chooseFacility(user, within(finish));
       await user.type(within(finish).getByLabelText(/^Check number/), '1042');
       await user.click(within(finish).getByRole('button', { name: 'Take payment at the desk' }));
       expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toBeInTheDocument();
