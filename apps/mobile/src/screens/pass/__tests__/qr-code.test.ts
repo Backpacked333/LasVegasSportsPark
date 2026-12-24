@@ -26,7 +26,7 @@ function fixtureRows(rows: readonly string[]): string[] {
   return rows.map((hex) => BigInt(`0x${hex}`).toString(2).padStart(rows.length, '0'));
 }
 
-// ---- A decoder, from ISO/IEC 18004, for byte-mode symbols of versions 1 to 6 ------------------
+// ---- A decoder, from ISO/IEC 18004, for byte-mode symbols of versions 1 to 10 -----------------
 
 /** Level M block layout per version: [error correction codewords per block, data per block…]. */
 const LAYOUT: Record<number, [number, number[]]> = {
@@ -36,7 +36,21 @@ const LAYOUT: Record<number, [number, number[]]> = {
   4: [18, [32, 32]],
   5: [24, [43, 43]],
   6: [16, [27, 27, 27, 27]],
+  7: [18, [31, 31, 31, 31]],
+  8: [22, [38, 38, 39, 39]],
+  9: [22, [36, 36, 36, 37, 37]],
+  10: [26, [43, 43, 43, 43, 44]],
 };
+
+/** Alignment pattern coordinates (annex E), version 7 and above; one pattern below that. */
+const ALIGNMENT: Record<number, number[]> = {
+  7: [6, 22, 38],
+  8: [6, 24, 42],
+  9: [6, 26, 46],
+  10: [6, 28, 50],
+};
+/** The 18 version bits of annex D. */
+const VERSION_WORDS: Record<number, number> = { 7: 0x07c94, 8: 0x085bc, 9: 0x09a99, 10: 0x0a4d3 };
 
 function gfTables() {
   const exp: number[] = [];
@@ -112,17 +126,23 @@ function decode(matrix: QrMatrix): {
   // The module that is always dark.
   expect(at(size - 8, 8)).toBe(true);
 
+  const centres = ALIGNMENT[version] ?? (version >= 2 ? [6, size - 7] : []);
+  const last = size - 7;
+  const alignments = centres
+    .flatMap((r) => centres.map((c) => [r, c] as const))
+    .filter(([r, c]) => !(r === 6 && (c === 6 || c === last)) && !(r === last && c === 6));
+
   // Function patterns: where data never goes.
   const isFunction = (row: number, column: number) => {
     if (row === 6 || column === 6) return true;
     if (row <= 8 && column <= 8) return true;
     if (row <= 8 && column >= size - 8) return true;
     if (row >= size - 8 && column <= 8) return true;
-    if (version >= 2) {
-      const centre = size - 7;
-      if (Math.abs(row - centre) <= 2 && Math.abs(column - centre) <= 2) return true;
+    if (version >= 7) {
+      if (row < 6 && column >= size - 11) return true;
+      if (column < 6 && row >= size - 11) return true;
     }
-    return false;
+    return alignments.some(([r, c]) => Math.abs(row - r) <= 2 && Math.abs(column - c) <= 2);
   };
 
   // Finder patterns, timing and alignment are drawn as the standard says.
@@ -141,6 +161,21 @@ function decode(matrix: QrMatrix): {
   for (let i = 8; i < size - 8; i += 1) {
     expect(at(6, i)).toBe(i % 2 === 0);
     expect(at(i, 6)).toBe(i % 2 === 0);
+  }
+  for (const [row, column] of alignments) {
+    for (let r = -2; r <= 2; r += 1) {
+      for (let c = -2; c <= 2; c += 1) {
+        expect(at(row + r, column + c)).toBe(Math.max(Math.abs(r), Math.abs(c)) !== 1);
+      }
+    }
+  }
+  // Version information, both copies, from version 7.
+  if (version >= 7) {
+    for (let bit = 0; bit < 18; bit += 1) {
+      const dark = (((VERSION_WORDS[version] as number) >> bit) & 1) === 1;
+      expect(at(Math.floor(bit / 3), size - 11 + (bit % 3))).toBe(dark);
+      expect(at(size - 11 + (bit % 3), Math.floor(bit / 3))).toBe(dark);
+    }
   }
 
   // Codewords, unmasked, in placement order.
@@ -195,12 +230,13 @@ function decode(matrix: QrMatrix): {
   const take = (offset: number, length: number) =>
     stream.slice(offset, offset + length).reduce((value, bit) => (value << 1) | bit, 0);
   expect(take(0, 4)).toBe(0b0100);
-  const length = take(4, 8);
+  const countBits = version < 10 ? 8 : 16;
+  const length = take(4, countBits);
   const bytes: number[] = [];
-  for (let i = 0; i < length; i += 1) bytes.push(take(12 + i * 8, 8));
+  for (let i = 0; i < length; i += 1) bytes.push(take(4 + countBits + i * 8, 8));
   // Nothing else is carried: after the bytes come the terminator (when there is room) and the two
   // padding codewords in turn.
-  const after = 12 + length * 8;
+  const after = 4 + countBits + length * 8;
   const terminator = Math.min(4, stream.length - after);
   expect(take(after, terminator)).toBe(0);
   const padding = blocks.flat().slice(Math.ceil((after + terminator) / 8));
@@ -276,8 +312,8 @@ describe('SPK-ENTRY-010 (Proposed): the pass symbol encoder', () => {
   });
 
   it('every mask and every length from 1 byte to the most that fits reads back the same', () => {
-    for (let length = 1; length <= QR_MAX_BYTES; length += 7) {
-      const text = referenceLike(length).repeat(3).slice(0, length);
+    for (let length = 1; length <= QR_MAX_BYTES; length += length < 106 ? 7 : 27) {
+      const text = referenceLike(length).repeat(5).slice(0, length);
       for (let mask = 0; mask < 8; mask += 1) {
         expect(decode(qrMatrix(text, { mask })).text).toBe(text);
       }
@@ -291,6 +327,9 @@ describe('SPK-ENTRY-010 (Proposed): the pass symbol encoder', () => {
   it('picks the smallest version that fits and refuses what does not fit', () => {
     expect([1, 14, 15, 26, 27, 42, 43, 62, 63, 84, 85, 106].map(versionFor)).toEqual([
       1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    ]);
+    expect([107, 122, 123, 152, 153, 180, 181, 213].map(versionFor)).toEqual([
+      7, 7, 8, 8, 9, 9, 10, 10,
     ]);
     expect(qrMatrix('A')).toHaveLength(21);
     expect(qrMatrix(referenceLike(1))).toHaveLength(33);
