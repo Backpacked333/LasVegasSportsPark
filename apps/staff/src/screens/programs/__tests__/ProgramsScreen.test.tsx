@@ -183,7 +183,13 @@ describe('SCR-S-14 ProgramsScreen', () => {
       routes: {
         'GET /programs': LIST,
         'GET /offerings': ok({
-          items: [offering({ capacity: [{ unit: 'team_entries', limit: 6 }] })],
+          // The staff block names the same units as the public ones, as the service answers them.
+          items: [
+            offering(
+              { capacity: [{ unit: 'team_entries', limit: 6 }] },
+              { capacityUnits: [{ unit: 'team_entries', limit: 6 }] },
+            ),
+          ],
           nextCursor: null,
         }),
         'GET /capacity-pools': ok([]),
