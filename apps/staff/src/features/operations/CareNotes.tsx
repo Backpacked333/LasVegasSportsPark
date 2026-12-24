@@ -113,7 +113,7 @@ export function CareNotesDetail({
   });
   if (notes.error) {
     return (
-      <div className="care-detail">
+      <div className="activity-care-detail">
         <p>
           {presentationForError(notes.error) === 'unavailable'
             ? 'Care notes are not shown to your role.'
@@ -125,14 +125,14 @@ export function CareNotesDetail({
   }
   if (!notes.data) {
     return (
-      <div className="care-detail">
+      <div className="activity-care-detail">
         <Skeleton height={48} />
       </div>
     );
   }
   return (
-    <div className="care-detail">
-      <ul className="care-notes" aria-label={`Care notes for ${name}`}>
+    <div className="activity-care-detail">
+      <ul className="activity-care" aria-label={`Care notes for ${name}`}>
         {notes.data.notes.map((n) => (
           <li key={n.id} data-kind={n.kind}>
             <b>{n.kind === 'allergy' ? '✕ Allergy' : 'ℹ Care'}</b>
