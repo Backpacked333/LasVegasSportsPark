@@ -29,8 +29,10 @@ const ACTOR = 'communications.team_entry_notices';
  * - `communications.notify_team_entry_decision`: one `registration_outcome` notice when an applied
  *   entry is approved (the league, the season, the division when it has one, and the next step) and
  *   one when it is not accepted. The staff reason is not put into the message (§4.14: a push or an
- *   email says no more than it must); the team's page in the app shows it. An entry that joins or leaves the
- *   waiting list is told by `team-waiting-notices.ts`; every other change composes nothing.
+ *   email says no more than it must); the notice opens the team's page, which shows it. A team that
+ *   is not accepted is no longer listed among the captain's teams, so the text sends them to the
+ *   notice, not to that list. An entry that joins or leaves the waiting list is told by
+ *   `team-waiting-notices.ts`; every other change composes nothing.
  *
  * The notice is operational, protected (who captains which team is participant-private, so
  * recipients are re-checked before dispatch) and keyed on its source event: a replay composes
@@ -81,7 +83,7 @@ export class TeamEntryNotices implements OnModuleInit {
     const body =
       status === 'approved'
         ? `${team} is accepted for ${league}${division ? `, in ${division.name}` : ''}. Open the team in the app to invite players and see what is still needed.`
-        : `${team} was not accepted for ${league}. Open the team in the app to read the reason, or ask the league office.`;
+        : `${team} was not accepted for ${league}. Open this message in the app to read the reason, or ask the league office.`;
     await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
       kind: 'registration_outcome',
       category: 'operational',

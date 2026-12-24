@@ -12,6 +12,7 @@ import {
   type PublicFixture,
   type PublicScore,
   type PublicSeasonView,
+  type SeasonStatus,
 } from '@sportspark/contracts';
 import { json, type CompetitionsTable, type Db, type FixturesTable } from '@sportspark/db';
 import type { Selectable } from 'kysely';
@@ -46,6 +47,9 @@ import { publicationBlockers, shownSeasonIds } from './publication-rule';
 
 type Reader = Db | Trx;
 type CompetitionRow = Selectable<CompetitionsTable>;
+
+/** A season has public pages once it is open; not while it is prepared, nor once archived. */
+const PUBLIC_SEASON_STATUSES: readonly SeasonStatus[] = ['open', 'active', 'completed'];
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 const isoOrNull = (value: Date | string | null): string | null => (value ? iso(value) : null);
@@ -129,7 +133,7 @@ export class PublicCompetitionService {
         .select(['id', 'name', 'starts_on', 'ends_on', 'public_code'])
         .where('organization_id', '=', organization.id)
         .where('competition_id', '=', competition.id)
-        .where('status', 'in', ['open', 'active', 'completed'])
+        .where('status', 'in', PUBLIC_SEASON_STATUSES)
         .where('public_code', 'is not', null)
         .orderBy('starts_on', 'desc')
         .orderBy('name')
@@ -160,7 +164,7 @@ export class PublicCompetitionService {
       .where('organization_id', '=', organization.id)
       .where('public_code', '=', code)
       .executeTakeFirst();
-    if (!season || season.status === 'draft' || season.status === 'archived') {
+    if (!season || !PUBLIC_SEASON_STATUSES.includes(season.status)) {
       throw publicViewNotAvailable();
     }
     const competition = await db
@@ -559,7 +563,7 @@ export class PublicCompetitionService {
       .executeTakeFirstOrThrow();
     const seasons = await db
       .selectFrom('seasons')
-      .select(['id', 'name', 'public_code'])
+      .select(['id', 'name', 'status', 'public_code'])
       .where('organization_id', '=', competition.organization_id)
       .where('competition_id', '=', competition.id)
       .orderBy('starts_on', 'desc')
@@ -576,9 +580,10 @@ export class PublicCompetitionService {
       seasons: seasons.map((season) => ({
         seasonId: season.id,
         name: season.name,
+        status: season.status,
         publicCode: season.public_code,
         hasDivisions: seasonsWithDivisions.has(season.id),
-        shown: shownSeasons.has(season.id),
+        shown: PUBLIC_SEASON_STATUSES.includes(season.status) && shownSeasons.has(season.id),
       })),
       blockers,
       minorDivisions: divisionsOf(blockers),

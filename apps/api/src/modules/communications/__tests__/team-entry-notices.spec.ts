@@ -151,7 +151,7 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
     expect(notices).toMatchObject([
       {
         title: 'Team not accepted: Delta FC',
-        body: `Delta FC was not accepted for ${league}. Open the team in the app to read the reason, or ask the league office.`,
+        body: `Delta FC was not accepted for ${league}. Open this message in the app to read the reason, or ask the league office.`,
       },
     ]);
     expect(JSON.stringify(notices)).not.toContain('Unpaid balance');

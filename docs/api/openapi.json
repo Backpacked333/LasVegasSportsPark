@@ -28663,6 +28663,9 @@
                 "name": {
                   "type": "string"
                 },
+                "status": {
+                  "$ref": "#/components/schemas/SeasonStatus"
+                },
                 "publicCode": {
                   "anyOf": [
                     {
@@ -28683,6 +28686,7 @@
               "required": [
                 "seasonId",
                 "name",
+                "status",
                 "publicCode",
                 "hasDivisions",
                 "shown"

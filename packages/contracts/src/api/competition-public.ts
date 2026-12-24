@@ -2,7 +2,7 @@ import { z } from '../zod';
 import { Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { Instant } from '../time';
-import { CompetitionKindSchema, SportFormatSchema } from './competition';
+import { CompetitionKindSchema, SeasonStatusSchema, SportFormatSchema } from './competition';
 import { DateOnly } from './identity';
 import {
   PUBLIC_NOT_AVAILABLE,
@@ -175,6 +175,8 @@ export const CompetitionPublicationSchema = z
       z.object({
         seasonId: z.uuid(),
         name: z.string(),
+        /** A draft or archived season has no public page. */
+        status: SeasonStatusSchema,
         publicCode: PublicCode.nullable(),
         /**
          * False while the season has no division: nothing says who plays in it, so its own view
@@ -182,8 +184,9 @@ export const CompetitionPublicationSchema = z
          */
         hasDivisions: z.boolean(),
         /**
-         * Whether the season's page is shown while the competition is public: it has a division,
-         * and no reason below is about the season, one of its divisions, or the competition.
+         * Whether the season's page is shown while the competition is public: the season is open,
+         * active or completed, it has a division, and no reason below is about the season, one of
+         * its divisions, or the competition.
          */
         shown: z.boolean(),
       }),

@@ -820,6 +820,22 @@ describe('public competition views (SPK-SCHED-010)', () => {
       endsOn: '2027-05-31',
     });
     expect(spring.status, JSON.stringify(spring.body)).toBe(201);
+    // While the season is prepared it has no public page, whatever its divisions say.
+    const adults = await post('/divisions', leagueManager, {
+      seasonId: spring.body.id,
+      name: 'Adults',
+      criteria: ADULTS,
+    });
+    expect(adults.status, JSON.stringify(adults.body)).toBe(201);
+    const prepared = await get(`/competitions/${data.competitionId}/publication`, leagueManager);
+    expect(prepared.body.blockers).toEqual([]);
+    expect(prepared.body.seasons).toMatchObject([
+      { name: 'Mesa spring', status: 'draft', shown: false },
+      { name: 'Mesa winter', shown: true },
+    ]);
+    expect(
+      answerOf(await anonymous(`${slug}/seasons/${prepared.body.seasons[0].publicCode}`)),
+    ).toEqual(NOT_AVAILABLE);
     const opened = await t.http
       .patch(`/v1/seasons/${spring.body.id}`)
       .set(leagueManager.header)

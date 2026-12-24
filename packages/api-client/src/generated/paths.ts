@@ -66950,6 +66950,7 @@ export type components = {
                 /** Format: uuid */
                 seasonId: string;
                 shown: boolean;
+                status: components["schemas"]["SeasonStatus"];
             }[];
             /** @enum {string} */
             visibility: "private" | "public";

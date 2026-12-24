@@ -418,6 +418,7 @@ describe('SPK-SCHED-010 staff controls', () => {
         seasonId: ID.season,
         name: 'Winter 2026',
         publicCode: null,
+        status: 'open',
         hasDivisions: true,
         shown: true,
       },
@@ -449,6 +450,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
                 shown: true,
               },
@@ -480,6 +482,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
                 shown: true,
               },
@@ -571,6 +574,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
                 shown: false,
               },
@@ -614,6 +618,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Spring 2027',
                 publicCode: 'springcode0123456789',
+                status: 'open',
                 hasDivisions: true,
                 shown: false,
               },
@@ -621,6 +626,7 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.facility,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
                 shown: true,
               },
@@ -652,6 +658,34 @@ describe('SPK-SCHED-010 staff controls', () => {
     await userEvent.setup().click(correct);
     const form = await screen.findByRole('form', { name: 'Edit Gold' });
     expect(form).toHaveFocus();
+  });
+
+  it('SPK-SCHED-010: in a public competition a season that is still a draft is named as not shown, with what shows it', async () => {
+    const next = {
+      seasonId: ID.season,
+      name: 'Spring 2027',
+      status: 'draft',
+      publicCode: 'springcode0123456789',
+      hasDivisions: true,
+      shown: false,
+    };
+    const app = createTestApp({
+      routes: {
+        ...competitionRoutes,
+        'GET /competitions/{id}/publication': ok(
+          publication({ visibility: 'public', publicCode: CODE, seasons: [next], blockers: [] }),
+        ),
+      },
+    });
+    render(app.at(`/leagues/competitions/${ID.competition}`));
+    const panel = await screen.findByRole('region', { name: 'Public pages' });
+    const links = await within(panel).findByRole('list', { name: 'Public links' });
+    expect(
+      within(links).getByText('Not shown yet: the season is a draft. Open the season to show it.'),
+    ).toBeInTheDocument();
+    // No reason is listed, so nothing may point at one.
+    expect(within(panel).queryByText(/reasons (above|below)/)).toBeNull();
+    expect(within(panel).getByText(/Made public, but no season is shown yet/)).toBeInTheDocument();
   });
 
   it('SPK-SCHED-010 capability off: the competition screen reads no publication and offers no public page', async () => {

@@ -22,6 +22,7 @@ import { CommandError } from './CommandError';
 import { keys, SuccessNote, useRefetch } from './feedback';
 
 type Publication = Schema<'CompetitionPublication'>;
+type PublicationSeason = Publication['seasons'][number];
 
 const PUBLICATION_KEYS = keys('/competitions/{id}/publication', '/competitions/{id}');
 
@@ -29,6 +30,20 @@ export function publicCompetitionPath(publication: Publication): string | null {
   return publication.publicCode
     ? `/public/${publication.organizationSlug}/competitions/${publication.publicCode}`
     : null;
+}
+
+/** Why a season of a public competition has no public page yet, or no longer. */
+function notShownWords(publication: Publication, season: PublicationSeason): string {
+  if (!season.hasDivisions) {
+    return 'Not shown yet: this season has no division, so nothing says who plays in it.';
+  }
+  const blocked = publication.blockers.some(
+    (blocker) => blocker.seasonId === null || blocker.seasonId === season.seasonId,
+  );
+  if (blocked) return 'Not shown: see the reasons above.';
+  return season.status === 'archived'
+    ? 'Not shown: the season is archived.'
+    : 'Not shown yet: the season is a draft. Open the season to show it.';
 }
 
 function Links({ publication }: { publication: Publication }) {
@@ -53,11 +68,7 @@ function Links({ publication }: { publication: Publication }) {
                 <span className="row-title">{season.name}</span>
                 <a href={`${base}/standings`}>{`${origin}${base}/standings`}</a>
                 {season.shown ? null : (
-                  <span className="caption">
-                    {season.hasDivisions
-                      ? 'Not shown: see the reasons above.'
-                      : 'Not shown yet: this season has no division, so nothing says who plays in it.'}
-                  </span>
+                  <span className="caption">{notShownWords(publication, season)}</span>
                 )}
                 <span className="caption">
                   Fixtures, results and standings share this link; add the code{' '}
@@ -121,7 +132,9 @@ function Controls({ publication }: { publication: Publication }) {
         />{' '}
         <span className="caption">
           {isPublic && nothingShown
-            ? 'Made public, but not shown: nothing of this competition is readable without sign-in until the reasons below are resolved.'
+            ? blocked
+              ? 'Made public, but not shown: nothing of this competition is readable without sign-in until the reasons below are resolved.'
+              : 'Made public, but no season is shown yet: a season is shown once it is open and has a division.'
             : isPublic
               ? 'Fixtures, results, standings and bracket are readable without sign-in: team names, scores, times and fields only.'
               : 'Nothing of this competition is readable without sign-in.'}
