@@ -531,6 +531,13 @@ describe('a family asks for their account to be deleted (assembled application)'
       get(t, `/v1/people?query=${encodeURIComponent('Removed person')}`, desk.header),
     );
     expect(search.items).toEqual([]);
+    // SPK-COMP-005: the team they played in still opens with its past players, and calls the player
+    // what the record says.
+    const roster = await ok<unknown>(
+      get(t, `/v1/team-entries/${place.team_entry_id}/roster?includeHistory=true`, manager.header),
+    );
+    expect(JSON.stringify(roster)).toContain('Removed');
+    expect(JSON.stringify(roster)).not.toContain('Unknown');
     // Both items are settled.
     expect((await openCards('general_manager')).map((c) => c.status)).toEqual(['resolved']);
     expect((await openCards('system_administrator')).map((c) => c.status)).toEqual(['resolved']);
