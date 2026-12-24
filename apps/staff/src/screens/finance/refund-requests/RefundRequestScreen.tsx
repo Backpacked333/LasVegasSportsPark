@@ -21,7 +21,8 @@
  *   cash, a check from the complex, or the card on the terminal, recorded with its number
  *   (`POST /v1/cash-tenders/{id}/refunds`), which also settles the cancellation's follow-up.
  * - Family credit: cancels the place and issues a credit for the amount (`POST /v1/credits`).
- * - Change amount requires a note (the reason sent with the refund). Decline requires a note too.
+ * - Change amount requires a note (the reason sent with the refund). Decline requires a note too;
+ *   the family sees only that the request is settled, so the screen says to tell them why.
  * - Who may: refunds and credits are finance commands (`finance.refund`, `finance.issue_credit`);
  *   a role without them sees the request with "Ask a manager". Amounts over $200 need a manager
  *   (general manager or administrator): a proposed threshold, not an approved policy.
@@ -311,8 +312,8 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       giveBack === 'refund'
         ? desk
           ? `${formatMoney(amount, currency)} recorded as given back ${target.done}. The family sees it on their request.`
-          : `Refund of ${formatMoney(amount, currency)} sent to the card. The family has been told.`
-        : `Family credit of ${formatMoney(amount, currency)} issued. The family has been told.`,
+          : `Refund of ${formatMoney(amount, currency)} sent to the card. The family gets a message when it has gone through.`
+        : `Family credit of ${formatMoney(amount, currency)} issued. The family sees it under Payments; no message about it is sent.`,
     );
     onChanged();
   };
@@ -328,7 +329,10 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
       },
     });
     if (ok) {
-      setDone('Request declined. The family sees your note.');
+      // A customer reads the status of their request, never the staff note (`GET /v1/me/cases/{id}`).
+      setDone(
+        'Request declined. The family sees only that it is settled, not your note: call or email them to say why.',
+      );
       onChanged();
     }
   };
@@ -476,7 +480,9 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             ) : null}
             <label>
               <span className="caption">
-                {declining ? 'Why it is declined (the family sees this)' : 'Note (required)'}
+                {declining
+                  ? 'Why it is declined (for staff; the family does not see it)'
+                  : 'Note (required)'}
               </span>
               <textarea
                 value={note}

@@ -254,7 +254,7 @@ describe('S 4b refund request', () => {
     ).toBeInTheDocument();
   });
 
-  it('S 4b: a general manager approves over $200; declining needs a note the family sees', async () => {
+  it('S 4b: a general manager approves over $200; declining needs a note, and staff are told that the family does not see it', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({ refundMinor: 25_000, roles: ['general_manager'] }),
@@ -264,7 +264,7 @@ describe('S 4b refund request', () => {
     await user.click(screen.getByRole('button', { name: 'Decline' }));
     expect(screen.getByRole('button', { name: 'Decline request' })).toBeDisabled();
     await user.type(
-      screen.getByLabelText('Why it is declined (the family sees this)'),
+      screen.getByLabelText('Why it is declined (for staff; the family does not see it)'),
       'The week has started.',
     );
     await user.click(screen.getByRole('button', { name: 'Decline request' }));
@@ -276,6 +276,7 @@ describe('S 4b refund request', () => {
         }),
       ),
     );
+    expect(await screen.findByText(/not your note: call or email them to say why/)).toBeVisible();
   });
 
   it.each([
@@ -385,5 +386,16 @@ describe('S 4b refund request', () => {
     expect(screen.getByRole('button', { name: 'Refund $104.40' })).toBeDisabled();
     await user.click(screen.getByRole('radio', { name: /Family credit/ }));
     expect(screen.getByRole('button', { name: 'Credit $104.40' })).toBeEnabled();
+  });
+
+  it('SPK-PAY-009: after a credit, staff read that no message about it goes to the family', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: routes() });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    await user.click(await screen.findByRole('radio', { name: /Family credit/ }));
+    await user.click(screen.getByRole('button', { name: 'Credit $104.40' }));
+    expect(
+      await screen.findByText(/credit of \$104\.40 issued.*no message about it is sent/),
+    ).toBeVisible();
   });
 });
