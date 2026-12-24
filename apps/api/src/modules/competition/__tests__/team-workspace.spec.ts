@@ -240,6 +240,39 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
     });
   });
 
+  it('SPK-FIX-002 / SPK-READY-001: generated games that were replaced before they had a time neither fill the season readiness nor count toward its limit', async () => {
+    const replaced = await createSeasonFixture(t, { status: 'active' });
+    const home = await createTeamEntryFixture(t, {
+      seasonId: replaced.seasonId,
+      captainPersonId: lions.captain.personId,
+    });
+    for (let i = 0; i < 101; i += 1) {
+      await createFixtureFixture(t, {
+        seasonId: replaced.seasonId,
+        homeEntryId: home.teamEntryId,
+        status: 'canceled',
+      });
+    }
+    const live = await createFixtureFixture(t, {
+      seasonId: replaced.seasonId,
+      homeEntryId: home.teamEntryId,
+    });
+    // A game that had its time and was called off is still a game of the season.
+    const calledOff = await createFixtureFixture(t, {
+      seasonId: replaced.seasonId,
+      homeEntryId: home.teamEntryId,
+      status: 'canceled',
+      scheduledStart: at('2027-01-20', '18:00'),
+      scheduledEnd: at('2027-01-20', '19:00'),
+    });
+    const res = await get(`/seasons/${replaced.seasonId}/readiness`, leagueManager);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.items.map((i: { fixtureId: string }) => i.fixtureId)).toEqual([
+      calledOff,
+      live,
+    ]);
+  });
+
   // CMP-02 ---------------------------------------------------------------------------------------
   it('SPK-CAP-001: a player and their guardian list the teams they are on with the next fixture', async () => {
     const mine = await get('/me/team-entries', lions.player);

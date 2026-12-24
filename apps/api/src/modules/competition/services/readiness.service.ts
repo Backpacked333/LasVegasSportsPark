@@ -153,7 +153,12 @@ export class ReadinessService {
       .selectFrom('fixtures')
       .selectAll()
       .where('organization_id', '=', organizationId)
-      .where('season_id', '=', seasonId);
+      .where('season_id', '=', seasonId)
+      // SPK-FIX-002: as in the season's list, a generated game that was replaced before it ever
+      // had a time is no game of the season.
+      .where((eb) =>
+        eb.or([eb('status', '<>', 'canceled'), eb('first_scheduled_start', 'is not', null)]),
+      );
     if (query.from) q = q.where('scheduled_end', '>', new Date(query.from));
     if (query.to) q = q.where('scheduled_start', '<', new Date(query.to));
     const rows = await q
