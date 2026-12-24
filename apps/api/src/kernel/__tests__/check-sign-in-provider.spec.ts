@@ -91,8 +91,10 @@ const given = {
   email: 'check@example.test',
   password: 'four words make one',
 };
-const check = (change?: Parameters<typeof service>[0], other: Partial<typeof given> = {}) =>
-  checkProvider({ ...given, ...other }, service(change).fetchImpl);
+const check = (
+  change?: Parameters<typeof service>[0],
+  other: Partial<Parameters<typeof checkProvider>[0]> = {},
+) => checkProvider({ ...given, ...other }, service(change).fetchImpl);
 
 describe('§4.14 the check of the sign-in service', () => {
   it('finds nothing wrong with a service that is set up right, and leaves nothing behind', async () => {
@@ -156,6 +158,18 @@ describe('§4.14 the check of the sign-in service', () => {
     const { wrong } = await check(change);
     expect(wrong).toHaveLength(1);
     expect(wrong[0]).toMatch(says);
+  });
+
+  it('§4.14, DEC-091: says when AUTH_SECOND_STEP_CLAIMS takes a password alone for the second step', async () => {
+    const amr = [{ method: 'password', timestamp: 1798079201 }];
+    const with_ = async (secondStep: string) =>
+      (await check({ claims: { amr } }, { secondStep })).wrong;
+    expect(await with_('aal=aal2,amr=mfa')).toEqual([]);
+    for (const claim of ['aal=aal1', 'amr=password', 'aud=authenticated']) {
+      const wrong = await with_(`aal=aal2,${claim}`);
+      expect(wrong).toHaveLength(1);
+      expect(wrong[0]).toContain(`"${claim}"`);
+    }
   });
 
   it('refuses a key both sides share, in the list and in the token', async () => {

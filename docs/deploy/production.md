@@ -440,11 +440,13 @@ tells everyone, and changes nothing:
 ```bash
 node scripts/check-sign-in-provider.mjs --issuer https://<project>/auth/v1 \
   --jwks https://<project>/auth/v1/.well-known/jwks.json --audience authenticated \
-  --key <publishable key> --app-client <client id> --page https://<site>/sign-in/provider
+  --key <publishable key> --app-client <client id> --page https://<site>/sign-in/provider \
+  --second-step aal=aal2,amr=mfa
 ```
 
 With `CHECK_EMAIL` and `CHECK_PASSWORD` of a test account made for this, it also signs in once: only that
-shows whether the hook of line 8 and the authenticator app of line 9 work. The command is on the server too:
+shows whether the hook of line 8 and the authenticator app of line 9 work, and that a password alone does not
+pass for the second step. The command is on the server too:
 `./stack.sh run --rm --no-deps watch node /app/scripts/check-sign-in-provider.mjs …`.
 
 **What to know.**

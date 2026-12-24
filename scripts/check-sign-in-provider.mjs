@@ -12,9 +12,10 @@
  *     --key <public key>                        VITE_AUTH_PUBLIC_KEY of the staff site
  *     --page https://<site>/sign-in/provider    the page people sign in on
  *     --app-client <id>                         VITE_AUTH_APP_CLIENT_IDS (one of them)
+ *     --second-step aal=aal2,amr=mfa            AUTH_SECOND_STEP_CLAIMS of the API
  *
  * What is left out is read from the variables named beside it (AUTH_ISSUER, AUTH_JWKS_URL,
- * AUTH_AUDIENCE, VITE_AUTH_PUBLIC_KEY; the page from SITE_ADDRESS). With CHECK_EMAIL and
+ * AUTH_AUDIENCE, AUTH_SECOND_STEP_CLAIMS, VITE_AUTH_PUBLIC_KEY; the page from SITE_ADDRESS). With CHECK_EMAIL and
  * CHECK_PASSWORD of a test account made for this (a customer with no authenticator, never a real
  * person), it also signs in once and reads the token the API would get; only there do the hook and
  * the authenticator setting show.
@@ -30,7 +31,7 @@ const SIGNING = ['RS256', 'ES256', 'EdDSA'];
 
 /**
  * @param {{ issuer: string, jwks?: string, audience?: string, key?: string, page?: string,
- *   appClient?: string, email?: string, password?: string }} given
+ *   appClient?: string, secondStep?: string, email?: string, password?: string }} given
  * @returns {Promise<{ wrong: string[], open: string[] }>} what is wrong, and what was not looked at
  */
 export async function checkProvider(given, fetchImpl = globalThis.fetch) {
@@ -241,6 +242,18 @@ export async function checkProvider(given, fetchImpl = globalThis.fetch) {
   if (typeof claims.aal !== 'string') {
     wrong.push('the token does not say how the person signed in, so no second step could be seen');
   }
+  // The test account signed in with a password alone: whatever its token says proves no second step.
+  for (const proof of (given.secondStep ?? '').split(',').map((entry) => entry.trim())) {
+    const at = proof.indexOf('=');
+    const says = [claims[proof.slice(0, at)]]
+      .flat()
+      .some((entry) => (entry?.method ?? entry) === proof.slice(at + 1));
+    if (at > 0 && says) {
+      wrong.push(
+        `AUTH_SECOND_STEP_CLAIMS names "${proof}", which a password alone already gives: administrators would work without the second step`,
+      );
+    }
+  }
   const bearer = { authorization: `Bearer ${token}` };
   const factor = await reached(`${base}/factors`, {
     method: 'POST',
@@ -271,6 +284,7 @@ function read(argv, env) {
     audience: value('--audience', 'AUTH_AUDIENCE'),
     key: value('--key', 'VITE_AUTH_PUBLIC_KEY'),
     page: value('--page') ?? (site ? `https://${site}/sign-in/provider` : undefined),
+    secondStep: value('--second-step', 'AUTH_SECOND_STEP_CLAIMS'),
     appClient: value('--app-client') ?? env.VITE_AUTH_APP_CLIENT_IDS?.split(',')[0]?.trim(),
     email: env.CHECK_EMAIL,
     password: env.CHECK_PASSWORD,
@@ -281,7 +295,7 @@ async function main() {
   const given = read(process.argv.slice(2), process.env);
   if (!given.issuer) {
     console.error(
-      'usage: check-sign-in-provider.mjs --issuer <https address> [--jwks <address>] [--audience <name>] [--key <public key>] [--page <address>] [--app-client <id>]',
+      'usage: check-sign-in-provider.mjs --issuer <https address> [--jwks <address>] [--audience <name>] [--key <public key>] [--page <address>] [--app-client <id>] [--second-step <claims>]',
     );
     process.exit(2);
   }
