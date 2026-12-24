@@ -389,14 +389,19 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(await kpis.findByText(/of 4 · 1 closed/)).toBeInTheDocument();
     expect(kpis.queryByText('Taken today')).toBeNull();
     expect(kpis.queryByText('Not available to you')).toBeNull();
-    expect(app.fake.requests.some((r) => r.route === '/reports/sales-by-product-line')).toBe(false);
+    for (const report of ['/reports/sales-by-product-line', '/reports/payment-reconciliation']) {
+      expect(
+        app.fake.requests.some((r) => r.route === report),
+        report,
+      ).toBe(false);
+    }
   });
 
   it('SPK-UX-006 / §4.10: a figure the service could not read says so, and only a refusal says "Not available to you"', async () => {
     const app = createTestApp({
       routes: routes({
         'GET /facilities/{id}/occupancy': { status: 500, body: apiErrorBody('INTERNAL_ERROR') },
-        'GET /reports/sales-by-product-line': {
+        'GET /reports/payment-reconciliation': {
           status: 403,
           body: apiErrorBody('ACCESS_DENIED'),
         },
@@ -459,6 +464,7 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     });
     const app = createTestApp({
       routes: routes({
+        'GET /facilities': facilityDirectoryOf(),
         'GET /me/permissions': mePermissions({ actions: ['reporting.view_financial_reports'] }),
         'GET /reports/payment-reconciliation': {
           status: 200,
@@ -478,8 +484,9 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     render(app.at('/today'));
     const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
     expect(await kpis.findByText('$3,095.50')).toBeInTheDocument();
+    // The report is for the whole organization: with two facilities the tile says so (§4.3).
     expect(
-      kpis.getByText('payments $3,050 · register $45.50 · taken back $600'),
+      await kpis.findByText('all facilities · payments $3,050 · register $45.50 · taken back $600'),
     ).toBeInTheDocument();
     const asked = app.fake.requests.find((r) => r.route === '/reports/payment-reconciliation');
     expect(asked?.query).toEqual({
