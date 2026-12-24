@@ -11,6 +11,7 @@ import { hasAnswered } from '../../api/facility-directory';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useFacilityDirectory, useFacilityOptions } from '../../features/competition/facilities';
 import { NumberField, SelectField, parseWholeNumber } from '../../features/competition/fields';
+import { formatDateOnly } from '../../features/competition/format';
 import {
   LocalDateTimeField,
   emptyLocal,
@@ -224,11 +225,14 @@ export function FixtureTimeFields({
   value,
   onChange,
   problems,
+  seasonId,
   facilityLocked = false,
 }: {
   value: FixtureTime;
   onChange: (next: FixtureTime) => void;
   problems: FixtureTimeProblems;
+  /** The season the game is in: a date outside it is pointed out, never refused. */
+  seasonId: string;
   /** A game that is moved stays at its facility (the move is one change of one event). */
   facilityLocked?: boolean;
 }) {
@@ -244,6 +248,14 @@ export function FixtureTimeFields({
   const now = useNow(60_000);
   const start = timeZone ? toInstant(value.start, timeZone) : null;
   const past = start?.ok === true && Date.parse(start.instant) < now.getTime();
+  const season = useApiQuery({
+    path: '/seasons/{id}',
+    request: { path: { id: seasonId } },
+    staleTime: 60_000,
+  }).data;
+  const day = value.start.date;
+  const outside =
+    season !== undefined && DATE.test(day) && (day < season.startsOn || day > season.endsOn);
   // Keep a one-facility organization free of a choice it does not have.
   const [showFacility] = useState(!facilityLocked && options.length !== 1);
   return (
@@ -288,9 +300,18 @@ export function FixtureTimeFields({
             required
             showErrors={problems.start !== undefined}
           />
-          {past ? (
+          {past || outside ? (
             <p role="status">
-              <StatusBadge tone="warning" label="This time is in the past" />{' '}
+              {past ? <StatusBadge tone="warning" label="This time is in the past" /> : null}{' '}
+              {outside ? (
+                <>
+                  <StatusBadge tone="warning" label="This date is outside the season" />{' '}
+                  <span className="caption">
+                    {season.name} runs from {formatDateOnly(season.startsOn)} to{' '}
+                    {formatDateOnly(season.endsOn)}.
+                  </span>{' '}
+                </>
+              ) : null}
               <span className="caption">Check the date: both teams are told this time.</span>
             </p>
           ) : null}

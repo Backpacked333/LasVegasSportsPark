@@ -185,6 +185,7 @@ function DateForm({
           setProblems({});
         }}
         problems={problems}
+        seasonId={fixture.seasonId}
         facilityLocked={move === 'reschedule'}
       />
       <TextAreaField

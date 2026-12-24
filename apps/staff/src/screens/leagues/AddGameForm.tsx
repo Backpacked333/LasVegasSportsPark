@@ -266,6 +266,7 @@ function GameForm({
                 setTimeProblems({});
               }}
               problems={timeProblems}
+              seasonId={seasonId}
             />
             <p className="caption">Saving puts the game on the calendar and tells both teams.</p>
           </>
