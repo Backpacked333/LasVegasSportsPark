@@ -30,6 +30,19 @@ describe('email content (SPK-COMMS-001, SPK-COMMS-007)', () => {
     expect(html).toContain('lang="en"');
   });
 
+  it('SPK-STAFF-002: a notice about somebody’s own work opens the staff site', () => {
+    const { text, html } = emailContent({
+      ...facts,
+      link: null,
+      staffLink: 'https://staff.fields.example.test/workspace',
+    });
+    expect(text).toContain(
+      'Open it on the staff site: https://staff.fields.example.test/workspace',
+    );
+    expect(html).toContain('href="https://staff.fields.example.test/workspace"');
+    expect(text).not.toContain('in the app');
+  });
+
   it('text from people is shown as text, never as HTML, and paragraphs are kept', () => {
     const { subject, text, html } = emailContent({
       ...facts,

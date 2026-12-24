@@ -470,6 +470,7 @@ code): `providers/{resend-email,expo-push}.provider.spec.ts`, `__tests__/real-ad
 | `MESSAGING_PUSH_ACCESS_TOKEN`    | secret; the push service's access token                                                   |
 | `MESSAGING_SEND_TIMEOUT_MS`      | how long one call may take before its outcome is `unknown` (15000)                        |
 | `PUBLIC_LINK_BASE_URL`           | the one public https address message links are built on (`/v1/open`, `/v1/unsubscribe`)   |
+| `IDENTITY_STAFF_SITE_URL`        | identity's setting: a notice about somebody's own work links to `/workspace` there        |
 | `PUBLIC_LINK_SECRET`             | secret; signs unsubscribe links                                                           |
 | `COMMUNICATIONS_POSTAL_ADDRESS`  | the facility's postal address, printed under promotional email; without it none is sent   |
 

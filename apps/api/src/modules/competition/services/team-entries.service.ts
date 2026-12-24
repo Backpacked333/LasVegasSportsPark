@@ -2036,12 +2036,15 @@ export function moneyText(amountMinor: number, currency: string): string {
 export function localDateTime(iso: string, timezone: string | null): string {
   const instant = new Date(iso);
   if (!timezone) return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const text = new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
   }).format(instant);
-  return `${text} (${timezone})`;
 }
 
 /**

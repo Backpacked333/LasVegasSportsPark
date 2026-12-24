@@ -38,12 +38,16 @@ export function spokenDateTime(instant: Date, timezone: string): string {
   }).format(instant);
 }
 
-/** A local date and time in the facility's zone, for notice copy (SPK-SCHED-008). */
+/** "Nov 3, 2026, 5:00 PM PST": a moment on the facility's clock, for notice copy (SPK-SCHED-008). */
 export function localDateTime(instant: Date, timezone: string): string {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
   }).format(instant);
 }
 
@@ -116,7 +120,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
     const expiresAt = new Date(event.payload.expiresAt);
     const until = offering?.timezone
-      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      ? localDateTime(expiresAt, offering.timezone)
       : expiresAt.toISOString();
     await this.compose(
       trx,
@@ -155,7 +159,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
     const expiresAt = new Date(event.payload.expiresAt);
     const until = offering?.timezone
-      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      ? localDateTime(expiresAt, offering.timezone)
       : expiresAt.toISOString();
     await this.compose(
       trx,
@@ -295,9 +299,7 @@ export class EnrollmentNotices {
         : false;
     const offering = await this.offeringFacts(trx, organizationId, booking.offering_id);
     const start = new Date(booking.scheduled_start);
-    const when = offering?.timezone
-      ? `${localDateTime(start, offering.timezone)} (${offering.timezone})`
-      : start.toISOString();
+    const when = offering?.timezone ? localDateTime(start, offering.timezone) : start.toISOString();
     const outcome = canceledBookingOutcome(
       booking.entitlement_basis,
       booking.credit_disposition,

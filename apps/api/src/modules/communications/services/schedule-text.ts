@@ -131,20 +131,29 @@ export const asksAgain = (
 /** Facility-local wall-clock rendering (SPK-SCHED-008); deterministic for a given zone. */
 export function when(details: EventDetails | null): string {
   if (!details) return 'an unknown time';
+  return localTimes(
+    new Date(details.scheduledStart),
+    new Date(details.scheduledEnd),
+    details.timezone,
+  );
+}
+
+/** "Mon, Jan 11, 7:00 PM to 7:40 PM" on the facility's clock. */
+export function localTimes(from: Date, to: Date, timezone: string): string {
   const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: details.timezone,
+    timeZone: timezone,
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
-  const start = formatter.format(new Date(details.scheduledStart));
+  const start = formatter.format(from);
   const end = new Intl.DateTimeFormat('en-US', {
-    timeZone: details.timezone,
+    timeZone: timezone,
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(details.scheduledEnd));
+  }).format(to);
   return `${start} to ${end}`;
 }
 

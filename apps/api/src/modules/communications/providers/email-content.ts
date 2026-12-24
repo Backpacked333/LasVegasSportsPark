@@ -20,15 +20,19 @@ type EmailFacts = Pick<
   | 'senderName'
   | 'replyTo'
   | 'link'
+  | 'staffLink'
   | 'category'
   | 'unsubscribeUrl'
   | 'postalAddress'
 >;
 
-const LINK_LABEL = 'Open it in the app';
-
 export function emailContent(facts: EmailFacts): EmailContent {
   const subject = oneLine(facts.title).slice(0, 200);
+  const link = facts.staffLink
+    ? { label: 'Open it on the staff site', url: facts.staffLink }
+    : facts.link
+      ? { label: 'Open it in the app', url: facts.link }
+      : null;
   const paragraphs = facts.body
     .replace(/\r\n?/g, '\n')
     .split(/\n{2,}/)
@@ -44,7 +48,7 @@ export function emailContent(facts: EmailFacts): EmailContent {
     subject,
     '',
     ...paragraphs.flatMap((p) => [p, '']),
-    ...(facts.link ? [`${LINK_LABEL}: ${facts.link}`, ''] : []),
+    ...(link ? [`${link.label}: ${link.url}`, ''] : []),
     '--',
     ...footer,
     ...(promotional
@@ -75,9 +79,7 @@ export function emailContent(facts: EmailFacts): EmailContent {
     `<p style="${small}">${escapeHtml(sender)}</p>`,
     `<h1 style="margin:0 0 16px;font-size:22px;line-height:28px;">${escapeHtml(subject)}</h1>`,
     ...paragraphs.map((t) => `<p style="${p}">${paragraphHtml(t)}</p>`),
-    ...(facts.link
-      ? [`<p style="${p}"><a href="${escapeHtml(facts.link)}">${LINK_LABEL}</a></p>`]
-      : []),
+    ...(link ? [`<p style="${p}"><a href="${escapeHtml(link.url)}">${link.label}</a></p>`] : []),
     '<hr style="border:0;border-top:1px solid #8a8a8a;margin:24px 0 16px;">',
     `<p style="${small}">${escapeHtml(footer.join(' '))}</p>`,
     ...(promotional

@@ -316,6 +316,7 @@ export class DeliveryWorker {
       senderName,
       replyTo: this.config.MESSAGING_EMAIL_REPLY_TO ?? null,
       link: target ? this.links.open(target) : null,
+      staffLink: this.links.staff(notification),
       appLink: target ? MessageLinks.inApp(target) : null,
       unsubscribeUrl: promotional ? this.links.unsubscribe(claimed.id) : null,
       postalAddress: promotional ? this.links.postalAddress : null,

@@ -6,12 +6,15 @@ import { providerSelection, type AppConfig } from '../../../kernel';
 /** An instant as a facility-local date and time with the zone named (SPK-SCHED-008). */
 export function localDateTime(instant: Date, timezone: string | null): string {
   if (!timezone) return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const text = new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
   }).format(instant);
-  return `${text} (${timezone})`;
 }
 
 export function amount(amountMinor: number, currency: string): string {

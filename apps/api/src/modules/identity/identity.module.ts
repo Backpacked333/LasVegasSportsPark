@@ -48,6 +48,7 @@ import { RelationshipsService } from './services/relationships.service';
 import { StaffMembershipsService } from './services/staff-memberships.service';
 import { CareNotesService } from './services/care-notes.service';
 import { StaffAccessService } from './services/staff-access.service';
+import { StaffSite } from './services/staff-site';
 import { identityPersonalData } from './personal-data';
 
 /**
@@ -91,6 +92,7 @@ import { identityPersonalData } from './personal-data';
     CareNotesService,
     EmergencyContactsService,
     StaffAccessService,
+    StaffSite,
     DuplicatesService,
     AuthorityReadsService,
     AgreementsService,
@@ -118,6 +120,7 @@ import { identityPersonalData } from './personal-data';
     CareNotesService,
     EmergencyContactsService,
     StaffAccessService,
+    StaffSite,
     DuplicatesService,
     AuthorityReadsService,
     PrincipalResolver,
