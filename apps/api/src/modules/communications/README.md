@@ -199,7 +199,8 @@ dispatch creates the attempts or suppresses the notice.
   skipped, so it reaches the provider once; an interrupted hand-off is recorded `unknown` and never
   retried blindly (§4.12). What a provider did not take from us, whatever the message (a wrong key,
   missing push credentials, a service that stayed away), is counted per channel for `GET /v1/metrics`
-  (`services/delivery-gauges.ts`, §5.11), and the health watch tells a person. A failed essential notice raises a `front_desk` operational exception
+  (`services/delivery-gauges.ts`, §5.11), and the health watch tells a person.
+  A failed essential notice raises a `front_desk` operational exception
   (SPK-UX-006); a revocation, a superseded (obsolete) notice, or a push to a person with no
   registered device (`NO_ADDRESS` on push, COM-01) is not raised. An essential notice whose
   hand-off ends `unknown` (a timeout, an adapter error, an interrupted hand-off) raises a

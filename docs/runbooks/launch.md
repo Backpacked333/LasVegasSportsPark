@@ -1,6 +1,6 @@
 # Launch: from nothing to open, in order
 
-**Status (§6.7).** **Verified** on one local machine with `deploy/rehearse.sh` (2026-12-23): the release, going
+**Status (§6.7).** **Verified** on one local machine with `deploy/rehearse.sh` (2026-12-24): the release, going
 back, the alert, the backup and the restore (steps 7, 9, 13 and 14), with a stand-in for the server, the
 provider and the web address. Everything else is **Proposed**: nobody has followed this list on a real server.
 The command of step 8 belongs to the first-run set-up and is not part of that rehearsal. The pilot answers in

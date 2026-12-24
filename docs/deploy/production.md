@@ -2,11 +2,11 @@
 
 **Status (§6.7).**
 
-- **Verified:** the whole path below ran from an empty database on 2026-12-23 on one machine with
+- **Verified:** the whole path below ran from an empty database on 2026-12-24 on one machine with
   Docker (`deploy/rehearse.sh`; the CI job "Server stack" repeats it for every change): migrate,
-  release, a second release with a migration, two broken releases put back, a cut database
-  connection, an alert, a daily backup, its check, and a restore into a second database, all over
-  TLS. The API and worker boot with `NODE_ENV=production` behind managed identity and with every
+  release, the page behind the customer app's links, a second release with a migration, two broken
+  releases put back, a cut database connection, an alert, a daily backup, its check, and a restore
+  into a second database, all over TLS. The API and worker boot with `NODE_ENV=production` behind managed identity and with every
   provider gate set explicitly (`apps/api/src/__tests__/production-boot.spec.ts`).
 - **Proposed:** the topology and the settings of the pilot below.
 - **Pending decision:** whose account and card pay for the server and the database, and which web
