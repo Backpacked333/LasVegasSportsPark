@@ -323,9 +323,10 @@ export const ListMyCasesQuery = PageRequestSchema.extend({ status: CaseStatusSch
 export type ListMyCasesQuery = z.infer<typeof ListMyCasesQuery>;
 
 /**
- * SUP-06 (SPK-SUPPORT-002, SCR-C-38): the customer answers their own request while it is not
- * resolved. A request waiting on the customer returns to the team's queue (`open`). The reply is
- * recorded in the case history for staff; the customer reads back only their own replies.
+ * SUP-06 (SPK-SUPPORT-002, SCR-C-38): the customer answers their own request until it is
+ * closed. A request waiting on the customer, or one staff resolved, returns to the team's queue
+ * (`open`). The reply is recorded in the case history for staff; the customer reads back only their
+ * own replies.
  */
 export const CustomerCaseReplyBody = withCommandMeta({ body: z.string().trim().min(1).max(5000) })
   .strict()
@@ -854,7 +855,7 @@ query('/me/cases/{id}', 'The status of one of your support requests', null, Cust
 command(
   'post',
   '/me/cases/{id}/replies',
-  'Reply to one of your support requests while it is not resolved; a request waiting for you returns to the team (SPK-SUPPORT-002, SCR-C-38)',
+  'Reply to one of your support requests until it is closed; a request waiting for you, or resolved, returns to the team (SPK-SUPPORT-002, SCR-C-38)',
   CustomerCaseReplyBody,
   CustomerCaseSchema,
   201,

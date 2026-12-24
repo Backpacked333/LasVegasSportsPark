@@ -146,7 +146,8 @@ function CaseFacts({ item }: { item: CaseDetail }) {
       {item.openedVia === 'customer' ? (
         <p className="caption">
           The customer opened this request. They see its status, never notes, the owner or internal
-          details.
+          details. Call or email them with the answer (their contact details are on their page),
+          then choose “Wait for the customer” or “Resolve”: that also takes the request off Today.
         </p>
       ) : null}
       {item.description ? <p>{item.description}</p> : null}

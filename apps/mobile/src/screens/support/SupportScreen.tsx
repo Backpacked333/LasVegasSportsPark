@@ -82,6 +82,7 @@ import {
   caseStatus,
   draftErrors,
   EMPTY_DRAFT,
+  HOW_THE_ANSWER_ARRIVES,
   RELATED_TYPE_LABELS,
   relatedFromParams,
   requestBody,
@@ -119,7 +120,7 @@ const REQUEST_DENIED: NotAvailableCopy = {
 };
 
 const sentSummary = (sent: CustomerCase) =>
-  `“${sent.title}” is with the facility team. Its status shows under Your requests.`;
+  `“${sent.title}” is with the facility team. They answer you by phone or email. Its status shows under Your requests.`;
 
 /** A request as sent: the draft it came from and the body, for "Check again" (same key, §4.9). */
 interface SentRequest {
@@ -402,8 +403,8 @@ function SupportRequestForm({ linked }: { linked: { type: RelatedType; id: strin
         />
       ) : null}
       <Text variant="caption" tone="muted">
-        The facility team answers your request here. For something urgent, ask at the front desk.
-        Notes and internal details stay with the team.
+        {HOW_THE_ANSWER_ARRIVES} For something urgent, ask at the front desk. Notes and internal
+        details stay with the team.
       </Text>
     </Section>
   );

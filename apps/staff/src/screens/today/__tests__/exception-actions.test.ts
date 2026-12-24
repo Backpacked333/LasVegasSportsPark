@@ -55,6 +55,13 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     expect(exceptionCategoryLabel('competition.replay_to_schedule')).toBe('Replay to add');
   });
 
+  it('SPK-SUPPORT-002: a customer request opens its case and reads as work', () => {
+    expect(staffScreenFor(action(`/v1/cases/${ID}`))).toBe(`/support/cases/${ID}`);
+    expect(exceptionCategoryLabel('support.customer_request_waiting')).toBe(
+      'Customer waiting for an answer',
+    );
+  });
+
   it('§4.14: the privacy tasks read as work, not as codes', () => {
     expect(exceptionCategoryLabel('identity.privacy_request')).toBe('Privacy request to answer');
     expect(exceptionCategoryLabel('identity.privacy_erasure_due')).toBe('Deletion to carry out');

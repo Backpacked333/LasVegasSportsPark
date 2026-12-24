@@ -39,6 +39,7 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'finance.fulfillment_incomplete': 'Paid, not fulfilled',
   'identity.privacy_request': 'Privacy request to answer',
   'identity.privacy_erasure_due': 'Deletion to carry out',
+  'support.customer_request_waiting': 'Customer waiting for an answer',
   'workforce.uncovered_assignment': 'Shift not covered',
 };
 

@@ -59,6 +59,12 @@ export interface SupportPolicy {
   customerRequestQueues: Record<CaseCategory, string>;
   /** SUP-01: the priority (and so the service level) of a customer's request. Proposed: normal. */
   customerRequestPriority: CasePriority;
+  /**
+   * SPK-UX-006: the queue whose Today says that a customer's own request waits for an answer. The
+   * front desk reads its own queue and the oversight roles (support operator, general manager)
+   * read every queue, so everyone who may read cases sees the item. Proposed: `front_desk`.
+   */
+  customerRequestTodayQueue: string;
 }
 
 export const DEFAULT_SUPPORT_POLICY: SupportPolicy = {
@@ -81,6 +87,7 @@ export const DEFAULT_SUPPORT_POLICY: SupportPolicy = {
     other: 'support_operator',
   },
   customerRequestPriority: 'normal',
+  customerRequestTodayQueue: 'front_desk',
 };
 
 export const SUPPORT_POLICY = Symbol('SUPPORT_POLICY');

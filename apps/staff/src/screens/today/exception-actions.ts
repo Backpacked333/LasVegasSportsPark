@@ -64,6 +64,7 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
   [/^\/v1\/closures\/([^/]+)$/, (id) => `/schedule/closures/${id}`],
   [/^\/v1\/obligations\/([^/]+)$/, (id) => `/finance/obligations/${id}`],
   [/^\/v1\/privacy-requests\/([^/]+)$/, (id) => `/people/privacy-requests/${id}`],
+  [/^\/v1\/cases\/([^/]+)$/, (id) => `/support/cases/${id}`],
 ];
 
 export function staffScreenFor(action: NextAction): string | null {
