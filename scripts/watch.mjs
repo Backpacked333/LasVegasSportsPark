@@ -246,12 +246,14 @@ export async function look(settings, now = Date.now()) {
 
 /**
  * Decides what to tell and when: a problem seen `confirm` times in a row (and for its own waiting
- * time) is told once, again every `repeatMs` while it lasts, and once more when it is over.
+ * time) is told once, again every `repeatMs` while it lasts (once a day when it is not urgent, so
+ * the urgent ones stay worth reading), and once more when it is over.
  */
 export class AlertBook {
-  constructor({ confirm = 2, repeatMs = 3_600_000 } = {}) {
+  constructor({ confirm = 2, repeatMs = 3_600_000, quietRepeatMs = 86_400_000 } = {}) {
     this.confirm = confirm;
     this.repeatMs = repeatMs;
+    this.quietRepeatMs = quietRepeatMs;
     this.entries = new Map();
   }
 
@@ -267,7 +269,9 @@ export class AlertBook {
       if (entry.toldAt === null) {
         const waited = now - entry.since >= (p.waitSeconds ?? 0) * 1000;
         if (entry.seen >= this.confirm && waited) out.started.push(p);
-      } else if (now - entry.toldAt >= this.repeatMs) out.lasting.push(p);
+      } else if (now - entry.toldAt >= (p.urgent ? this.repeatMs : this.quietRepeatMs)) {
+        out.lasting.push(p);
+      }
     }
     for (const [id, entry] of this.entries) {
       if (present.has(id)) continue;
@@ -505,18 +509,20 @@ async function watchForever(settings) {
   }
 }
 
+/**
+ * One look, for a schedule outside the server. It remembers nothing between two looks, so it tells
+ * only what is urgent; the watch on the server tells the rest, once a day.
+ */
 async function watchOnce(settings) {
-  let found = [];
+  let told = [];
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    found = await look(settings);
-    if (found.length === 0) break;
+    // A release under way is not a problem for a single look.
+    told = (await look(settings)).filter((p) => p.urgent && !p.waitSeconds);
+    if (told.length === 0) {
+      log('info', 'nothing urgent is wrong');
+      return;
+    }
     if (attempt < 3) await sleep(20_000);
-  }
-  // A release under way is not a problem for a single look.
-  const told = found.filter((p) => !p.waitSeconds);
-  if (told.length === 0) {
-    log('info', 'nothing is wrong');
-    return;
   }
   const message = composeMessage(settings.name, { started: told });
   console.error(message.text);

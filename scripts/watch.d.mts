@@ -30,7 +30,7 @@ export declare function readinessProblems(status: number, body: unknown): Proble
 export declare function metricsProblems(text: string): Problem[];
 export declare function look(settings: WatchSettings, now?: number): Promise<Problem[]>;
 export declare class AlertBook {
-  constructor(options?: { confirm?: number; repeatMs?: number });
+  constructor(options?: { confirm?: number; repeatMs?: number; quietRepeatMs?: number });
   update(found: Problem[], now: number): AlertUpdate;
   told(update: AlertUpdate, now: number): void;
 }

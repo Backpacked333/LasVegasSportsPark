@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkSite, requiredHeaders } from '../../../../../scripts/check-staff-headers.mjs';
 import {
@@ -89,6 +92,39 @@ describe('§5.11 the health watch tells a person', () => {
     } finally {
       await t.close();
     }
+  });
+
+  it('the look from outside tells what is urgent and leaves the rest to the server', async () => {
+    let asked = 0;
+    const port = await serve((_request, response) => {
+      asked += 1;
+      response.setHeader('content-type', 'application/json');
+      response.end(
+        '{"status":"degraded","reasons":["outbox backlog: oldest due event waited 900s"]}',
+      );
+    });
+    const script = fileURLToPath(new URL('../../../../../scripts/watch.mjs', import.meta.url));
+    const { stderr } = await promisify(execFile)(process.execPath, [script, '--once'], {
+      env: { PATH: process.env['PATH'], WATCH_URL: `http://127.0.0.1:${port}/v1/ready` },
+      timeout: 15_000,
+    });
+    expect(asked).toBe(1);
+    expect(stderr).toContain('nothing urgent is wrong');
+  }, 30_000);
+
+  it('repeats what can wait until tomorrow once a day, not every hour of the night', () => {
+    const book = new AlertBook();
+    const HOUR = 3_600_000;
+    const dead: Problem = { id: 'dead_letters', urgent: false, what: 'x', first: 'y' };
+    const down: Problem = { id: 'site_down', urgent: true, what: 'x', first: 'y' };
+    book.update([dead, down], 0);
+    const first = book.update([dead, down], 60_000);
+    expect(first.started).toEqual([dead, down]);
+    book.told(first, 60_000);
+    const hour = book.update([dead, down], 60_000 + HOUR);
+    expect(hour.lasting).toEqual([down]);
+    book.told(hour, 60_000 + HOUR);
+    expect(book.update([dead], 60_000 + 24 * HOUR).lasting).toEqual([dead]);
   });
 
   it('names what is wrong and never a person or a setting', () => {

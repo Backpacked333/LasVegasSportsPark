@@ -8,8 +8,8 @@ rest. No alert goes to anyone until section 2 is done.
 
 An alert names the place, what is wrong and the first step. It never holds a person's name or a password.
 "URGENT" in the first line means: look now, in opening hours. You get one message when a problem starts
-(after two looks in a row, so one slow answer is not an alert), one an hour while it lasts, and "back to
-normal" when it is over.
+(after two looks in a row, so one slow answer is not an alert), one an hour while an urgent one lasts and one
+a day for the rest, and "back to normal" when it is over.
 
 All commands run on the server, in `/opt/sportspark`.
 
@@ -47,7 +47,7 @@ All commands run on the server, in `/opt/sportspark`.
 The watch lives on the same server as the site; when the server is gone, so is the watch.
 
 - **GitHub Actions** (`.github/workflows/watch.yml`): set the repository variable `WATCH_URL` to
-  `https://<site>/v1/ready` and the secret `ALERT_WEBHOOK_URL`. It looks every 30 minutes, sometimes later, and
+  `https://<site>/v1/ready` and the secret `ALERT_WEBHOOK_URL`. It looks every 30 minutes, sometimes later, tells only what is urgent, and
   a private repository pays for the minutes. Try it once with Run workflow and "Send a test message".
 - **An uptime monitor** from any provider asks every minute and can call or text; most have a free plan that
   is enough. Point it at `https://<site>/v1/ready` and let it alert when there is no answer, when the answer is
