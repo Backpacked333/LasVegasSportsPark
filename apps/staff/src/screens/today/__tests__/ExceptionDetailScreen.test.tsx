@@ -654,6 +654,72 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(await within(audit).findByText('Not available')).toBeInTheDocument();
   });
 
+  it('SPK-ENTRY-007: a refused pickup says which child, who came and why, with the family to phone', async () => {
+    const CHILD = '0192f1a0-0000-7000-8000-00000000fe01';
+    const RELEASE = '0192f1a0-0000-7000-8000-00000000fe02';
+    const pickup = {
+      status: 200,
+      body: operationalException({
+        category: 'entry.pickup_escalated',
+        title: 'Pickup escalated: the collector has no current pickup authority',
+        affected: { type: 'release_record', id: RELEASE },
+        details: { releaseId: RELEASE },
+      }),
+    };
+    const read = {
+      status: 200,
+      body: {
+        id: RELEASE,
+        childPersonId: CHILD,
+        collectorPersonId: null,
+        collectorDescription: 'A neighbor in a red jacket',
+        activity: { type: 'session', id: RELEASE, offeringId: CHILD, sessionId: RELEASE },
+        denialReason: 'The collecting person has no verified record.',
+        restrictionNotes: null,
+        escalationNotes: 'Waiting at the desk',
+        outcome: 'not_released',
+        decidedAt: '2026-10-24T17:05:00.000Z',
+        staffActor: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Casey M.' },
+      },
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['entry.read_release'] }),
+        'GET /exceptions/{id}': pickup,
+        'GET /releases/{id}': read,
+        'GET /people/{id}': {
+          status: 200,
+          body: { id: CHILD, kind: 'child', givenName: 'Sam', familyName: 'Ortiz' },
+        },
+      },
+    });
+    const view = render(app.at(PATH));
+    const panel = within(await screen.findByRole('region', { name: 'Who came for whom' }));
+    expect(panel.getByText('Not handed over')).toBeInTheDocument();
+    expect(await panel.findByRole('link', { name: 'Sam Ortiz' })).toHaveAttribute(
+      'href',
+      `/people/${CHILD}`,
+    );
+    expect(panel.getByText(/asked for by A neighbor in a red jacket/)).toBeInTheDocument();
+    expect(panel.getByText('The collecting person has no verified record.')).toBeInTheDocument();
+    expect(panel.getByText('Notes: Waiting at the desk')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Call family: Sam Ortiz' })).toBeInTheDocument();
+    view.unmount();
+
+    // §4.14: a role that may not read releases is told nothing more, and nothing is asked for.
+    const other = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: [] }),
+        'GET /exceptions/{id}': pickup,
+        'GET /releases/{id}': read,
+      },
+    });
+    render(other.at(PATH));
+    await screen.findByText('Pickup escalated: the collector has no current pickup authority');
+    expect(screen.queryByRole('region', { name: 'Who came for whom' })).toBeNull();
+    expect(other.fake.requests.some((r) => r.route === '/releases/{id}')).toBe(false);
+  });
+
   describe('settling a canceled or changed place (SPK-REG-010)', () => {
     const FROM = '0192f1a0-0000-7000-8000-00000000fc01';
     const TO = '0192f1a0-0000-7000-8000-00000000fc02';
