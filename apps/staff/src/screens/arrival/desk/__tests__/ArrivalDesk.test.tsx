@@ -6,6 +6,7 @@
  * badge and replay in order once the connection is back).
  */
 import { apiErrorBody, type FakeRequest } from '@sportspark/api-client/testing';
+import { onlineManager } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1016,6 +1017,30 @@ describe('Undo of a mistaken check-in at the desk (SPK-ENTRY-001, SPK-ENTRY-005)
     render(other.at('/arrival'));
     await scan(user);
     expect(within(alexCard()).queryByRole('button', { name: /Undo/ })).toBeNull();
+  });
+
+  it('SPK-UX-008 (§4.15): after a refresh without a connection the desk says what to do, not "Loading"', async () => {
+    const user = userEvent.setup();
+    const before = createTestApp({ now: DESK_NOW, routes: undoRoutes() });
+    const view = render(before.at('/arrival'));
+    await scan(user);
+    act(() => before.connectivity.set(false));
+    await user.click(await screen.findByRole('button', { name: 'Check in Alex and Blake' }));
+    expect(await screen.findByTestId('nav-count-arrival')).toHaveTextContent('2');
+    view.unmount();
+
+    // The page opens again from the browser's copy; nothing can be read, not even the facility.
+    const after = createTestApp({ now: DESK_NOW, online: false, routes: undoRoutes() });
+    render(after.at('/arrival'));
+    expect(
+      await screen.findByText(/This page opens again by itself when Wi-Fi is back/),
+    ).toHaveTextContent('The 2 check-ins waiting on this tablet are safe and will be sent then.');
+    expect(screen.queryByText(/Loading your facilities/)).toBeNull();
+    act(() => {
+      onlineManager.setOnline(true);
+      after.connectivity.set(true);
+    });
+    expect(await screen.findByLabelText('Name, phone or pass reference')).toBeInTheDocument();
   });
 
   it('SPK-AT-018 (§4.15): offline, an undone check-in that was not sent yet leaves the queue and nothing is recorded', async () => {

@@ -15,6 +15,7 @@
  */
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useOperatingFacility } from '../../features/operations/context';
 import { ChooseFacility } from '../../features/operations/feedback';
@@ -51,7 +52,7 @@ export function SupervisedReleaseScreen() {
       <OfflineQueueStatus />
       {!facility.facilityId ? (
         facility.loading ? (
-          <StateView variant="loading" label="your facilities" />
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="release children to an authorised adult" />
         )

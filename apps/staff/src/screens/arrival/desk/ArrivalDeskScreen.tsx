@@ -40,6 +40,7 @@ import { useEmergencyContactFlags } from '../../../features/operations/FamilyCon
 import { ChooseFacility, CommandError } from '../../../features/operations/feedback';
 import { useOfflineQueue } from '../../../features/operations/offline/OfflineQueueProvider';
 import { serviceClockOf } from '../../../features/operations/offline/clock';
+import { LoadingFacilities } from '../../../features/operations/LoadingFacilities';
 import { useQueuedCheckinCount } from '../../../features/operations/offline/deskCheckins';
 import { PERSON_SEARCH_MIN } from '../../../features/operations/PersonSearch';
 import { useTodaySessions } from '../../../features/operations/sessions';
@@ -177,9 +178,7 @@ export function ArrivalDeskScreen() {
           Arrival desk
         </h1>
         {facility.loading ? (
-          <div className="desk-card desk-skeleton-block" aria-busy="true">
-            Loading your facilities…
-          </div>
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="scan passes and check families in" />
         )}

@@ -12,6 +12,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useOperatingFacility } from '../../features/operations/context';
 import {
@@ -27,7 +28,6 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { PageHeader } from '../../ui/Page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import './arrival.css';
 
@@ -57,7 +57,7 @@ export function InjuriesScreen() {
           window={facility.window}
         />
       ) : facility.loading ? (
-        <StateView variant="loading" label="your facilities" />
+        <LoadingFacilities />
       ) : (
         <ChooseFacility purpose="see reported injuries" />
       )}

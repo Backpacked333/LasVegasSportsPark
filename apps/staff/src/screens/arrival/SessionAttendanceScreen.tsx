@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useMayOpen } from '../../navigation/screen-reads';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import {
   activityFromSearch,
   activitySearch,
@@ -28,7 +29,6 @@ import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
-import { StateView } from '../../ui/StateView';
 import './arrival.css';
 import { AttendancePanel } from './AttendancePanel';
 
@@ -73,7 +73,7 @@ export function SessionAttendanceScreen() {
         </>
       ) : !facility.facilityId ? (
         facility.loading ? (
-          <StateView variant="loading" label="your facilities" />
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="see today's activities" />
         )

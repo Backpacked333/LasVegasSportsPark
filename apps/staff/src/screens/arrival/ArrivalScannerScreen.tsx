@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { activityFromDetail, activitySearch } from '../../features/operations/activity';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useKeyedCommands } from '../../features/operations/commands';
@@ -140,7 +141,7 @@ export function ArrivalScannerScreen() {
       <OfflineQueueStatus />
       {!facility.facilityId ? (
         facility.loading ? (
-          <StateView variant="loading" label="your facilities" />
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="scan passes and record arrivals" />
         )

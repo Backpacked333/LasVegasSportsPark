@@ -11,6 +11,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useOperatingFacility } from '../../features/operations/context';
 import { ChooseFacility } from '../../features/operations/feedback';
@@ -56,7 +57,7 @@ export function PrintSheetsScreen() {
           window={facility.window}
         />
       ) : facility.loading || facility.facilityId ? (
-        <StateView variant="loading" label="your facilities" />
+        <LoadingFacilities />
       ) : (
         <ChooseFacility purpose="print today's lists" />
       )}
