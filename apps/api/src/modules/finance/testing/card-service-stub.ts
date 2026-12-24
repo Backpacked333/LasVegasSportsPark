@@ -317,6 +317,7 @@ export class CardServiceStub {
       form: decodeForm(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))),
     };
     if (request.path.startsWith('/c/pay/')) return this.page(request, res);
+    if (request.path.startsWith('/c/bank/')) return this.bankPage(request, res);
     this.requests.push(request);
     const fault = this.faults.shift();
     if (fault === 'hang') {
@@ -645,14 +646,9 @@ export class CardServiceStub {
     const id = request.path.slice('/c/pay/'.length);
     const session = this.sessions.get(id);
     if (session) this.expireIfDue(session);
-    const html = (status: number, main: string) => {
-      res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test card page</title></head><body><main>${main}</main></body></html>`,
-      );
-    };
+    const html = (main: string) => this.html(res, 'Test card page', main);
     if (!session || session['status'] !== 'open') {
-      return html(200, '<h1>This page has expired</h1><p>Nothing was charged here.</p>');
+      return html('<h1>This page has expired</h1><p>Nothing was charged here.</p>');
     }
     if (request.method === 'POST') {
       const card = String(request.form['card'] ?? '');
@@ -675,8 +671,40 @@ export class CardServiceStub {
         ? `<p id="amount">${(Number(session['amount_total']) / 100).toFixed(2)} ${String(session['currency']).toUpperCase()}</p>`
         : '<p>Save a card</p>';
     html(
-      200,
-      `<h1>Test card page</h1><p>${escapeHtml(String(session['_line'] ?? ''))}</p>${amount}${refused}<form method="post"><button name="card" value="good">Pay with a card that works</button><button name="card" value="declined">Pay with a card that is declined</button><button name="card" value="back">Go back</button></form>`,
+      `<h1>Test card page</h1><p>${escapeHtml(String(session['_line'] ?? ''))}</p>${amount}${refused}<form method="post"><button name="card" value="good">Pay with a card that works</button><button name="card" value="declined">Pay with a card that is declined</button>${session['mode'] === 'setup' ? '<button name="card" value="asks_bank">Save a card whose bank asks</button>' : ''}<button name="card" value="back">Go back</button></form>`,
+    );
+  }
+
+  /** The bank's own page for a payment that waits for its customer. */
+  private async bankPage(request: CardServiceRequest, res: ServerResponse): Promise<void> {
+    const intent = this.intents.get(request.path.slice('/c/bank/'.length));
+    const html = (main: string) => this.html(res, 'Test bank page', main);
+    if (intent?.['status'] !== 'requires_action') {
+      return html('<h1>Nothing to confirm</h1><p>This payment does not wait for you.</p>');
+    }
+    if (request.method === 'POST') {
+      const confirmed = request.form['answer'] === 'confirm';
+      const back = ((intent['next_action'] as Json)['redirect_to_url'] as Json)['return_url'];
+      this.answerBank(String(intent['id']), confirmed ? 'confirmed' : 'refused');
+      await this.post(
+        this.event(
+          confirmed ? 'payment_intent.succeeded' : 'payment_intent.payment_failed',
+          intent,
+        ),
+      );
+      res.writeHead(303, { location: String(back) });
+      res.end();
+      return;
+    }
+    html(
+      '<h1>Test bank page</h1><form method="post"><button name="answer" value="confirm">Yes, it was me</button><button name="answer" value="refuse">No, refuse it</button></form>',
+    );
+  }
+
+  private html(res: ServerResponse, title: string, main: string): void {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body><main>${main}</main></body></html>`,
     );
   }
 
