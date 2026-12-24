@@ -614,7 +614,7 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   same way with the same reference within a minute of each other, are told as one payment. A tender
   taken back meanwhile, or whose registration could not be completed, is left to its own notice. A
   sale at the counter tells nobody (the receipt is in the hand). One that asks for nothing carries
-  `nothingToPay`, `paymentReceived` or `refund` in its details, so the app does not list it as a
+  `nothingToPay` or `refund` in its details, so the app does not list it as a
   payment; one that asks for a fee carries `leftMinor`, what was left when it was written, so Home
   says what is left now once that changed; one that names a child it is not addressed by lists the
   child in `aboutPersonIds`, which keeps the name off a locked screen (§4.14). Each is keyed by its source event,

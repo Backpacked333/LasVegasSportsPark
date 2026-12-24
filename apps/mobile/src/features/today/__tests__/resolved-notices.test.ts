@@ -88,7 +88,7 @@ describe('settled action notices (family walkthrough issue 29)', () => {
     for (const [item, now] of [
       [about(), fee(60_000)],
       [about({ leftMinor: 35_000 }), fee(35_000)],
-      [about({ paymentReceived: true }), fee(35_000)],
+      [about({ nothingToPay: true }), fee(35_000)],
       [about({ leftMinor: 60_000 }), fee(0, 'settled')],
       [about({ leftMinor: 60_000 }), undefined],
     ] as const) {

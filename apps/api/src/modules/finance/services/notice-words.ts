@@ -33,11 +33,11 @@ export function moneyBack(refund: 'made' | 'credited' | 'failed') {
   return { refund };
 }
 
-/** The same for a notice about money that asks for nothing: a share that is no longer needed. */
+/**
+ * The same for a notice about money that asks for nothing: a share that is no longer needed, or the
+ * receipt of a payment, whatever is still to pay beside it.
+ */
 export const NOTHING_TO_PAY = { nothingToPay: true } as const;
-
-/** The same for a receipt: the money was taken, whatever is still to pay beside it. */
-export const PAYMENT_RECEIVED = { paymentReceived: true } as const;
 
 /** What a desk calls each kind of money, in a customer's words. */
 export const PAID_BY = { cash: 'cash', check: 'check', external_terminal: 'card' } as const;

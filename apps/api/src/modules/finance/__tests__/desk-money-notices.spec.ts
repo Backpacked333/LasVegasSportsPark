@@ -345,7 +345,8 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
         subjectType: 'obligation',
         subjectId: obligationId,
         body: 'The front desk received your cash payment of $250.00 for Fall league fee (Sparks). $350.00 is still to pay.',
-        detailsAfter: { paymentReceived: true },
+        // Asks for nothing in the words every version of the app knows: Home never says "Pay" to it.
+        detailsAfter: { nothingToPay: true },
       },
     ]);
     await pay(obligationId, 40_000, {
@@ -394,13 +395,38 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
         subjectId: fees[0],
         body: 'The front desk received your cash payment of $120.00: $50.00 for Goalkeeper camp (Maya), $50.00 for Fall soccer (Leo) and $20.00 for Replacement shirt. $30.00 is still to pay for Replacement shirt.',
         // The names of children stay off a locked screen and go when a child's data is erased.
-        detailsAfter: { paymentReceived: true, aboutPersonIds: [maya, leo] },
+        detailsAfter: { nothingToPay: true, aboutPersonIds: [maya, leo] },
       },
     ]);
     await pay(fees[2] as string, 3_000, { payerPersonId: parent.personId });
     expect((await heard(parent.personId)).map((n) => n.body).slice(1)).toEqual([
       'The front desk received your cash payment of $30.00 for Replacement shirt. Nothing is left to pay for this.',
     ]);
+  });
+
+  it("SPK-COMMS-002, §4.14: a child's own fee paid with nobody named as payer tells the parent which child; two children's are not the same notice twice", async () => {
+    const parent = await adult(t);
+    for (const givenName of ['Maya', 'Leo']) {
+      const childId = await createPersonFixture(t, { kind: 'child', givenName });
+      await createRelationshipFixture(t, {
+        actorPersonId: parent.personId,
+        subjectPersonId: childId,
+      });
+      await pay(
+        await createObligationFixture(t, {
+          debtorPersonId: childId,
+          amountMinor: 5_000,
+          description: 'Replacement shirt',
+        }),
+        5_000,
+      );
+    }
+    expect((await heard(parent.personId)).map((n) => n.body).sort()).toEqual(
+      ['Leo', 'Maya'].map(
+        (name) =>
+          `The front desk received your cash payment of $50.00 for Replacement shirt (${name}). Nothing is left to pay for this.`,
+      ),
+    );
   });
 
   it('SPK-PAY-004: a player who pays a share hears what is left of the share, not of the team fee', async () => {

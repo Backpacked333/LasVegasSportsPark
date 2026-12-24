@@ -9,7 +9,7 @@ import { financeSystem } from '../finance.shared';
 import { FinanceCustomerScope } from './customer-scope';
 import { FinanceNotices } from './finance-notices.service';
 import { MoneyFacts } from './money-facts.service';
-import { PAID_BY, PAYMENT_RECEIVED, aboutPeople, amount, listed } from './notice-words';
+import { NOTHING_TO_PAY, PAID_BY, aboutPeople, amount, listed } from './notice-words';
 
 type NoticeDue = EventPayload<typeof FinanceEvents.deskPaymentNoticeDue>;
 
@@ -22,7 +22,7 @@ const ONE_PAYMENT_MS = 60_000;
 /** The notice waits until the next fee of the same payment would have been recorded. */
 const NOTICE_AFTER_MS = ONE_PAYMENT_MS + 30_000;
 
-/** What money was for, and whom the words name beside the payer. */
+/** What money was for, and the people its words name. */
 export interface PaidFor {
   text: string | null;
   personIds: string[];
@@ -127,7 +127,7 @@ export class DeskPaymentNotices {
             : []),
         ].join(' '),
         detailsAfter: {
-          ...PAYMENT_RECEIVED,
+          ...NOTHING_TO_PAY,
           ...aboutPeople(lines.flatMap((l) => l.what.personIds)),
         },
       },
@@ -242,7 +242,8 @@ export class DeskPaymentNotices {
 
   /**
    * What money was for, as the family knows it: the activity (never "Registration order"), the fee,
-   * and in parentheses the team, or the person it is for when that is not the payer.
+   * and in parentheses the team, or the person it is for when that is not the payer. A child whose
+   * own fee was paid with nobody named as payer is named too: the notice goes to the parents.
    */
   async paidFor(
     trx: Trx,
@@ -271,14 +272,18 @@ export class DeskPaymentNotices {
       }
     }
     const self = await this.scope.idsOf(organizationId, payerPersonId, trx);
-    const others = items.flatMap((i) =>
-      i.personId && !self.includes(i.personId) ? i.personId : [],
+    const people = await this.persons.displayNames(
+      organizationId,
+      items.flatMap((i) => i.personId ?? []),
+      trx,
     );
-    const names = await this.persons.displayNames(organizationId, others, trx);
-    const named = items.map(({ text, personId, team }) => {
-      const who = team ?? names.get(personId ?? '')?.givenName;
+    const named = new Map(
+      [...people].filter(([id, person]) => person.kind === 'child' || !self.includes(id)),
+    );
+    const words = items.map(({ text, personId, team }) => {
+      const who = team ?? named.get(personId ?? '')?.givenName;
       return who && !text.includes(who) ? `${text} (${who})` : text;
     });
-    return { text: listed([...new Set(named)]) || null, personIds: [...names.keys()] };
+    return { text: listed([...new Set(words)]) || null, personIds: [...named.keys()] };
   }
 }

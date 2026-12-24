@@ -286,7 +286,7 @@ describe('push devices (COM-01: SPK-UX-001, SPK-COMMS-003/004, SPK-AT-025)', () 
       protected: true,
       title: 'Your payment was received',
       body: 'The front desk received your cash payment of $50.00 for Camp (Marisol).',
-      detailsAfter: { paymentReceived: true, aboutPersonIds: [child] },
+      detailsAfter: { nothingToPay: true, aboutPersonIds: [child] },
     });
     await deliverQueued(t.app);
     expect(fakes.push.sent.map((r) => r.body)).toEqual(['Open the app to read it.']);

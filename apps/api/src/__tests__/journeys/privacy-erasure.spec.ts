@@ -300,7 +300,7 @@ describe('a family asks for their account to be deleted (assembled application)'
       protected: true,
       title: 'Your payment was received',
       body: 'The front desk received your cash payment of $20.00 for Camp (Zéphine).',
-      detailsAfter: { paymentReceived: true, aboutPersonIds: [child] },
+      detailsAfter: { nothingToPay: true, aboutPersonIds: [child] },
     });
 
     // A question to the front desk, with staff notes that repeat who it is.
