@@ -245,7 +245,9 @@ describe('SCR-S-20 corrections at the desk', () => {
     render(app.at(`/people/${CHILD_ID}`));
     await user.click(await screen.findByRole('button', { name: 'Give a claim code' }));
     const form = screen.getByRole('form', { name: 'Give a claim code for Mia' });
-    await user.click(within(form).getByRole('checkbox', { name: 'Take them home afterwards' }));
+    // DEC-075: while nobody checks who collects a child, the form does not ask.
+    expect(within(form).queryByRole('checkbox', { name: 'Take them home afterwards' })).toBeNull();
+    await user.click(within(form).getByRole('checkbox', { name: 'Sign forms for them' }));
     await user.click(within(form).getByRole('button', { name: 'Make the code' }));
     expect(within(form).getByText(/Enter a full phone number/)).toBeInTheDocument();
     await user.type(within(form).getByLabelText(/^Their phone number/), '702-555-0100');
@@ -256,7 +258,7 @@ describe('SCR-S-20 corrections at the desk', () => {
     expect(sent(app, 'POST', '/people/{id}/claims')[0]?.body).toEqual({
       expiresInHours: 168,
       kind: 'guardian',
-      requestedPermissions: ['view', 'register', 'pay', 'receive_messages', 'complete_forms'],
+      requestedPermissions: ['view', 'register', 'pay', 'receive_messages'],
       recipientContact: { kind: 'phone', value: '+17025550100' },
     });
   });

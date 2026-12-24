@@ -213,7 +213,8 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     });
     render(app.at(`/people/${PERSON_ID}`));
     const household = await screen.findByRole('list', { name: 'Household and guardians' });
-    expect(household).toHaveTextContent('guardian · collect, pay');
+    expect(household).toHaveTextContent('guardian · pay');
+    expect(household).not.toHaveTextContent('collect');
     expect(document.body).not.toHaveTextContent(/pick ?s? ?up/i);
   });
 

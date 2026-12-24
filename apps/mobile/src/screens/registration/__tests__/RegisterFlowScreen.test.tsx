@@ -224,14 +224,16 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
         'GET /me': { status: 200, body: { ...me(), authorities: [] } },
       },
     });
-    const view = render(<RegisterFlowScreen offeringId={IDS.offering} />, {
+    const view = render(<RegisterFlowScreen offeringId={IDS.offering} personId={null} />, {
       wrapper: first.wrapper,
     });
     fireEvent.press(await screen.findByRole('button', { name: 'Add your child' }));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/people/new');
     view.unmount();
     const family = createRegistrationTestApp({ routes: r });
-    render(<RegisterFlowScreen offeringId={IDS.offering} />, { wrapper: family.wrapper });
+    render(<RegisterFlowScreen offeringId={IDS.offering} personId={null} />, {
+      wrapper: family.wrapper,
+    });
     await screen.findByRole('checkbox', { name: /^Ada/ });
     fireEvent.press(screen.getByRole('button', { name: 'Someone else' }));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/family');

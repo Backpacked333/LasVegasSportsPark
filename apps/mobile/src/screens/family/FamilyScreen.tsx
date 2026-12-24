@@ -69,6 +69,7 @@ import { layout, spacing } from '../../ui/theme';
 import {
   personDisplayName,
   useMe,
+  useSpokenPermissions,
   type Authority,
   type MeData,
 } from '../account/components/account-data';
@@ -302,7 +303,9 @@ function ManagedPerson({
   const inviteButton = useRef<View>(null);
   const mayViewCare = authority.permissions.includes('view');
   // Every grant not withdrawn or ended can be given up (the API refuses only a revoked one).
-  const givable = (grants ?? []).filter(isCurrentGrant);
+  const current = (grants ?? []).filter(isCurrentGrant);
+  const spoken = useSpokenPermissions()(current.map((g) => g.permission));
+  const givable = current.filter((g) => spoken.includes(g.permission));
   // The API answers who else has access to a parent or guardian only (SPK-IAM-003).
   const guardian = mayViewCare && givable.some((g) => g.relationshipKind === 'guardian');
   // Only a parent or guardian passes permissions on (SPK-IAM-004); offered until the grants say no.

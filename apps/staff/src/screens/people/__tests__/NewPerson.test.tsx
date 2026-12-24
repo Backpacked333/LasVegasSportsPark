@@ -132,6 +132,9 @@ describe('SCR-S-20 NewPersonScreen', () => {
     await fillAdult(user);
     await user.click(screen.getByRole('checkbox', { name: 'Phone number' }));
     const child = await addChild(user);
+    // DEC-075: the form does not ask who takes the child home while nobody checks it; a parent who
+    // may do everything asked holds it all the same, so that switching the check on is safe.
+    expect(screen.queryByRole('checkbox', { name: 'Take them home afterwards' })).toBeNull();
     // The family name is carried over; siblings usually share it.
     expect(within(child).getByLabelText(/^Last name/)).toHaveValue('Whitfield');
     await user.click(screen.getByRole('button', { name: 'Save family' }));

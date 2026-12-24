@@ -20,10 +20,12 @@ import { CheckboxField, CheckboxGroup, SelectField, TextField } from '../../ui/F
 import { OneTimeCode } from '../../ui/OneTimeCode';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
+import { useGuardianPermissions } from '../operations/supervised-pickup';
 import { EmailAgain, EmailOutcome } from './CodeEmail';
 import {
   contactProblem,
   GUARDIAN_PERMISSIONS,
+  recordedPermissions,
   phoneForRecord,
   type ContactKind,
 } from './new-person';
@@ -89,6 +91,7 @@ export function GiveClaimCode({
 }) {
   const { online } = useApp();
   const permissions = usePermissions();
+  const asked = useGuardianPermissions();
   const child = person.kind === 'child';
   const [open, setOpen] = useState(false);
   const [validity, setValidity] = useState('168');
@@ -151,7 +154,7 @@ export function GiveClaimCode({
           ...(child
             ? {
                 kind: 'guardian' as const,
-                requestedPermissions: allowed,
+                requestedPermissions: recordedPermissions(allowed, asked),
                 recipientContact: {
                   kind,
                   value: kind === 'phone' ? phoneForRecord(contact) : contact.trim(),
@@ -181,7 +184,7 @@ export function GiveClaimCode({
         <>
           <CheckboxGroup
             legend="What the parent or guardian may do"
-            options={GUARDIAN_PERMISSIONS}
+            options={asked}
             value={allowed}
             onChange={(next) => setAllowed(next as GrantPermission[])}
             error={attempted ? permissionError : null}

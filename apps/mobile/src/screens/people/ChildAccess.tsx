@@ -25,7 +25,11 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { spacing, useTheme } from '../../ui/theme';
-import { listPermissions, ME_QUERY_KEY } from '../account/components/account-data';
+import {
+  listPermissions,
+  ME_QUERY_KEY,
+  useSpokenPermissions,
+} from '../account/components/account-data';
 import { groupByActor } from '../family/AccessOverMeSection';
 import { ACCESS_GRANTS_KEY } from '../family/GiveUpPermission';
 import { grantStatusLabel, sourceText, type GrantView } from '../family/grants';
@@ -163,6 +167,7 @@ function HolderRow({
   const theme = useTheme();
   const { zone } = useKnownFacilityZone();
   const button = useRef<View>(null);
+  const spoken = useSpokenPermissions();
   const mine = holder.grants.some((g) => g.mayRevoke);
   // In effect now needs no badge; what is paused or starts later says so.
   const other = holder.grants.find((g) => g.status !== 'effective' || g.underReview);
@@ -179,7 +184,7 @@ function HolderRow({
         {origin}
       </Text>
       <Text variant="callout">
-        {`Can: ${listPermissions(holder.grants.map((g) => g.permission))}`}
+        {`Can: ${listPermissions(spoken(holder.grants.map((g) => g.permission)))}`}
       </Text>
       {other ? <StatusBadge {...grantStatusLabel(other, zone)} /> : null}
       {asked ? (
@@ -229,6 +234,7 @@ function RemoveSheet({
     void queryClient.invalidateQueries({ queryKey: ACCESS_GRANTS_KEY });
     void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
   };
+  const spoken = useSpokenPermissions();
   const reasonError = reason.trim() ? null : 'Say why, so staff know if you ask later.';
 
   const run = async () => {
@@ -288,7 +294,7 @@ function RemoveSheet({
         <Text variant="body">
           {holder
             ? `${name} loses this for ${child.givenName} at once: ${listPermissions(
-                holder.grants.filter((g) => g.mayRevoke).map((g) => g.permission),
+                spoken(holder.grants.filter((g) => g.mayRevoke).map((g) => g.permission)),
               )}. To let them back in, invite them again.`
             : `${name} no longer has access to ${child.givenName}.`}
         </Text>

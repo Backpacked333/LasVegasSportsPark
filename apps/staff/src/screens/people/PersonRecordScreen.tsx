@@ -40,10 +40,13 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { EmailClaimAgain, GiveClaimCode, WithdrawClaim } from '../../features/people/ClaimCode';
 import { emailWords } from '../../features/people/CodeEmail';
-import { CREATE_PERSON_ACTION, GUARDIAN_PERMISSIONS } from '../../features/people/new-person';
+import { CREATE_PERSON_ACTION } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { displayName, formatMoney, KEPT_NOT_SHOWN } from '../../features/people/people';
-import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
+import {
+  useGuardianPermissions,
+  useSupervisedPickup,
+} from '../../features/operations/supervised-pickup';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
@@ -291,8 +294,12 @@ const CLAIM_TONE = {
   expired: 'neutral',
 } as const;
 
-const permissionWords = (list: readonly GrantPermission[]) =>
-  GUARDIAN_PERMISSIONS.filter((p) => list.includes(p.value))
+const permissionWords = (
+  list: readonly GrantPermission[],
+  spoken: ReturnType<typeof useGuardianPermissions>,
+) =>
+  spoken
+    .filter((p) => list.includes(p.value))
     .map((p) => p.label.charAt(0).toLowerCase() + p.label.slice(1))
     .join(', ');
 
@@ -309,6 +316,7 @@ function AccountAndClaims({
   authority: PersonAuthority;
   person: PersonDetail;
 }) {
+  const spoken = useGuardianPermissions();
   // An adult whose account is linked has nothing left to claim; a child has no account of its own.
   const claimable =
     person.status === 'active' && (person.kind === 'child' || !authority.accountLinked);
@@ -353,7 +361,9 @@ function AccountAndClaims({
                   {c.recipientHint ? ` · works for ${c.recipientHint}` : ''}
                 </span>
                 {c.requestedPermissions.length > 0 ? (
-                  <span className="caption">Gives: {permissionWords(c.requestedPermissions)}</span>
+                  <span className="caption">
+                    Gives: {permissionWords(c.requestedPermissions, spoken)}
+                  </span>
                 ) : null}
                 {c.effectiveStatus === 'pending' ? (
                   <>
@@ -610,7 +620,8 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
             : kindWords(person.kinds)}{' '}
           ·{' '}
           {[...person.permissions]
-            .map((p) => (p === 'collect' && !checked ? 'collect' : PERMISSION_WORDS[p]))
+            .filter((p) => checked || p !== 'collect')
+            .map((p) => PERMISSION_WORDS[p])
             .join(', ')}
         </span>
       </div>

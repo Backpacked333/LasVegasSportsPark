@@ -29,7 +29,13 @@ import { StateView } from '../../../ui/StateView';
 import { LiveRegion, sentences } from '../../../ui/announce';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { layout, spacing } from '../../../ui/theme';
-import { listPermissions, ME_QUERY_KEY, personNameText, usePersonName } from './account-data';
+import {
+  listPermissions,
+  ME_QUERY_KEY,
+  personNameText,
+  usePersonName,
+  useSpokenPermissions,
+} from './account-data';
 import { CommandError } from '../../../ui/CommandError';
 import { Text } from '../../../ui/Text';
 import { TextField } from '../../../ui/Field';
@@ -208,8 +214,9 @@ function ClaimResult({ result }: { result: ClaimAccepted }) {
 
 function GuardianClaimResult({ result }: { result: ClaimAccepted }) {
   const name = usePersonName(result.claim.subjectPersonId);
+  const spoken = useSpokenPermissions();
   const granted = result.grants.filter((g) => g.effective).map((g) => g.permission);
-  const recorded = `You are now recorded as guardian of ${personNameText(name)} with these permissions: ${listPermissions(granted)}.`;
+  const recorded = `You are now recorded as guardian of ${personNameText(name)} with these permissions: ${listPermissions(spoken(granted))}.`;
   return (
     <View style={styles.result} testID="claim-result">
       {/* The claim's outcome is announced (SPK-UX-009); "No permissions yet" announces itself. */}
