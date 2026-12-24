@@ -92,6 +92,21 @@ describe('card adapter settings (§5.2, DEC-019)', () => {
     }
   });
 
+  it('§5.2, SPK-PAY-007: an address written with a slash or a path at its end means the same place', () => {
+    // The apps open a card page only on exactly this origin; with a slash left on, none would open.
+    expect(
+      loadConfig({
+        ...PRODUCTION_CONFIG_ENV,
+        ...LIVE,
+        PAYMENT_PAGE_ORIGIN: 'https://Checkout.stripe.com/c/pay/',
+        PAYMENT_API_URL: 'https://api.stripe.com/',
+      }),
+    ).toMatchObject({
+      PAYMENT_PAGE_ORIGIN: 'https://checkout.stripe.com',
+      PAYMENT_API_URL: 'https://api.stripe.com',
+    });
+  });
+
   it('§4.14: its addresses are https; only a stub on this machine is not, outside production', () => {
     for (const key of ['PAYMENT_API_URL', 'PAYMENT_PAGE_ORIGIN', 'PUBLIC_LINK_BASE_URL']) {
       expect(() =>

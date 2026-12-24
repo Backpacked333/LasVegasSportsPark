@@ -168,9 +168,18 @@ export const ConfigSchema = z
     /** The payment service's publishable key: what an app may know of the account. */
     PAYMENT_PUBLISHABLE_KEY: blankIsUnset(z.string().trim().min(16).max(500)),
     /** The payment service's address; tests point it at a stub of their own. */
-    PAYMENT_API_URL: z.url().default('https://api.stripe.com'),
-    /** Where the service's own card page lives; apps open no other address for a payment. */
-    PAYMENT_PAGE_ORIGIN: z.url().default('https://checkout.stripe.com'),
+    PAYMENT_API_URL: z
+      .url()
+      .default('https://api.stripe.com')
+      .transform((value) => value.replace(/\/+$/, '')),
+    /**
+     * Where the service's own card page lives; apps open no other address for a payment. Only the
+     * origin counts: they compare it exactly, so a slash left at the end would open no page at all.
+     */
+    PAYMENT_PAGE_ORIGIN: z
+      .url()
+      .default('https://checkout.stripe.com')
+      .transform((value) => new URL(value).origin),
     /**
      * How long one call to the payment service may take before its outcome counts as unknown
      * (SPK-PAY-007, technical value). Far below the time after which an unknown outcome is looked
