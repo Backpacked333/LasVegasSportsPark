@@ -125,18 +125,26 @@ describe('SCR-S-10 Add a game (SPK-FIX-001)', () => {
     );
   });
 
-  it('SPK-SCHED-002: a taken field keeps the saved game; another time is set on it and no second game is made', async () => {
+  it('SPK-SCHED-002: a clash keeps the saved game; another time is set on it and no second game is made', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
         ...routes,
         'POST /fixtures': created(saved(undated)),
         'PATCH /fixtures/{id}': fail(409, 'RESOURCE_CONFLICT', 'choose_another_time', {
-          message: 'The requested time conflicts with the published schedule.',
+          message: 'The proposed schedule conflicts with existing commitments.',
+          // As the API answers a command on one game (scheduling event-writer `conflictError`).
           details: {
-            issues: [
-              { code: 'overlap', severity: 'error', message: 'Field 1 is taken by "Rental" then.' },
+            conflicts: [
+              {
+                key: 'new',
+                code: 'party_overlap',
+                message: 'The team is already committed to an overlapping event.',
+                party: { partyType: 'team', partyId: ID.entryBlue },
+                conflictingEventIds: [],
+              },
             ],
+            conflictingEventIds: [],
           },
         }),
       },
@@ -150,7 +158,9 @@ describe('SCR-S-10 Add a game (SPK-FIX-001)', () => {
     await user.type(within(form).getByLabelText('Date'), '2026-11-14');
     await user.type(within(form).getByLabelText('Time'), '10:00');
     await user.click(within(form).getByRole('button', { name: 'Add the game' }));
-    expect(await within(form).findByText('Field 1 is taken by "Rental" then.')).toBeInTheDocument();
+    expect(
+      await within(form).findByText('Blue: The team is already committed to an overlapping event.'),
+    ).toBeInTheDocument();
     expect(within(form).getByText(/Red v Blue is saved without a date/)).toBeInTheDocument();
 
     app.fake.set(

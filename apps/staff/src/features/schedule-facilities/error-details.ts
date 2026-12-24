@@ -6,7 +6,9 @@
  *   (`{ path }`, `{ obligations }` for unmet fixture obligations, `{ changeSequence }`, and
  *   `{ code: 'dst_resolution_required', nonexistentLocalDates, ambiguousLocalDates, options }`
  *   from a series edit whose new local start time falls in a daylight-saving gap or overlap).
- * - RESOURCE_CONFLICT: `{ issues: ValidationIssue[], conflictingEventIds }` from publication.
+ * - RESOURCE_CONFLICT: `{ issues: ValidationIssue[], conflictingEventIds }` from publication;
+ *   `{ conflicts: [{ code, message, party? }], conflictingEventIds }` from a command on one event or
+ *   game.
  * - ACCESS_DENIED: `{ action }`, the permission the principal lacks (staff see which one, §4.10).
  * - ELIGIBILITY_FAILED: `{ code: 'inspection_required', latestInspection }` from release.
  * - STALE_REVISION: `{ expectedRevision, currentRevision }`.
@@ -95,6 +97,33 @@ export function conflictIssues(error: ApiError | null): ValidationIssue[] {
   if (!error || error.code !== 'RESOURCE_CONFLICT') return [];
   const issues = asRecord(error.details)?.issues;
   return Array.isArray(issues) ? (issues as ValidationIssue[]) : [];
+}
+
+/** One reason a single event or game cannot take the chosen time. */
+export interface TimeConflict {
+  code: string;
+  message: string;
+  /** The team entry that is busy or needs its rest; null when the reason is the space. */
+  teamEntryId: string | null;
+}
+
+/** The conflicts a RESOURCE_CONFLICT answer to a command on one event or game lists. */
+export function timeConflicts(error: ApiError | null): TimeConflict[] {
+  if (!error || error.code !== 'RESOURCE_CONFLICT') return [];
+  const list = asRecord(error.details)?.conflicts;
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((conflict) => asRecord(conflict))
+    .filter((conflict): conflict is Record<string, unknown> => conflict !== null)
+    .map((conflict) => {
+      const party = asRecord(conflict.party);
+      return {
+        code: String(conflict.code ?? 'conflict'),
+        message: String(conflict.message ?? ''),
+        teamEntryId:
+          party?.partyType === 'team' && typeof party.partyId === 'string' ? party.partyId : null,
+      };
+    });
 }
 
 export function conflictingEventIds(error: ApiError | null): string[] {

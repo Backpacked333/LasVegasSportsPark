@@ -281,7 +281,10 @@ function GameForm({
           Close
         </Button>
       </div>
-      <TimeConflicts error={update.error} />
+      <TimeConflicts
+        error={update.error}
+        teamNames={Object.fromEntries(teams.map((team) => [team.value, team.label]))}
+      />
       <CommandError error={create.error} onRetry={submit} />
       <CommandError error={update.error} onRetry={() => settleTime(update.resend())} />
     </form>

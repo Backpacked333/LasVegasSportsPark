@@ -194,7 +194,10 @@ function FreeTimes({
   }
   return (
     <div role="group" aria-label={`Free start times on ${formatLocalDate(date)}`}>
-      <p className="caption">Free on {formatLocalDate(date)}:</p>
+      <p className="caption">
+        The field is free on {formatLocalDate(date)} at these times. The teams’ other games are
+        checked when you save.
+      </p>
       <div className="actions">
         {free.map((start) => {
           const time = localTimeOf(start, timeZone);

@@ -139,10 +139,25 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
       routes: {
         ...routes(onField),
         'PATCH /fixtures/{id}': fail(409, 'RESOURCE_CONFLICT', 'choose_another_time', {
-          message: 'The requested time conflicts with the published schedule.',
+          message: 'The proposed schedule conflicts with existing commitments.',
+          // As the API answers a command on one game (scheduling event-writer `conflictError`).
           details: {
-            issues: [
-              { code: 'overlap', severity: 'error', message: 'Field 1 is taken by "Rental" then.' },
+            conflicts: [
+              {
+                key: 'new',
+                code: 'physical_overlap',
+                message:
+                  'The space is already reserved for an overlapping interval (buffers included).',
+                conflictUnitId: ID.resource,
+                conflictingEventIds: [EVENT],
+              },
+              {
+                key: 'new',
+                code: 'insufficient_rest',
+                message: 'The team needs 60 minutes of rest between commitments.',
+                party: { partyType: 'team', partyId: ID.entryRed },
+                conflictingEventIds: [EVENT],
+              },
             ],
             conflictingEventIds: [EVENT],
           },
@@ -160,7 +175,12 @@ describe('SCR-S-10 FixtureScreen: the date and field of a game (SPK-FIX-002, SPK
     await user.type(within(form).getByLabelText('Time'), '12:00');
     await user.click(within(form).getByRole('button', { name: 'Move the game' }));
     const inTheWay = await within(form).findByRole('group', { name: 'In the way' });
-    expect(within(inTheWay).getByText('Field 1 is taken by "Rental" then.')).toBeInTheDocument();
+    expect(
+      within(inTheWay).getByText('The field is taken at that time, setup and cleanup included.'),
+    ).toBeInTheDocument();
+    expect(
+      within(inTheWay).getByText('Red: The team needs 60 minutes of rest between commitments.'),
+    ).toBeInTheDocument();
     expect(within(inTheWay).getByRole('link', { name: 'open the event' })).toHaveAttribute(
       'href',
       `/schedule/events/${EVENT}`,

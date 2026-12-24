@@ -19,8 +19,9 @@ import { SuccessNote, keys, useRefetch } from '../../features/competition/feedba
 import { TextAreaField } from '../../features/competition/fields';
 import { formatInstant } from '../../features/competition/format';
 import {
-  conflictIssues,
   conflictingEventIds,
+  timeConflicts,
+  type TimeConflict,
 } from '../../features/schedule-facilities/error-details';
 import { Button } from '../../ui/Button';
 import {
@@ -67,9 +68,25 @@ export const FIXTURE_READS = keys(
 /** The notice of a published game that moves or leaves the calendar carries the reason. */
 const TEAMS_READ_REASON = 'Both teams read this in their notice.';
 
+/** One reason in plain words, with the team it is about by name. */
+function conflictWords(conflict: TimeConflict, teamNames: Readonly<Record<string, string>>) {
+  if (conflict.code === 'physical_overlap') {
+    return 'The field is taken at that time, setup and cleanup included.';
+  }
+  const team = conflict.teamEntryId ? teamNames[conflict.teamEntryId] : undefined;
+  return team ? `${team}: ${conflict.message}` : conflict.message;
+}
+
 /** What stands in the way of the chosen time, from the RESOURCE_CONFLICT answer (SPK-SCHED-002). */
-export function TimeConflicts({ error }: { error: ApiError | null }) {
-  const issues = conflictIssues(error);
+export function TimeConflicts({
+  error,
+  teamNames,
+}: {
+  error: ApiError | null;
+  /** Team entry id to team name, for the teams of the game. */
+  teamNames: Readonly<Record<string, string>>;
+}) {
+  const issues = timeConflicts(error);
   const events = conflictingEventIds(error);
   if (issues.length === 0 && events.length === 0) return null;
   return (
@@ -78,7 +95,7 @@ export function TimeConflicts({ error }: { error: ApiError | null }) {
         <ul className="list">
           {issues.map((issue, index) => (
             <li key={`${issue.code}-${index}`} data-code={issue.code}>
-              {issue.message}
+              {conflictWords(issue, teamNames)}
             </li>
           ))}
         </ul>
@@ -99,6 +116,11 @@ export function TimeConflicts({ error }: { error: ApiError | null }) {
     </div>
   );
 }
+
+const teamNamesOf = (fixture: FixtureDetail): Record<string, string> =>
+  Object.fromEntries(
+    [fixture.home, fixture.away].flatMap((side) => (side ? [[side.entryId, side.teamName]] : [])),
+  );
 
 function DateForm({
   fixture,
@@ -184,7 +206,7 @@ function DateForm({
           Not now
         </Button>
       </div>
-      <TimeConflicts error={update.error} />
+      <TimeConflicts error={update.error} teamNames={teamNamesOf(fixture)} />
       <CommandError
         error={update.error}
         onRetry={() => settle(update.resend())}
