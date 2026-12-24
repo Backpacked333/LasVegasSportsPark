@@ -30,6 +30,9 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'enrollment.transfer_consequence_pending': 'Transfer money to settle',
   'finance.unknown_payment_outcome': 'Payment outcome unknown',
   'finance.unknown_refund_outcome': 'Refund outcome unknown',
+  'finance.payment_disputed': 'Card payment questioned by the bank',
+  'finance.dispute_lost': 'Card dispute lost',
+  'finance.dispute_evidence_conflict': 'Card dispute to check',
   'finance.fulfillment_incomplete': 'Paid, not fulfilled',
   'workforce.uncovered_assignment': 'Shift not covered',
 };

@@ -8,10 +8,17 @@
  * its age and owner. The attempt's detail (FIN-02) carries what can still be refunded and its
  * earlier refunds (SCR-S-37). Provider events are listed by provider in the events view (K-08);
  * the API does not tie an event to one attempt. The provider itself is pending DEC-019.
+ *
+ * An attempt that waits for its payer (`waitingFor`: a card page, or their bank) says so; staff
+ * never receive the page's address. "Close the card page" (`POST /v1/payments/{id}/close-page`)
+ * asks the provider to close it so the payment can be made another way; a payment made meanwhile
+ * is recorded instead, and without an answer nothing is assumed (SPK-PAY-012). Disputes of the
+ * payment (`PaymentDisputes.tsx`) are listed under it.
  */
 import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { formatAge } from '@sportspark/api-client';
 import { Link, useParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
@@ -22,6 +29,7 @@ import {
   paymentUnresolved,
   refundBadge,
   purposeLabel,
+  waitingWords,
 } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
@@ -36,6 +44,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { PageHeader } from '../../ui/Page';
 import { useInstant } from '../../features/registration-finance/facilities';
 import { providerLabel } from '../../ui/codes';
+import { PaymentDisputes } from './PaymentDisputes';
 const PAYMENT_KEY = ['api', '/payments/{id}'] as const;
 
 export function PaymentAttemptScreen() {
@@ -46,6 +55,15 @@ export function PaymentAttemptScreen() {
   const payment = useApiQuery({ path: '/payments/{id}', request: { path: { id: paymentId } } });
   const reconcile = useApiCommand('post', '/payments/{id}/reconcile', {
     invalidate: [PAYMENT_KEY, ['api', '/exceptions']],
+  });
+  const { isPermitted } = usePermissions();
+  const closePage = useApiCommand('post', '/payments/{id}/close-page', {
+    invalidate: [
+      PAYMENT_KEY,
+      ['api', '/obligations/{id}'],
+      ['api', '/registration-checkouts/{id}'],
+      ['api', '/exceptions'],
+    ],
   });
   return (
     <section aria-labelledby="payment-title">
@@ -104,6 +122,45 @@ export function PaymentAttemptScreen() {
                   <Link to={`/finance/payments/${data.id}/refunds`}>Refund this payment</Link>
                 ) : null}
               </nav>
+              {data.status === 'action_required' ? (
+                <section className="rf-panel" aria-labelledby="waiting-title">
+                  <h3 id="waiting-title">Waiting for the payer</h3>
+                  <p>{waitingWords(data.waitingFor)} Nothing has been paid yet.</p>
+                  {isPermitted('finance.close_card_page') === true ? (
+                    <>
+                      <p className="caption">
+                        Close it when they want to pay another way, for example at the desk. A
+                        payment they made in the meantime is recorded instead.
+                      </p>
+                      <Button
+                        variant="secondary"
+                        busy={closePage.isProcessing}
+                        disabled={!online}
+                        onClick={() => {
+                          closePage
+                            .submit({ path: { id: data.id }, body: {} })
+                            .catch(() => undefined);
+                        }}
+                      >
+                        {data.waitingFor === 'bank' ? 'Stop this payment' : 'Close the card page'}
+                      </Button>
+                    </>
+                  ) : null}
+                </section>
+              ) : null}
+              {closePage.data ? (
+                <p role="status">
+                  {closePage.data.status === 'succeeded'
+                    ? 'The payer paid in the meantime. The payment is recorded.'
+                    : 'Closed. Nothing was charged; the payment can be made another way.'}
+                </p>
+              ) : null}
+              <CommandError
+                error={closePage.error}
+                onRetry={() =>
+                  closePage.submit({ path: { id: data.id }, body: {} }).catch(() => undefined)
+                }
+              />
               {unresolved ? (
                 <section className="rf-panel" aria-labelledby="reconcile-title">
                   <h3 id="reconcile-title">Reconcile</h3>
@@ -166,6 +223,7 @@ export function PaymentAttemptScreen() {
                   </ul>
                 )}
               </section>
+              <PaymentDisputes paymentId={data.id} />
               <section className="rf-panel" aria-labelledby="payment-events-title">
                 <h3 id="payment-events-title">Provider events</h3>
                 <p className="caption">

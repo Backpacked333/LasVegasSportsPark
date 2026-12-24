@@ -49,7 +49,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 import { CountedKinds, DeskCount } from './DeskCount';
-import { decisionWords, providerLabel } from '../../ui/codes';
+import { providerLabel } from '../../ui/codes';
 type Report = Schema<'ReconciliationReport'>;
 
 /** True when the period has no movement in any category. */
@@ -67,6 +67,9 @@ export function reportIsEmpty(report: Report): boolean {
     report.credits.pendingApprovalMinor === 0 &&
     report.processorFeesMinor === 0 &&
     report.disputes.count === 0 &&
+    report.disputes.openCount === 0 &&
+    report.disputes.lostMinor === 0 &&
+    report.disputes.feesMinor === 0 &&
     report.settlements.length === 0 &&
     report.cash.recordedMinor === 0
   );
@@ -179,12 +182,25 @@ function ReportView({ report }: { report: Report }) {
         </section>
         <section className="rf-panel" aria-label="Disputes">
           <h3>Disputes</h3>
-          <p>{report.disputes.count}</p>
-          {/* The API's note names its test adapter and a decision code; the person reads why in
-              words (walkthrough wording, §5.2). */}
-          <p className="caption" data-note={report.disputes.note} data-decisions="DEC-019">
-            Disputes (chargebacks) are not reported yet: they wait on {decisionWords('DEC-019')}.
-          </p>
+          <Facts
+            label="Disputes figures"
+            items={[
+              ['Opened in the period', String(report.disputes.count)],
+              ['Not decided yet', String(report.disputes.openCount)],
+              ['Held by banks now', formatMoney(report.disputes.withheldMinor, c)],
+              ['Lost', formatMoney(report.disputes.lostMinor, c)],
+              ['Dispute fees', formatMoney(report.disputes.feesMinor, c)],
+              ...(report.disputes.nextReplyBy
+                ? ([
+                    ['Next answer due (UTC)', formatInstant(report.disputes.nextReplyBy, 'UTC')],
+                  ] as [string, string][])
+                : []),
+            ]}
+          />
+          <p className="caption">Dispute fees are part of the processor fees.</p>
+          {report.disputes.openCount > 0 ? (
+            <Link to="/finance/payments?view=disputes">Open the card disputes</Link>
+          ) : null}
         </section>
         <section className="rf-panel" aria-label="Taken at the desk">
           <h3>Taken at the desk</h3>

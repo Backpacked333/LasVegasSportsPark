@@ -114,6 +114,7 @@ export function paymentAttempt(status: string) {
     provider: 'fake',
     providerReference: null,
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: null,
     payerPersonId: null,

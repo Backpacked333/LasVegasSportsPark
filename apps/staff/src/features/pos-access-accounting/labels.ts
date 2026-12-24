@@ -222,6 +222,8 @@ export const LEDGER_ACCOUNTS: readonly { value: Schema<'LedgerAccount'>; label: 
   { value: 'pos_revenue', label: 'Point-of-sale revenue' },
   { value: 'taxes_payable', label: 'Taxes payable' },
   { value: 'fees_payable', label: 'Fees payable' },
+  { value: 'disputed_funds', label: 'Held for card disputes' },
+  { value: 'dispute_losses', label: 'Lost card disputes' },
 ];
 
 /**

@@ -80,6 +80,36 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     });
   });
 
+  it('SPK-PAY-010/011: card disputes show what banks hold, what was lost, the fees and the next answer due, and open their list', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /finance/reconciliation-report': ok(
+          reconciliationReport({
+            disputes: {
+              count: 2,
+              openCount: 1,
+              withheldMinor: 12_000,
+              lostMinor: 8_000,
+              feesMinor: 3_000,
+              nextReplyBy: '2026-11-02T17:00:00.000Z',
+            },
+          }),
+        ),
+      }),
+    });
+    render(app.at('/finance/reconciliation'));
+    await user.type(await screen.findByLabelText(/^Report currency/), 'USD');
+    const disputes = await screen.findByRole('region', { name: 'Disputes' });
+    for (const words of ['$120.00', '$80.00', '$30.00', /Nov 2, 2026/]) {
+      expect(within(disputes).getByText(words)).toBeInTheDocument();
+    }
+    expect(within(disputes).getByRole('link', { name: 'Open the card disputes' })).toHaveAttribute(
+      'href',
+      '/finance/payments?view=disputes',
+    );
+  });
+
   it('says so when the period has no movements', async () => {
     const user = userEvent.setup();
     const empty = reconciliationReport({
@@ -89,7 +119,14 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       refunds: { succeededMinor: 0, reservedMinor: 0, unknownCount: 0 },
       credits: { issuedMinor: 0, redeemedMinor: 0, pendingApprovalMinor: 0 },
       processorFeesMinor: 0,
-      disputes: { count: 0, note: '' },
+      disputes: {
+        count: 0,
+        openCount: 0,
+        withheldMinor: 0,
+        lostMinor: 0,
+        feesMinor: 0,
+        nextReplyBy: null,
+      },
       settlements: [],
       cash: { recordedMinor: 0, unreconciledMinor: 0 },
       exceptions: { unknownPayments: 0, recoveryRequiredCheckouts: 0 },

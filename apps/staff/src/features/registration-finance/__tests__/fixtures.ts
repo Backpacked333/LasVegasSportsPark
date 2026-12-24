@@ -459,6 +459,7 @@ export function paymentAttempt(
     provider: 'fake',
     providerReference: 'fake_ref_1',
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: 'sync_response',
     payerPersonId: ADULT_ID,
@@ -894,7 +895,14 @@ export function reconciliationReport(
     refunds: { succeededMinor: 2500, reservedMinor: 0, unknownCount: 1 },
     credits: { issuedMinor: 1000, redeemedMinor: 0, pendingApprovalMinor: 1000 },
     processorFeesMinor: 750,
-    disputes: { count: 0, note: 'Disputes are not reported by the fake provider.' },
+    disputes: {
+      count: 0,
+      openCount: 0,
+      withheldMinor: 0,
+      lostMinor: 0,
+      feesMinor: 0,
+      nextReplyBy: null,
+    },
     settlements: [
       {
         id: '0192f1a0-0000-7000-8000-000000001301',

@@ -9,7 +9,9 @@
  * - After the payment the receipt is shown, ready to print. Nothing is said to be paid before the
  *   API answered; while the answer is unknown the form stays locked (`sameRequest.tsx`).
  * - Offered only to the roles that may record money (`finance.record_tender`), and only while the
- *   balance is open and no card payment for it is on its way.
+ *   balance is open and no card payment for it is on its way. One that still waits for its payer (a
+ *   card page left open, a bank's question) does not count: the API closes it at the provider before
+ *   it takes the desk payment, and refuses when it can't (SPK-PAY-007, SPK-PAY-012).
  * - The balance of a registration that is still being paid is paid on that registration, which
  *   confirms the place with it (§4.11, SPK-PAY-005): the API takes no money for it here, so this
  *   links there instead of showing a form.
@@ -43,8 +45,8 @@ export function useMayTakePayment(): boolean {
 export function TakePayment({ obligation }: { obligation: Obligation }) {
   const mayTake = useMayTakePayment();
   const [taken, setTaken] = useState<CashTender | null>(null);
-  const payable =
-    obligation.status === 'open' && obligation.totals.remainingMinor > 0 && !obligation.liveAttempt;
+  const inTheWay = obligation.liveAttempt && obligation.liveAttempt.status !== 'action_required';
+  const payable = obligation.status === 'open' && obligation.totals.remainingMinor > 0 && !inTheWay;
   const order = useApiQuery({
     path: '/orders/{id}',
     request: { path: { id: obligation.orderId ?? '' } },
