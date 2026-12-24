@@ -4,7 +4,7 @@
  * either, "Send again" stops the earlier emailed code, and only what the provider said is recorded.
  */
 import { newId } from '@sportspark/contracts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, type TestApp } from '../../../testing';
 import {
   CodeMailsService,
@@ -200,6 +200,62 @@ describe('emailed invitation and claim codes (SPK-IAM-002, SPK-IAM-004, §4.11, 
     t.clock.advance(3_600_000);
     await sender.runOnce();
     expect(fakes.email.sent).toHaveLength(0);
+  });
+
+  it('§4.14: a provider error that repeats the email leaves no working code on the record', async () => {
+    const send = vi.spyOn(fakes.email, 'send');
+    const handed: ChannelSendRequest[] = [];
+    try {
+      send.mockImplementationOnce(async (request) => {
+        handed.push(request);
+        throw new Error(`400 from the provider for ${JSON.stringify(request.body)}`);
+      });
+      const thrown = await invite();
+      await sender.runOnce();
+      send.mockImplementationOnce(async (request) => {
+        handed.push(request);
+        return { outcome: 'failed', error: `refused: ${encodeURIComponent(request.body)}` };
+      });
+      const refused = await invite();
+      await sender.runOnce();
+      const [first] = await mailOf(thrown.id);
+      const [second] = await mailOf(refused.id);
+      expect(first).toMatchObject({ status: 'unknown' });
+      expect(first?.failure).toContain('400 from the provider');
+      expect(second).toMatchObject({ status: 'failed' });
+      expect(handed).toHaveLength(2);
+      for (const mail of handed) {
+        expect(`${first?.failure} ${second?.failure}`).not.toContain(linkTokenOf(mail));
+      }
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it('§4.12: stopping finishes the email in hand and leaves the rest waiting', async () => {
+    const ids: string[] = [];
+    for (let n = 0; n < 3; n += 1) ids.push((await invite()).id);
+    const reached = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    const send = vi.spyOn(fakes.email, 'send');
+    try {
+      send.mockImplementationOnce(async () => {
+        reached.resolve();
+        await answer.promise;
+        return { outcome: 'accepted', providerMessageId: 'in-hand' };
+      });
+      sender.start();
+      await reached.promise;
+      const stopped = sender.stop();
+      answer.resolve();
+      await stopped;
+      expect(send).toHaveBeenCalledTimes(1);
+      const states = await Promise.all(ids.map(async (id) => (await mailOf(id))[0]?.status));
+      expect(states.sort()).toEqual(['queued', 'queued', 'sent']);
+    } finally {
+      send.mockRestore();
+      await sender.stop();
+    }
   });
 
   it('§4.12: a hand-off cut off by a restart becomes unknown and is not repeated', async () => {

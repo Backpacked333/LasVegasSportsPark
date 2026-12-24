@@ -72,6 +72,10 @@ const MAX_MAILS = 5;
 const MAX_CUSTOMER_MAILS_PER_DAY = 60;
 const DAY_MS = 86_400_000;
 
+/** §4.14: a provider's error may repeat the email it was sent, and that holds a working code. */
+const failureOf = (reason: string) =>
+  reason.replace(/[A-Za-z0-9_-]{40,}/g, '[code left out]').slice(0, 500);
+
 export const NO_CODE_EMAIL: CodeEmail = { emailDelivery: 'not_sent', emailedTo: null };
 
 const EMAIL_STATE: Readonly<Record<CodeMailStatus, EmailDeliveryValue>> = {
@@ -452,13 +456,13 @@ export class CodeMailsService {
         await this.move(trx, row, 'postpone', {
           ...common,
           token_hash: null,
-          failure: outcome.reason.slice(0, 500),
+          failure: failureOf(outcome.reason),
           not_before: new Date(now.getTime() + Math.max(1, outcome.retryAfterSeconds) * 1000),
         });
       } else {
         await this.move(trx, row, outcome.kind === 'unknown' ? 'lose' : 'reject', {
           ...common,
-          failure: outcome.reason.slice(0, 500),
+          failure: failureOf(outcome.reason),
         });
       }
     });

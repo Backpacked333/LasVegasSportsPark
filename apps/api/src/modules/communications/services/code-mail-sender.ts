@@ -76,11 +76,15 @@ export class CodeMailSenderWorker implements OnModuleInit, CodeMailSender, Backg
   }
 
   /** Sends everything that is due; the number handed to the provider. */
-  async runOnce(): Promise<number> {
+  runOnce(): Promise<number> {
+    return this.sendWhile(() => true);
+  }
+
+  private async sendWhile(running: () => boolean): Promise<number> {
     const provider = this.provider();
     if (!provider) return 0;
     let sent = 0;
-    for (;;) {
+    while (running()) {
       const [mail] = await this.mails.take(
         1,
         LEASE_SECONDS,
@@ -90,6 +94,7 @@ export class CodeMailSenderWorker implements OnModuleInit, CodeMailSender, Backg
       await this.mails.settle(mail.id, await this.send(provider, mail));
       sent += 1;
     }
+    return sent;
   }
 
   private provider(): ChannelProviderPort | null {
@@ -98,7 +103,7 @@ export class CodeMailSenderWorker implements OnModuleInit, CodeMailSender, Backg
 
   private tick(): Promise<void> {
     if (this.inFlight || !this.started) return this.inFlight ?? Promise.resolve();
-    this.inFlight = this.runOnce()
+    this.inFlight = this.sendWhile(() => this.started)
       .then(() => undefined)
       .catch((error: unknown) => {
         this.logger.error(`sending invitation emails failed: ${String(error)}`);
