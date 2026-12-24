@@ -34,6 +34,7 @@ import { onboardingArtwork, type OnboardingArt } from '../../artwork/manifest';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { useApp } from '../../providers/AppProviders';
+import { SignOutButton } from '../../session/SignOutButton';
 import { Artwork } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
 import { ProgressSteps } from '../../ui/ProgressSteps';
@@ -164,7 +165,6 @@ function SignInStep({ expired }: { expired: boolean }) {
 }
 
 function SignedInOnboarding({ claimToken }: { claimToken: string | null }) {
-  const { signOut } = useApp();
   const me = useMe();
   const styles = useStyles();
   return (
@@ -190,7 +190,7 @@ function SignedInOnboarding({ claimToken }: { claimToken: string | null }) {
           <Text variant="callout" tone="muted">
             Signed in with the wrong account?
           </Text>
-          <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
+          <SignOutButton />
         </View>
       )}
     </View>

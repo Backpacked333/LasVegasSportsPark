@@ -26,7 +26,7 @@ import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useMe } from '../features/today/queries';
 import { useApp, useConnectivity } from '../providers/AppProviders';
-import { Button } from '../ui/Button';
+import { SignOutButton } from '../session/SignOutButton';
 import { QueryBoundary } from '../ui/QueryBoundary';
 import { Screen } from '../ui/Screen';
 import { StateView } from '../ui/StateView';
@@ -119,11 +119,10 @@ function SetUpFirst() {
 }
 
 function SignOut() {
-  const { signOut } = useApp();
   const styles = useStyles();
   return (
     <View style={styles.actions}>
-      <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
+      <SignOutButton />
     </View>
   );
 }

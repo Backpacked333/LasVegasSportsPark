@@ -9,7 +9,9 @@
  * the API for anything, and can always sign out.
  */
 import type { FakeHandler } from '@sportspark/api-client/testing';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { useEffect, type ReactNode } from 'react';
+import { useApp } from '../../providers/AppProviders';
 import { apiError, me, ok } from '../../screens/account/__tests__/fixtures';
 import { MemoryPassStore, PassStoreContext } from '../../screens/pass/pass-store';
 import { groupReference } from '../../screens/pass/PassScreen';
@@ -20,13 +22,18 @@ import { RootNavigator } from '../RootNavigator';
 
 const EMPTY_INBOX = { status: 200, body: { items: [], nextCursor: null } };
 
-function renderApp(initialUrl = '/', routes: Record<string, FakeHandler> = {}) {
+function renderApp(
+  initialUrl = '/',
+  routes: Record<string, FakeHandler> = {},
+  beside: ReactNode = null,
+) {
   const app = createTestApp({
     routes: { 'GET /me': ok(me({})), 'GET /me/inbox': EMPTY_INBOX, ...routes },
   });
   const TestRootLayout = () => (
     <app.wrapper>
       <RootNavigator />
+      {beside}
     </app.wrapper>
   );
   const router = renderRouter(
@@ -83,6 +90,24 @@ describe('an account with no record of its own (SCR-C-01, SPK-IAM-001, SPK-IAM-0
     expect(router.getPathname()).toBe('/onboarding');
     expect(await app.sessionStore.load()).toBeNull();
     expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+  });
+
+  it('SPK-UX-008: signing out at the gate says it is under way while the API is still being told', async () => {
+    let told = () => undefined as void;
+    function Leaving() {
+      const { beforeSignOut } = useApp();
+      useEffect(
+        () => beforeSignOut(() => new Promise<void>((resolve) => (told = resolve))),
+        [beforeSignOut],
+      );
+      return null;
+    }
+    const { app } = renderApp('/inbox', UNLINKED, <Leaving />);
+    fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeBusy();
+    expect(await app.sessionStore.load()).not.toBeNull();
+    await act(async () => told());
+    await waitFor(async () => expect(await app.sessionStore.load()).toBeNull());
   });
 
   it('while the account cannot be read, nothing behind the gate is asked for and signing out works', async () => {
