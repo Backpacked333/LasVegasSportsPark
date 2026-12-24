@@ -45,6 +45,7 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { inheritSuspensions, shareLockReviewsOf } from './grant-suspensions';
 import { RelationshipAuthority } from './relationship-authority.service';
 
 export interface EnsureAuthorityInput {
@@ -648,6 +649,8 @@ export class RelationshipsService {
       .executeTakeFirst();
     if (existing) return { row: existing, created: false };
     const id = newId();
+    // SPK-IAM-005: a restriction decided at this moment waits for this grant, or this grant for it.
+    await shareLockReviewsOf(trx, organizationId, relationship.subject_person_id);
     try {
       await trx
         .insertInto('access_grants')
@@ -676,6 +679,18 @@ export class RelationshipsService {
       }
       throw error;
     }
+    // SPK-IAM-005: a review's restriction on this adult and child covers a grant given later too.
+    const suspendedByReviewIds = await inheritSuspensions(
+      trx,
+      organizationId,
+      {
+        id,
+        actor_person_id: relationship.actor_person_id,
+        subject_person_id: relationship.subject_person_id,
+        permission: input.permission,
+      },
+      this.clock.now(),
+    );
     await this.audit.record(trx, {
       organizationId,
       actor: principal,
@@ -690,6 +705,7 @@ export class RelationshipsService {
         subjectPersonId: relationship.subject_person_id,
         permission: input.permission,
         source: input.source,
+        ...(suspendedByReviewIds.length > 0 ? { suspendedByReviewIds } : {}),
       },
     });
     await this.outbox.enqueue(trx, IdentityEvents.accessGranted, {

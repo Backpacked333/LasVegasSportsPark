@@ -255,6 +255,14 @@ export const IdentityActions = defineActions({
     staffRoles: REVIEW_DECIDERS,
     requirements: ['SPK-IAM-005'],
   },
+  placePickupHold: {
+    id: 'identity.place_pickup_hold',
+    description:
+      'Stop named adults from collecting a child under review for at most a day, until a manager decides',
+    staffRoles: ['front_desk', 'program_manager', ...REVIEW_DECIDERS],
+    capability: 'supervised_pickup',
+    requirements: ['SPK-IAM-005', 'SPK-ENTRY-007'],
+  },
   decideAccessReview: {
     id: 'identity.decide_access_review',
     description: 'Record restrictions, escalation or decisions on an access review',
@@ -365,6 +373,26 @@ export const IdentityActions = defineActions({
     allowSelf: true,
     subjectPermission: 'complete_forms',
     requirements: ['§1.7', '§4.14', 'SPK-DISC-005', 'SPK-IAM-003'],
+  },
+  /**
+   * Emergency contacts (migration 0146, §4.14): the family's own list of who to phone. The desk and
+   * managers read and correct it; a guardian who may register the child keeps it. An assigned coach
+   * reads it only through entry's activity-day read (`entry.read_participant_contacts`).
+   */
+  readEmergencyContacts: {
+    id: 'identity.read_emergency_contacts',
+    description: "Read a child's emergency contacts (protected; every staff read is audited)",
+    staffRoles: CARE_NOTE_STAFF,
+    subjectPermission: 'register',
+    requirements: ['SPK-IAM-001', '§4.14'],
+  },
+  manageEmergencyContacts: {
+    id: 'identity.manage_emergency_contacts',
+    description:
+      "Replace a child's emergency contacts (desk staff, or a guardian holding register)",
+    staffRoles: CARE_NOTE_STAFF,
+    subjectPermission: 'register',
+    requirements: ['SPK-IAM-001', 'SPK-IAM-003', '§4.14'],
   },
   recordStaffAccessReview: {
     id: 'identity.record_staff_access_review',

@@ -438,6 +438,37 @@ official roles only with `identity.read_workforce_directory`); an unknown id is 
 staff dashboard names maintenance task owners with it instead of paging the facility's directory.
 Test: `staff-reads.spec.ts` ("… a lookup by person id (ID-10)"), 2026-11-09.
 
+## Emergency contacts (SPK-IAM-001, §4.14; migration 0146) — verified
+
+**Verified** by `__tests__/emergency-contacts.spec.ts`:
+
+- `person_emergency_contact_lists` and `person_emergency_contacts` hold up to two people to phone
+  about a child, in order, as name, phone and relation. They need no account, no person record and
+  no relationship, and being named gives them no permission: collecting a child stays with
+  `access_grants` (SPK-ENTRY-007). The database refuses a third position, an empty name and a phone
+  without 7 to 20 digits.
+- `GET` and `PUT /v1/people/{id}/emergency-contacts`: an adult who may register the child, and the
+  staff who keep care notes; anyone else gets NOT_FOUND. The list is replaced as a whole under its
+  own revision (STALE_REVISION on a mismatch). A staff read is audited; no audit record, event or
+  log carries a name or a number.
+- `EmergencyContactsService.peopleToCallIn` (guardians, then the contacts), `childrenWithContactsIn`
+  and `forPaperIn` are for the entry module, which decides who may read them and when.
+
+## A dispute about pickup (SPK-IAM-005, SPK-ENTRY-007) — verified
+
+**Verified** by `__tests__/pickup-hold.spec.ts`:
+
+- Opening a review raises `identity.access_review_opened` for the general manager. It closes when
+  the review is decided or closed. A review alone restricts nobody.
+- `POST /v1/access-reviews/{id}/pickup-hold` (front desk, program manager, review deciders; only
+  while `supervised_pickup` is on) suspends the `collect` grants of the named adults for the child
+  under review for at most `PICKUP_HOLD_MAX_HOURS` (24). It is recorded as a `restrict` decision of
+  the review, so `lift` and `decide` end it like any other. It is refused once a manager has
+  restricted, lifted or decided, and never touches the adults it does not name.
+- A restriction in force covers a grant created later for the same adult and child, whether by
+  staff, a claim or an invitation (`services/grant-suspensions.ts`): one on the whole adult covers
+  every permission, one on chosen grants or a hold covers the same permission.
+
 ## Emailed codes (SPK-IAM-002, SPK-IAM-004, §4.11, §4.14; migration 0116) — verified
 
 **Verified** by `__tests__/people-desk.spec.ts`, communications'
@@ -509,9 +540,6 @@ with the deterministic email service. No real email service has been used (DEC-0
   (a new 0100s migration). Staff revoke a leaked or misdelivered claim with
   `POST /claims/{id}/revoke`.
 
-- Restrictions apply to the grant rows that exist when `restrict` runs; a grant created later
-  through staff, a claim or another guardian's invitation is not suspended automatically.
-  Enforcing restrictions per (actor, subject) is a follow-up.
 - A relationship past its `effective_to` confers nothing but keeps status `active`, so it still
   blocks a new relationship of the same kind for the same pair (RESOURCE_CONFLICT) and refuses
   further grants (INVALID_TRANSITION) until staff end it; there is no command to end one yet.

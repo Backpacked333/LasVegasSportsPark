@@ -4,6 +4,7 @@ import { AccessReviewsController } from './controllers/access-reviews.controller
 import { AccountsController } from './controllers/accounts.controller';
 import { ClaimsController } from './controllers/claims.controller';
 import { DuplicatesController } from './controllers/duplicates.controller';
+import { EmergencyContactsController } from './controllers/emergency-contacts.controller';
 import { HouseholdsController } from './controllers/households.controller';
 import { InvitationsController } from './controllers/invitations.controller';
 import { MeController } from './controllers/me.controller';
@@ -26,6 +27,7 @@ import { AuthorityReadsService } from './services/authority-reads.service';
 import { ClaimsService } from './services/claims.service';
 import { CodeMailsService } from './services/code-mails.service';
 import { DuplicatesService } from './services/duplicates.service';
+import { EmergencyContactsService } from './services/emergency-contacts.service';
 import { HouseholdsService } from './services/households.service';
 import { IdentityJobs } from './services/identity-jobs';
 import { InvitationsService } from './services/invitations.service';
@@ -57,6 +59,7 @@ import { StaffAccessService } from './services/staff-access.service';
     DuplicatesController,
     MeController,
     CareNotesController,
+    EmergencyContactsController,
     StaffAccessController,
   ],
   providers: [
@@ -71,6 +74,7 @@ import { StaffAccessService } from './services/staff-access.service';
     StaffMembershipsService,
     AccessReviewsService,
     CareNotesService,
+    EmergencyContactsService,
     StaffAccessService,
     DuplicatesService,
     AuthorityReadsService,
@@ -94,6 +98,7 @@ import { StaffAccessService } from './services/staff-access.service';
     StaffMembershipsService,
     AccessReviewsService,
     CareNotesService,
+    EmergencyContactsService,
     StaffAccessService,
     DuplicatesService,
     AuthorityReadsService,

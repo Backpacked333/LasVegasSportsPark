@@ -662,6 +662,94 @@ export const AccessReviewDecisionBody = withCommandMeta({
 }).openapi('AccessReviewDecisionRequest');
 export type AccessReviewDecisionInput = z.infer<typeof AccessReviewDecisionBody>;
 
+/** SPK-IAM-005: the longest a desk's pickup hold lasts without a manager's decision. */
+export const PICKUP_HOLD_MAX_HOURS = 24;
+
+/**
+ * SPK-IAM-005, SPK-ENTRY-007: the front desk stops named adults from collecting the reviewed child
+ * until a manager decides. Only their `collect` permission is suspended, for at most
+ * `PICKUP_HOLD_MAX_HOURS`; a review never suspends anybody by itself.
+ */
+export const PlacePickupHoldBody = withCommandMeta({
+  personIds: z.array(z.uuid()).min(1).max(10),
+  /** When the hold ends by itself; `PICKUP_HOLD_MAX_HOURS` from now when left out, and at most. */
+  effectiveTo: Instant.optional(),
+})
+  .extend({ reason: Reason })
+  .openapi('PlacePickupHoldRequest');
+export type PlacePickupHoldInput = z.infer<typeof PlacePickupHoldBody>;
+
+export const PickupHoldSchema = z
+  .object({
+    reviewId: z.uuid(),
+    subjectPersonId: z.uuid(),
+    /** The adults who may not collect the child while the hold lasts. */
+    heldPersonIds: z.array(z.uuid()),
+    heldUntil: Instant,
+  })
+  .openapi('PickupHold');
+export type PickupHold = z.infer<typeof PickupHoldSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Emergency contacts (SPK-IAM-001, §4.14)
+// ---------------------------------------------------------------------------------------------
+/** At most this many emergency contacts per child (the database allows positions 1 and 2). */
+export const EMERGENCY_CONTACT_LIMIT = 2;
+
+/** A phone number as a person writes it: digits, spaces and + ( ) - . only, 7 to 20 digits. */
+const ContactPhone = z
+  .string()
+  .trim()
+  .max(32)
+  .regex(/^\+?[0-9 ().-]+$/, 'Enter a phone number')
+  .refine((v) => {
+    const digits = v.replace(/\D/g, '').length;
+    return digits >= 7 && digits <= 20;
+  }, 'Enter a phone number');
+
+export const EmergencyContactSchema = z
+  .object({
+    position: z.number().int().min(1).max(EMERGENCY_CONTACT_LIMIT),
+    name: z.string(),
+    phone: z.string(),
+    relationship: z.string(),
+  })
+  .openapi('EmergencyContact');
+export type EmergencyContact = z.infer<typeof EmergencyContactSchema>;
+
+/**
+ * Who to phone when a child is hurt or nobody comes for them: up to two people, first one first.
+ * They need no account and gain no permission: an emergency contact may not collect the child.
+ */
+export const EmergencyContactsSchema = z
+  .object({
+    personId: z.uuid(),
+    contacts: z.array(EmergencyContactSchema),
+    /** 0 while nothing was ever saved; sent back as `expectedRevision`. */
+    revision: z.number().int().nonnegative(),
+    updatedAt: Instant.nullable(),
+  })
+  .openapi('EmergencyContacts');
+export type EmergencyContacts = z.infer<typeof EmergencyContactsSchema>;
+
+/** Replaces the whole list; an empty list removes everybody. */
+export const PutEmergencyContactsBody = z
+  .object({
+    expectedRevision: z.number().int().nonnegative(),
+    contacts: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(120),
+          phone: ContactPhone,
+          relationship: z.string().trim().min(1).max(60),
+        }),
+      )
+      .max(EMERGENCY_CONTACT_LIMIT),
+    reason: Reason.optional(),
+  })
+  .openapi('PutEmergencyContactsRequest');
+export type PutEmergencyContactsInput = z.infer<typeof PutEmergencyContactsBody>;
+
 // ---------------------------------------------------------------------------------------------
 // Duplicates and merges
 // ---------------------------------------------------------------------------------------------
@@ -1109,7 +1197,7 @@ const errorResponse = (description: string) => ({
 });
 
 function register(input: {
-  method: 'get' | 'post' | 'patch';
+  method: 'get' | 'post' | 'put' | 'patch';
   path: string;
   summary: string;
   requirements: string;
@@ -1437,6 +1525,36 @@ register({
   params: IdParams,
   body: AccessReviewDecisionBody,
   response: AccessReviewSchema,
+  idempotent: true,
+});
+register({
+  method: 'post',
+  path: '/access-reviews/{id}/pickup-hold',
+  summary: 'Stop named adults from collecting the reviewed child until a manager decides',
+  requirements: 'SPK-IAM-005, SPK-ENTRY-007',
+  params: IdParams,
+  body: PlacePickupHoldBody,
+  response: PickupHoldSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'get',
+  path: '/people/{id}/emergency-contacts',
+  summary: "A child's emergency contacts, for a guardian who may register them or desk staff",
+  requirements: 'SPK-IAM-001, §4.14',
+  params: IdParams,
+  response: EmergencyContactsSchema,
+});
+register({
+  method: 'put',
+  path: '/people/{id}/emergency-contacts',
+  summary: "Replace a child's emergency contacts (at most two)",
+  requirements: 'SPK-IAM-001, §4.14, §4.9',
+  params: IdParams,
+  body: PutEmergencyContactsBody,
+  response: EmergencyContactsSchema,
+  status: 200,
   idempotent: true,
 });
 register({
