@@ -1213,6 +1213,51 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     expect(within(dialog).queryByText(note)).toBeNull();
   });
 
+  it('SPK-AT-009 / §4.14 (S 3b): a class session is cancelled with the short reason its families read, beside the staff line', async () => {
+    const user = userEvent.setup();
+    const practice = {
+      ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
+      kind: 'session',
+      title: 'U10 Skills',
+      sourceType: 'offering',
+      sourceId: FIXTURE,
+      resourceIds: ['res-1'],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': () => fakeResponse(200, { items: [game(), practice], nextCursor: null }),
+        'GET /sessions': {
+          status: 200,
+          body: {
+            items: [
+              {
+                sessionId: PARTY,
+                schedulingEventId: PARTY,
+                offeringId: FIXTURE,
+                capacity: { units: [] },
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        'POST /sessions/{id}/cancel': { status: 200, body: { id: PARTY, status: 'canceled' } },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const { drawer } = await openDrawer(user);
+    await user.click(within(drawer).getByRole('button', { name: 'Cancel game' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel games' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Field closed' }));
+    await user.type(within(dialog).getByRole('textbox'), 'Pump broke.');
+    await user.click(within(dialog).getByRole('button', { name: /^Cancel .*and notify$/ }));
+    await act(() => flush(pendingBatches()[0]!.id));
+    const cancel = app.fake.requests.find((r) => r.route === '/sessions/{id}/cancel');
+    expect(cancel?.body).toEqual({
+      reason: 'The field is closed. No make-up date yet. Pump broke.',
+      familyReason: 'field_closed',
+    });
+  });
+
   it('S 3b: when the window closes, a game is cancelled through competition with its revision and the reason', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
