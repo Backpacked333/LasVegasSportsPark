@@ -211,7 +211,9 @@ function PaymentResult({
           ? /^[a-z0-9_]+$/u.test(attempt.failureReason)
             ? `${failureWords(attempt.failureReason)} You can try another payment.`
             : `${attempt.failureReason}. Nothing was charged; you can try another payment.`
-          : null;
+          : attempt.status === 'canceled'
+            ? failureWords('canceled')
+            : null;
   const overpaid = outcome.overpaymentCreditId
     ? 'The amount beyond the balance is held as a credit awaiting approval.'
     : null;

@@ -92,7 +92,7 @@ const RETURN_PAGE = `<!doctype html>
 <body>
 <main>
 <h1>Go back to the app</h1>
-<p>The Sportspark app shows what became of your payment.</p>
+<p>The Sportspark app shows the result.</p>
 <p><a class="button" href="${PAYMENT_RETURN_APP_LINK}">Open the app</a></p>
 <p>If nothing happens, open the Sportspark app yourself and look under Payments.</p>
 </main>

@@ -1,4 +1,5 @@
 import { newId } from '@sportspark/contracts';
+import { json } from '@sportspark/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import type { TestApp } from '../../../testing';
@@ -344,6 +345,39 @@ describe('§5.2: card payments through the real adapter', () => {
     const checked = await post(t, `/v1/payments/${paymentId}/check`, parent.header);
     expect(checked.body.status).toBe('succeeded');
     expect((await read(`/v1/obligations/${obligationId}`)).status).toBe('settled');
+  });
+
+  it('SPK-PAY-017: a card an earlier provider keeps is not offered and never charged through this one', async () => {
+    const kept = newId();
+    await t.db
+      .insertInto('payment_methods')
+      .values({
+        id: kept,
+        organization_id: t.organizationId,
+        owner_person_id: parent.personId,
+        provider: 'fake-payments',
+        provider_method_ref: `earlier-${kept}`,
+        brand: 'visa',
+        last4: '4242',
+        exp_month: 8,
+        exp_year: 2031,
+        status: 'active',
+        is_default: true,
+        activated_at: t.clock.now(),
+        created_by: json({ kind: 'system', actorLabel: 'card-adapter' }),
+      } as never)
+      .execute();
+    const usable = await read('/v1/me/payment-methods?include=usable');
+    expect(usable.items).toEqual([]);
+    const obligationId = await fee(3_350);
+    const asked = stub.requests.length;
+    const refused = await post(t, `/v1/obligations/${obligationId}/payments`, parent.header, {
+      paymentMethodId: kept,
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.details.code).toBe('PAYMENT_METHOD_NOT_ACTIVE');
+    expect(refused.body.message).toMatch(/earlier payment service/);
+    expect(stub.requests).toHaveLength(asked);
   });
 
   it('SPK-PAY-007: an answer that never came leaves the payment unknown, refuses a second one, and the lookup by our own id finds it', async () => {

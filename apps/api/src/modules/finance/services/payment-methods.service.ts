@@ -213,7 +213,13 @@ export class PaymentMethodsService {
       .selectAll()
       .where('organization_id', '=', organizationId)
       .where('owner_person_id', '=', personId);
-    if (query.include === 'usable') q = q.where('status', 'in', [...USABLE]);
+    if (query.include === 'usable') {
+      q = q.where('status', 'in', [...USABLE]);
+      // A card another provider keeps cannot be charged through this one, so it is not offered.
+      if (this.provider.clientConfiguration.cardEntry !== 'none') {
+        q = q.where('provider', '=', this.provider.name);
+      }
+    }
     const rows = await q
       .orderBy('is_default', 'desc')
       .orderBy('created_at', 'desc')
@@ -811,6 +817,12 @@ export class PaymentMethodsService {
         status: row.status,
       });
     }
+    if (row.provider !== this.provider.name) {
+      throw errors.resourceConflict(
+        'This card was saved with an earlier payment service. Save it again, or pay another way.',
+        { code: 'PAYMENT_METHOD_NOT_ACTIVE', status: row.status },
+      );
+    }
     return row;
   }
 
@@ -843,7 +855,8 @@ export class PaymentMethodsService {
 
   /**
    * The method an installment plan is authorized to charge, for a collection the system starts
-   * (an existing commitment: no capability check). Null when it is no longer active.
+   * (an existing commitment: no capability check). Null when it is no longer active, or another
+   * provider keeps it.
    */
   async activeForCollection(
     trx: Trx,
@@ -857,6 +870,7 @@ export class PaymentMethodsService {
       .where('organization_id', '=', organizationId)
       .where('id', '=', paymentMethodId)
       .where('owner_person_id', '=', payerPersonId)
+      .where('provider', '=', this.provider.name)
       .forShare()
       .executeTakeFirst();
     return row && row.status === 'active' && row.provider_method_ref ? row : null;
