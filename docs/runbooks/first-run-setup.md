@@ -71,9 +71,11 @@ Sign in to the staff dashboard as the administrator, then in this order:
    your own, then write and approve the cancellation terms and the waiver. The waiver wording must be
    the text your lawyer or insurer approved.
 5. **Programs:** create the program and its offering, then its price, the waivers it requires and its
-   sessions. A session holds its field as soon as it is added. "Publication and registration" says
-   what is missing, publishes the offering and opens registration. "Assign a coach" gives one person
-   every upcoming session.
+   sessions. An offering needs a description, a format and a location before it can be published. The
+   price is entered by a finance operator, a general manager or a system administrator; a program
+   manager does the rest. A session holds its field as soon as it is added. "Publication and
+   registration" says what is missing, publishes the offering and opens registration. "Assign a
+   coach" gives one person every upcoming session.
 6. **Leagues:** enter the rule set, create the competition and the season, then choose the offering
    its teams register through. That offering has the kind "Season participation" and counts team
    entries.
