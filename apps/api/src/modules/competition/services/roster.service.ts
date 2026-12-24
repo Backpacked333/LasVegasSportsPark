@@ -64,7 +64,7 @@ import {
   exactInstantOf,
   KeysetInstant,
 } from '../../../kernel';
-import { CodeMailsService, PeopleService } from '../../identity';
+import { CodeMailsService, PeopleService, survivingPersonIds } from '../../identity';
 import { MERGED_ROSTER_DUPLICATE } from '../competition-matches.policy';
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
@@ -1627,8 +1627,19 @@ export class RosterService implements RosterPort {
     );
     const names = await teamNamesOf(db, organizationId, sides);
     const out: GamePlayer[] = [];
+    const listed = new Set<string>();
     for (const entryId of sides) {
-      const members = await this.effectiveRoster(organizationId, entryId, at, trx);
+      const rows = await this.effectiveRoster(organizationId, entryId, at, trx);
+      // SPK-IAM-007: a roster row keeps the id of a person merged since; the player is the survivor.
+      const surviving = await survivingPersonIds(
+        this.people,
+        organizationId,
+        rows.map((m) => m.personId),
+        trx,
+      );
+      const members = rows
+        .map((m) => ({ ...m, personId: surviving(m.personId) }))
+        .filter((m) => !listed.has(m.personId) && listed.add(m.personId));
       const evaluations = await this.eligibility.evaluateRoster(
         organizationId,
         entryId,

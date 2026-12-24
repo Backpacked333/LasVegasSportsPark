@@ -24,7 +24,11 @@ import {
   type Clock,
   type Trx,
 } from '../../../kernel';
-import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import {
+  PERSON_DIRECTORY_PORT,
+  survivingPersonIds,
+  type PersonDirectoryPort,
+} from '../../identity';
 import { EntryActions } from '../entry.actions';
 import { EntryEvents } from '../entry.events';
 import {
@@ -416,14 +420,14 @@ export class ExpectedAbsencesService {
   async notComing(organizationId: string, activity: ActivityDetail): Promise<NotComing[]> {
     const rows = await this.standing(organizationId, activity);
     if (rows.length === 0) return [];
-    const names = await this.people.displayNames(
-      organizationId,
-      rows.map((r) => r.person_id),
-    );
+    const ids = rows.map((r) => r.person_id);
+    const surviving = await survivingPersonIds(this.people, organizationId, ids);
+    const names = await this.people.displayNames(organizationId, ids.map(surviving));
     return rows.map((r) => {
-      const name = names.get(r.person_id);
+      const personId = surviving(r.person_id);
+      const name = names.get(personId);
       return {
-        personId: r.person_id,
+        personId,
         givenName: name?.givenName ?? null,
         familyName: name?.familyName ?? null,
         displayName: name?.displayName ?? null,

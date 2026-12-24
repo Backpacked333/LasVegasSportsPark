@@ -100,7 +100,6 @@ Found by the walks and reviews of 2026-12-24 and still open at the commit this s
 | K35 | A referee whose sign-in ends while a match report is being written loses what was typed; nothing is kept on the device                                         | Send the report from the field right after the game                                                                        |
 | K36 | After a team has left, its players can still pay the share they were asked for, until finance cancels the team's fee                                           | Finance settles its item on Today ("… was withdrawn from …") the same day: cancel the fee, or keep asking for it (item 16) |
 | K37 | A coach's tiles show the care marks of the first 60 children of an activity only                                                                               | The attendance list shows all of them                                                                                      |
-| K38 | After two records of one person were merged, an attendance list or a printed list can still show the old record                                                | Search the person at the desk, which finds the record that counts                                                          |
 
 ### 5.4 Before something is changed or switched on
 

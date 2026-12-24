@@ -171,4 +171,35 @@ describe('the assigned coach’s roster (tour issue 3-2)', () => {
       .set(desk.header);
     expect(deskList.status).toBe(200);
   });
+
+  it('SPK-IAM-007: a child whose duplicate record was merged is on the list once, as the record that stays, with the attendance already recorded', async () => {
+    const recorded = await post(t, '/v1/attendance-observations', coach, {
+      personId: fam.childB,
+      activity: sessionRef(p),
+      observedState: 'present',
+    });
+    expect(recorded.status, JSON.stringify(recorded.body)).toBe(201);
+    const kept = await createPersonFixture(t, { kind: 'child', givenName: 'Bo' });
+    const admin = await staffMember(t, ['system_administrator']);
+    const flagged = await post(t, '/v1/duplicate-candidates', admin, {
+      personAId: kept,
+      personBId: fam.childB,
+      reasons: ['same name and birthday'],
+      score: 90,
+    });
+    expect(flagged.status, JSON.stringify(flagged.body)).toBe(201);
+    const merged = await post(t, `/v1/duplicate-candidates/${flagged.body.id}/merge`, admin, {
+      survivorPersonId: kept,
+      reason: 'Confirmed by the family',
+    });
+    expect(merged.status, JSON.stringify(merged.body)).toBe(201);
+
+    const body = (await readAs(coach)).body as ActivityAttendance;
+    expect(body.expected?.map((e) => e.personId).sort()).toEqual(
+      [fam.childA, kept, makeupChild].sort(),
+    );
+    expect(body.expected?.find((e) => e.personId === kept)?.givenName).toBe('Bo');
+    expect(body.people.find((x) => x.personId === kept)?.effectiveState).toBe('present');
+    expect(body.people.map((x) => x.personId)).not.toContain(fam.childB);
+  });
 });

@@ -29,6 +29,7 @@ import {
 import { SESSION_ROSTER_PORT, type SessionRosterPort } from '../../enrollment';
 import {
   PERSON_DIRECTORY_PORT,
+  survivingPersonIds,
   type PersonDirectoryPort,
   type PersonDisplayName,
 } from '../../identity';
@@ -338,15 +339,21 @@ export class AttendanceService implements AttendancePort {
       .orderBy('id');
     // ENT-04, SPK-IAM-007: a person's attendance includes what was recorded under the people
     // merged into them (rows keep their original person id); only the surviving (canonical) person
-    // is expanded, so asking about a merged id never reveals the survivor's history.
+    // is expanded, so asking about a merged id never reveals the survivor's history. On the whole
+    // list each person is one line, the surviving record, as among those expected.
     if (personFilter) {
       const resolving = await this.people.personIdsResolvingTo(organizationId, personFilter);
       q = q.where('person_id', 'in', resolving[0] === personFilter ? resolving : [personFilter]);
     }
     const rows = await q.execute();
+    const surviving = await survivingPersonIds(
+      this.people,
+      organizationId,
+      personFilter ? [] : rows.map((row) => row.person_id),
+    );
     const byPerson = new Map<string, ObservationRow[]>();
     for (const row of rows) {
-      const key = personFilter ?? row.person_id;
+      const key = personFilter ?? surviving(row.person_id);
       const list = byPerson.get(key) ?? [];
       list.push(row);
       byPerson.set(key, list);

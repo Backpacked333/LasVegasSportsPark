@@ -49,6 +49,7 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
   let homeEntryId: string;
   let awayEntryId: string;
   let suspendedId: string;
+  let mergedId: string;
 
   const lookup = async (personId: string): Promise<Listed> => {
     const res = await post(t, '/v1/arrival-lookups', desk, {
@@ -184,6 +185,7 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
   it('SPK-IAM-007 / SPK-ENTRY-003: a player whose roster row is held under a person merged into them still has their game', async () => {
     const duplicate = await adultCustomer(t);
     const survivor = await adultCustomer(t);
+    mergedId = survivor.personId;
     const rowId = await addRosterMemberFixture(t, {
       teamEntryId: homeEntryId,
       personId: duplicate.personId,
@@ -238,6 +240,8 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
     const standing = [
       [player.personId, { ...player1, mayPlay: true }],
       [suspendedId, { ...player1, mayPlay: false }],
+      // SPK-IAM-007: once, as the record that signed, not as the one it was merged from.
+      [mergedId, { ...player1, mayPlay: true }],
       [
         unsigned.personId,
         { teamName: 'Palo Verde', jerseyNumber: 9, formsMissing: true, mayPlay: true },

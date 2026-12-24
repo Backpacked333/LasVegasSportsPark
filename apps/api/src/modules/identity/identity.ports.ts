@@ -66,6 +66,21 @@ export interface PersonDirectoryPort {
   ): Promise<Map<string, string[]>>;
 }
 
+/**
+ * The surviving record of each of these people (SPK-IAM-007): the one a list names, so that somebody
+ * whose duplicate was merged is on it once, as the record that signs, pays and checks in. An id that
+ * identity does not know stays as it is.
+ */
+export async function survivingPersonIds(
+  people: Pick<PersonDirectoryPort, 'personIdsResolvingToMany'>,
+  organizationId: string,
+  personIds: readonly string[],
+  trx?: Trx,
+): Promise<(personId: string) => string> {
+  const resolving = await people.personIdsResolvingToMany(organizationId, personIds, trx);
+  return (personId) => resolving.get(personId)?.[0] ?? personId;
+}
+
 /** The grant behind an authority answer (ID-09, IF-46). */
 export interface EffectiveGrant {
   grantId: string;
