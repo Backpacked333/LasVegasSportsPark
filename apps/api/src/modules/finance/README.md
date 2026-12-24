@@ -241,7 +241,9 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     `finance.notify_refund_reversed` on `finance.refund_reversed` (R4-PROVIDER-OUTCOMES-02: the
     payer who was told a refund was made is told that it did not go through after all);
   - `finance.flag_withdrawn_team_money` on `competition.team_entry_status_changed` (a team left the
-    season: finance decides about what it paid and owes, SPK-UX-006);
+    season: finance decides about what it paid and owes, SPK-UX-006), and
+    `finance.update_withdrawn_team_money` on `finance.obligation_canceled` (once the fee is
+    canceled the question ends, or asks only what is returned of what was paid);
 
   - `finance.follow_person_merge` on `identity.persons_merged` (R2-LIFECYCLES-02, below).
 
