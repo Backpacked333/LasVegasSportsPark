@@ -555,8 +555,11 @@ export class StripePaymentProvider implements PaymentProviderPort {
   ): Promise<CallResult> {
     const signal = AbortSignal.timeout(this.settings.timeoutMs);
     let everSent = false;
+    /** An earlier try of this command may have been carried out, and nothing said so. */
+    let unanswered: boolean;
     let last: FormAnswer;
     for (let attempt = 0; ; attempt += 1) {
+      unanswered = everSent && method === 'POST';
       last = await exchangeForm(method, `${this.settings.apiUrl}${path}`, {
         headers: {
           authorization: `Bearer ${this.settings.secretKey}`,
@@ -589,6 +592,9 @@ export class StripePaymentProvider implements PaymentProviderPort {
         this.logger.error(
           `the processor refused PAYMENT_SECRET_KEY (${status}, ${code ?? 'no code'})`,
         );
+        // The key is judged before the idempotency key is looked at, so this says nothing about an
+        // earlier try that got no answer: that one may have charged.
+        if (unanswered) throw new PaymentOutcomeUnknownError(`the processor answered ${status}`);
       }
       // Not run at all: the limit counts requests, it does not start them
       // (https://docs.stripe.com/rate-limits).

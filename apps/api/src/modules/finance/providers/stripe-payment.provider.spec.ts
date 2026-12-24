@@ -426,6 +426,21 @@ describe('card processor adapter over plain HTTPS (§5.2)', () => {
       });
     });
 
+    it('SPK-PAY-007: a refused key after a try that got no answer proves nothing: the first try may have charged', async () => {
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      for (const status of [401, 403]) {
+        const request = await savedCharge(`at_key_${status}`, 'good');
+        const before = stub.captured().length;
+        const refused = { status, body: { error: { type: 'invalid_request_error' } } };
+        stub.next('done_but_dropped', refused);
+        await expect(adapter.createPayment(request)).rejects.toBeInstanceOf(
+          PaymentOutcomeUnknownError,
+        );
+        expect(stub.captured()).toHaveLength(before + 1);
+      }
+      logged.mockRestore();
+    });
+
     it('SPK-PAY-007: an attempt sent again with another amount is unknown, because the first one may have been paid', async () => {
       const request = await savedCharge('at_changed', 'good');
       const before = stub.captured().length;
