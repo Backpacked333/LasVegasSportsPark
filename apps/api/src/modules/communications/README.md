@@ -432,7 +432,9 @@ in `WEBHOOK_PROVIDERS`). Periodic jobs `communications.compose_activity_reminder
 A game that lost its calendar event but is still to be played (its fixture is `postponed` or
 `unscheduled`, or `scheduled` when it already has its new date) is announced as "Postponed: ..." and
 says that a new date will be told; only a game that was called off reads "Canceled: ..."
-(SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind `cancellation`. The notice of
+(SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind `cancellation`; the postponed one carries
+`waitsForDate` and the game (`fixtureId`) in its new details, so the app says "No date yet" and not
+"Canceled", and takes the line off Home and the calendar once the game has its new date. The notice of
 a new time or a new date of a game asks its players to answer again (SPK-CAP-003).
 
 ## Policy defaults (proposed, pending operator decisions DEC-012, DEC-020, DEC-062)
@@ -474,6 +476,7 @@ code): `providers/{resend-email,expo-push}.provider.spec.ts`, `__tests__/real-ad
 | `MESSAGING_PUSH_ACCESS_TOKEN`    | secret; the push service's access token                                                   |
 | `MESSAGING_SEND_TIMEOUT_MS`      | how long one call may take before its outcome is `unknown` (15000)                        |
 | `PUBLIC_LINK_BASE_URL`           | the one public https address message links are built on (`/v1/open`, `/v1/unsubscribe`)   |
+| `IDENTITY_STAFF_SITE_URL`        | identity's setting: a notice about somebody's own work links to `/workspace` there        |
 | `PUBLIC_LINK_SECRET`             | secret; signs unsubscribe links                                                           |
 | `COMMUNICATIONS_POSTAL_ADDRESS`  | the facility's postal address, printed under promotional email; without it none is sent   |
 
@@ -741,7 +744,8 @@ and the outbox):
   protected, operational `registration_outcome` notice to the captain and co-captains when league
   staff accept an applied team (the league, the season, the division when it has one, the next
   step) and one when they do not. The staff reason is not put into the message (§4.14): the team's
-  page in the app shows it. A team that joins or leaves the waiting list is told by the notices above.
+  page in the app shows it. One notice, too, when an applied or accepted team is withdrawn: it plays
+  no more games, and what was paid for it is a question for the front desk (nothing is promised). A team that joins or leaves the waiting list is told by the notices above.
 - `communications.notify_team_placed` (`competition.team_entry_placed`): one such notice when an
   accepted team gets its division afterwards or moves to another one. It names the division the
   team has when the notice is composed, so a team moved twice in a row is told once, and a division
@@ -807,7 +811,8 @@ channel approval and the essential/promotional split (DEC-012, DEC-062), the rem
   `team_invitation` notice (the invitee if an adult, a child invitee's guardian through
   `receive_messages`); one addressed to a contact queues it for the adults who proved that contact
   and none when nobody did; `competition.result_published` queues
-  one `result_published` notice to both entries' team audiences.
+  one `result_published` notice to both entries' team audiences, naming the local day of the game
+  (the same teams meet more than once).
 - **COM-04 preference import — verified** (`__tests__/preference-import.spec.ts`):
   `importPreferences` is refused for any principal but the batch's import principal; importing twice
   writes once (same outcome, one record, one audit); different content is

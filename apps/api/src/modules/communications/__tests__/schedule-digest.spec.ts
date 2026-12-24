@@ -444,6 +444,8 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     const since = await start();
     fakes.email.reset();
     await publishOnly([moveTo(one, '2027-07-04'), moveTo(two, '2027-07-11')]);
+    // The outbox keeps the order of the instants: the cancellation comes after the publication.
+    t.clock.advance(1_000);
     await events.cancelEvent(system, one, { reason: 'Heat warning' });
     await dispatchOutbox(t.app);
     await deliverQueued(t.app);

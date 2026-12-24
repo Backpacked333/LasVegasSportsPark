@@ -21,7 +21,9 @@ import { withDeclaredPortDoubles } from './support';
 
 const BASE = 'https://api.fields.example.test';
 const ADDRESS = '1 Field Road, Las Vegas, NV 89101';
+const STAFF_SITE = 'https://staff.fields.example.test';
 const LINKS = { PUBLIC_LINK_BASE_URL: `${BASE}/`, PUBLIC_LINK_SECRET: 'l'.repeat(40) };
+const STAFF = { IDENTITY_STAFF_SITE_URL: STAFF_SITE };
 
 const app = (env: NodeJS.ProcessEnv) =>
   createTestApp({
@@ -41,7 +43,7 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
   let fakes: FakeProviders;
 
   beforeAll(async () => {
-    t = await app({ ...LINKS, COMMUNICATIONS_POSTAL_ADDRESS: ADDRESS });
+    t = await app({ ...LINKS, ...STAFF, COMMUNICATIONS_POSTAL_ADDRESS: ADDRESS });
     fakes = fakeProviders(t.app);
   });
   beforeEach(() => fakes.email.reset());
@@ -196,7 +198,7 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
 
   it('SPK-COMMS-007: promotional email also needs the address and the secret of its unsubscribe link', () => {
     const links = (config: object, postal?: string) =>
-      new MessageLinks(config as never, { POSTAL_ADDRESS: postal } as never);
+      new MessageLinks(config as never, { POSTAL_ADDRESS: postal } as never, {} as never);
     expect(links(LINKS, ADDRESS).emailAllowed('promotional')).toBe(true);
     expect(links(LINKS).emailAllowed('promotional')).toBe(false);
     for (const missing of Object.keys(LINKS)) {
@@ -237,6 +239,15 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
     expect(page.text).toContain('Open the app');
   });
 
+  it('SPK-CAP-001: somebody invited to a team, who may have no account yet, is told how to begin', async () => {
+    const page = await t.http.get('/v1/open?to=invitations');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('href="sportspark://link?to=invitations"');
+    expect(page.text).toContain(
+      'create an account with the email address the invitation was sent to',
+    );
+  });
+
   it('§4.13: the page opens only places on its list', async () => {
     for (const query of [
       '',
@@ -252,9 +263,15 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
     }
   });
 
-  it('a notice read on the staff site carries no customer link', async () => {
+  it('SPK-STAFF-002: a notice about somebody’s own work leads to the staff site, never to the customer app', async () => {
     const personId = await customer();
-    await send(personId, { kind: 'assignment_offer', category: 'operational' });
-    expect(fakes.email.sent[0]).toMatchObject({ link: null, appLink: null });
+    const subject = { type: 'assignment', id: newId() };
+    for (const kind of ['assignment_offer', 'schedule_changed'] as const) {
+      await send(personId, { kind, category: 'operational', subject });
+    }
+    expect(fakes.email.sent.map((r) => [r.link, r.appLink, r.staffLink])).toEqual([
+      [null, null, `${STAFF_SITE}/workspace`],
+      [null, null, `${STAFF_SITE}/workspace`],
+    ]);
   });
 });

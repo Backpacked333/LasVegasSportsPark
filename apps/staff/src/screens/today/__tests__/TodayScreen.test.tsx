@@ -421,7 +421,7 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
             'reporting.view_financial_reports',
           ],
         }),
-        'GET /reports/sales-by-product-line': {
+        'GET /reports/payment-reconciliation': {
           status: 200,
           body: { rows: [], columns: [], values: [] },
         },
@@ -450,10 +450,50 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     }
   });
 
-  it('SPK-PAY-001: with the financial reports, Taken today shows the sales in money with POS and online apart', async () => {
+  it('SPK-PAY-011, SPK-PAY-012: Taken today is the money received, a fee paid at the desk too, with what was taken back beside it', async () => {
+    const value = (amount: number, dimensions: Record<string, string>) => ({
+      metric: 'MET-050',
+      value: amount,
+      currency: 'USD',
+      dimensions,
+    });
     const app = createTestApp({
       routes: routes({
         'GET /me/permissions': mePermissions({ actions: ['reporting.view_financial_reports'] }),
+        'GET /reports/payment-reconciliation': {
+          status: 200,
+          body: {
+            rows: [],
+            columns: [],
+            values: [
+              value(305_000, { series: 'receipts' }),
+              value(4_550, { series: 'pos_drawer' }),
+              value(60_000, { series: 'desk_taken_back', kind: 'returned_check' }),
+              value(99_900, { series: 'sales' }),
+            ],
+          },
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
+    expect(await kpis.findByText('$3,095.50')).toBeInTheDocument();
+    expect(
+      kpis.getByText('payments $3,050 · register $45.50 · taken back $600'),
+    ).toBeInTheDocument();
+    const asked = app.fake.requests.find((r) => r.route === '/reports/payment-reconciliation');
+    expect(asked?.query).toEqual({
+      periodStart: '2026-10-24T07:00:00.000Z',
+      periodEnd: '2026-10-25T07:00:00.000Z',
+    });
+  });
+
+  it('SPK-PAY-001: somebody who sees one facility only reads its sales, as Sold today, with POS and online apart', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: [{ id: 'reporting.view_financial_reports', facilityIds: [FACILITY_A] }],
+        }),
         'GET /reports/sales-by-product-line': {
           status: 200,
           body: {
@@ -582,6 +622,29 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
 });
 
 describe('S 1a Needs action, resolved in place', () => {
+  it('SPK-STAFF-003: a missing referee of a game on another day names the game and its day', async () => {
+    const item = uncoveredItem();
+    const later = {
+      ...item,
+      details: {
+        ...item.details,
+        targetTitle: 'Desert Foxes vs Lions',
+        startsAt: '2026-10-31T12:15:00.000Z',
+      },
+    };
+    render(
+      createTestApp({
+        routes: routes({
+          'GET /today': feed([later]),
+          'GET /events': { status: 200, body: { items: [], nextCursor: null } },
+        }) as never,
+      }).at('/today'),
+    );
+    const list = await needsAction();
+    expect(await list.findByText('No referee for Desert Foxes vs Lions')).toBeInTheDocument();
+    expect(list.getByText('Before Sat, Oct 31, 5:15 AM')).toBeInTheDocument();
+  });
+
   it('SPK-STAFF-003: a missing referee shows who declined and the ranked candidates', async () => {
     render(createTestApp({ routes: routes() as never }).at('/today'));
     const list = await needsAction();
@@ -975,11 +1038,11 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(sent?.headers['idempotency-key']).toBeTruthy();
   });
 
-  it('§4.10: names the sources not included, by facility', async () => {
+  it('§4.10: names the sources not included in words, by facility', async () => {
     const f = feed([]);
     f.body.sources = [
       {
-        source: 'readiness',
+        source: 'facilities.restrictions',
         facilityId: FACILITY_A,
         status: 'not_permitted',
         count: 0,
@@ -989,7 +1052,9 @@ describe('S 1a Needs action, resolved in place', () => {
     ] as never;
     render(createTestApp({ routes: routes({ 'GET /today': f }) as never }).at('/today'));
     expect(
-      await screen.findByText(/Not included: readiness \(North Complex: not available to you\)/),
+      await screen.findByText(
+        /Not included: field and equipment restrictions \(North Complex: not available to you\)/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Nothing needs action right now/)).toBeInTheDocument();
   });

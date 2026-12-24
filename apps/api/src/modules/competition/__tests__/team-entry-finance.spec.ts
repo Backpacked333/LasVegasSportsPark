@@ -167,8 +167,8 @@ describe('team entry financial status (R2-JOURNEYS-05, SPK-COMP-004, SPK-CAP-002
     // policy or decision ids in what the captain reads
     const message = open.financial[0]?.message ?? '';
     expect(message).toContain('1 open team obligation with $300.00 outstanding');
-    expect(message).toContain('Nov 14, 2026');
-    expect(message).toContain('(America/Los_Angeles)');
+    expect(message).toMatch(/Nov 14, 2026, \d+:\d\d [AP]M PST/);
+    expect(message).not.toContain('America/');
     expect(message).not.toContain('minor units');
     expect(message).not.toContain('2026-11-15T');
     expect(message).not.toMatch(/POL-|DEC-/);

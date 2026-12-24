@@ -132,7 +132,8 @@ export function parseEventDetails(value: unknown): EventDetailsView | null {
 }
 
 export interface ScheduleChange {
-  kind: 'changed' | 'canceled' | 'published';
+  /** `postponed`: a game that lost its time and field and waits for a new date (SPK-FIX-002). */
+  kind: 'changed' | 'canceled' | 'postponed' | 'published';
   before: EventDetailsView | null;
   after: EventDetailsView | null;
 }
@@ -145,11 +146,21 @@ export function scheduleChangeOf(item: InboxItem): ScheduleChange | null {
   if (!before && !after) return null;
   const kind =
     item.kind === 'cancellation'
-      ? 'canceled'
+      ? isRecord(item.detailsAfter) && item.detailsAfter.waitsForDate === true
+        ? 'postponed'
+        : 'canceled'
       : item.kind === 'schedule_published'
         ? 'published'
         : 'changed';
   return { kind, before, after };
+}
+
+/** The game a notice says is postponed without a new date (SPK-FIX-002), or null for others. */
+export function postponedFixtureOf(item: Pick<InboxItem, 'detailsAfter'>): string | null {
+  const details = isRecord(item.detailsAfter) ? item.detailsAfter : null;
+  return details?.waitsForDate === true && typeof details.fixtureId === 'string'
+    ? details.fixtureId
+    : null;
 }
 
 /**

@@ -1564,7 +1564,13 @@ export class TeamEntriesService implements TeamEntryQueryPort {
             actorIsStaff: true,
           },
         );
-        indicator = indicatorOf(evaluation);
+        // SPK-CAP-001: a season that is over is not something a captain can put right for a player.
+        const reasons = evaluation.reasons.filter((r) => r.code !== 'season_closed');
+        indicator = indicatorOf({
+          ...evaluation,
+          reasons,
+          eligible: reasons.every((r) => r.severity === 'warning' || r.severity === 'info'),
+        });
       }
       out.push(
         toRosterMember(
@@ -2036,12 +2042,15 @@ export function moneyText(amountMinor: number, currency: string): string {
 export function localDateTime(iso: string, timezone: string | null): string {
   const instant = new Date(iso);
   if (!timezone) return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const text = new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
   }).format(instant);
-  return `${text} (${timezone})`;
 }
 
 /**

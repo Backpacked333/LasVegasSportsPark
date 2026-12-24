@@ -238,6 +238,88 @@ describe('S 2a arrival desk', () => {
     expect(screen.getByRole('button', { name: 'Check in Alex' })).toBeEnabled();
   });
 
+  it('SPK-ENTRY-001 / SPK-ENTRY-003: a league player is checked in to the game, and the games of the hour are listed with their field', async () => {
+    const user = userEvent.setup();
+    const GAME = '0192f1a0-0000-7000-8000-0000000000d1';
+    const FIELD = '0192f1a0-0000-7000-8000-0000000000d2';
+    const game = {
+      activity: { type: 'event', id: GAME, offeringId: null, sessionId: null, eventId: GAME },
+      title: 'Desert Foxes v Palo Verde',
+      place: 'Field 2',
+      scheduledStart: '2026-10-24T16:00:00.000Z',
+      scheduledEnd: '2026-10-24T16:40:00.000Z',
+      basis: {
+        kind: 'roster_membership',
+        id: '0192f1a0-0000-7000-8000-0000000000d3',
+        status: 'active',
+      },
+      checkin: null,
+      issues: [notOnSite],
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'POST /passes/scan': {
+          status: 200,
+          body: {
+            ...deskScan(),
+            people: [{ ...scanPerson(ADULT, 'Sam', 'adult', 'holder', [game]), careNotes: [] }],
+          },
+        },
+        'GET /events': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: GAME,
+                title: game.title,
+                kind: 'game',
+                status: 'published',
+                sourceType: 'fixture',
+                facilityId: FACILITY_A,
+                resourceIds: [FIELD],
+                timezone: 'America/Los_Angeles',
+                scheduledStart: game.scheduledStart,
+                scheduledEnd: game.scheduledEnd,
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        'GET /resources': { status: 200, body: [{ id: FIELD, name: 'Field 2' }] },
+        'GET /attendance': {
+          status: 200,
+          body: { people: [{ personId: CHILD_1, effectiveState: 'present' }], notComing: [] },
+        },
+        'POST /visits': { status: 201, body: { visits: [visit(VISIT_1, ADULT)] } },
+        'POST /session-checkins': {
+          status: 201,
+          body: checkin(CHECKIN_1, ADULT, SESSION_1, 'admitted'),
+        },
+        'POST /attendance-observations': { status: 201, body: {} },
+      }),
+    });
+    render(app.at('/arrival'));
+    const games = await screen.findByRole('list', { name: 'Games now and in the next hour' });
+    expect(within(games).getByText('Desert Foxes v Palo Verde')).toBeInTheDocument();
+    expect(await within(games).findByText('9:00 AM · Field 2')).toBeInTheDocument();
+    expect(await within(games).findByText('1 here')).toBeInTheDocument();
+
+    await scan(user);
+    const card = screen.getByRole('article', { name: 'Sam Rivera: Cleared' });
+    expect(within(card).getByText('9:00 AM · Field 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check in Sam' }));
+    expect(await screen.findByRole('heading', { name: 'Checked in' })).toBeInTheDocument();
+    const recorded = app.fake.requests.filter((r) => r.route === '/session-checkins');
+    expect(recorded.map((r) => r.body)).toEqual([
+      {
+        personId: ADULT,
+        activity: { type: 'event', eventId: GAME },
+        visitId: VISIT_1,
+      },
+    ]);
+  });
+
   it('S 2a: an unknown pass says "Pass not recognised. Search by name instead." with its code', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -572,6 +654,51 @@ describe('S 3c the tablet handed to the parent', () => {
     // The family is opened again: Blake is cleared now and both are checked in together.
     await waitFor(() => expect(scans).toBe(2));
     expect(await screen.findByRole('button', { name: 'Check in Alex and Blake' })).toBeEnabled();
+  });
+
+  it('SPK-REG-011: an adult signs for themselves and is not called a parent', async () => {
+    const user = userEvent.setup();
+    const alone = {
+      ...scanPerson(ADULT, 'Sam', 'adult', 'holder', [
+        { ...sessionActivity(SESSION_1, 'Evening clinic'), issues: [waiverIssue] },
+      ]),
+      careNotes: [],
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'POST /passes/scan': { status: 200, body: { ...deskScan(), people: [alone] } },
+        'GET /policy-versions/{id}': policy,
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    await user.click(await screen.findByRole('button', { name: 'Sam signs on this tablet' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Liability waiver' });
+    expect(within(sheet).getByText('Sam Rivera')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/parent/)).toBeNull();
+  });
+
+  it('SPK-AT-013 / SPK-DISC-004: a player who may not play the game is not cleared, and nothing is offered to sign', async () => {
+    const user = userEvent.setup();
+    const blocker = {
+      code: 'may_not_play',
+      severity: 'blocking',
+      message: 'This player may not play this game. The league office can tell them why.',
+      nextAction: 'ask_league_office',
+      reference: null,
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'POST /passes/scan': { status: 200, body: deskScan({ blocker }) },
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    expect(await within(blakeCard()).findByText('May not play this game')).toBeInTheDocument();
+    expect(within(blakeCard()).getByText(/Not cleared/)).toBeInTheDocument();
+    expect(within(blakeCard()).queryByRole('button', { name: /sign/i })).toBeNull();
   });
 
   it('SPK-REG-009: a required form the class asks for is named by its title and signed on the tablet as an acknowledgment', async () => {

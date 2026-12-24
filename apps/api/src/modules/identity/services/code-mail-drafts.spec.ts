@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   appInvitationLink,
   bookingRosterInvitationText,
+  invitationsPage,
   personInvitationText,
   privacyRequestFinishedText,
   teamInvitationText,
@@ -77,6 +78,17 @@ describe('emailed invitations (SPK-IAM-004, §4.14)', () => {
       subjectName: 'F.C. Hawks U12',
     });
     expect(subject).toBe('Dr. J. O’Neil-Smith invited you to F.C. Hawks U12');
+  });
+
+  it('SPK-CAP-001: a team invitation leads to the page that opens the app, or says to install it', () => {
+    expect(invitationsPage(undefined)).toBeNull();
+    const page = invitationsPage('https://park.example.test/');
+    expect(page).toBe('https://park.example.test/v1/open?to=invitations');
+    const names = { ...common, invitedByName: 'Casey Captain', subjectName: 'Desert Foxes' };
+    expect(teamInvitationText({ ...names, page }).body).toContain(
+      `create an account with ${common.recipientEmail}:\n\n${page}\n\n`,
+    );
+    expect(teamInvitationText({ ...names, page: null }).body).toContain('Open the app and sign in');
   });
 
   it('SCR-C-39: the link is a web address where the app has a link host, with the code after the #', () => {

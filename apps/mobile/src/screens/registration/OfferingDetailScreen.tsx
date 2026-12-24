@@ -103,7 +103,7 @@ import {
   shortRange,
   wholeMoney,
 } from '../../features/register/fit';
-import { useWho } from '../../features/register/useWho';
+import { adultsOnly, useWho } from '../../features/register/useWho';
 import { qualifiesLine } from '../../features/register/who';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { useGate } from '../../features/today/wayfinding';
@@ -387,15 +387,20 @@ function FormsDetails({
 }) {
   const forms = offering.requiredFormPolicyVersionIds;
   // The waivers it asks for are needed too (SPK-REG-011): never "No forms are required" above an
-  // eligibility line asking for a waiver (family walkthrough issue 24).
-  const waiversOn =
-    usePermissions({ enabled: signedIn }).isCapabilityEnabled('liability_waivers') === true;
+  // eligibility line asking for a waiver (family walkthrough issue 24). Only a signed-in person's
+  // read answers it, so until it has the page never says that nothing is needed.
+  const waiverSwitch = usePermissions({ enabled: signedIn }).isCapabilityEnabled(
+    'liability_waivers',
+  );
+  const waiversOn = waiverSwitch === true;
   const required = useApiQuery({
     path: '/offerings/{id}/required-waivers',
     request: { path: { id: offering.id } },
     enabled: signedIn && waiversOn,
   });
   const waivers = waiversOn ? (required.data?.waivers ?? []) : [];
+  const nothingNeeded =
+    signedIn && (waiverSwitch === false || (waiversOn && required.data !== undefined));
   return (
     <>
       {waivers.length > 0 ? (
@@ -409,9 +414,9 @@ function FormsDetails({
         </>
       ) : null}
       {forms.length === 0 ? (
-        waivers.length > 0 ? null : signedIn ? (
+        waivers.length > 0 ? null : nothingNeeded ? (
           <Body>No forms are required.</Body>
-        ) : (
+        ) : signedIn ? null : (
           // Waivers are read after sign-in only: signed out, "none" would be a guess.
           <Body>If there is a form or waiver to sign, you see it here once you sign in.</Body>
         )
@@ -1005,7 +1010,7 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
       people.namesError === null,
   );
   // 3d: the answers for this family, for the child chosen in Explore (the shared who-filter).
-  const who = useWho(offeringId, zone, signedIn && o !== undefined);
+  const who = useWho(offeringId, zone, signedIn && o !== undefined, null, adultsOnly(o));
   const lookingFor = usePersonFilter(who.people.map((p) => ({ id: p.personId })));
   // The children, and the account holder too when they can join or are in (a membership the
   // whole family can take: family walkthrough issue 28, "Maya qualifies · Leo qualifies" without

@@ -10,7 +10,8 @@
  * FIN-02) are shown with their states; unknown is never shown as paid.
  *
  * What is owed can be paid here at the desk (`TakePayment`, SPK-PAY-012), and a payment taken at
- * the desk can be put right or handed back (`DeskPayments`, SPK-PAY-008).
+ * the desk can be put right or handed back (`DeskPayments`, SPK-PAY-008). A fee staff recorded can
+ * be canceled (`CancelFee`, SPK-PAY-010).
  */
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -26,6 +27,7 @@ import { OfferingName, PersonName } from '../../features/registration-finance/na
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
 import { ObligationFigures } from '../../features/registration-finance/ObligationFigures';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
+import { CancelFee } from '../../features/registration-finance/CancelFee';
 import { DeskPayments } from '../../features/registration-finance/DeskPayments';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { TakePayment } from '../../features/registration-finance/TakePayment';
@@ -244,6 +246,7 @@ export function ObligationScreen() {
             <ObligationFigures totals={data.totals} />
             <LiveAttemptNotice attempt={data.liveAttempt} />
             <TakePayment key={data.id} obligation={data} />
+            <CancelFee key={`cancel-${data.id}`} obligation={data} />
             <DeskPayments filter={{ obligationId: data.id }} description={data.description} />
             {data.contributions ? (
               <section className="rf-panel" aria-labelledby="contributions-title">

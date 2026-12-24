@@ -92,6 +92,15 @@ export function receiptAmounts(receipt: Receipt): string {
   if (receipt.excessMinor > 0) {
     parts.push(`Paid beyond the balance: ${formatMoney(receipt.excessMinor, receipt.currency)}`);
   }
+  // SPK-PAY-012: a check the bank returned, or a payment the desk recorded by mistake.
+  if (receipt.reversedMinor) {
+    parts.push(`${formatMoney(receipt.reversedMinor, receipt.currency)} of it no longer counts`);
+  }
+  if (receipt.returnedMinor) {
+    parts.push(
+      `${formatMoney(receipt.returnedMinor, receipt.currency)} was handed back at the desk`,
+    );
+  }
   return parts.join('. ');
 }
 

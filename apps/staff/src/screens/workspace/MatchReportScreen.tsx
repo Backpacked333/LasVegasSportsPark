@@ -12,7 +12,9 @@
  *   (`GET /v1/fixtures/{id}/match-sheet`, CMP-06: names and numbers, the person id only in the
  *   official's full view); when the sheet is not available to the viewer, cards are not offered.
  * - Offline, the report stays on screen as entered; submitting needs a connection (a queued
- *   submission is DEC-032, pending).
+ *   submission is DEC-032, pending). What is entered is kept until it is submitted, also while the
+ *   official looks at another page (the player list, the next game): in this tab's memory with the
+ *   rest of what was read, so signing out forgets it and nothing is stored on the device (§4.15).
  * - Phase 8 (crew/RefereeReportExtras.tsx): the score is prefilled from the coach's game log with a
  *   match check (a difference is fixed or explained, the explanation going into the notes); field
  *   and conduct chips (Field damage creates a field crew task after the report, Injury adds an
@@ -20,6 +22,7 @@
  */
 import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
 import { ActorName } from '../../features/operations/ActorName';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -113,8 +116,29 @@ const EMPTY_INCIDENT: IncidentDraft = {
   minute: '',
 };
 
+/** A report not submitted yet, kept for its assignment while the official is on another page. */
+interface ReportDraft {
+  classification: Classification | '';
+  homeScore: string;
+  awayScore: string;
+  forfeiting: string;
+  minutePlayed: string;
+  abandonReason: string;
+  notes: string;
+  incidents: IncidentDraft[];
+  cards: CardDraft[];
+  explanation: string;
+  chips: ReadonlySet<ReportChip>;
+  prefilled: boolean;
+}
+
+const DRAFTS = ['draft', 'match-report'] as const;
+
 function MatchReport({ item }: { item: WorkspaceAssignment }) {
   const { online } = useApp();
+  const client = useQueryClient();
+  const assignmentId = item.assignment.id;
+  const [kept] = useState(() => client.getQueryData<ReportDraft>([...DRAFTS, assignmentId]));
   const fixtureId = item.activity.targetId;
   const teams = item.activity.participants.filter((p) => p.teamEntryId);
   const home = item.activity.participants.find((p) => p.side === 'home')?.name ?? 'Home';
@@ -126,23 +150,25 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
   const submit = useApiCommand('post', '/fixtures/{id}/results', {
     invalidate: [['api', '/fixtures/{id}/results']],
   });
-  const [classification, setClassification] = useState<Classification | ''>('');
-  const [homeScore, setHomeScore] = useState('');
-  const [awayScore, setAwayScore] = useState('');
-  const [forfeiting, setForfeiting] = useState('');
-  const [minutePlayed, setMinutePlayed] = useState('');
-  const [abandonReason, setAbandonReason] = useState('');
-  const [notes, setNotes] = useState('');
-  const [incidents, setIncidents] = useState<IncidentDraft[]>([]);
-  const [cards, setCards] = useState<CardDraft[]>([]);
+  const [classification, setClassification] = useState<Classification | ''>(
+    kept?.classification ?? '',
+  );
+  const [homeScore, setHomeScore] = useState(kept?.homeScore ?? '');
+  const [awayScore, setAwayScore] = useState(kept?.awayScore ?? '');
+  const [forfeiting, setForfeiting] = useState(kept?.forfeiting ?? '');
+  const [minutePlayed, setMinutePlayed] = useState(kept?.minutePlayed ?? '');
+  const [abandonReason, setAbandonReason] = useState(kept?.abandonReason ?? '');
+  const [notes, setNotes] = useState(kept?.notes ?? '');
+  const [incidents, setIncidents] = useState<IncidentDraft[]>(kept?.incidents ?? []);
+  const [cards, setCards] = useState<CardDraft[]>(kept?.cards ?? []);
   const sheet = useMatchSheet(fixtureId);
   const [problems, setProblems] = useState<Record<string, string>>({});
   // Phase 8: the coach's score prefills the report once; a difference is fixed or explained.
   const coachScores = useCoachScores(fixtureId);
   const logs = coachScores.data?.logs ?? [];
-  const [explanation, setExplanation] = useState('');
-  const [chips, setChips] = useState<ReadonlySet<ReportChip>>(new Set());
-  const [prefilled, setPrefilled] = useState(false);
+  const [explanation, setExplanation] = useState(kept?.explanation ?? '');
+  const [chips, setChips] = useState<ReadonlySet<ReportChip>>(kept?.chips ?? new Set());
+  const [prefilled, setPrefilled] = useState(kept?.prefilled ?? false);
   const reportTask = useApiCommand('post', '/maintenance-tasks', {
     invalidate: [['api', '/maintenance-tasks']],
   });
@@ -155,6 +181,38 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
     setHomeScore(String(first.homeScore));
     setAwayScore(String(first.awayScore));
   }, [coachScores.data, prefilled, classification, homeScore, awayScore]);
+  useEffect(() => {
+    client.setQueryDefaults(DRAFTS, { gcTime: Infinity });
+    client.setQueryData<ReportDraft>([...DRAFTS, assignmentId], {
+      classification,
+      homeScore,
+      awayScore,
+      forfeiting,
+      minutePlayed,
+      abandonReason,
+      notes,
+      incidents,
+      cards,
+      explanation,
+      chips,
+      prefilled,
+    });
+  }, [
+    client,
+    assignmentId,
+    classification,
+    homeScore,
+    awayScore,
+    forfeiting,
+    minutePlayed,
+    abandonReason,
+    notes,
+    incidents,
+    cards,
+    explanation,
+    chips,
+    prefilled,
+  ]);
   const toggleChip = (chip: ReportChip) => {
     setChips((current) => {
       const next = new Set(current);
@@ -269,6 +327,7 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
         },
       })
       .then(() => {
+        client.removeQueries({ queryKey: [...DRAFTS, assignmentId] });
         // Field damage: a task for the field crew on this pitch (facilities.report_issue).
         const pitch = sheet.data?.venue?.resources[0];
         const facilityId = sheet.data?.venue?.facilityId ?? item.activity.facilityId;

@@ -24,8 +24,8 @@ const ACTOR = 'communications.team_entry_notices';
 
 /**
  * SPK-COMP-004, SPK-COMMS-002 (registration outcome): what a team's captain and co-captains are
- * told when league staff decide on the team's application, and when an accepted team gets its
- * division or moves to another. Composed from competition's facts
+ * told when league staff decide on the team's application, when the team is taken out of the
+ * season, and when an accepted team gets its division or moves to another. Composed from competition's facts
  * `competition.team_entry_status_changed` and `competition.team_entry_placed` (IF-22); the
  * handlers register themselves here.
  *
@@ -34,8 +34,10 @@ const ACTOR = 'communications.team_entry_notices';
  *   one when it is not accepted. The staff reason is not put into the message (§4.14: a push or an
  *   email says no more than it must); the notice opens the team's page, which shows it. A team that
  *   is not accepted is no longer listed among the captain's teams, so the text sends them to the
- *   notice, not to that list. An entry that joins or leaves the waiting list is told by
- *   `team-waiting-notices.ts`; every other change composes nothing.
+ *   notice, not to that list. An applied or approved entry that is withdrawn is told too: whoever
+ *   withdrew it, the team no longer plays, and the money of a withdrawn team is decided by a
+ *   person (nothing is promised about it). An entry that joins or leaves the waiting list is told
+ *   by `team-waiting-notices.ts`; every other change composes nothing.
  * - `communications.notify_team_placed`: one `registration_outcome` notice when an accepted team is
  *   placed in a division, or moved to another one of its season. The division is the one the team
  *   has when the notice is composed: a team moved twice in a row is told once, and a division the
@@ -76,7 +78,11 @@ export class TeamEntryNotices implements OnModuleInit {
     event: DomainEvent<EntryStatusChangedPayload>,
   ): Promise<void> {
     const { teamEntryId, seasonId, status, previousStatus } = event.payload;
-    if (previousStatus !== 'applied' || (status !== 'approved' && status !== 'rejected')) return;
+    const decided =
+      previousStatus === 'applied' && (status === 'approved' || status === 'rejected');
+    const left =
+      status === 'withdrawn' && (previousStatus === 'applied' || previousStatus === 'approved');
+    if (!decided && !left) return;
     if (await this.alreadyComposed(trx, event)) return;
     const entry = await this.entries.findTeamEntry(event.organizationId, teamEntryId, trx);
     if (!entry || entry.status !== status) return;
@@ -93,17 +99,27 @@ export class TeamEntryNotices implements OnModuleInit {
         )
       : undefined;
     const team = entry.teamName;
-    const body =
-      status === 'approved'
-        ? `${team} is accepted for ${league}${division ? `, in ${division.name}` : ''}. Open the team in the app to invite players and see what is still needed.`
-        : `${team} was not accepted for ${league}. Open this message in the app to read the reason, or ask the league office.`;
+    const { title, body } = left
+      ? {
+          title: 'Team withdrawn: ',
+          body: `${team} was taken out of ${league} and plays no more games in it. Ask the front desk about anything that was paid for the team, or if you did not expect this.`,
+        }
+      : status === 'approved'
+        ? {
+            title: 'Team accepted: ',
+            body: `${team} is accepted for ${league}${division ? `, in ${division.name}` : ''}. Open the team in the app to invite players and see what is still needed.`,
+          }
+        : {
+            title: 'Team not accepted: ',
+            body: `${team} was not accepted for ${league}. Open this message in the app to read the reason, or ask the league office.`,
+          };
     await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
       kind: 'registration_outcome',
       category: 'operational',
       ...(facility ? { facilityId: facility.id } : {}),
       subject: { type: 'team_entry', id: teamEntryId },
       audience: { subjectPersonIds: subjects },
-      title: noticeTitle(status === 'approved' ? 'Team accepted: ' : 'Team not accepted: ', team),
+      title: noticeTitle(title, team),
       body,
       detailsAfter: { teamEntryId, seasonId, divisionId: entry.divisionId, status },
       protected: true,

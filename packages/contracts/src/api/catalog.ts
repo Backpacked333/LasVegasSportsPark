@@ -1205,7 +1205,8 @@ export type Offering = z.infer<typeof OfferingSchema>;
 
 /**
  * CAT-01: one row of `GET /offerings`: the child-safe public view, with `staff` details present
- * only in the staff view (`view=staff` for holders of catalog.manage_offerings).
+ * only in the staff view (`view=staff` for holders of catalog.manage_offerings or
+ * catalog.manage_price_rules).
  */
 export const OfferingListItemSchema = PublicOfferingSchema.extend({
   staff: OfferingStaffDetailsSchema.optional(),
@@ -1339,8 +1340,9 @@ export const ListPublicOfferingsQuery = PageRequestSchema.extend({
   /** Only offerings starting on or before this date (defaults to all). */
   to: CatalogDateOnly.optional(),
   /**
-   * `staff`: holders of catalog.manage_offerings get staff rows in every publication state,
-   * narrowed to their facilities; anyone else gets the public view. Default `public`.
+   * `staff`: holders of catalog.manage_offerings or catalog.manage_price_rules get staff rows in
+   * every publication state, narrowed to their facilities; anyone else gets the public view.
+   * Default `public`.
    */
   view: z.enum(['public', 'staff']).default('public'),
   /**
@@ -1933,7 +1935,7 @@ command(
 );
 query(
   '/offerings',
-  'Discover offerings: published offerings with child-safe fields only; with view=staff, holders of catalog.manage_offerings get every state with staff details in their facilities (SPK-CAT-001, SPK-SCHED-008)',
+  'Discover offerings: published offerings with child-safe fields only; with view=staff, holders of catalog.manage_offerings or catalog.manage_price_rules get every state with staff details in their facilities (SPK-CAT-001, SPK-SCHED-008)',
   ListPublicOfferingsQuery,
   pageSchema(OfferingListItemSchema),
   { public: true },

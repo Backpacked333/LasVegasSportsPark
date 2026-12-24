@@ -905,9 +905,10 @@ export class OfferingsService implements OfferingLookupPort {
 
   /**
    * Discovery (@Public): published states only, child-safe fields only (§4.14), `staff: null`.
-   * CAT-01: `view=staff` gives holders of catalog.manage_offerings every publication state with
-   * staff details, narrowed to the facilities their managing roles cover; anyone else asking for
-   * it gets the public view. Filters: facility, kind, program, format and the date overlap
+   * CAT-01: `view=staff` gives holders of catalog.manage_offerings, and of
+   * catalog.manage_price_rules (a draft waits for the price they enter), every publication state
+   * with staff details, narrowed to the facilities those roles cover; anyone else asking for it
+   * gets the public view. Filters: facility, kind, program, format and the date overlap
    * [from, to] (ends on or after `from`, starts on or before `to`).
    */
   async listPublic(
@@ -935,7 +936,10 @@ export class OfferingsService implements OfferingLookupPort {
     // §4.14 least privilege: the managing roles' own facility scope, never the union of roles.
     const managedScope =
       principal.kind === 'staff' && principal.organizationId === organizationId
-        ? staffFacilityScope(principal, CatalogActions.manageOfferings.staffRoles)
+        ? staffFacilityScope(principal, [
+            ...CatalogActions.manageOfferings.staffRoles,
+            ...CatalogActions.managePriceRules.staffRoles,
+          ])
         : [];
     const staffView = query.view === 'staff' && (managedScope === null || managedScope.length > 0);
     const cursor = decodeCursor(query.cursor, Cursor);

@@ -89,6 +89,29 @@ export function describe(
   }
 }
 
+/**
+ * The old and new details a notice carries (SPK-COMMS-005). A game that waits for a new date says
+ * so (SPK-FIX-002): the app must not call it canceled next to the word "Postponed", and with the
+ * game's id it knows when the game has its new date.
+ */
+export function detailsOf(
+  {
+    before,
+    after,
+    sourceId,
+  }: Pick<EventChangedPayload, 'before' | 'after'> & { sourceId?: string | null | undefined },
+  { waitsForDate = false }: GameFacts = {},
+): { detailsBefore?: Record<string, unknown>; detailsAfter?: Record<string, unknown> } {
+  return {
+    ...(before ? { detailsBefore: { ...before } } : {}),
+    ...(waitsForDate
+      ? { detailsAfter: { ...after, waitsForDate, fixtureId: sourceId } }
+      : after
+        ? { detailsAfter: { ...after } }
+        : {}),
+  };
+}
+
 const reasonSuffix = (reason: string | null): string => (reason ? ` Reason: ${reason}` : '');
 
 export const ANSWER_AGAIN = 'Players: please answer again whether you can play.';
@@ -108,20 +131,29 @@ export const asksAgain = (
 /** Facility-local wall-clock rendering (SPK-SCHED-008); deterministic for a given zone. */
 export function when(details: EventDetails | null): string {
   if (!details) return 'an unknown time';
+  return localTimes(
+    new Date(details.scheduledStart),
+    new Date(details.scheduledEnd),
+    details.timezone,
+  );
+}
+
+/** "Mon, Jan 11, 7:00 PM to 7:40 PM" on the facility's clock. */
+export function localTimes(from: Date, to: Date, timezone: string): string {
   const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: details.timezone,
+    timeZone: timezone,
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
-  const start = formatter.format(new Date(details.scheduledStart));
+  const start = formatter.format(from);
   const end = new Intl.DateTimeFormat('en-US', {
-    timeZone: details.timezone,
+    timeZone: timezone,
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(details.scheduledEnd));
+  }).format(to);
   return `${start} to ${end}`;
 }
 

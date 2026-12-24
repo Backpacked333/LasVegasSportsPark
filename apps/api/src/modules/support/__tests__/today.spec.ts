@@ -384,6 +384,45 @@ describe('Today workspace (SPK-UX-006)', () => {
       ['competition.manage_fixtures', 'view', `/v1/seasons/${seasonId}/fixtures?needsDate=true`],
     ]);
 
+    // SPK-SCHED-009, SPK-PAY-004: a closure's events are settled on the closure, and what a team
+    // that left paid or owes on its fee.
+    const closureId = '01890000-0000-7000-8000-000000000032';
+    const feeId = '01890000-0000-7000-8000-000000000033';
+    const left = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'scheduling.closure_resolution_required',
+      severity: 'high',
+      title: '1 event affected by a closure needs resolution',
+      affectedType: 'closure',
+      affectedId: closureId,
+      ownerQueue: 'scheduler',
+      dedupeKey: `closure:${closureId}`,
+      details: { eventIds: [] },
+    });
+    const withdrawn = await raise({
+      organizationId: t.organizationId,
+      facilityId: null,
+      category: 'finance.withdrawn_team_money',
+      severity: 'warning',
+      title: 'A team left the season. Decide about its fee',
+      affectedType: 'obligation',
+      affectedId: feeId,
+      ownerQueue: 'finance_operator',
+      dedupeKey: `withdrawn-team:${feeId}`,
+      details: {},
+    });
+    const linkOf = async (who: Parameters<typeof feedOf>[0], id: string) =>
+      byId(await feedOf(who), `exception:${id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.verb, a.href]);
+    expect(await linkOf(manager, left.id)).toEqual([
+      ['scheduling.manage_closures', 'view', `/v1/closures/${closureId}`],
+    ]);
+    expect(await linkOf(finance, withdrawn.id)).toEqual([
+      ['finance.manage_obligations', 'view', `/v1/obligations/${feeId}`],
+    ]);
+
     const managerItem = byId(await feedOf(manager), `exception:${unreleased.id}`);
     expect(
       managerItem!.nextActions
@@ -464,5 +503,23 @@ describe('Today workspace (SPK-UX-006)', () => {
     const res = await get(t, `/v1/today?facilityId=${other.facilityId}`, manager);
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('NOT_FOUND');
+  });
+
+  it('SPK-UX-006: a game that is over is no longer "not ready" and asks for no referee', async () => {
+    const own = (feed: TodayFeed) =>
+      feed.items
+        .filter((i) => i.source !== 'exception' && i.affected?.id === fixture.fixtureId)
+        .map((i) => i.source)
+        .sort();
+    expect(own(await feedOf(manager))).toEqual(['coverage', 'coverage', 'readiness']);
+    // Still today, after the final whistle.
+    const over = new Date(at(TODAY, '23:30')).getTime();
+    expect(over).toBeGreaterThan(new Date(fixture.start).getTime() + 60 * 60_000);
+    t.clock.advance(over - t.clock.now().getTime());
+    const feed = await feedOf(manager);
+    expect(own(feed)).toEqual([]);
+    for (const source of ['competition.readiness', 'workforce.coverage']) {
+      expect(sourceStatus(feed, source), source).toBe('ok');
+    }
   });
 });

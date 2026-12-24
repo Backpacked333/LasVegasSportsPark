@@ -29,7 +29,13 @@ import {
   inOrder,
   type DigestItem,
 } from './schedule-digest';
-import { describe, describePublication, noticeKindFor, type GameFacts } from './schedule-text';
+import {
+  describe,
+  describePublication,
+  detailsOf,
+  noticeKindFor,
+  type GameFacts,
+} from './schedule-text';
 
 type EventChangedPayload = EventPayload<typeof EventChanged>;
 type GroupPayload = EventPayload<typeof EventsChangedTogether>;
@@ -183,8 +189,7 @@ export class ScheduleNotices {
         audience: { subjectPersonIds, teamEntryIds },
         title: text.title,
         body: text.body,
-        ...(payload.before ? { detailsBefore: payload.before } : {}),
-        ...(payload.after ? { detailsAfter: payload.after } : {}),
+        ...detailsOf(payload, facts),
         // Who is enrolled is customer-private: recipients are re-checked before dispatch (§4.7
         // invariant 10).
         protected: participants.length > 0,
@@ -281,8 +286,7 @@ export class ScheduleNotices {
           audience: { subjectPersonIds: ids('person'), teamEntryIds: ids('team') },
           title: text.title,
           body: text.body,
-          ...(single?.before ? { detailsBefore: single.before } : {}),
-          ...(single?.after ? { detailsAfter: single.after } : {}),
+          ...(single ? detailsOf(single, single.facts) : {}),
           protected: message.parties.some((p) => p.enrolled),
           sourceEventId: digestKey(event.id, message.eventIds, part),
           correlationId: event.correlationId,

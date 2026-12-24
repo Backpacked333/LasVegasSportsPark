@@ -239,6 +239,75 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(mockRouter.push).toHaveBeenLastCalledWith('/family');
   });
 
+  it('SPK-REG-001, SPK-COMP-001: a league that takes whole teams only leads the captain to the new team’s form with the season chosen, never to a cart', async () => {
+    const { capture, routes: r } = routes({
+      'GET /offerings/{id}': {
+        status: 200,
+        body: offering({ kind: 'season', ageBand: { minAgeYears: 18 } }),
+      },
+      'GET /offerings/{id}/registration-options': optionsHandler({
+        availableIntents: ['join_team', 'create_team_entry'],
+        seasonId: IDS.season,
+        participants: [],
+      }),
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    render(<RegisterFlowScreen offeringId={IDS.offering} personId={null} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Continue with a new team' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/team/new?season=${IDS.season}`);
+    expect(screen.queryByRole('button', { name: /^Add to cart/ })).toBeNull();
+    expect(capture.lines).toEqual([]);
+  });
+
+  it('SPK-REG-001, SPK-REG-002: a league for adults registers the account holder, not a child, and offers to enter a new team', async () => {
+    const eligible = {
+      eligible: true,
+      policyVersionId: null,
+      referenceDate: null,
+      evaluatedAt: inMinutes(0),
+      reasons: [],
+      alternatives: [],
+    };
+    const { routes: r } = routes({
+      'GET /offerings/{id}': {
+        status: 200,
+        body: offering({
+          kind: 'season',
+          ageBand: { minAgeYears: 18 },
+          requiredFormPolicyVersionIds: [],
+        }),
+      },
+      'GET /offerings/{id}/registration-options': optionsHandler({
+        availableIntents: ['individual_league', 'join_team', 'create_team_entry', 'youth'],
+        seasonId: IDS.season,
+        participants: [
+          {
+            personId: IDS.parent,
+            intents: [
+              { intent: 'individual_league', eligibility: eligible },
+              {
+                intent: 'youth',
+                eligibility: ineligible(
+                  'Youth enrollment is for child participants.',
+                  'youth_requires_child',
+                ),
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    render(<RegisterFlowScreen offeringId={IDS.offering} personId={null} />, {
+      wrapper: app.wrapper,
+    });
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Robin/ })).toBeEnabled());
+    fireEvent.press(screen.getByRole('button', { name: 'Enter a new team' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/team/new?season=${IDS.season}`);
+  });
+
   it("SPK-REG-004, SPK-REG-005 (1f): Review builds the flow's own cart, holds it first and prices it; the hold timer leads", async () => {
     const { routes: r, capture } = routes();
     const app = createRegistrationTestApp({ routes: r });

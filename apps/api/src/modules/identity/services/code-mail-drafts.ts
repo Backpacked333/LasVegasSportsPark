@@ -90,6 +90,14 @@ export function claimText(input: {
   };
 }
 
+/**
+ * The https page that opens the app at the invitations, or says to install it first; null without
+ * a public address (`PUBLIC_LINK_BASE_URL`). Whoever is invited may never have seen the app.
+ */
+export function invitationsPage(publicLinkBase: string | undefined): string | null {
+  return publicLinkBase ? `${publicLinkBase.replace(/\/+$/, '')}/v1/open?to=invitations` : null;
+}
+
 /** Needs no code: the invitation waits in the app for whoever signs in with this address. */
 export function teamInvitationText(input: {
   organizationName: string;
@@ -97,6 +105,8 @@ export function teamInvitationText(input: {
   recipientEmail: string;
   subjectName: string;
   validFor: string;
+  /** Where the app is opened from the email (`invitationsPage`). */
+  page?: string | null;
 }): CodeMailText {
   const park = phrase(input.organizationName, 'the park');
   const team = phrase(input.subjectName, 'a team');
@@ -105,7 +115,12 @@ export function teamInvitationText(input: {
     subject: `${inviter} invited you to ${team}`,
     body: [
       `${inviter} invited you to join ${team} at ${park}.`,
-      `Open the app and sign in with ${input.recipientEmail}. The invitation is waiting under Teams, where you accept or decline it.`,
+      input.page
+        ? `Open the app here, and sign in or create an account with ${input.recipientEmail}:`
+        : `Open the app and sign in with ${input.recipientEmail}. The invitation is waiting under Teams, where you accept or decline it.`,
+      ...(input.page
+        ? [input.page, 'The invitation is waiting under Teams, where you accept or decline it.']
+        : []),
       `It is open ${input.validFor}. If you did not expect this email, ignore it.`,
     ].join('\n\n'),
   };

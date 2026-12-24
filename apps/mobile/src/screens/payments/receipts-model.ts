@@ -12,11 +12,11 @@
  *   older Payments views with "Do not pay again" (SPK-PAY-007), never as paid here.
  * - Cash, a check or a card taken at the front desk is history like any other payment
  *   (SPK-PAY-005, SPK-PAY-012; `GET /v1/me/receipts`): "At the front desk", with what was handed
- *   back as its own row. A payment the desk took back (a wrong entry, a returned check) never
- *   counted and is left out.
+ *   back as its own row. A payment the desk took back (a wrong entry, a returned check) stays and
+ *   says that it no longer counts, because its receipt was sent and the fee is open again.
  */
 import type { Schema } from '@sportspark/api-client';
-import { feeName } from '../../features/money/format';
+import { feeName, formatMoney } from '../../features/money/format';
 
 type PaymentAttempt = Schema<'PaymentAttempt'>;
 type PaymentDetail = Schema<'PaymentDetail'>;
@@ -36,6 +36,8 @@ export interface HistoryRow {
   at: string;
   amountMinor: number;
   currency: string;
+  /** A desk payment that was taken back: "No longer counts", said after the day. */
+  note?: string;
 }
 
 /**
@@ -81,8 +83,7 @@ export function historyRows(
 ): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const receipt of deskReceipts(receipts)) {
-    const counted = receipt.amountMinor - (receipt.reversedMinor ?? 0);
-    if (counted <= 0) continue;
+    const reversed = receipt.reversedMinor ?? 0;
     const orderId = receipt.orderId ?? null;
     const obligationId = receipt.obligationId ?? null;
     const what = paidFor(
@@ -102,7 +103,15 @@ export function historyRows(
       kind: 'payment',
       title: what.title,
       at: receipt.receivedAt,
-      amountMinor: counted,
+      amountMinor: receipt.amountMinor,
+      ...(reversed > 0
+        ? {
+            note:
+              reversed >= receipt.amountMinor
+                ? 'No longer counts'
+                : `${formatMoney(reversed, receipt.currency)} of it no longer counts`,
+          }
+        : {}),
     });
     if (receipt.returnedMinor) {
       rows.push({

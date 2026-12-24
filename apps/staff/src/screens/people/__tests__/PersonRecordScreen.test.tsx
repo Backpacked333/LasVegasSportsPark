@@ -455,6 +455,40 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     expect(summary).toHaveTextContent('Paid this year$480.00');
   });
 
+  it('SPK-PAY-004, SPK-PAY-012: the money card opens each fee the person may pay, a team’s too', async () => {
+    const fee = {
+      id: '0192f1a0-0000-7000-8000-0000000000f1',
+      debtor: {
+        kind: 'team_entry',
+        personId: null,
+        teamEntryId: '0192f1a0-0000-7000-8000-0000000000f2',
+      },
+      mode: 'single_team_payer',
+      description: 'Desert Foxes: Winter 2027 team fee',
+      dueAt: '2026-11-05T20:00:00.000Z',
+      status: 'open',
+      totals: { remainingMinor: 60000, currency: 'USD' },
+      contributions: null,
+      liveAttempt: null,
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_obligation'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /obligations': { status: 200, body: { items: [fee], nextCursor: null } },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const list = await screen.findByRole('list', { name: 'To pay' });
+    expect(list).toHaveTextContent('$600.00');
+    expect(within(list).getByRole('link', { name: fee.description })).toHaveAttribute(
+      'href',
+      `/finance/obligations/${fee.id}`,
+    );
+    const asked = app.fake.requests.find((r) => r.route === '/obligations');
+    expect(asked?.query).toMatchObject({ payablePersonId: PERSON_ID, status: 'open' });
+  });
+
   it('the money card says the account balance is not available to a role without the read, and on a protected NOT_FOUND', async () => {
     const without = createTestApp({
       routes: {
@@ -923,7 +957,9 @@ describe('SCR-S-20 for a role without the customer timeline (SPK-UX-005, §4.14)
     render(app.at(`/people/${PERSON_ID}`));
     const card = await screen.findByRole('region', { name: 'Activities' });
     expect(
-      await within(card).findByText('Not enrolled in any program or league.'),
+      await within(card).findByText(
+        'No registration of their own. A place on a team is on the team’s roster.',
+      ),
     ).toBeInTheDocument();
     const routes = app.fake.requests.map((r) => r.route);
     expect(routes).toContain('/enrollments');

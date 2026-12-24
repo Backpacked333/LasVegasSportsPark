@@ -435,3 +435,51 @@ describe('putting a desk payment right (SPK-PAY-008, SPK-PAY-010)', () => {
     expect(other.fake.requests.some((r) => r.route === '/cash-tenders')).toBe(false);
   });
 });
+
+describe('canceling a fee that staff recorded (SCR-S-35)', () => {
+  const team = (over: Record<string, unknown> = {}) =>
+    obligation({ orderId: null, source: { kind: 'team_fee', id: null }, revision: 3, ...over });
+
+  it('SPK-PAY-010: a fee entered wrong is canceled with a reason, and the screen says what is not asked for any more', async () => {
+    const user = userEvent.setup();
+    let canceled = false;
+    const app = createTestApp({
+      routes: routes(['finance.manage_obligations'], {
+        'GET /obligations/{id}': () =>
+          fakeResponse(200, team(canceled ? { status: 'canceled' } : {})),
+        'POST /obligations/{id}/cancel': () => {
+          canceled = true;
+          return fakeResponse(201, team({ status: 'canceled' }));
+        },
+      }),
+    });
+    render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Cancel the fee' }));
+    const form = within(screen.getByRole('form', { name: 'Cancel the fee' }));
+    await user.click(form.getByRole('button', { name: 'Cancel this fee' }));
+    expect(form.getByText('Say why the fee is canceled.')).toBeInTheDocument();
+    expect(sent(app, '/obligations/{id}/cancel')).toHaveLength(0);
+    await user.type(form.getByLabelText(/^Reason/), 'Entered with the wrong amount');
+    await user.click(form.getByRole('button', { name: 'Cancel this fee' }));
+    expect(
+      await screen.findByText('The fee is canceled: $75.00 is not asked for any more.'),
+    ).toBeInTheDocument();
+    expect(sent(app, '/obligations/{id}/cancel')[0]?.body).toEqual({
+      reason: 'Entered with the wrong amount',
+      expectedRevision: 3,
+    });
+  });
+
+  it.each([
+    ['a registration still owes it', ['finance.manage_obligations'], { source: { kind: 'order' } }],
+    ['nothing of it is open', ['finance.manage_obligations'], { status: 'settled' }],
+    ['the viewer may not charge fees', FINANCE, {}],
+  ])('SPK-PAY-004: canceling is not offered when %s', async (_why, actions, over) => {
+    const app = createTestApp({
+      routes: routes(actions, { 'GET /obligations/{id}': ok(team(over)) }),
+    });
+    render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
+    await screen.findByRole('heading', { name: 'Payment attempts' });
+    expect(screen.queryByRole('button', { name: 'Cancel the fee' })).toBeNull();
+  });
+});

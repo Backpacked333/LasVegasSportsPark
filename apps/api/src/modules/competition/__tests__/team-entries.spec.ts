@@ -633,6 +633,30 @@ describe('team entries (SPK-COMP-004, SPK-CAP-001, SPK-CAP-005, SPK-AT-002, SPK-
     expect(priorRoster).toHaveLength(2);
   });
 
+  it('SPK-CAP-001: when the season is over the captain is not told to remove players who were eligible in it', async () => {
+    const past = await createSeasonFixture(t, { status: 'active' });
+    const captain = await adultCustomer(t);
+    const team = await createTeamEntryFixture(t, {
+      seasonId: past.seasonId,
+      captainPersonId: captain.personId,
+    });
+    const player = await adultCustomer(t, { dateOfBirth: '1990-05-05' });
+    await addRosterMemberFixture(t, { teamEntryId: team.teamEntryId, personId: player.personId });
+    const readiness = async () =>
+      (await t.http.get(`/v1/team-entries/${team.teamEntryId}`).set(captain.header)).body
+        .readiness as { eligiblePlayers: number; issues: Array<{ code: string }> };
+    const during = await readiness();
+    expect(during.eligiblePlayers).toBe(1);
+    await t.db
+      .updateTable('seasons')
+      .set({ status: 'completed' })
+      .where('id', '=', past.seasonId)
+      .execute();
+    const after = await readiness();
+    expect(after.eligiblePlayers).toBe(1);
+    expect(after.issues.map((i) => i.code)).not.toContain('ineligible_players');
+  });
+
   it('SPK-CAP-001 / SPK-CAP-002: the workspace shows readiness indicators to captains, a limited view to players, nothing to strangers or other organizations', async () => {
     const owner = await adultCustomer(t);
     const player = await adultCustomer(t, { dateOfBirth: '1990-05-05' });

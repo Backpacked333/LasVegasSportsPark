@@ -17,6 +17,7 @@ import { EntryActions } from '../../entry';
 import { FacilitiesActions } from '../../facilities';
 import { FinanceActions } from '../../finance';
 import { IdentityActions } from '../../identity';
+import { SchedulingActions } from '../../scheduling';
 import { WorkforceActions } from '../../workforce';
 
 export type ExceptionRow = OperationalExceptionRow;
@@ -243,6 +244,32 @@ export class NextActions {
                 label: 'Release the area to service after its inspection',
                 method: 'POST',
                 href: `/v1/maintenance-restrictions/${affectedId}/release`,
+                facilityId,
+              },
+            ]
+          : [];
+      // SPK-SCHED-009: what a closure left on the closed space is moved or canceled on its page.
+      case 'scheduling.closure_resolution_required':
+        return row.affected_type === 'closure' && affectedId
+          ? [
+              {
+                definition: SchedulingActions.manageClosures,
+                label: 'Decide what happens to the events',
+                method: 'GET',
+                href: `/v1/closures/${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
+      // SPK-PAY-004: the fee of a team that left the season is canceled or paid back on the fee.
+      case 'finance.withdrawn_team_money':
+        return row.affected_type === 'obligation' && affectedId
+          ? [
+              {
+                definition: FinanceActions.manageObligations,
+                label: 'Open the fee',
+                method: 'GET',
+                href: `/v1/obligations/${affectedId}`,
                 facilityId,
               },
             ]

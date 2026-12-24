@@ -95,6 +95,28 @@ describe('SCR-C-27 TeamEntryScreen', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(`/team/${IDS.newEntry}`);
   });
 
+  it('SPK-REG-001: from a league’s own page its season is chosen already; one that is not open is not', async () => {
+    const app = createTeamsTestApp({
+      routes: routes({ 'POST /team-entries': { status: 201, body: created() } }),
+    });
+    const { unmount } = render(<TeamEntryScreen renewFrom={null} seasonId={IDS.season} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.changeText(await screen.findByLabelText('Team name'), 'Desert Foxes');
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Enter the team' }));
+    });
+    expect(app.bodiesOf('POST', '/team-entries')).toEqual([
+      { seasonId: IDS.season, team: { name: 'Desert Foxes' } },
+    ]);
+    unmount();
+    render(<TeamEntryScreen renewFrom={null} seasonId={IDS.priorSeason} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Enter the team' }));
+    expect(screen.getByText('✕ Choose a season.')).toBeOnTheScreen();
+  });
+
   it('checks the team name and season before sending', async () => {
     const app = renderEntry(null);
     fireEvent.press(await screen.findByRole('button', { name: 'Enter the team' }));

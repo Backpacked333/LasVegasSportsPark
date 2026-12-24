@@ -97,6 +97,26 @@ function availabilityLine(side: FixtureSide): string {
   return `${side.teamName}: ${availabilitySummaryText(side.availability)}`;
 }
 
+/**
+ * SPK-RESULT-005: which of two games counts, when one is the replay of the other. The first game
+ * counts until the replay has its official result; from then on only the replay does.
+ */
+export function replayWords(
+  fixture: Pick<FixtureDetail, 'replayOf' | 'replayedBy'>,
+  day: (iso: string) => string,
+): string | null {
+  const { replayOf, replayedBy } = fixture;
+  if (replayedBy) {
+    const on = replayedBy.scheduledStart ? ` on ${day(replayedBy.scheduledStart)}` : '';
+    return replayedBy.status === 'played' || replayedBy.status === 'forfeit'
+      ? `This game was played again${on}. Only the later game counts.`
+      : `This game is played again${on || ', the date is not set yet'}. This result counts until then.`;
+  }
+  if (!replayOf) return null;
+  const first = replayOf.scheduledStart ? ` on ${day(replayOf.scheduledStart)}` : '';
+  return `This is the replay of the game${first}. Its result counts instead of the first one.`;
+}
+
 export function scoreLine(result: ResultRevision, fixture: FixtureDetail): string {
   const away = awayOf(fixture);
   const awayName = away?.teamName ?? 'Opponent';
@@ -270,6 +290,7 @@ function FixtureContent({ fixtureId }: { fixtureId: string }) {
   };
   const notice = zoneNotice(zone, detail.scheduledStart ?? now);
   const result = results.data ? currentResult(results.data) : null;
+  const replay = replayWords(detail, (iso) => formatDay(iso, zone.zone));
   const myEntryId = mine === 'home' ? homeEntryId : mine === 'away' ? awayEntryId : null;
   // CMP-02: the API says whether the viewer acts as captain (the rule set decides co-captains);
   // an older workspace answer without `viewer` falls back to the effective role records.
@@ -436,7 +457,12 @@ function FixtureContent({ fixtureId }: { fixtureId: string }) {
             ) : null}
           </View>
         ) : null}
-        {result && result.status === 'official' && isCaptain && myEntryId ? (
+        {replay ? (
+          <Text style={styles.note} testID="fixture-replay">
+            {replay}
+          </Text>
+        ) : null}
+        {result && result.status === 'official' && !detail.replayedBy && isCaptain && myEntryId ? (
           <View style={styles.pad}>
             <Button
               label="Dispute this result"

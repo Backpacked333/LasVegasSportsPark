@@ -2,7 +2,15 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ArrivalIssue, WaiverActivityRef } from '@sportspark/contracts';
 import { CLOCK, type Clock, type Trx } from '../../../kernel';
 import { POLICY_PORT, type PolicyPort } from '../../catalog';
-import { FIXTURE_PORT, ROSTER_PORT, type FixturePort, type RosterPort } from '../../competition';
+import {
+  ELIGIBILITY_PORT,
+  FIXTURE_PORT,
+  ROSTER_PORT,
+  playerMayPlay,
+  type EligibilityPort,
+  type FixturePort,
+  type RosterPort,
+} from '../../competition';
 import { ENROLLMENT_PORT, enrollmentAttendsSession, type EnrollmentPort } from '../../enrollment';
 import type { EntryPolicy } from '../entry.policy';
 import { FINANCIAL_STANDING_PORT, type FinancialStandingPort } from '../entry.ports';
@@ -33,7 +41,8 @@ export function waiverActivities(activity: ResolvedActivity): WaiverActivityRef[
   if (activity.detail.type === 'session' && activity.detail.sessionId) {
     refs.push({ type: 'offering_session', id: activity.detail.sessionId });
   }
-  if (activity.offeringId) refs.push({ type: 'offering', id: activity.offeringId });
+  const offeringId = activity.offeringId ?? activity.formsOfferingId;
+  if (offeringId) refs.push({ type: 'offering', id: offeringId });
   if (activity.schedulingEventId) {
     refs.push({ type: 'scheduling_event', id: activity.schedulingEventId });
   }
@@ -77,6 +86,8 @@ export function hasBlocking(issues: readonly ArrivalIssue[]): boolean {
  *     A participant registered for other days of the offering is `not_registered_for_session`,
  *     blocking, with the days they are registered for; the check-in is held like any other
  *     blocked arrival (there is no override: the day is registered or booked first).
+ *   - a player on a roster who may not play this game (a suspension, SPK-AT-013) is `may_not_play`,
+ *     blocking: the rule the referee's match sheet shows, and like it without the reason (§4.14).
  *   - required forms: each required policy version needs an active acknowledgment (catalog
  *     POLICY_PORT); a missing one blocks (MISSING_ACKNOWLEDGMENT category, §4.10).
  *   - required waivers (SPK-REG-011, proposed): each waiver family the offering requires is
@@ -97,6 +108,7 @@ export class ArrivalChecks {
     @Inject(POLICY_PORT) private readonly policies: PolicyPort,
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
     @Inject(ROSTER_PORT) private readonly rosters: RosterPort,
+    @Inject(ELIGIBILITY_PORT) private readonly eligibility: EligibilityPort,
     @Inject(FINANCIAL_STANDING_PORT) private readonly finance: FinancialStandingPort,
   ) {}
 
@@ -368,7 +380,31 @@ export class ArrivalChecks {
           trx,
         );
         const member = roster.find((m) => m.personId === personId);
-        if (member) return { kind: 'roster_membership', membershipId: member.membershipId };
+        if (!member) continue;
+        const { reasons } = await this.eligibility.evaluatePlayer(
+          organizationId,
+          entryId,
+          personId,
+          activity.start,
+          {
+            membershipStatus: member.status,
+            existingMembership: true,
+            fixtureId: activity.fixtureId,
+            timezone: activity.timezone,
+          },
+          trx,
+        );
+        if (!playerMayPlay(reasons)) {
+          issues.push(
+            issue(
+              'may_not_play',
+              'blocking',
+              'This player may not play this game. The league office can tell them why.',
+              'ask_league_office',
+            ),
+          );
+        }
+        return { kind: 'roster_membership', membershipId: member.membershipId };
       }
     }
     issues.push(

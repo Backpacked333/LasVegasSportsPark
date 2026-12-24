@@ -197,7 +197,7 @@ function Week({ facility }: { facility: FacilityContext }) {
             value={sales.data ? moneyText(nowSales.total, nowSales.currency) : null}
             change={salesChange}
             reason={salesReason(nowSales, beforeSales)}
-            note="Sales as charged, not recognized revenue."
+            note="Sales as charged. Without team fees and other charges entered by staff."
           />
         ) : null}
         {may.utilization ? (
@@ -282,6 +282,8 @@ function Week({ facility }: { facility: FacilityContext }) {
             </ol>
             <p className="caption mw-chart-note">
               Sales by the day an order was fulfilled or a sale paid, in the facility&apos;s time.
+              Team fees and other charges entered by staff are not included: what the desk took is
+              under <Link to="/finance/reconciliation">Reconciliation</Link>.
             </p>
           </section>
         ) : null}
@@ -338,12 +340,13 @@ function Kpi({
       {error ? (
         <span className="mw-kpi-reason">Not available to your role.</span>
       ) : delta || reason ? (
-        <span className="mw-kpi-reason" data-tone={delta?.tone ?? 'neutral'} title={note}>
+        <span className="mw-kpi-reason" data-tone={delta?.tone ?? 'neutral'}>
           {delta ? `${delta.glyph} ${delta.text}` : ''}
           {delta && reason ? ' · ' : ''}
           {reason ?? ''}
         </span>
       ) : null}
+      {note && !loading && !error ? <span className="mw-kpi-reason">{note}</span> : null}
     </li>
   );
 }

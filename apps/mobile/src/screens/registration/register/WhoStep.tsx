@@ -6,6 +6,7 @@
  * API suggests instead ("Ages 7 to 9. Leo is 5. Try Little Kickers."). Someone already holding a
  * place reads "✓ Already in" and cannot be ticked. "Someone else" opens the family to add a child;
  * with nobody to choose yet it reads "Add your child" and opens that form at once.
+ * A league that takes new teams also offers "Enter a new team", which has its own form.
  * Continue names who is going and is disabled until someone is ticked.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -64,6 +65,7 @@ export function WhoStep({
   intents,
   intent,
   onIntent,
+  onEnterTeam,
   loading,
   onContinue,
   onClose,
@@ -81,6 +83,8 @@ export function WhoStep({
   intents: readonly RegistrationIntent[];
   intent: RegistrationIntent | null;
   onIntent: (intent: RegistrationIntent) => void;
+  /** Opens the new team's form, for a league that takes teams. */
+  onEnterTeam?: () => void;
   loading: boolean;
   onContinue: () => void;
   onClose: () => void;
@@ -239,6 +243,19 @@ export function WhoStep({
               <Icon name="person_add" size={22} color={theme.colors.primary} />
               <Text style={styles.someoneLabel}>{nobody ? 'Add your child' : 'Someone else'}</Text>
             </Pressable>
+            {onEnterTeam ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={INTENT_LABELS.create_team_entry.title}
+                accessibilityHint="Opens the form for a whole team, with you as its captain"
+                onPress={onEnterTeam}
+                style={styles.someone}
+                testID="who-enter-team"
+              >
+                <Icon name="groups" size={22} color={theme.colors.primary} />
+                <Text style={styles.someoneLabel}>{INTENT_LABELS.create_team_entry.title}</Text>
+              </Pressable>
+            ) : null}
           </View>
           {problem}
         </ScrollView>

@@ -53,6 +53,7 @@ import { sessionPlace } from '../SessionsNow';
 import '../arrival.css';
 import './desk.css';
 import { DeskAvatar } from './DeskAvatar';
+import { DeskGamesNow } from './DeskGames';
 import { DeskSessionsNow, WaitingToSync } from './DeskSide';
 import { UndoCheckinDialog, useMayUndoCheckin, type UndoableCheckin } from './UndoCheckin';
 import {
@@ -294,6 +295,11 @@ export function ArrivalDeskScreen() {
               </ul>
             </section>
           ) : null}
+          <DeskGamesNow
+            facilityId={facility.facilityId}
+            timezone={facility.timezone}
+            window={facility.window}
+          />
           <DeskSessionsNow
             facilityId={facility.facilityId}
             timezone={facility.timezone}
@@ -751,7 +757,7 @@ function Household({
       <div className="desk-people">
         {withActivity.length === 0 ? (
           <p className="caption desk-people-empty">
-            Nobody here has a session at this facility today.
+            Nobody here has a session or a game at this facility today.
           </p>
         ) : null}
         {withActivity.map(({ person, verdict }) => (
@@ -764,7 +770,9 @@ function Household({
             place={
               verdict.kind === 'no_activity'
                 ? null
-                : (placeOf.get(verdict.activity.activity.sessionId ?? '') ?? null)
+                : (placeOf.get(verdict.activity.activity.sessionId ?? '') ??
+                  verdict.activity.place ??
+                  null)
             }
             excluded={isLeftOut({ person, verdict })}
             later={laterToday({ verdict })}

@@ -11,6 +11,7 @@ import {
 import {
   COMMUNICATIONS_POLICY,
   NotificationsService,
+  localTimes,
   type CommunicationsPolicy,
 } from '../../communications';
 import { localDateOf } from '../../scheduling';
@@ -228,7 +229,7 @@ export class AssignmentNotices {
       const unchanged = sameTimes(known, current);
       const suffix =
         row.status === 'offered'
-          ? ' Open your assignments to accept or decline it.'
+          ? ' Please accept or decline it under My assignments on the staff site.'
           : unchanged
             ? ' You remain assigned.'
             : ' You remain assigned at the new time.';

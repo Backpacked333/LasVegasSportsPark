@@ -178,6 +178,25 @@ describe('SCR-S-14 ProgramsScreen', () => {
     expect((await screen.findAllByText('No dated offerings yet.')).length).toBeGreaterThan(0);
   });
 
+  it('SPK-CAT-001: places set on an offering are shown before the first one is taken, when no pool exists yet', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /programs': LIST,
+        'GET /offerings': ok({
+          items: [offering({ capacity: [{ unit: 'team_entries', limit: 6 }] })],
+          nextCursor: null,
+        }),
+        'GET /capacity-pools': ok([]),
+      },
+    });
+    render(app.at('/programs'));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(await within(card).findByText('0 / 6')).toBeInTheDocument();
+    const rail = screen.getByRole('region', { name: 'Readiness: Spring academy' });
+    expect(within(rail).getByText('0 / 6')).toBeInTheDocument();
+  });
+
   it('SPK-REG-008/SPK-CAT-001: the rail shows enrollment by age, form completion and the waitlist from the offering summaries', async () => {
     const summary = (offeringId: string, extra: Record<string, unknown> = {}) => ({
       offeringId,

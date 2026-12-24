@@ -66,6 +66,13 @@ describe('SCR-C-34 payment list wording', () => {
       'Applied $40.00. Paid beyond the balance: $5.00',
     );
     expect(receiptAmounts(receipt() as Receipt)).toBe('Applied $40.00');
+    // SPK-PAY-012: a returned check never reads as money that still counts.
+    expect(receiptAmounts(receipt({ reversedMinor: 4000 }) as Receipt)).toBe(
+      'Applied $40.00. $40.00 of it no longer counts',
+    );
+    expect(receiptAmounts(receipt({ returnedMinor: 1500 }) as Receipt)).toBe(
+      'Applied $40.00. $15.00 was handed back at the desk',
+    );
     expect(
       obligationAmounts(
         obligation({

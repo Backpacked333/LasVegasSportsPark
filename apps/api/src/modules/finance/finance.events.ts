@@ -211,6 +211,20 @@ export const ObligationCreated = defineEvent(
   }),
 );
 
+/** Staff canceled a fee they had recorded (SPK-PAY-004): `canceledMinor` is no longer asked for. */
+export const ObligationCanceled = defineEvent(
+  'finance.obligation_canceled',
+  z.object({
+    ...Org,
+    obligationId: z.uuid(),
+    debtorKind: z.enum(['person', 'team_entry']),
+    debtorId: z.uuid(),
+    canceledMinor: z.number().int(),
+    paidMinor: z.number().int(),
+    currency: z.string(),
+  }),
+);
+
 export const ObligationSettled = defineEvent(
   'finance.obligation_settled',
   z.object({ ...Org, obligationId: z.uuid() }),
@@ -454,6 +468,7 @@ export const FinanceEvents = {
   creditRedeemed: CreditRedeemed,
   overpaymentRecorded: OverpaymentRecorded,
   obligationCreated: ObligationCreated,
+  obligationCanceled: ObligationCanceled,
   obligationSettled: ObligationSettled,
   contributionRequested: ContributionRequested,
   contributionRequestClosed: ContributionRequestClosed,

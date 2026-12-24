@@ -26,6 +26,7 @@ import { pendingMessage } from '../../copy/pending';
 import { useHousehold, type HouseholdPerson } from '../../features/home/household';
 import { todoItems, useTodoReads, type TodoItem } from '../../features/home/todo';
 import { creditsTileWords } from '../../features/money/format';
+import { useTeamDues } from '../../features/money/team-dues';
 import { PaySheet } from '../../features/money/PaySheet';
 import { FacilityContact } from '../../features/support/FacilityContact';
 import { useFacilityContact } from '../../features/support/facility-contact';
@@ -379,15 +380,20 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
     (i): i is Extract<TodoItem, { kind: 'form' }> => i.kind === 'form',
   );
   const toSign = forms.length + activityForms.length;
-  const due = fees.reduce((sum, f) => sum + f.obligation.totals.remainingMinor, 0);
-  const currency = fees[0]?.obligation.totals.currency ?? 'USD';
+  // A team's fee is the team's debt, so it is no To do of a person: a captain or player who has
+  // to pay it must not read "All paid" (SPK-PAY-004).
+  const team = useTeamDues(selfId);
+  const due =
+    fees.reduce((sum, f) => sum + f.obligation.totals.remainingMinor, 0) +
+    team.items.reduce((sum, d) => sum + d.amountMinor, 0);
+  const currency = fees[0]?.obligation.totals.currency ?? team.items[0]?.currency ?? 'USD';
   const summary = useApiQuery({
     path: '/people/{id}/money-summary',
     request: { path: { id: selfId ?? '' } },
     enabled: signedIn && !!selfId && linked,
   });
   // Never "$0" or "All paid" before the reads answered (tour issue 4-2).
-  const dueUnknown = due === 0 && reads.loading;
+  const dueUnknown = due === 0 && (reads.loading || team.loading);
   const creditWords = creditsTileWords(summary, tileMoney, '$0');
   // Everyone's registrations, the account holder's too: the Registrations screen opens on
   // "Everyone" from here, so the count and the list agree (family walkthrough issue 7).
@@ -423,7 +429,7 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
     : null;
 
   const payDue = () => {
-    if (fees.length === 1) setPaying(fees[0]?.obligation ?? null);
+    if (fees.length === 1 && team.items.length === 0) setPaying(fees[0]?.obligation ?? null);
     else router.push('/payments');
   };
 

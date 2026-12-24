@@ -71,6 +71,9 @@ export const ArrivalIssueCodeSchema = z
     // this offering, not for this session; the message names the days they are registered for.
     'not_registered_for_session',
     'enrollment_not_confirmed',
+    // SPK-AT-013, SPK-DISC-004: a rostered player who may not play this game (a suspension); the
+    // reason stays with the league.
+    'may_not_play',
     'missing_acknowledgment',
     // SPK-REG-011 (proposed amendment PA-01): a required waiver that was never accepted, or whose
     // acceptance has lapsed; a warning or a block by the approved waiver rule.
@@ -182,8 +185,11 @@ export const ScanActivitySchema = z
     title: z.string(),
     scheduledStart: Instant,
     scheduledEnd: Instant,
+    /** Where it is, by name (a game's field); absent when the activity names no space. */
+    place: z.string().optional(),
+    /** `roster_membership`: a league game of a team the person plays in (SPK-ENTRY-006). */
     basis: z.object({
-      kind: z.enum(['enrollment', 'session_booking']),
+      kind: z.enum(['enrollment', 'session_booking', 'roster_membership']),
       id: z.uuid(),
       status: z.string(),
     }),

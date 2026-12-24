@@ -76,6 +76,10 @@ export const EXCEPTION_GROUPS: readonly { title: string; categories: readonly st
     categories: ['finance.unmatched_provider_event'],
   },
   {
+    title: 'Fees of teams that left a season',
+    categories: ['finance.withdrawn_team_money'],
+  },
+  {
     title: 'Other finance exceptions',
     categories: [
       'finance.installment_failed',
@@ -117,6 +121,8 @@ export function affectedLink(
         ? { to: `/finance/obligations/${obligationId}`, label: 'Open the obligation' }
         : null;
     }
+    case 'obligation':
+      return { to: `/finance/obligations/${affected.id}`, label: 'Open the fee' };
     case 'settlement_reconciliation':
       return { to: '/finance/reconciliation', label: 'Open reconciliation' };
     case 'inbox_event':

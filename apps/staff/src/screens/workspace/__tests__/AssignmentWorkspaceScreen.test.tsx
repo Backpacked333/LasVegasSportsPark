@@ -540,6 +540,53 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     });
   });
 
+  it('SPK-UX-008: without a connection no player can be marked, and the list says so', async () => {
+    const accepted = workspaceItem(assignmentRecord({ status: 'accepted' }), []);
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/assignments': myAssignments([accepted]),
+        'GET /fixtures/{id}/match-sheet': {
+          status: 200,
+          body: {
+            fixtureId: FIXTURE_1,
+            title: 'Red v Blue',
+            scheduledStart: '2026-10-24T18:00:00.000Z',
+            status: 'scheduled',
+            venue: null,
+            view: 'full',
+            sides: [
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a1',
+                teamName: 'Red',
+                players: [
+                  {
+                    personId: '0192f1a0-0000-7000-8000-0000000007a1',
+                    displayName: 'Jo Park',
+                    jerseyNumber: 7,
+                    playingStatus: 'active',
+                    roles: [],
+                    attendance: null,
+                    mayPlay: true,
+                  },
+                ],
+                presentCount: 0,
+              },
+            ],
+            canRecordAttendance: true,
+          },
+        },
+      }),
+    });
+    render(app.at(PATH));
+    const group = await screen.findByRole('group', { name: 'Check-in: #7 Jo Park' });
+    expect(within(group).getByRole('button', { name: 'Here' })).toBeEnabled();
+    act(() => app.connectivity.set(false));
+    expect(within(group).getByRole('button', { name: 'Here' })).toBeDisabled();
+    expect(screen.getByText(/Marking players needs a connection/)).toBeInTheDocument();
+    act(() => app.connectivity.set(true));
+    expect(within(group).getByRole('button', { name: 'Here' })).toBeEnabled();
+  });
+
   it('reads no player list before the official has accepted, and shows a refused one as not available', async () => {
     const { unmount } = render(createTestApp({ routes: routes() }).at(PATH));
     expect(await screen.findByText('Readiness: Warning')).toBeInTheDocument();

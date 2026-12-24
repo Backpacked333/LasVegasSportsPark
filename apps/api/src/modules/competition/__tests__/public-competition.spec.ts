@@ -322,6 +322,52 @@ describe('public competition views (SPK-SCHED-010)', () => {
     expect((await anonymous(`${slug}/seasons/${seasonCode}`)).status).toBe(200);
   });
 
+  it('SPK-RESULT-005: the results of a public season say which game was played again and no longer counts, so they add up to the table', async () => {
+    const start = new Date('2026-12-15T03:00:00Z');
+    const data = await league('Replay', start);
+    await t.db
+      .updateTable('fixtures')
+      .set({ status: 'played' })
+      .where('id', '=', data.fixtureId)
+      .execute();
+    const published = await publish(data.competitionId);
+    const results = async () => {
+      const res = await anonymous(`${slug}/seasons/${published.body.seasons[0].publicCode}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.divisions as Array<{ fixtures: Json[] }>)[0]!.fixtures.map((f) => [
+        f['score'],
+        f['playedAgain'],
+      ]);
+    };
+    const replay = await post('/fixtures', leagueManager, {
+      seasonId: data.seasonId,
+      divisionId: data.divisionId,
+      round: 1,
+      homeEntryId: data.home.teamEntryId,
+      awayEntryId: data.away.teamEntryId,
+      replayOfFixtureId: data.fixtureId,
+    });
+    expect(replay.status, JSON.stringify(replay.body)).toBe(201);
+    // The first game counts until its replay has an official result.
+    expect(await results()).toEqual([
+      [{ home: 5, away: 3 }, undefined],
+      [null, undefined],
+    ]);
+    await createResultRevisionFixture(t, {
+      fixtureId: replay.body.fixture.id as string,
+      homeScore: 0,
+      awayScore: 1,
+    });
+    expect(await results()).toEqual([
+      [{ home: 5, away: 3 }, true],
+      [{ home: 0, away: 1 }, undefined],
+    ]);
+    const down = await post(`/competitions/${data.competitionId}/unpublish`, leagueManager, {
+      expectedRevision: published.body.revision,
+    });
+    expect(down.status, JSON.stringify(down.body)).toBe(200);
+  });
+
   it('SPK-SCHED-010: on the facility schedule a game shows team names and score only when its competition is public; otherwise it reads "League game"', async () => {
     const day = '2026-11-18';
     const open = await league('Tuesday', new Date('2026-11-19T03:00:00Z'));

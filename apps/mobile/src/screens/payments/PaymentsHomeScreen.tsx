@@ -8,6 +8,8 @@
  *   account's instalment plans (`ManagePlanSheet`: change card, pay off early) while the
  *   organization has `pay_time_installments` on (SPK-PAY-018 **Proposed**, PA-16, DEC-117);
  *   otherwise it is absent. No autopay pill is drawn.
+ * - Team fees the account holder pays and shares asked of them (`money/team-dues`): one row each,
+ *   opening the fee or the share. "All paid" is said only when there are none.
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
  *   and Paid this year (`paidThisYear`); "Tax summary" opens a sheet offering this year's and
  *   last year's payments as a PDF (`features/money/documents`; SPK-PAY-019 **Proposed**, PA-17;
@@ -33,6 +35,7 @@ import { useHousehold } from '../../features/home/household';
 import { useTodoReads } from '../../features/home/todo';
 import { useMoneyDocuments, YearSummaryDocumentButton } from '../../features/money/documents';
 import { dueInAll, openFees } from '../../features/money/due';
+import { useTeamDues, type TeamDue } from '../../features/money/team-dues';
 import { creditsTileWords, feeName, formatMoney } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
 import { useApiRecords } from '../../features/money/records';
@@ -49,6 +52,7 @@ import { ListRow } from '../../ui/ListRow';
 import { personColorOf } from '../../ui/person-colors';
 import { QueryBoundary, QueryErrorView } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
+import { Section } from '../../ui/Section';
 import { Sheet } from '../../ui/Sheet';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
@@ -151,6 +155,31 @@ function rowRoute(row: HistoryRow): Href | null {
   return null;
 }
 
+function TeamDues({ items }: { items: readonly TeamDue[] }) {
+  const router = useRouter();
+  const zone = useKnownFacilityZone().zone;
+  return (
+    <Section title="For your team" testID="payments-team-dues">
+      <View accessibilityRole="list">
+        {items.map((due) => (
+          <ListRow
+            key={due.id}
+            title={due.title}
+            detail={[
+              `${formatMoney(due.amountMinor, due.currency)} to pay`,
+              due.dueAt ? `due ${formatDay(due.dueAt, zone)}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            onPress={() => router.push(due.href)}
+            accessibilityHint="Opens what is due and how to pay it"
+          />
+        ))}
+      </View>
+    </Section>
+  );
+}
+
 function HistoryList({ rows }: { rows: HistoryRow[] }) {
   const styles = useStyles();
   const theme = useTheme();
@@ -182,7 +211,7 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
             onPress={() => route && router.push(route)}
             disabled={!route}
             accessibilityRole="button"
-            accessibilityLabel={`${row.title}, ${person ? `${person.givenName}, ` : ''}${when}, ${row.desk ? 'at the front desk, ' : ''}${refund ? 'refunded ' : ''}${rowAmount(row)}`}
+            accessibilityLabel={`${row.title}, ${person ? `${person.givenName}, ` : ''}${when}, ${row.desk ? 'at the front desk, ' : ''}${row.note ? `${row.note}, ` : ''}${refund ? 'refunded ' : ''}${rowAmount(row)}`}
             accessibilityHint={row.desk ? 'Opens what it was for' : 'Opens the receipt'}
             style={({ pressed }) => [
               styles.row,
@@ -209,7 +238,7 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
                 variant="footnote"
                 style={refund ? { color: theme.colors.success } : styles.muted}
               >
-                {refund ? `✓ ${where}` : where}
+                {refund ? `✓ ${where}` : [where, row.note].filter(Boolean).join(' · ')}
               </Text>
             </View>
             <Text style={[styles.amount, refund ? { color: theme.colors.success } : null]}>
@@ -275,6 +304,7 @@ function PaymentsHome() {
   // Counted as the "Everyone" total of All payments counts it (`money/due`).
   const open = openFees(reads.obligations);
   const next = open[0];
+  const team = useTeamDues(selfId);
   const nextFor = next?.debtor.personId
     ? (people.find((p) => p.id === next.debtor.personId && !p.self)?.givenName ?? null)
     : null;
@@ -312,7 +342,7 @@ function PaymentsHome() {
             onManage={plansOn ? () => setManaging(true) : null}
           />
         </View>
-      ) : (
+      ) : team.loading || team.items.length > 0 ? null : (
         <View style={[elevation(theme, 'card'), styles.allPaid]} testID="payments-all-paid">
           <Text style={styles.rowTitle}>✓ All paid</Text>
           <Text variant="footnote" tone="muted">
@@ -320,6 +350,7 @@ function PaymentsHome() {
           </Text>
         </View>
       )}
+      {team.items.length > 0 ? <TeamDues items={team.items} /> : null}
       <View style={styles.tiles}>
         <Pressable
           onPress={() => router.push('/credits')}

@@ -34,6 +34,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import {
   SPORT_ICON,
   capacityOf,
+  noPlacesText,
   placesOf,
   sportOf,
   staffing,
@@ -320,7 +321,7 @@ function ProgramCard({
         ) : (
           <span className="caption">
             {offerings.length > 0
-              ? 'No places to count: none are set on its offerings, or they are counted per session.'
+              ? noPlacesText(offerings)
               : draftsListed
                 ? 'No dated offerings yet.'
                 : NO_PUBLISHED}
@@ -432,9 +433,7 @@ function ReadinessRail({
                       held={capacity.held}
                     />
                   ) : capacityKnown ? (
-                    <span className="caption">
-                      No places to count: none are set, or they are counted per session.
-                    </span>
+                    <span className="caption">{noPlacesText([o])}</span>
                   ) : null}
                   {enrollment?.get(o.id) ? <AgeSplit summary={enrollment.get(o.id)!} /> : null}
                   {mayOpen('/registrations/waitlists') ? (

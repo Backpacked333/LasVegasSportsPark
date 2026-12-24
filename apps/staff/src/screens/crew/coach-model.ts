@@ -6,6 +6,7 @@
  * Times are each activity's facility zone (SPK-SCHED-008).
  */
 import type { Schema } from '@sportspark/api-client';
+import { placeOf } from '../workspace/place';
 import { localDayOf } from './crew-ui';
 
 export type WorkspaceAssignment = Schema<'WorkspaceAssignment'>;
@@ -71,7 +72,7 @@ export function weekItems(
       title: a.activity.title,
       start: a.activity.scheduledStart,
       end: a.activity.scheduledEnd,
-      place: a.activity.facility?.name ?? null,
+      place: placeOf(a) || null,
       timezone: a.activity.facility?.timezone ?? null,
       assignmentId: a.assignment.id,
       assignmentStatus: a.assignment.status,

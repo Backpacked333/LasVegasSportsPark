@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NotificationCategoryValue } from '@sportspark/contracts';
 import { APP_CONFIG, MODULE_SETTINGS, type AppConfig } from '../../../kernel';
 import type { NotificationRow } from '../communications.shared';
+import { StaffSite } from '../../identity';
 import type { CommunicationsSettingsValue } from './activity-reminders';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,12 +38,21 @@ export class MessageLinks {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(MODULE_SETTINGS('communications'))
     private readonly settings: CommunicationsSettingsValue,
+    private readonly staffSite: StaffSite,
   ) {}
 
   /** The https page that opens the target in the app; null without a public address. */
   open(target: MessageLinkTarget): string | null {
     const base = this.base();
     return base === null ? null : `${base}/v1/open?${queryOf(target)}`;
+  }
+
+  /**
+   * SPK-STAFF-002: where somebody answers an offer of work and reads what changed about it, on the
+   * staff site; null for every other notice and when the deployment does not name that site.
+   */
+  staff(notification: Pick<NotificationRow, 'subject_type'>): string | null {
+    return notification.subject_type === 'assignment' ? this.staffSite.page('/workspace') : null;
   }
 
   /** The same target as an address of the app itself (push notices, and the page's own button). */
@@ -103,14 +113,20 @@ export class MessageLinks {
 
 /**
  * Where a notice's link leads: to the place itself where the app has one for it, else to the
- * inbox, which holds the whole notice. Null for a notice that is read on the staff site (an offer
- * of work, a notice to a staff role): the customer app has nothing to show for it.
+ * inbox, which holds the whole notice. Null for a notice that is read on the staff site (somebody's
+ * own work, a notice to a staff role): the customer app has nothing to show for it.
  */
 export function linkTargetOf(
   notification: Pick<NotificationRow, 'kind' | 'subject_type' | 'subject_id' | 'details_after'>,
   basis: string,
 ): MessageLinkTarget | null {
-  if (basis === 'staff_role' || notification.kind === 'assignment_offer') return null;
+  if (
+    basis === 'staff_role' ||
+    notification.kind === 'assignment_offer' ||
+    notification.subject_type === 'assignment'
+  ) {
+    return null;
+  }
   if (notification.kind === 'team_invitation') return { to: 'invitations' };
   const entryId = waitlistEntryOf(notification);
   return entryId === null ? { to: 'inbox' } : { to: 'waitlist', id: entryId };

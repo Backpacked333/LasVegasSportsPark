@@ -8,15 +8,12 @@ import { ASSIGNMENT_CHECK_PORT, type AssignmentCheckPort } from '../competition-
 import { latestAttendanceMarks } from '../competition-field.queries';
 import { teamNamesOf } from '../competition.queries';
 import { nameForOthers, organizationOf } from '../competition.shared';
-import { EligibilityService } from './eligibility.service';
+import { EligibilityService, playerMayPlay } from './eligibility.service';
 import { FixturesService } from './fixtures.service';
 import { RosterService } from './roster.service';
 
 /** League staff who read the full match sheet by their role alone. */
 const LEAGUE_STAFF = ['league_manager', 'general_manager', 'system_administrator'] as const;
-
-/** Reasons that concern the entry or the season as a whole, not one player on the sheet. */
-const NOT_ABOUT_THE_PLAYER = new Set(['entry_not_active', 'season_closed']);
 
 /**
  * The field-limited match sheet (CMP-06; SPK-UX-007, SPK-STAFF-002/005, SPK-CAP-002, §4.14,
@@ -98,9 +95,7 @@ export class MatchSheetService {
                 playingStatus: member.status,
                 roles: member.roles,
                 attendance: markOf(entryId, member.personId),
-                mayPlay: !evaluations[index]?.reasons.some(
-                  (r) => r.severity === 'blocking' && !NOT_ABOUT_THE_PLAYER.has(r.code),
-                ),
+                mayPlay: playerMayPlay(evaluations[index]?.reasons ?? []),
               }
             : {
                 // SPK-CAP-002: a captain sees names and numbers only.

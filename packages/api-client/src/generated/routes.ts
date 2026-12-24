@@ -381,6 +381,7 @@ export const API_ROUTES: readonly string[] = [
   "/notifications/{id}/send",
   "/obligations",
   "/obligations/{id}",
+  "/obligations/{id}/cancel",
   "/obligations/{id}/contribution-requests",
   "/obligations/{id}/installment-options",
   "/obligations/{id}/installment-plan",

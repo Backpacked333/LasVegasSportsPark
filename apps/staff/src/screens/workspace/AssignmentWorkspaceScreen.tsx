@@ -48,6 +48,7 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { MY_ASSIGNMENTS_KEY, MyAssignmentPage, type WorkspaceAssignment } from './MyAssignment';
 import { MatchSheetPlayers } from './MatchSheet';
+import { placeOf } from './place';
 import { ASSIGNMENT_BADGE, activityZone } from './WorkspaceScreen';
 import { GlassCard } from '../../ui/glass/GlassCard';
 
@@ -121,10 +122,10 @@ function OfferAndResponse({ item }: { item: WorkspaceAssignment }) {
         <span className="ws-hero-clock">
           {formatClock(a.scheduledStart, zone)}–{formatClock(a.scheduledEnd, zone)}
         </span>
-        {item.activity.facility?.name ? (
+        {placeOf(item) ? (
           <span className="ws-hero-place">
             <Icon name="location_on" size={18} />
-            {item.activity.facility.name}
+            {placeOf(item)}
           </span>
         ) : null}
       </div>

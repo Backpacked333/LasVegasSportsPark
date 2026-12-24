@@ -2,6 +2,10 @@
  * Data layer: typed GET queries over the API client with TanStack Query (§4.8). The cache holds
  * the full `ApiResponse`, so every result carries `updatedAt` (the client's receipt time from the
  * injected clock) and screens can show the age of what they display (§4.15, SPK-UX-008).
+ *
+ * A screen that reads several records with `useQueries` under `apiQueryKey` keeps the full response
+ * too: one that kept only its body crashed the next screen that read the same key, or was crashed
+ * by the one before.
  */
 import {
   apiQueryKey,

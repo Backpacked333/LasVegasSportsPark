@@ -487,6 +487,32 @@ describe('registration commands of stage 3 (ENR-03, ENR-04, ENR-05, ENR-06)', ()
       seasonId: season.seasonId,
       participants: [],
     });
+    // An offering that counts only team places sells teams: no single player, no child, and the
+    // line is refused as well (a player would pay the team's price and hold no place).
+    const teams = await offering(t, {
+      kind: 'season',
+      programId: program,
+      capacityUnits: [{ unit: 'team_entries', limit: 6 }],
+    });
+    const teamOptions = await t.http
+      .get(`/v1/offerings/${teams.offeringId}/registration-options`)
+      .set(parent.header);
+    expect(teamOptions.body).toMatchObject({
+      availableIntents: ['join_team', 'create_team_entry'],
+      unavailableIntents: [],
+    });
+    const single = await basketWith(t, parent, [
+      {
+        participantPersonId: parent.personId,
+        offeringId: teams.offeringId,
+        intent: 'individual_league',
+      },
+    ]);
+    const held = await post(t, `/v1/baskets/${single.id}/hold`, parent.header, {});
+    expect(held.status).toBe(422);
+    expect(held.body.details.reasons.map((r: { code: string }) => r.code)).toContain(
+      'intent_offering_mismatch',
+    );
     const pickup = await offering(t, { kind: 'pickup', programId: program });
     const pickupOptions = await t.http
       .get(`/v1/offerings/${pickup.offeringId}/registration-options`)

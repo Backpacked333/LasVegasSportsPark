@@ -341,6 +341,9 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       seasonId,
       homeEntryId: home.teamEntryId,
       awayEntryId: away.teamEntryId,
+      status: 'played',
+      scheduledStart: new Date('2026-11-10T03:00:00Z'),
+      scheduledEnd: new Date('2026-11-10T04:00:00Z'),
     });
     const resultRevisionId = newId();
     const eventId = await announce(MatchEvents.resultPublished, resultRevisionId, {
@@ -364,6 +367,8 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       subject_type: 'fixture',
       subject_id: fixtureId,
       title: 'Result published: Owls vs Ravens',
+      // The local day: the same teams meet more than once.
+      body: 'The official result of Owls vs Ravens on Mon, Nov 9 is published.',
       status: 'dispatched',
     });
     const recipients = (await recipientsOf(t.db, org, notices[0]?.id as string)).map(
@@ -533,15 +538,22 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       kind: 'cancellation',
       title: 'Postponed: Rainers v Suns',
       body: 'Rainers v Suns on Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2 is postponed. You will be told when it has a new date. Reason: Rain on the field',
+      // The app reads this, so it does not call the game canceled.
+      details_after: expect.objectContaining({
+        waitsForDate: true,
+        fixtureId: expect.any(String) as string,
+      }) as unknown,
     };
     expect(await loseTheEvent('postponed')).toMatchObject(postponed);
     // The game already has its new date when this notice is written, or a closure took its event and
     // the league has not marked the game yet: nobody called the game off.
     expect(await loseTheEvent('scheduled')).toMatchObject(postponed);
-    expect(await loseTheEvent('canceled')).toMatchObject({
+    const calledOff = await loseTheEvent('canceled');
+    expect(calledOff).toMatchObject({
       kind: 'cancellation',
       title: 'Canceled: Rainers v Suns',
     });
+    expect(calledOff?.details_after).not.toHaveProperty('waitsForDate');
   });
 
   it('SPK-CAP-003: a game that gets another date after a postponement asks its players to answer again', async () => {

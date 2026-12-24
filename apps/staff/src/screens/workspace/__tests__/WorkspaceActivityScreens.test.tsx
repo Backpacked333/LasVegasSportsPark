@@ -253,6 +253,54 @@ describe('SCR-W-04 a fast second tap (SPK-ENTRY-005)', () => {
 describe('SCR-W-05 MatchReportScreen', () => {
   beforeEach(() => window.localStorage.clear());
 
+  it('SPK-UX-008: a report being written is still there after the official looked at another page, and is gone once submitted', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])], {
+        'GET /fixtures/{id}/results': { status: 200, body: [] },
+        'POST /fixtures/{id}/results': {
+          status: 201,
+          body: {
+            id: '0192f1a0-0000-7000-8000-0000000005a1',
+            fixtureId: FIXTURE_1,
+            revisionNo: 1,
+            status: 'submitted',
+            classification: 'completed',
+            homeScore: 2,
+            awayScore: 1,
+            submittedBy: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Referee' },
+            submittedAt: '2026-10-24T12:00:00.000Z',
+          },
+        },
+      }),
+    });
+    render(app.at(`${BASE}/report`));
+    const report = () => screen.findByRole('form', { name: 'Match report' });
+    const leaveAndReturn = async () => {
+      await user.click(screen.getByRole('link', { name: 'Back to the assignment' }));
+      await user.click(await screen.findByRole('link', { name: 'Match report' }));
+      return report();
+    };
+    let form = await report();
+    await user.click(within(form).getByRole('radio', { name: 'Completed' }));
+    await user.type(within(form).getByLabelText('Red score'), '2');
+    await user.type(within(form).getByLabelText('Blue score'), '1');
+    await user.click(within(form).getByRole('button', { name: 'Add an incident' }));
+    await user.type(within(form).getByLabelText('Incident 1 summary'), 'Dissent at half time');
+    form = await leaveAndReturn();
+    expect(within(form).getByRole('radio', { name: 'Completed' })).toBeChecked();
+    expect(within(form).getByLabelText('Red score')).toHaveValue('2');
+    expect(within(form).getByLabelText('Incident 1 summary')).toHaveValue('Dissent at half time');
+    // Nothing of it is stored on the device (§4.15).
+    expect(JSON.stringify(Object.values(window.localStorage))).not.toContain('Dissent');
+    await user.selectOptions(within(form).getByLabelText('Incident 1 kind'), 'misconduct');
+    await user.selectOptions(within(form).getByLabelText('Incident 1 severity'), 'low');
+    await user.click(within(form).getByRole('button', { name: 'Submit report' }));
+    await within(form).findByTestId('command-success');
+    form = await leaveAndReturn();
+    expect(within(form).getByRole('radio', { name: 'Completed' })).not.toBeChecked();
+  });
+
   it('SPK-STAFF-005: submits scores and an incident as a provisional result revision', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

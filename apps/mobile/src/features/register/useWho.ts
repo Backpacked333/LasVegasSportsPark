@@ -25,13 +25,27 @@ export interface WhoPerson {
   dateOfBirth: string | null;
 }
 
-/** The intent this flow registers with: the API's first basket intent for the activity. */
+/** An activity for adults only ("18 and over"): never a child's place, whatever its kind takes. */
+export function adultsOnly(offering: { ageBand: { minAgeYears?: number } } | undefined): boolean {
+  return (offering?.ageBand.minAgeYears ?? 0) >= 18;
+}
+
+/** The intents this flow registers with: the API's basket intents, without a child's for adults. */
+export function basketIntentsOf(
+  available: readonly RegistrationIntent[],
+  forAdults = false,
+): RegistrationIntent[] {
+  return available.filter((i) => INTENT_HANDLING[i] === 'basket' && !(forAdults && i === 'youth'));
+}
+
+/** The intent this flow starts with: the first basket intent for the activity. */
 export function basketIntentOf(
   available: readonly RegistrationIntent[],
+  forAdults = false,
 ): RegistrationIntent | null {
+  const intents = basketIntentsOf(available, forAdults);
   // A child's place first (the parent app registers children), then the API's order.
-  if (available.includes('youth')) return 'youth';
-  return available.find((i) => INTENT_HANDLING[i] === 'basket') ?? null;
+  return intents.includes('youth') ? 'youth' : (intents[0] ?? null);
 }
 
 export function useWho(
@@ -40,6 +54,8 @@ export function useWho(
   enabled = true,
   /** The intent chosen on Who, when the activity takes more than one. */
   chosen: RegistrationIntent | null = null,
+  /** The activity is for adults (`adultsOnly`): the account holder joins, not a child. */
+  forAdults = false,
 ) {
   const { me, participants, namesLoading, namesError, retryNames } = useParticipants();
   const now = useNow();
@@ -57,7 +73,7 @@ export function useWho(
   const intent = options.data
     ? chosen && options.data.availableIntents.includes(chosen)
       ? chosen
-      : basketIntentOf(options.data.availableIntents)
+      : basketIntentOf(options.data.availableIntents, forAdults)
     : null;
   const people: WhoPerson[] = participants
     .map((p) => {

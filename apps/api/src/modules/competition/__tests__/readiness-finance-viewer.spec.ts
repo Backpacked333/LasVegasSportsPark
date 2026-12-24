@@ -144,7 +144,7 @@ describe('readiness scopes team-balance findings by viewer (R3-TRACE-B-01b)', ()
     });
     expect(asLeague[0]?.message).toContain('$600.00');
     // the due date in the division facility's time zone (SPK-SCHED-008)
-    expect(asLeague[0]?.message).toContain('America/Los_Angeles');
+    expect(asLeague[0]?.message).toMatch(/ P[SD]T/);
 
     const asCaptain = await financeIssues(awayCaptain);
     const own = asCaptain.filter((i) => i.source.type === 'team_entry');

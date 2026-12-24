@@ -30,7 +30,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { useApiRecords } from '../../features/registration/queries';
 import { ordinal, plural } from '../../features/teams/format';
 import type { Viewer, Workspace } from '../../features/teams/queries';
-import { isCurrentPlayer } from '../../features/teams/status';
+import { hasTable, isCurrentPlayer } from '../../features/teams/status';
 import { CommandError } from '../../ui/CommandError';
 import { FieldValue } from '../../ui/Field';
 import { OfflineNotice } from '../../ui/OfflineNotice';
@@ -192,6 +192,7 @@ export function useStandings(workspace: Workspace) {
       path: { id: workspace.season.id },
       query: workspace.division ? { divisionId: workspace.division.id } : {},
     },
+    enabled: hasTable(workspace.entry),
   });
 }
 

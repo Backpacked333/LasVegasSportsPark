@@ -511,6 +511,7 @@ function offered(id: string, revision: number) {
       title: 'Hawks U10 v Sun Devils U10',
       facilityId: FACILITY_A,
       facility: { id: FACILITY_A, name: 'North Park 1', timezone: 'America/Los_Angeles' },
+      spaces: ['Field 2'],
       scheduledStart: '2026-10-24T17:00:00.000Z',
       scheduledEnd: '2026-10-24T17:50:00.000Z',
       participants: [],
@@ -545,6 +546,8 @@ describe('Phase 8 item 5: Referee home', () => {
     const request = await screen.findByRole('heading', { name: 'Hawks U10 v Sun Devils U10' });
     const card = request.closest('li') as HTMLElement;
     expect(card).toHaveTextContent('Please answer soon');
+    // SPK-UX-007: the field first, a facility has several at one hour.
+    expect(card).toHaveTextContent('Field 2, North Park 1');
     await userEvent.click(within(card).getByRole('button', { name: 'Accept' }));
     await waitFor(() =>
       expect(posts(app.fake.requests, '/assignments/{id}/accept')).toHaveLength(1),
@@ -559,6 +562,47 @@ describe('Phase 8 item 5: Referee home', () => {
     expect(posts(app.fake.requests, '/assignments/{id}/withdraw')[0]!.body).toMatchObject({
       expectedRevision: 4,
     });
+  });
+
+  it('SPK-STAFF-005: a game that is over stays on the home with its match report, due or sent', async () => {
+    const finished = (id: string, fixtureId: string, title: string) => {
+      const item = offered(id, 5);
+      return {
+        ...item,
+        assignment: { ...item.assignment, status: 'accepted', targetId: fixtureId },
+        activity: {
+          ...item.activity,
+          targetId: fixtureId,
+          title,
+          scheduledStart: '2026-10-24T11:00:00.000Z',
+          scheduledEnd: '2026-10-24T11:50:00.000Z',
+        },
+        availableActions: [],
+      };
+    };
+    const app = createTestApp({
+      routes: refereeRoutes({
+        'GET /me/assignments': {
+          status: 200,
+          body: {
+            evaluatedAt: T,
+            items: [
+              finished('as-8', 'fx-due', 'Lions v Tigers'),
+              finished('as-9', 'fx-sent', 'Bears v Wolves'),
+            ],
+          },
+        },
+        'GET /fixtures/{id}/results': (request: { params: Record<string, string> }) =>
+          fakeResponse(200, request.params['id'] === 'fx-sent' ? [{ id: 'rev-1' }] : []),
+      }),
+    });
+    render(app.at('/workspace/referee'));
+    const reports = await screen.findByRole('region', { name: 'Match reports' });
+    const due = within(reports).getByRole('link', { name: 'Lions v Tigers' });
+    expect(due).toHaveAttribute('href', '/workspace/assignments/as-8/report');
+    await waitFor(() => expect(due.closest('li')).toHaveTextContent('Report due'));
+    const sent = within(reports).getByRole('link', { name: 'Bears v Wolves' }).closest('li');
+    await waitFor(() => expect(sent).toHaveTextContent('Report sent'));
   });
 
   it("Can't asks for a one-tap reason and declines with it", async () => {

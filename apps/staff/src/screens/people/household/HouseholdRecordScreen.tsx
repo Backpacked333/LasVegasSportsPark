@@ -243,13 +243,12 @@ function MoneyTiles({ adults, members }: { adults: Person[]; members: Person[] }
   const reads = useQueries({
     queries: members.map((m) => ({
       queryKey: apiQueryKey('/people/{id}/money-summary', { path: { id: m.id } }),
-      queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        (await api.request('get', '/people/{id}/money-summary', { path: { id: m.id }, signal }))
-          .data,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.request('get', '/people/{id}/money-summary', { path: { id: m.id }, signal }),
     })),
   });
   const money = {
-    data: householdMoney(reads.map((r) => r.data)),
+    data: householdMoney(reads.map((r) => r.data?.data)),
     error: (reads.find((r) => r.error)?.error ?? null) as ApiError | null,
   };
   const credits = useApiQuery({

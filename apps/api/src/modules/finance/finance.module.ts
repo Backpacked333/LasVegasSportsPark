@@ -25,7 +25,7 @@ import {
 } from '../../kernel';
 import { CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
-import { CompetitionModule, FINANCIAL_CONDITIONS_IMPL } from '../competition';
+import { CompetitionEvents, CompetitionModule, FINANCIAL_CONDITIONS_IMPL } from '../competition';
 import { EnrollmentModule, FINANCE_POLICY_IMPL } from '../enrollment';
 // IF-39: entry declares the port finance provides; its declaration file is imported directly
 // because entry's module imports finance (an import of entry's index would be a cycle).
@@ -66,6 +66,7 @@ import {
   InstallmentFailed,
   InstallmentNotice,
   InstallmentNoticeDue,
+  ObligationCanceled,
   ObligationCreated,
   PaymentFailed,
   PaymentReminderRequested,
@@ -108,6 +109,7 @@ import { FinanceCustomerScope } from './services/customer-scope';
 import { PersonMergeMoneyFollowUp } from './services/person-merge-follow-up';
 import { FinanceDeskService } from './services/finance-desk.service';
 import { DeskMoneyNotices } from './services/desk-money-notices.service';
+import { WithdrawnTeamMoney } from './services/withdrawn-team-money.service';
 import { FinanceNotices } from './services/finance-notices.service';
 import { FinancialStandingService } from './services/financial-standing.service';
 import { MoneyReadsService } from './services/money-reads.service';
@@ -248,6 +250,7 @@ const providers: Provider[] = [
   // FIN-05: finance-owned customer notices (IF-22).
   FinanceNotices,
   DeskMoneyNotices,
+  WithdrawnTeamMoney,
   // Park UI redesign: payment reminders, person money summary, basket prices.
   FinanceDeskService,
   // FIN-06: point of sale (capability point_of_sale, DEC-016, DEC-079).
@@ -347,6 +350,7 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     private readonly recoveryChecks: RecoveryChecks,
     private readonly notices: FinanceNotices,
     private readonly deskMoneyNotices: DeskMoneyNotices,
+    private readonly withdrawnTeamMoney: WithdrawnTeamMoney,
     private readonly posSales: PosSaleFinalizer,
     private readonly accounting: AccountingExportService,
     private readonly periodicJobs: PeriodicJobRegistry,
@@ -479,6 +483,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
         runWithTransaction(ctx.trx, () => this.deskMoneyNotices.charged(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
+    this.registry.on<EventPayload<typeof ObligationCanceled>>(
+      ObligationCanceled.type,
+      'finance.notify_obligation_canceled',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.chargeCanceled(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
     this.registry.on<EventPayload<typeof ContributionRequestClosed>>(
       ContributionRequestClosed.type,
       'finance.notify_contribution_closed',
@@ -493,6 +504,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       'finance.notify_desk_payment_reversed',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.deskMoneyNotices.deskMoneyTakenBack(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    // SPK-PAY-004, SPK-UX-006: a team left the season; finance decides about what it paid and owes.
+    this.registry.on<EventPayload<typeof CompetitionEvents.teamEntryStatusChanged>>(
+      CompetitionEvents.teamEntryStatusChanged.type,
+      'finance.flag_withdrawn_team_money',
+      (event, ctx) => this.withdrawnTeamMoney.teamLeft(ctx.trx, event),
       { failureOwner: 'finance_operator' },
     );
     // Park UI redesign (SPK-COMMS-002 payment attention): a reminder finance staff requested.

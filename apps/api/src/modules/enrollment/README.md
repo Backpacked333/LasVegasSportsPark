@@ -563,6 +563,11 @@ PostgreSQL) unless marked **proposed** or **pending**.
   capability and applicability decisions, and no participant eligibility is evaluated for it
   (CAPABILITIES-07; **Verified**, `registration-commands.spec.ts` "CAPABILITIES-07 / DEC-016: …";
   the staff Assisted registration screen and the mobile intent chooser follow it).
+  An offering that counts `team_entries` and no seats sells teams: `individual_league` and `youth`
+  are not offered for it and their lines are refused with `intent_offering_mismatch`
+  (`offeringTakesIntent`; **Verified**, same spec "SPK-REG-001 / SPK-PLACE-001"). Neither app adds a
+  `create_team_entry` line, because it creates no team: the customer app opens the new team's form
+  (SCR-C-27) and the staff screen points to the season's "Add a team".
 - The finance checkout operation is recorded as `last_operation_id` on the basket and its pending
   enrollments (SPK-UX-001).
 

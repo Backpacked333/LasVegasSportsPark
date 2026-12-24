@@ -605,6 +605,7 @@ export class CoverageService implements AssignmentCheckPort, AssignmentCoverageP
         assignmentId: row.id,
         role: row.role,
         slot: row.slot,
+        targetTitle: row.target_title,
         cause,
         startsAt: start.toISOString(),
         replacementsHref: `/v1/assignments/${row.id}/replacements`,

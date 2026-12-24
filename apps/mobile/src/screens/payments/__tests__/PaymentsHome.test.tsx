@@ -20,6 +20,11 @@ import {
   paymentAttempt,
   receipt,
 } from '../../../features/money/testing/fixtures';
+import {
+  contributionRequest,
+  IDS as TEAM_IDS,
+  myTeamEntry,
+} from '../../../features/teams/testing/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { dueInAll, PaymentsHomeScreen } from '../PaymentsHomeScreen';
 import { obligationTitle } from '../PaymentsScreen';
@@ -176,6 +181,77 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(screen.queryByText(/proposed/i)).toBeNull();
   });
 
+  it('SPK-PAY-004: a captain whose team owes its fee, and a player asked for a share, never read "All paid"', async () => {
+    const teamFee = obligation({
+      id: IDS.enrollment,
+      description: 'Desert Foxes: Winter 2027 team fee',
+      debtor: { kind: 'team_entry', personId: null, teamEntryId: TEAM_IDS.entry },
+      responsiblePayerPersonId: IDS.self,
+      status: 'open',
+      dueAt: '2026-11-05T20:00:00.000Z',
+      totals: { ...obligation().totals, remainingMinor: 60000 },
+      contributions: [
+        {
+          id: IDS.credit,
+          requestedPersonId: IDS.child,
+          amountMinor: 20000,
+          currency: 'USD',
+          status: 'requested',
+          paidAt: null,
+        },
+      ],
+    });
+    const share = contributionRequest({ amountMinor: 1500 });
+    const mine = myTeamEntry();
+    const { wrapper } = createTestApp({
+      routes: routes({
+        'GET /obligations': (req: { query: Record<string, string> }) =>
+          fakeResponse(200, {
+            items: req.query.teamEntryId === mine.teamEntry.id ? [teamFee] : [],
+            nextCursor: null,
+          }),
+        'GET /me/team-entries': ok([
+          {
+            ...mine,
+            members: [{ personId: IDS.self, roles: ['captain'], rosterStatus: null }],
+          },
+        ]),
+        'GET /me/contribution-requests': ok({ items: [share], nextCursor: null }),
+      }),
+    });
+    render(<PaymentsHomeScreen />, { wrapper });
+    const due = await screen.findByTestId('payments-team-dues');
+    expect(within(due).getByText('Desert Foxes: Winter 2027 team fee')).toBeOnTheScreen();
+    expect(within(due).getByText('$400.00 to pay · due Thu, Nov 5')).toBeOnTheScreen();
+    expect(within(due).getByText('$15.00 to pay')).toBeOnTheScreen();
+    expect(screen.queryByTestId('payments-all-paid')).toBeNull();
+    fireEvent.press(within(due).getByText('Desert Foxes: Winter 2027 team fee'));
+    expect(mockPush).toHaveBeenCalledWith(`/payments/${teamFee.id}`);
+  });
+
+  it('SPK-PAY-012: money taken at the front desk is in the history, with a check the bank returned', async () => {
+    const atDesk = { sourceKind: 'cash_tender', paymentAttemptId: null, cashTenderId: IDS.credit };
+    const { wrapper } = createTestApp({
+      routes: routes({
+        'GET /me/payments': ok({ items: [], nextCursor: null }),
+        'GET /me/receipts': ok({
+          items: [
+            receipt({ ...atDesk, id: IDS.enrollment, amountMinor: 25000 }),
+            receipt({ ...atDesk, id: IDS.enrollmentB, amountMinor: 60000, reversedMinor: 60000 }),
+          ],
+          nextCursor: null,
+        }),
+      }),
+    });
+    render(<PaymentsHomeScreen />, { wrapper });
+    const history = await screen.findByTestId('payments-history');
+    expect(within(history).getAllByText(/At the front desk/)).toHaveLength(2);
+    expect(within(history).getByText('$250.00')).toBeOnTheScreen();
+    expect(within(history).getByText('$600.00')).toBeOnTheScreen();
+    expect(within(history).getByText(/No longer counts$/)).toBeOnTheScreen();
+    expect(screen.queryByText('No payments yet')).toBeNull();
+  });
+
   it('SPK-PAY-018 (Proposed): with instalment plans on, Manage plan opens the plans; saved cards has its row', async () => {
     const app = createTestApp({
       routes: routes({
@@ -262,7 +338,7 @@ describe('handoff M 4a Payments & receipts', () => {
       orderId: camp.id,
       obligationId: IDS.obligation,
     });
-    // A wrong entry the desk took back never counted.
+    // A wrong entry the desk took back says so.
     const mistake = receipt({
       ...cash,
       id: IDS.makeup,
@@ -279,8 +355,9 @@ describe('handoff M 4a Payments & receipts', () => {
     render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
     const history = await screen.findByTestId('payments-history');
     expect(screen.queryByText('No payments yet')).toBeNull();
-    expect(within(history).getAllByRole('button')).toHaveLength(2);
+    expect(within(history).getAllByRole('button')).toHaveLength(3);
     expect(within(history).getAllByText(/At the front desk$/)).toHaveLength(2);
+    expect(within(history).getAllByText(/At the front desk · No longer counts$/)).toHaveLength(1);
     expect(within(history).getByText('+$50.00')).toBeOnTheScreen();
     fireEvent.press(
       await within(history).findByRole('button', {

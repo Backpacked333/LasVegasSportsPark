@@ -403,15 +403,15 @@ export function CoachWeekScreen() {
       const request = { path: { id: i.fixtureId! }, query: { teamEntryId: i.teamEntryId } };
       return {
         queryKey: apiQueryKey('/fixtures/{id}/lineup', request),
-        queryFn: async ({ signal }: { signal: AbortSignal }) =>
-          (await api.request('get', '/fixtures/{id}/lineup', { ...request, signal })).data,
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          api.request('get', '/fixtures/{id}/lineup', { ...request, signal }),
         staleTime: 30_000,
       };
     }),
   });
   const sheets = new Map<string, TeamSheet>();
   sheetFor.forEach((i, index) => {
-    const data = sheetReads[index]?.data as TeamSheet | undefined;
+    const data = sheetReads[index]?.data?.data as TeamSheet | undefined;
     if (data) sheets.set(i.fixtureId!, data);
   });
 

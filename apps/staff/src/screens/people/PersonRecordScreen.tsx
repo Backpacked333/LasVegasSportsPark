@@ -42,6 +42,7 @@ import { EmailClaimAgain, GiveClaimCode, WithdrawClaim } from '../../features/pe
 import { emailWords } from '../../features/people/CodeEmail';
 import { CREATE_PERSON_ACTION } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
+import { feeLabel, useOwedFees } from '../package-g/point-of-sale/desk-owed';
 import { displayName, formatMoney, KEPT_NOT_SHOWN } from '../../features/people/people';
 import {
   useGuardianPermissions,
@@ -718,6 +719,7 @@ const MONEY_CATEGORIES = new Set(['payment', 'refund', 'credit', 'obligation', '
 
 const READ_TIMELINE_ACTION = 'support.read_timeline';
 const READ_PERSON_MONEY = 'finance.read_person_money';
+const READ_OBLIGATION = 'finance.read_obligation';
 
 const amounts = (list: readonly { amountMinor: number; currency: string }[], none: string) =>
   list.length === 0 ? none : list.map((a) => formatMoney(a.amountMinor, a.currency)).join(' + ');
@@ -786,10 +788,40 @@ function MoneySummary({ personId, child }: { personId: string; child: boolean })
 }
 
 /**
+ * What this person may pay for now (SPK-PAY-004, SPK-PAY-012): their own fees, the fee of a team
+ * they pay for or captain, and a share asked of them. Each opens the fee, where the desk takes the
+ * money. Nothing is said when the read is not theirs or fails: the balance above stands alone.
+ */
+function OpenFees({ person }: { person: Schema<'Person'> }) {
+  const permissions = usePermissions();
+  const { fees } = useOwedFees(permissions.mayRead(READ_OBLIGATION) ? [person] : null);
+  if (fees.length === 0) return null;
+  return (
+    <ul className="money-list" aria-label="To pay">
+      {fees.map((fee) => (
+        <li key={fee.key}>
+          <span className="money-row">
+            <Link to={`/finance/obligations/${fee.obligation.id}`}>{feeLabel(fee)}</Link>
+            <span className="money-amount">
+              {formatMoney(fee.amountMinor, fee.obligation.totals.currency)}
+            </span>
+          </span>
+          <span className="caption">
+            {fee.share ? 'Share asked by the team' : 'Still to pay'}
+            {fee.onItsWay ? ' · a payment is on its way' : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * Money: the account summary (MoneySummary) and the latest money entries of the person's scoped
  * timeline (the same read the timeline below makes; without it the summary stands alone).
  */
-function MoneyCard({ personId, child }: { personId: string; child: boolean }) {
+function MoneyCard({ person }: { person: Schema<'Person'> }) {
+  const personId = person.id;
   const facilities = useFacilityDirectory();
   const permissions = usePermissions();
   const page = useApiQuery({
@@ -804,7 +836,8 @@ function MoneyCard({ personId, child }: { personId: string; child: boolean }) {
         <h4 id="money-title">Money</h4>
         <Link to="/finance">Finance</Link>
       </div>
-      <MoneySummary personId={personId} child={child} />
+      <MoneySummary personId={personId} child={person.kind === 'child'} />
+      <OpenFees person={person} />
       {permissions.isPermitted(READ_TIMELINE_ACTION) === false ? null : !page.data ? (
         <p className="caption">
           {page.error ? 'Money entries are shown with the timeline.' : 'Loading money entries…'}
@@ -904,7 +937,7 @@ function PersonRecord({ personId }: { personId: string }) {
           <div className="person-grid">
             <HouseholdCard personId={personId} />
             <ActivitiesCard personId={personId} />
-            <MoneyCard personId={personId} child={data.kind === 'child'} />
+            <MoneyCard person={data} />
             <section className="card" aria-label="Details and contacts">
               <PersonFacts person={data} />
             </section>

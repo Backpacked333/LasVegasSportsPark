@@ -36,6 +36,7 @@ import './workspace.css';
 import { GlassCard } from '../../ui/glass/GlassCard';
 import { CoachNow } from './coach/CoachNow';
 import { currentSession } from './coach/tile-model';
+import { placeOf } from './place';
 import { zoneAbbreviation } from '../../ui/time';
 
 type WorkspaceAssignment = Schema<'WorkspaceAssignment'>;
@@ -121,7 +122,7 @@ function AssignmentCard({ item }: { item: WorkspaceAssignment }) {
             item.activity.scheduledEnd,
             activityZone(item),
           )}{' '}
-          · {item.activity.facility?.name ? `${item.activity.facility.name} · ` : ''}
+          · {placeOf(item) ? `${placeOf(item)} · ` : ''}
           {humanize(item.assignment.role)}
         </span>
         {participants ? <span className="caption">{participants}</span> : null}
@@ -240,8 +241,7 @@ function NowBoard({ items }: { items: readonly WorkspaceAssignment[] }) {
           <span className="ws-now-meta">
             {formatClock(next.activity.scheduledStart, zone)}–
             {formatClock(next.activity.scheduledEnd, zone)}
-            {next.activity.facility?.name ? ` · ${next.activity.facility.name}` : ''} ·{' '}
-            {humanize(next.assignment.role)}
+            {placeOf(next) ? ` · ${placeOf(next)}` : ''} · {humanize(next.assignment.role)}
           </span>
           {live ? (
             <span className="ws-now-progress">

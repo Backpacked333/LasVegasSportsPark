@@ -32,7 +32,7 @@ export interface CapacityTotal {
 
 export interface ProgramSummary {
   offerings: ListedOffering[];
-  /** The unit with the most places across the program's offering pools, summed. */
+  /** The unit with the most places across the program's offerings, summed. */
   capacity: CapacityTotal | null;
   /** Further units the program's pools count in (not added into `capacity`). */
   otherUnits: number;
@@ -67,9 +67,10 @@ export function poolsOf(offeringId: string, pools: readonly Pool[]): Pool[] {
 }
 
 /**
- * An offering's pools, or the capacity set on it while nobody has registered yet: the API makes the
- * pools with the first registration, one for the places and one for the staffing ratio, and these
- * are the same numbers (SPK-REG-008, SPK-YOUTH-002). Seats of single sessions are not counted here.
+ * An offering's pools, and for a unit without one the capacity set on the offering, nobody in it
+ * yet: the API makes the pools with the first registration, one for the places and one for the
+ * staffing ratio, and these are the same numbers (SPK-REG-008, SPK-YOUTH-002). Seats of single
+ * sessions are not counted here.
  */
 export function placesOf(
   offering: Pick<ListedOffering, 'id' | 'capacity'> & {
@@ -78,12 +79,11 @@ export function placesOf(
   pools: readonly Pool[],
 ): PoolFacts[] {
   const made = poolsOf(offering.id, pools);
-  if (made.length > 0) return made;
   const none = { committed: 0, held: 0 };
   const units: Schema<'OfferingStaffDetails'>['capacityUnits'] =
     offering.staff?.capacityUnits ?? offering.capacity;
-  return units
-    .filter((u) => u.unit !== 'session_seats')
+  const unused = units
+    .filter((u) => u.unit !== 'session_seats' && !made.some((p) => p.unit === u.unit))
     .flatMap((u): PoolFacts[] => {
       const places: PoolFacts = {
         unit: u.unit,
@@ -107,6 +107,14 @@ export function placesOf(
         },
       ];
     });
+  return [...made, ...unused];
+}
+
+/** Why no meter is shown: places counted per session, or none set yet. */
+export function noPlacesText(offerings: readonly Pick<ListedOffering, 'capacity'>[]): string {
+  return offerings.some((o) => o.capacity.some((c) => c.unit === 'session_seats'))
+    ? 'Places are counted for each session.'
+    : 'The number of places is not set yet.';
 }
 
 /**

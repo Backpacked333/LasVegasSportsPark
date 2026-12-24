@@ -182,6 +182,27 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     });
   });
 
+  it('SPK-PAY-011: a day that gave back more than it took is counted with a minus sign', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'POST /settlement-reconciliations': ok(reconciliationReport().settlements[0], 201),
+      }),
+    });
+    render(app.at('/finance/reconciliation'));
+    const f = within(await screen.findByRole('form', { name: 'Count the desk' }));
+    await chooseFacility(user, f);
+    await user.type(f.getByLabelText(/^Cash in the drawer/), '-250');
+    await user.type(f.getByLabelText(/^Checks/), '0');
+    await user.type(f.getByLabelText(/^Card terminal total/), '-600.00');
+    await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/settlement-reconciliations')?.body,
+      ).toMatchObject({ counted: { cash: -25000, check: 0, external_terminal: -60000 } }),
+    );
+  });
+
   it('SPK-PAY-011: a count that does not match is counted again, or accepted with a reason', async () => {
     const user = userEvent.setup();
     const first = reconciliationReport().settlements[0]!;

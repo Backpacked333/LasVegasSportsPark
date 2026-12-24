@@ -29306,6 +29306,12 @@
                 "type": "null"
               }
             ]
+          },
+          "playedAgain": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -37644,6 +37650,7 @@
           "no_participation",
           "not_registered_for_session",
           "enrollment_not_confirmed",
+          "may_not_play",
           "missing_acknowledgment",
           "waiver_missing",
           "waiver_lapsed",
@@ -37992,6 +37999,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "place": {
+            "type": "string"
+          },
           "basis": {
             "type": "object",
             "properties": {
@@ -37999,7 +38009,8 @@
                 "type": "string",
                 "enum": [
                   "enrollment",
-                  "session_booking"
+                  "session_booking",
+                  "roster_membership"
                 ]
               },
               "id": {
@@ -47932,6 +47943,34 @@
           "currency",
           "dueAt",
           "description"
+        ],
+        "additionalProperties": false
+      },
+      "CancelObligationRequest": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -62195,6 +62234,12 @@
               "facility": {
                 "$ref": "#/components/schemas/AssignmentFacility"
               },
+              "spaces": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "scheduledStart": {
                 "type": "string",
                 "format": "date-time"
@@ -71200,7 +71245,7 @@
         }
       },
       "get": {
-        "summary": "Discover offerings: published offerings with child-safe fields only; with view=staff, holders of catalog.manage_offerings get every state with staff details in their facilities (SPK-CAT-001, SPK-SCHED-008)",
+        "summary": "Discover offerings: published offerings with child-safe fields only; with view=staff, holders of catalog.manage_offerings or catalog.manage_price_rules get every state with staff details in their facilities (SPK-CAT-001, SPK-SCHED-008)",
         "tags": [
           "Catalog"
         ],
@@ -119865,6 +119910,120 @@
           },
           "426": {
             "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/obligations/{id}/cancel": {
+      "post": {
+        "summary": "Stop asking for a fee that staff recorded: what is still open is canceled, what was paid stays paid (SPK-PAY-004, SPK-PAY-010)",
+        "tags": [
+          "Finance"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelObligationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Command outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Obligation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (client-submitted prices and card data are rejected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied or participant authority required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible (protected records never reveal existence)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Integration unavailable",
             "content": {
               "application/json": {
                 "schema": {

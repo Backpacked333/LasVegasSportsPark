@@ -61,6 +61,7 @@ import {
 } from '../../features/today/entries';
 import { fixtureTitle } from '../../features/today/fixture-model';
 import { upcomingScheduleChanges } from '../../features/today/notices';
+import { useSettledNotices } from '../../features/today/resolved-notices';
 import {
   nameOf,
   useApiReads,
@@ -452,6 +453,10 @@ function CalendarContent() {
   const signedIn = useSignedIn();
   const { me, people: household, selfId } = useHousehold();
   const inbox = useInbox();
+  // "Postponed, no date yet" goes once the game has its new date, as on Home (SPK-FIX-002).
+  const dated = useSettledNotices(
+    (inbox.data?.items ?? []).filter((item) => item.kind === 'cancellation'),
+  );
   const teams = useMyTeams();
 
   const [picked, setPicked] = useState<string | null>(null);
@@ -606,7 +611,9 @@ function CalendarContent() {
 
   const family = people.length > 1;
   const askedForEveryone = requested === EVERYONE;
-  const changes = upcomingScheduleChanges(inbox.data?.items ?? [], now);
+  const changes = upcomingScheduleChanges(inbox.data?.items ?? [], now).filter(
+    ({ item }) => !dated.has(item.attemptId),
+  );
   // Only activities the API gave no facility zone for are on the device clock: say so then.
   const deviceClock = shown.find((e) => !e.zone.facility);
   const notice = deviceClock ? zoneNotice(deviceClock.zone, deviceClock.start) : null;

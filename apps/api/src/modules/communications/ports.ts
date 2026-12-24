@@ -49,6 +49,11 @@ export interface ChannelSendRequest {
   replyTo: string | null;
   /** An https address that opens the notice's subject; null when no public address is set. */
   link: string | null;
+  /**
+   * The page of the staff site where the person answers or reads the notice, for a notice about
+   * their own work; it then has no `link`. Absent or null for everything else.
+   */
+  staffLink?: string | null;
   /** The same place inside the customer app, for a tapped push notice. */
   appLink: string | null;
   /**

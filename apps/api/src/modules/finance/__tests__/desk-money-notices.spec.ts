@@ -7,7 +7,16 @@ import {
   createTeamEntryFixture,
 } from '../../competition';
 import { createObligationFixture } from '../testing/finance-fixtures';
-import { adult, drain, financeTestApp, post, staff, type Actor } from './support';
+import {
+  adult,
+  balanceOf,
+  drain,
+  financeTestApp,
+  ledgerTotals,
+  post,
+  staff,
+  type Actor,
+} from './support';
 
 /**
  * SPK-PAY-004, SPK-PAY-012, SPK-COMMS-002: a team hears about its fee and its shares, and a payer
@@ -307,6 +316,162 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
       body: expect.stringContaining('The front desk gave back $20.00 of your cash payment for '),
       detailsAfter: { refund: 'made' },
     });
+  });
+
+  const cancel = async (
+    obligationId: string,
+    by: Actor,
+    body: Record<string, unknown> = {},
+  ): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const { revision } = await t.db
+      .selectFrom('obligations')
+      .select('revision')
+      .where('id', '=', obligationId)
+      .executeTakeFirstOrThrow();
+    const res = await post(t, `/v1/obligations/${obligationId}/cancel`, by.header, {
+      reason: 'Entered with the wrong amount',
+      expectedRevision: revision,
+      ...body,
+    });
+    return { status: res.status, body: res.body as Record<string, unknown> };
+  };
+
+  it('SPK-PAY-004, SPK-PAY-010: a fee entered wrong is canceled, nobody is asked for it any more, and the right one can be charged', async () => {
+    const receivable = await balanceOf(t, 'customer_receivable');
+    const { captain, players, obligationId } = await team({ players: 1 });
+    await askShare(obligationId, captain, players[0]!);
+    await noticesOf(captain.personId);
+    expect((await cancel(obligationId, captain)).status).toBe(403);
+    expect((await cancel(obligationId, league, { expectedRevision: 99 })).status).toBe(409);
+    const done = await cancel(obligationId, league);
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(done.body).toMatchObject({
+      status: 'canceled',
+      contributions: [{ status: 'canceled' }],
+    });
+    expect(await balanceOf(t, 'customer_receivable')).toBe(receivable);
+    const captainHeard = await noticesOf(captain.personId);
+    expect(captainHeard.map((n) => n.title)).toEqual(['Team fee to pay', 'A fee was canceled']);
+    expect(captainHeard[1]).toMatchObject({
+      body: '$600.00 for Fall league fee does not have to be paid any more.',
+      detailsAfter: { nothingToPay: true },
+    });
+    expect((await noticesOf(players[0]!.personId)).at(-1)?.title).toBe(
+      'Your share is no longer needed',
+    );
+    // Nothing of it is open: neither canceled twice nor paid.
+    expect((await cancel(obligationId, league)).body).toMatchObject({
+      details: { code: 'OBLIGATION_NOT_OPEN' },
+    });
+    const { debtor_team_entry_id: teamEntryId } = await t.db
+      .selectFrom('obligations')
+      .select('debtor_team_entry_id')
+      .where('id', '=', obligationId)
+      .executeTakeFirstOrThrow();
+    const right = await post(t, '/v1/obligations', league.header, {
+      debtor: { kind: 'team_entry', teamEntryId },
+      mode: 'team_with_contributions',
+      amountMinor: 50_000,
+      currency: 'USD',
+      dueAt: '2026-12-02T05:00:00Z',
+      description: 'Fall league fee',
+      source: { kind: 'team_fee', id: seasonId },
+    });
+    expect(right.status, JSON.stringify(right.body)).toBe(201);
+  });
+
+  it('SPK-PAY-010: canceling a partly paid fee ends only the rest; what was paid stays paid and can be handed back', async () => {
+    const receivable = await balanceOf(t, 'customer_receivable');
+    const deferred = await balanceOf(t, 'deferred_revenue');
+    const { captain, obligationId } = await team();
+    const tenderId = await pay(obligationId, 25_000, { payerPersonId: captain.personId });
+    const done = await cancel(obligationId, finance, { reason: 'The team left' });
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(done.body).toMatchObject({ status: 'canceled', totals: { allocatedMinor: 25_000 } });
+    // Only what was paid is left: nothing is owed, and $250.00 is held for the fee.
+    expect(await balanceOf(t, 'customer_receivable')).toBe(receivable);
+    expect(Math.abs((await balanceOf(t, 'deferred_revenue')) - deferred)).toBe(25_000);
+    const totals = await ledgerTotals(t);
+    expect(totals.debits).toBe(totals.credits);
+    expect((await noticesOf(captain.personId)).at(-1)?.body).toBe(
+      'The remaining $350.00 for Fall league fee does not have to be paid any more. $250.00 was paid before.',
+    );
+    const back = await post(t, `/v1/cash-tenders/${tenderId}/refunds`, finance.header, {
+      amountMinor: 25_000,
+      evidence: { reference: 'Drawer 1' },
+      reason: 'The team left',
+    });
+    expect(back.status, JSON.stringify(back.body)).toBe(201);
+  });
+
+  it('SPK-PAY-004, SPK-UX-006: finance is asked once about the money of a team that was withdrawn, paid or still open; a team without a fee asks nothing', async () => {
+    const asked = async (obligationId: string) => {
+      await drain(t);
+      return t.db
+        .selectFrom('operational_exceptions')
+        .select(['title', 'owner_queue', 'status', 'affected_type'])
+        .where('category', '=', 'finance.withdrawn_team_money')
+        .where('affected_id', '=', obligationId)
+        .execute();
+    };
+    const withdraw = async (teamEntryId: string) => {
+      const { revision } = await t.db
+        .selectFrom('team_entries')
+        .select('revision')
+        .where('id', '=', teamEntryId)
+        .executeTakeFirstOrThrow();
+      const res = await post(t, `/v1/team-entries/${teamEntryId}/withdraw`, league.header, {
+        expectedRevision: revision,
+        reason: 'Two players moved away',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    const entryOf = async (obligationId: string) =>
+      (
+        await t.db
+          .selectFrom('obligations')
+          .select('debtor_team_entry_id')
+          .where('id', '=', obligationId)
+          .executeTakeFirstOrThrow()
+      ).debtor_team_entry_id as string;
+
+    const paid = await team();
+    await pay(paid.obligationId, 60_000, { payerPersonId: paid.captain.personId });
+    expect(await asked(paid.obligationId)).toEqual([]);
+    await withdraw(await entryOf(paid.obligationId));
+    await drain(t);
+    expect(await asked(paid.obligationId)).toEqual([
+      {
+        title: expect.stringMatching(
+          / was withdrawn from .+\. \$600\.00 was paid: decide what is returned$/,
+        ) as string,
+        owner_queue: 'finance_operator',
+        status: 'open',
+        affected_type: 'obligation',
+      },
+    ]);
+
+    const partly = await team();
+    await pay(partly.obligationId, 25_000, { payerPersonId: partly.captain.personId });
+    await withdraw(await entryOf(partly.obligationId));
+    expect((await asked(partly.obligationId)).map((e) => e.title)).toEqual([
+      expect.stringMatching(
+        /\$250\.00 was paid: decide what is returned; \$350\.00 is still asked for: collect or cancel it$/,
+      ),
+    ]);
+
+    const { teamEntryId } = await createTeamEntryFixture(t, {
+      seasonId,
+      captainPersonId: (await adult(t)).personId,
+    });
+    await withdraw(teamEntryId);
+    await drain(t);
+    const all = await t.db
+      .selectFrom('operational_exceptions')
+      .select('id')
+      .where('category', '=', 'finance.withdrawn_team_money')
+      .execute();
+    expect(all).toHaveLength(2);
   });
 });
 

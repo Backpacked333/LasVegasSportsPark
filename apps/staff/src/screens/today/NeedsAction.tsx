@@ -46,6 +46,7 @@ import {
   orderIssues,
   shortName,
   shortTime,
+  startWords,
   type IssueCard,
   type ScheduledEvent,
 } from './today-model';
@@ -144,7 +145,8 @@ function staffingTarget(card: IssueCard, event: ScheduledEvent | undefined): Ref
     slot: typeof d['slot'] === 'number' ? (d['slot'] as number) : undefined,
     assignmentId: typeof d['assignmentId'] === 'string' ? (d['assignmentId'] as string) : null,
     requirementId: typeof d['requirementId'] === 'string' ? (d['requirementId'] as string) : null,
-    title: event?.title ?? item.title,
+    // The day's events are read; a game on another day is named by the item itself.
+    title: event?.title ?? (typeof d['targetTitle'] === 'string' ? d['targetTitle'] : item.title),
   };
 }
 
@@ -156,14 +158,16 @@ function Tags({
   card,
   context,
   escalated,
+  now,
 }: {
   card: IssueCard;
   context: IssueContext;
   escalated: boolean;
+  now: Date;
 }) {
   const event = card.eventId ? context.events.get(card.eventId) : undefined;
   const space = spaceOf(event, context.spaceNames);
-  const time = card.startAt ? shortTime(card.startAt, context.timeZone) : null;
+  const time = card.startAt ? startWords(card.startAt, now, context.timeZone) : null;
   let first: { tone: HandoffTone; label: string };
   if (escalated) first = { tone: 'error', label: 'No answer' };
   else if (card.kind === 'money') first = { tone: 'info', label: 'Money' };
@@ -440,7 +444,7 @@ function StaffingIssue({
         )
       }
     >
-      <Tags card={card} context={context} escalated={escalated} />
+      <Tags card={card} context={context} escalated={escalated} now={now} />
       <StaffingCard
         card={card}
         context={context}
@@ -683,7 +687,7 @@ export function NeedsAction({
                     />
                   }
                 >
-                  <Tags card={card} context={context} escalated={false} />
+                  <Tags card={card} context={context} escalated={false} now={now} />
                   <GenericBody card={card} context={context} />
                 </IssueShell>
               );
@@ -705,7 +709,7 @@ export function NeedsAction({
             {limited
               .map(
                 (s) =>
-                  `${s.source.replaceAll('_', ' ')} (${s.facilityId ? facilityLabel(s.facilityId, context.facilityNames) : 'all facilities'}: ${s.status === 'unavailable' ? 'unavailable right now' : 'not available to you'})`,
+                  `${sourceName(s.source)} (${s.facilityId ? facilityLabel(s.facilityId, context.facilityNames) : 'all facilities'}: ${s.status === 'unavailable' ? 'unavailable right now' : 'not available to you'})`,
               )
               .join('; ')}
             .
@@ -714,6 +718,19 @@ export function NeedsAction({
       ) : null}
     </section>
   );
+}
+
+/** What each part of the queue is, in words: the API names it by its module. */
+const SOURCE_NAME: Record<string, string> = {
+  'kernel.operational_exceptions': 'reported problems',
+  'workforce.coverage': 'shift coverage',
+  'scheduling.events': 'the schedule',
+  'competition.readiness': 'game readiness',
+  'facilities.restrictions': 'field and equipment restrictions',
+};
+
+function sourceName(source: string): string {
+  return SOURCE_NAME[source] ?? source.replaceAll(/[._]/g, ' ');
 }
 
 /** The name of whoever declined (`GET /v1/people/{id}` through the minimal name read). */

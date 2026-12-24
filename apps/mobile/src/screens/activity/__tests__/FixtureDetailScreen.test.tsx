@@ -265,6 +265,29 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(screen.queryByRole('button', { name: 'Dispute this result' })).toBeNull();
   });
 
+  it('SPK-RESULT-005: a game that is played again says which result counts, and is not disputed any more', async () => {
+    const replay = (status: string, scheduledStart: string | null) => ({
+      'GET /fixtures/{id}/results': ok([result()]),
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          replayedBy: { id: '0192f1a0-0000-7000-8000-0000000000fa', status, scheduledStart },
+        }),
+      ),
+    });
+    renderFixture(replay('unscheduled', null));
+    expect(
+      await screen.findByText(
+        'This game is played again, the date is not set yet. This result counts until then.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Dispute this result' })).toBeNull();
+    screen.unmount();
+    renderFixture(replay('played', '2026-11-10T03:00:00.000Z'));
+    expect(
+      await screen.findByText(/^This game was played again on .+\. Only the later game counts\.$/),
+    ).toBeOnTheScreen();
+  });
+
   it('SPK-CAP-003: records an RSVP with an idempotency key; a different answer is a new intent', async () => {
     let state: string | null = null;
     let revision = 0;

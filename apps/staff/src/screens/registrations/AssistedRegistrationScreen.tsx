@@ -387,7 +387,14 @@ function AddLine({ basket }: { basket: Basket }) {
       switchedOff.set(value, capability);
     }
   }
-  const intentChoices = (available ?? (Object.keys(REGISTRATION_INTENT) as Intent[]))
+  // A new team is entered in its season ("Add a team"): a line would take money for a team that
+  // is never created (SPK-COMP-001), so it is never offered here.
+  const takesTeams = available?.includes('create_team_entry') === true;
+  const addable = available?.filter((value) => value !== 'create_team_entry');
+  const intentChoices = (
+    addable ??
+    (Object.keys(REGISTRATION_INTENT) as Intent[]).filter((value) => value !== 'create_team_entry')
+  )
     .filter((value) => !switchedOff.has(value))
     .map((value) => ({ value, label: REGISTRATION_INTENT[value] }));
   // What this offering takes but cannot be added now: the API's list, and any intent it still
@@ -515,11 +522,16 @@ function AddLine({ basket }: { basket: Basket }) {
             checks the intent when the line is added.
           </p>
         ) : null}
-        {available ? (
+        {addable ? (
           <p className="caption">
-            {available.length > 0
-              ? `This offering accepts: ${available.map((i) => REGISTRATION_INTENT[i]).join(', ')}.`
+            {addable.length > 0
+              ? `This offering accepts: ${addable.map((i) => REGISTRATION_INTENT[i]).join(', ')}.`
               : 'This offering takes no intent that can be added now.'}
+          </p>
+        ) : null}
+        {takesTeams ? (
+          <p className="caption">
+            A new team is not added here. Open Leagues, the season, then &ldquo;Add a team&rdquo;.
           </p>
         ) : null}
         {offeredOff.length > 0 ? (

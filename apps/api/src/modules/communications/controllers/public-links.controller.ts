@@ -35,7 +35,9 @@ export class PublicLinksController {
     }
     page(response, 200, 'Continue in the app', [
       appButton(MessageLinks.inApp(target)),
-      'If nothing happens, the Sportspark app is not installed on this phone. Install it, sign in, and you will find this message in your inbox.',
+      target.to === 'invitations'
+        ? 'If nothing happens, the Sportspark app is not installed on this phone. Install it, then sign in or create an account with the email address the invitation was sent to: it is waiting there.'
+        : 'If nothing happens, the Sportspark app is not installed on this phone. Install it, sign in, and you will find this message in your inbox.',
     ]);
   }
 
