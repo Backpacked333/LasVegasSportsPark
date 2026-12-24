@@ -181,6 +181,38 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(screen.queryByText(/proposed/i)).toBeNull();
   });
 
+  it('SPK-PAY-008, SPK-PAY-011: "Paid this year" is what was paid less what was given back, and says so', async () => {
+    const summary = (paidMinor: number, refundedMinor: number) =>
+      routes({
+        'GET /people/{id}/money-summary': ok({
+          personId: IDS.self,
+          accountBalance: [],
+          openObligations: 0,
+          pastDueObligations: 0,
+          creditsAvailable: [],
+          creditsPendingApproval: [],
+          paidThisYear: paidMinor > 0 ? [{ amountMinor: paidMinor, currency: 'USD' }] : [],
+          refundedThisYear: [{ amountMinor: refundedMinor, currency: 'USD' }],
+          paidSince: '2026-01-01T00:00:00.000Z',
+          yearTimeZone: 'America/Los_Angeles',
+          asOf: '2026-10-24T12:00:00.000Z',
+        }),
+      }) as never;
+    const { wrapper } = createTestApp({ routes: summary(128400, 60050) });
+    const { unmount } = render(<PaymentsHomeScreen />, { wrapper });
+    const tile = await screen.findByTestId('payments-paid-year');
+    expect(await within(tile).findByText('$683.50')).toBeOnTheScreen();
+    expect(within(tile).getByText('$600.50 given back is taken off')).toBeOnTheScreen();
+    unmount();
+    // A payment of last year given back this year: never less than nothing.
+    render(<PaymentsHomeScreen />, {
+      wrapper: createTestApp({ routes: summary(0, 5000) }).wrapper,
+    });
+    const other = await screen.findByTestId('payments-paid-year');
+    expect(await within(other).findByText('$50 given back is taken off')).toBeOnTheScreen();
+    expect(within(other).getByText('$0')).toBeOnTheScreen();
+  });
+
   it('SPK-PAY-004: a captain whose team owes its fee, and a player asked for a share, never read "All paid"', async () => {
     const teamFee = obligation({
       id: IDS.enrollment,

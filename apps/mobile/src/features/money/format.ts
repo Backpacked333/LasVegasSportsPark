@@ -128,3 +128,24 @@ export const GENERIC_ORDER_DESCRIPTION = 'Registration order';
 export function feeName(description: string): string {
   return description.trim() === GENERIC_ORDER_DESCRIPTION ? 'Order' : description;
 }
+
+/**
+ * The "Paid this year" tile: what was paid less what was given back in the same time (the API keeps
+ * the two apart, SPK-PAY-011), with a line that says so. More given back than paid, for a payment
+ * of the year before, reads as nothing paid.
+ */
+export function paidThisYearWords(
+  summary: Pick<Schema<'PersonMoneySummary'>, 'paidThisYear' | 'refundedThisYear'> | undefined,
+): { value: string; note: string | null } {
+  const paid = summary?.paidThisYear[0] ?? summary?.refundedThisYear[0];
+  if (!summary || !paid) return { value: '$0', note: null };
+  const { currency } = paid;
+  const of = (amounts: readonly Schema<'CurrencyAmount'>[]) =>
+    amounts.find((a) => a.currency === currency)?.amountMinor ?? 0;
+  const words = (minor: number) => formatMoney(minor, currency).replace(/\.00$/u, '');
+  const returned = of(summary.refundedThisYear);
+  return {
+    value: words(Math.max(0, of(summary.paidThisYear) - returned)),
+    note: returned > 0 ? `${words(returned)} given back is taken off` : null,
+  };
+}
