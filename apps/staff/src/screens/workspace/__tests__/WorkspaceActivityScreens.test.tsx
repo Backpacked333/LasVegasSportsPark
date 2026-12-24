@@ -301,6 +301,33 @@ describe('SCR-W-05 MatchReportScreen', () => {
     expect(within(form).getByRole('radio', { name: 'Completed' })).not.toBeChecked();
   });
 
+  it('SPK-UX-008, §4.15: a report being written is forgotten when the official signs out', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])], {
+        'GET /fixtures/{id}/results': { status: 200, body: [] },
+      }),
+    });
+    render(app.at(`${BASE}/report`));
+    const form = await screen.findByRole('form', { name: 'Match report' });
+    await user.click(within(form).getByRole('radio', { name: 'Completed' }));
+    await user.click(within(form).getByRole('button', { name: 'Add an incident' }));
+    await user.type(within(form).getByLabelText('Incident 1 summary'), 'Dissent at half time');
+    const held = () =>
+      JSON.stringify(
+        app.queryClient
+          .getQueryCache()
+          .getAll()
+          .map((query) => query.state.data),
+      );
+    expect(held()).toContain('Dissent');
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('form', { name: 'Match report' })).not.toBeInTheDocument(),
+    );
+    expect(held()).not.toContain('Dissent');
+  });
+
   it('SPK-STAFF-005: submits scores and an incident as a provisional result revision', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
