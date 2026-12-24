@@ -344,8 +344,14 @@ describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools'
       const done = await run('2026-12-24T11:00:00Z');
       expect(done).toMatchObject({ file: waiting[0], recorded: true });
       expect([...stored.keys()].sort()).toEqual(waiting);
-      // The next day is a new copy, and so is one that a person or a release asks for.
-      expect((await run('2026-12-25T10:30:00Z')).file).not.toBe(done.file);
+      // The next day has a copy of its own. Damaged on the disk while it waits, it is not sent.
+      refuse = true;
+      await expect(run('2026-12-25T10:30:00Z')).rejects.toThrow(/answered 503/);
+      const next = readdirSync(directory).filter((n) => /^sportspark-20261225.*\.enc$/.test(n));
+      expect(next).toHaveLength(1);
+      writeFileSync(path.join(directory, next[0] as string), 'damaged');
+      refuse = false;
+      expect((await run('2026-12-25T10:45:00Z')).file).not.toBe(next[0]);
     } finally {
       server.close();
     }

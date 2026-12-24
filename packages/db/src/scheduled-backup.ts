@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -239,7 +240,10 @@ export async function runScheduledBackup(
   }
 }
 
-/** The newest copy in the directory since the last scheduled time that no record names. */
+/**
+ * The newest copy in the directory since the last scheduled time that no record names; null when
+ * there is none or it is not what its manifest says, so that a new one is taken.
+ */
 async function unrecordedCopy(
   db: Kysely<Database>,
   settings: BackupSettings,
@@ -257,8 +261,14 @@ async function unrecordedCopy(
   if (recorded) return null;
   const file = path.join(settings.directory, newest.name);
   const manifestFile = `${file}.manifest.json`;
-  const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as BackupArchive['manifest'];
-  return { file, manifestFile, manifest };
+  try {
+    const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as BackupArchive['manifest'];
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+    return hash.digest('hex') === manifest.archive.sha256 ? { file, manifestFile, manifest } : null;
+  } catch {
+    return null;
+  }
 }
 
 async function uploadBackup(

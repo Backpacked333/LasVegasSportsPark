@@ -8,6 +8,9 @@ coverage/
 !deploy/.env.production.example
 # What a server keeps beside the deployment files (deploy/release.sh)
 deploy/*.env
+deploy/current.yml
+deploy/previous.yml
+deploy/next.yml
 deploy/releases/
 deploy/backups/
 deploy/.release.lock
