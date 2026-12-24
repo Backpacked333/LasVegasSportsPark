@@ -96,6 +96,33 @@ describe('SCR-C-23 RosterScreen', () => {
     });
   });
 
+  it('SPK-CAP-001, SPK-COMP-005: a captain who is not on the roster adds themselves as a player', async () => {
+    const without = ROSTER.filter((m) => m.personId !== IDS.me);
+    const app = renderRoster({
+      routes: routes({
+        'GET /team-entries/{id}': { status: 200, body: workspace({ roster: without }) },
+        'GET /team-entries/{id}/roster': { status: 200, body: { ...roster, members: without } },
+        'POST /team-entries/{id}/roster': { status: 200, body: roster },
+      }),
+    });
+    const own = await screen.findByTestId('own-place');
+    await act(async () => {
+      fireEvent.press(within(own).getByRole('button', { name: 'Add me as a player' }));
+    });
+    expect(app.bodiesOf('POST', '/team-entries/{id}/roster')).toEqual([
+      {
+        changes: [{ action: 'add', personId: IDS.me, status: 'active' }],
+        expectedRevision: workspace().entry.revision,
+      },
+    ]);
+  });
+
+  it('SPK-CAP-001: a captain already on the roster is not asked to add themselves', async () => {
+    renderRoster();
+    await screen.findByTestId('roster-current');
+    expect(screen.queryByTestId('own-place')).toBeNull();
+  });
+
   it('SPK-REG-011 / SPK-CAP-002: the captain sees who still has to sign the waiver, and nothing when the season asks for none', async () => {
     renderRoster({
       routes: routes({

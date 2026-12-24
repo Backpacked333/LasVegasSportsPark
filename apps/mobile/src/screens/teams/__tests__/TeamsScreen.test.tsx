@@ -192,6 +192,19 @@ describe('SCR-C-21 TeamsScreen', () => {
     expect(app.requestsTo('GET', '/seasons/{id}/standings')).toHaveLength(0);
   });
 
+  it('SPK-COMP-004: an approved team without a division yet reads so, not as a failed read', async () => {
+    const app = renderTeams({
+      'GET /seasons/{id}/standings': {
+        status: 400,
+        body: apiErrorBody('VALIDATION_FAILED', { details: { code: 'DIVISION_REQUIRED' } }),
+      },
+    });
+    expect(
+      await screen.findByLabelText('Standing, Not yet, Once the team has a division'),
+    ).toBeOnTheScreen();
+    await app.settle();
+  });
+
   describe('the next game’s RSVP quick action (SCR-C-04, SPK-CAP-003, CMP-04)', () => {
     const answered = (state: string, revision: number) => ({
       id: '0192f1a0-0000-7000-8000-00000000fa01',

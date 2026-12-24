@@ -4,7 +4,7 @@
  * StatusBadge, never colour alone (SPK-UX-009).
  */
 import { ANSWER_WORDS } from '../home/answers';
-import type { Schema } from '@sportspark/api-client';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import type { StatusBadgeProps } from '../../ui/StatusBadge';
 import { formatDay, formatInstant } from './format';
 
@@ -26,6 +26,11 @@ export type RsvpState = Exclude<Schema<'AvailabilityState'>, null>;
  */
 export function hasTable(entry: Pick<Schema<'TeamEntry'>, 'status' | 'divisionId'>): boolean {
   return entry.divisionId !== null || entry.status === 'approved';
+}
+
+/** The API's "name a division": the season has divisions and an approved team has none yet. */
+export function needsDivision(error: ApiError | null): boolean {
+  return (error?.details as { code?: unknown } | null | undefined)?.code === 'DIVISION_REQUIRED';
 }
 
 /**

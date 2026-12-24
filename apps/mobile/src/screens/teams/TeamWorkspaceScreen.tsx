@@ -57,6 +57,7 @@ import {
   fixtureStatus,
   hasTable,
   isCurrentPlayer,
+  needsDivision,
   rosterMemberStatus,
   rsvpStatus,
   teamEntryStatus,
@@ -138,6 +139,8 @@ function StandingTile({ workspace }: { workspace: Workspace }) {
   let sublabel: string;
   if (!hasTable(workspace.entry)) {
     [value, sublabel] = ['Not yet', 'Once the league approves the team.'];
+  } else if (needsDivision(standings.error)) {
+    [value, sublabel] = ['Not yet', 'Once the league places the team in a division.'];
   } else if (data === undefined) {
     [value, sublabel] = standings.error
       ? ['Not shown', 'The standing could not be loaded.']

@@ -32,7 +32,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { formatDay, formatInstant, ordinal, plural } from '../../features/teams/format';
 import type { Workspace } from '../../features/teams/queries';
 import { idParam, teamRoutes } from '../../features/teams/routes';
-import { fixtureStatus, hasTable } from '../../features/teams/status';
+import { fixtureStatus, hasTable, needsDivision } from '../../features/teams/status';
 import { TeamFrame } from '../../features/teams/TeamFrame';
 import { AppHeader } from '../../ui/AppHeader';
 import { Section } from '../../ui/Section';
@@ -302,8 +302,8 @@ function Bracket({ workspace, names }: { workspace: Workspace; names: Map<string
 function StandingsContent({ workspace }: { workspace: Workspace }) {
   const styles = useStyles();
   const entryId = workspace.entry.id;
-  const placed = hasTable(workspace.entry);
   const standings = useStandings(workspace);
+  const placed = hasTable(workspace.entry) && !needsDivision(standings.error);
   const names = new Map<string, string>([[entryId, workspace.team.name]]);
   for (const game of workspace.upcomingFixtures) {
     if (game.opponent) names.set(game.opponent.entryId, game.opponent.teamName);
@@ -323,7 +323,7 @@ function StandingsContent({ workspace }: { workspace: Workspace }) {
           <StateView
             variant="empty"
             title="No table yet"
-            description="The table shows here once the league approves the team."
+            description="The table shows here once the league has approved the team and placed it in a division."
           />
         ) : (
           <QueryBoundary

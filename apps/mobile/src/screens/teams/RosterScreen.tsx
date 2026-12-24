@@ -14,6 +14,9 @@
  * - Roster membership with effective dates, including history and pending rows
  *   (`GET /v1/team-entries/{id}/roster?includeHistory=true`, SPK-COMP-005), with eligibility as
  *   reason codes only (SPK-CAP-002).
+ * - Take a place as a player: a captain leads the team without being on its roster, so one who also
+ *   plays adds themselves here (`POST /v1/team-entries/{id}/roster` with their own person id; the
+ *   API checks their eligibility and the roster limit like anyone's).
  * - Hand over the captain or co-captain role to an active roster member
  *   (`POST /v1/team-entries/{id}/roles/handover`, CMP-13; features/teams/RoleHandover.tsx).
  *
@@ -473,6 +476,60 @@ export function RosterList({ members, now }: { members: RosterMember[]; now: Dat
   );
 }
 
+/** For a captain who also plays: the captain role alone is no place on the roster (SPK-CAP-001). */
+function OwnPlace({
+  workspace,
+  personId,
+  onReload,
+}: {
+  workspace: Workspace;
+  personId: string;
+  onReload: () => void;
+}) {
+  const { reachable } = useConnectivity();
+  const offline = reachable === false;
+  const add = useApiCommand('post', '/team-entries/{id}/roster', {
+    invalidate: [WORKSPACE_KEY, ROSTER_KEY],
+  });
+  const submit = () =>
+    void add
+      .submit({
+        path: { id: workspace.entry.id },
+        body: {
+          changes: [{ action: 'add', personId, status: 'active' }],
+          expectedRevision: workspace.entry.revision,
+        },
+      })
+      .catch(() => undefined);
+  return (
+    <View style={styles.item} testID="own-place">
+      <Text variant="body">
+        You are the captain, but not on the roster. If you also play, add yourself.
+      </Text>
+      {offline ? <OfflineNotice what="Changing the roster" /> : null}
+      <Button
+        label="Add me as a player"
+        variant="secondary"
+        onPress={submit}
+        disabled={offline}
+        busy={add.isProcessing}
+      />
+      {add.error ? (
+        <CommandError
+          wording="team"
+          error={add.error}
+          onRetry={submit}
+          onReload={() => {
+            add.reset();
+            onReload();
+          }}
+          unavailableText="Changing this roster is not available to you."
+        />
+      ) : null}
+    </View>
+  );
+}
+
 function RosterContent({
   workspace,
   viewer,
@@ -548,6 +605,12 @@ function RosterContent({
           tone={r.rosterComplete ? 'success' : 'warning'}
           label={`${r.rosterComplete ? 'Roster complete' : 'Roster not complete'}: ${r.rosterCount} on the roster (minimum ${r.rosterMin}, maximum ${r.rosterMax})`}
         />
+        {viewer.actingAsCaptain &&
+        viewer.personId !== null &&
+        !viewer.onRoster &&
+        viewer.can(TEAM_ACTIONS.manageRoster) ? (
+          <OwnPlace workspace={workspace} personId={viewer.personId} onReload={refetch} />
+        ) : null}
         <QueryBoundary
           query={roster}
           label="the roster"

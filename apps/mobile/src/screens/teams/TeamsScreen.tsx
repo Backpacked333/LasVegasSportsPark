@@ -54,7 +54,12 @@ import {
 } from '../../features/teams/queries';
 import { usePullToRefresh } from '../../features/teams/refresh';
 import { teamRoutes } from '../../features/teams/routes';
-import { hasTable, invitationStatus, teamEntryStatus } from '../../features/teams/status';
+import {
+  hasTable,
+  invitationStatus,
+  needsDivision,
+  teamEntryStatus,
+} from '../../features/teams/status';
 import { CommandError } from '../../ui/CommandError';
 import { ownResponse, viewerOnRoster } from '../../features/today/fixture-model';
 import { RsvpInline } from '../../features/today/RsvpInline';
@@ -199,6 +204,9 @@ function useStanding(team: MyTeamEntry): StandingWords {
     enabled: placed,
   });
   if (!placed) return { value: 'Not yet', sublabel: 'Once the team is approved' };
+  if (needsDivision(standings.error)) {
+    return { value: 'Not yet', sublabel: 'Once the team has a division' };
+  }
   const data = standings.data;
   if (data === undefined) {
     return standings.error
