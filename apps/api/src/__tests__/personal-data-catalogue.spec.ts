@@ -236,6 +236,33 @@ describe('§4.14: every text column is searched when a person is deleted, or is 
     expect(rows.length).toBeGreaterThan(100);
   });
 
+  it('no text that a deletion empties is held to a pattern: the word it is replaced with is accepted', async () => {
+    const refused: string[] = [];
+    let checked = 0;
+    for (const map of t.app.get(PersonalDataRegistry).list()) {
+      for (const record of map.records ?? []) {
+        for (const column of record.erase ?? []) {
+          const { rows } = await sql<{ rule: string }>`
+            select pg_get_expr(k.conbin, k.conrelid) as rule
+              from pg_constraint k
+              join pg_attribute a on a.attrelid = k.conrelid and k.conkey = array[a.attnum]
+             where k.conrelid = ${record.table}::regclass and k.contype = 'c'
+               and a.attname = ${column}
+               and format_type(a.atttypid, a.atttypmod) = 'text'`.execute(t.db);
+          for (const { rule } of rows) {
+            checked += 1;
+            const answer = await sql<{ ok: boolean }>`
+              select ${sql.raw(rule)} as ok
+                from (select '[removed]'::text as ${sql.ref(column)}) as r`.execute(t.db);
+            if (!answer.rows[0]?.ok) refused.push(`${record.table}.${column}: ${rule}`);
+          }
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+    expect(checked).toBeGreaterThan(20);
+  });
+
   it('every rule about whose rows they are, and every column of the copy, is valid SQL', async () => {
     const nobody = newId();
     const wrong: string[] = [];
