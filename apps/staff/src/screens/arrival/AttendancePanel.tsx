@@ -38,7 +38,12 @@ import {
   CallFamilyButton,
   useEmergencyContactFlags,
 } from '../../features/operations/FamilyContacts';
-import { CareNotesButton, useCareFlags, type CareKind } from '../../features/operations/CareNotes';
+import {
+  CareFlagsUnread,
+  CareNotesButton,
+  useCareFlags,
+  type CareKind,
+} from '../../features/operations/CareNotes';
 import { useExpectedFallback } from '../../features/operations/expected';
 import { CommandError } from '../../features/operations/feedback';
 import { TextAreaField, fieldErrorsOf } from '../../features/operations/fields';
@@ -260,6 +265,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                 description="This roster is older than the configured maximum roster age. Reconnect to refresh it before recording."
               />
             ) : null}
+            {careFlags.unread ? <CareFlagsUnread onRetry={careFlags.retry} /> : null}
             <ul className="list attendance-list" aria-label="Participants">
               {sorted.map(({ personId, record: rec }) => (
                 <AttendanceRow
@@ -268,7 +274,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                   personId={personId}
                   activity={activity}
                   hasEmergencyContact={contactFlags.get(personId) ?? null}
-                  careKinds={careFlags.get(personId) ?? NO_KINDS}
+                  careKinds={careFlags.kinds.get(personId) ?? NO_KINDS}
                   record={rec}
                   timezone={timezone}
                   online={online}

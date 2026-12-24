@@ -17,6 +17,12 @@ import { waiverActivities } from './arrival-checks';
 import { ReleasesService } from './releases.service';
 import { StaffScope } from './staff-scope';
 
+/**
+ * How long after the activity its coach still reads the notes: what happened that evening may have
+ * to be written down (§4.14: no longer than the work with the children needs).
+ */
+const COACH_READS_FOR_MS = 24 * 60 * 60_000;
+
 type ActivityQuery = Pick<ParticipantCareFlagsQuery, 'activityType' | 'activityId' | 'offeringId'>;
 
 /**
@@ -29,8 +35,10 @@ type ActivityQuery = Pick<ParticipantCareFlagsQuery, 'activityType' | 'activityI
  *   the same catalog rule as the arrival checks, without the person's waiver history), and, one person at a time, the notes' text
  *   (`/attendance/care-notes`, one audit record per person whose notes were shown, through
  *   identity's `readForArrivalIn`).
+ * - A day after the activity ended its coach reads nothing more (`COACH_READS_FOR_MS`).
  * - Desk staff reach the same reads when their role may read care notes at the facility
- *   (`identity.read_care_notes`); anyone else is refused.
+ *   (`identity.read_care_notes`); anyone else is refused. Somebody with two roles, a league manager
+ *   who coaches the group, reads as its coach.
  * - Proposed policy: assigned coaches reading the care notes of their own session's participants
  *   (identity's care-note readers are the desk and managers); see apps/staff/README.md.
  */
@@ -51,7 +59,8 @@ export class ParticipantCareService {
     query: ParticipantCareFlagsQuery,
   ): Promise<ParticipantCareFlags> {
     const organizationId = organizationOf(principal);
-    const activity = await this.authorize(principal, query);
+    const { activity, over } = await this.authorize(principal, query);
+    if (over) return { items: [] };
     return this.uow.run(async ({ trx }) => {
       const taking: string[] = [];
       for (const personId of new Set(query.personIds)) {
@@ -94,7 +103,8 @@ export class ParticipantCareService {
     correlationId: string | null,
   ): Promise<ParticipantCareNotes> {
     const organizationId = organizationOf(principal);
-    const activity = await this.authorize(principal, query);
+    const { activity, over } = await this.authorize(principal, query);
+    if (over) throw errors.protectedNotFound('person');
     return this.uow.run(async ({ trx }) => {
       if (!(await this.releases.takesPart(trx, organizationId, query.personId, activity))) {
         throw errors.protectedNotFound('person');
@@ -119,8 +129,14 @@ export class ParticipantCareService {
     });
   }
 
-  /** The assigned coach or official, or desk staff whose role may read care notes there. */
-  private async authorize(principal: Principal, query: ActivityQuery): Promise<ResolvedActivity> {
+  /**
+   * The assigned coach or official, or desk staff whose role may read care notes there. `over`: the
+   * caller reads as the coach of an activity that ended more than a day ago.
+   */
+  private async authorize(
+    principal: Principal,
+    query: ActivityQuery,
+  ): Promise<{ activity: ResolvedActivity; over: boolean }> {
     const organizationId = organizationOf(principal);
     const ref =
       query.activityType === 'session'
@@ -136,14 +152,21 @@ export class ParticipantCareService {
       EntryActions.readAssignedAttendance,
       activity,
     );
-    if (
-      authority === 'desk' &&
-      !(await this.careNotes.mayReadAtFacility(principal, activity.facilityId))
-    ) {
-      throw errors.accessDenied('Care notes are not shown to your role.', {
-        action: 'identity.read_care_notes',
-      });
+    if (authority === 'desk') {
+      if (await this.careNotes.mayReadAtFacility(principal, activity.facilityId)) {
+        return { activity, over: false };
+      }
+      if (
+        !(await this.scope.actsAsAssigned(principal, EntryActions.readAssignedAttendance, activity))
+      ) {
+        throw errors.accessDenied('Care notes are not shown to your role.', {
+          action: 'identity.read_care_notes',
+        });
+      }
     }
-    return activity;
+    return {
+      activity,
+      over: this.clock.now().getTime() > activity.end.getTime() + COACH_READS_FOR_MS,
+    };
   }
 }

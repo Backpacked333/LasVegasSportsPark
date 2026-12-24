@@ -479,8 +479,9 @@ that day. An enrollment without a day selection behaves exactly as before.
   (identity `CareNotesService.kindsIn`, no text, nothing audited), or miss a waiver the activity
   requires, by its title (`missingForms`, catalog `PolicyPort.waiverFindings`, the rule the arrival
   checks use; SPK-REG-011), and one participant's notes
-  (identity `readForArrivalIn`, one audit record per read). The assigned coach or official, or
-  desk staff whose role may read care notes there. **Proposed policy:** assigned coaches reading
+  (identity `readForArrivalIn`, one audit record per read). The assigned coach or official, until a
+  day after the activity ended (also when another role of theirs reads attendance but no care
+  notes), or desk staff whose role may read care notes there. **Proposed policy:** assigned coaches reading
   their own session's care notes (identity's care-note readers stay the desk and managers).
   `__tests__/participant-care.spec.ts`; the missing forms in `__tests__/arrival-waivers.spec.ts`.
 

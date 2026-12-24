@@ -18,25 +18,12 @@ import { NotificationsService, noticeTitle, type ComposeInput } from '../../comm
 import { TEAM_ENTRY_QUERY_PORT, type TeamEntryQueryPort } from '../../competition';
 import type { EnrollmentEvents } from '../enrollment.events';
 import { BOOKING_INTENTS } from '../enrollment.policy';
-import { enrollmentSystem } from '../enrollment.shared';
+import { enrollmentSystem, spokenDateTime } from '../enrollment.shared';
 import { stableId } from '../package-g/local-dates';
 import { attendeesOfSession } from './session-attendees';
 
 /** `AudienceSchema`'s bound on subject persons; a larger session is told in several notices. */
 const MAX_SUBJECTS = 500;
-
-/** "Tuesday, November 3 at 5:00 PM PST": a moment as people say it, on the facility's clock. */
-export function spokenDateTime(instant: Date, timezone: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(instant);
-}
 
 /**
  * Until when something can be used. Staff choose a last day, which ends at midnight, so that moment

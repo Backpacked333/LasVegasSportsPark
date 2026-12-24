@@ -138,6 +138,8 @@ export interface FormRow {
 function useFormRows(
   basket: Basket | null,
   nameOf: (personId: string) => string,
+  /** The API holds nothing before something is signed. */
+  toSign: boolean,
 ): {
   rows: FormRow[];
   refetch: () => void;
@@ -183,10 +185,23 @@ function useFormRows(
         const key = `${line.participantPersonId}:${required.policyKey}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const waiver = waivers[line.participantPersonId]?.data?.waivers.find(
-          (w) => w.policyKey === required.policyKey,
-        );
-        if (!waiver) continue;
+        const read = waivers[line.participantPersonId];
+        const waiver = read?.data?.waivers.find((w) => w.policyKey === required.policyKey);
+        if (!waiver) {
+          // Only someone who may sign for the child reads its waivers: anyone else is told which
+          // one waits, and on the sheet who can sign it. Once the place is held it is signed.
+          if (toSign && read?.error) {
+            rows.push({
+              key,
+              title: required.currentVersion?.title ?? 'Waiver',
+              done: false,
+              detail: `Needed before paying · for ${nameOf(line.participantPersonId)}`,
+            });
+          }
+          continue;
+        }
+        // Withdrawn wording cannot be signed and the API does not wait for it.
+        if (waiver.reason === 'no_version_in_force') continue;
         const done = waiver.status === 'current';
         rows.push({
           key,
@@ -315,7 +330,7 @@ export function ReviewStep({
   const [signing, setSigning] = useState(false);
   const [sizing, setSizing] = useState<string | null>(null);
   const { basket, quote, status } = prep;
-  const forms = useFormRows(basket, nameOf);
+  const forms = useFormRows(basket, nameOf, status === 'needs_forms');
   const cancellation = useApiRecords(
     '/policy-versions/{id}',
     offering?.cancellationPolicyVersionId ? [offering.cancellationPolicyVersionId] : [],

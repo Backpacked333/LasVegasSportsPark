@@ -330,7 +330,7 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
   });
 
   /** A child whose blocking waiver is still to sign: the API holds nothing before. */
-  function waiverToSign() {
+  function waiverToSign(reason = 'never_accepted', onRead: () => void = () => undefined) {
     const T = inMinutes(0);
     const WAIVER_MISSING = {
       code: 'waiver_missing',
@@ -371,8 +371,9 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
           waivers: [{ policyKey: 'youth-waiver', enforcement: 'block', currentVersion: null }],
         },
       },
-      'GET /people/{id}/waivers': (req: FakeRequest) =>
-        fakeResponse(200, {
+      'GET /people/{id}/waivers': (req: FakeRequest) => {
+        onRead();
+        return fakeResponse(200, {
           personId: req.params.id,
           evaluated: true,
           waivers: [
@@ -380,7 +381,7 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
               policyKey: 'youth-waiver',
               title: 'Youth waiver',
               status: 'missing',
-              reason: 'never_accepted',
+              reason,
               currentVersion: null,
               acceptance: null,
               validUntil: null,
@@ -391,7 +392,8 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
               overrides: [],
             },
           ],
-        }),
+        });
+      },
     };
   }
 
@@ -415,6 +417,73 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(within(forms).getByRole('button', { name: 'Sign Youth waiver' })).toBeEnabled();
     // It is something to sign, not a failure.
     expect(screen.queryByText(/not eligible/i)).toBeNull();
+  });
+
+  it('SPK-REG-011, SPK-UX-003: an adult who may register but not sign for the child is told which waiver waits and who can sign it, never a dead end', async () => {
+    const { routes: r } = routes({
+      ...waiverToSign(),
+      'GET /offerings/{id}/required-waivers': {
+        status: 200,
+        body: {
+          offeringId: IDS.offering,
+          waivers: [
+            {
+              policyKey: 'youth-waiver',
+              enforcement: 'block',
+              currentVersion: {
+                policyVersionId: IDS.ack,
+                version: 1,
+                title: 'Youth waiver',
+                effectiveFrom: inMinutes(-60),
+              },
+            },
+          ],
+        },
+      },
+      // Reading a child's waivers takes `complete_forms`; anyone else gets "not found" (§4.10).
+      'GET /people/{id}/waivers': { status: 404, body: apiErrorBody('NOT_FOUND') },
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    await toReview(app);
+    const forms = await screen.findByTestId('review-forms');
+    expect(within(forms).getByText('Youth waiver')).toBeOnTheScreen();
+    fireEvent.press(within(forms).getByRole('button', { name: 'Sign Youth waiver' }));
+    expect(
+      await screen.findByText(
+        /A guardian with permission to complete forms must accept it, or bring a signed paper/,
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('SPK-REG-011: a waiver this adult may not read is not asked for once the place is held (another parent signed it)', async () => {
+    const { routes: r } = routes({
+      ...waiverToSign(),
+      'GET /people/{id}/waivers': { status: 404, body: apiErrorBody('NOT_FOUND') },
+      ...cartRoutes({ lines: [] }),
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    await toReview(app);
+    await waitFor(() =>
+      expect(screen.getByTestId('review-hold')).toHaveProp(
+        'accessibilityLabel',
+        "Ada's place held for 15:00",
+      ),
+    );
+    expect(screen.queryByTestId('review-forms')).toBeNull();
+    expect(screen.queryByText(/Sign the forms above/)).toBeNull();
+  });
+
+  it('SPK-REG-011: a waiver whose wording was withdrawn cannot be signed, so it does not keep the family from paying', async () => {
+    let read = 0;
+    const { routes: r } = routes({
+      ...waiverToSign('no_version_in_force', () => (read += 1)),
+      ...cartRoutes({ lines: [] }),
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    await toReview(app);
+    await waitFor(() => expect(read).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByTestId('review-pay')).toBeEnabled());
+    expect(screen.queryByTestId('review-forms')).toBeNull();
   });
 
   it('SPK-REG-008, SPK-UX-003: a full activity with a waiver to sign says it is full; it never offers to hold a place', async () => {

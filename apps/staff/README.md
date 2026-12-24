@@ -624,7 +624,8 @@ issue (competition, migration 0472; workforce implements the `sessionCoverage` p
 it):
 
 - Assigned coaches read the operational care notes of their own session's participants (each read
-  audited), from the tiles and from the attendance list. Identity's care-note readers stay the desk
+  audited), from the tiles and from the attendance list, until a day after the activity. When the
+  marks cannot be read, both say so. Identity's care-note readers stay the desk
   and the managers; the family is told that the activity's coaches and officials read them too
   (`visibleToRoles`). Whether coaches should read them is a privacy decision for the operator.
 - The injury report takes a typed note; no voice note is offered (the API stores no attachments).

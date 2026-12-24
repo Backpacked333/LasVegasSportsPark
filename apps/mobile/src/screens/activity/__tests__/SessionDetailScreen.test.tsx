@@ -264,6 +264,26 @@ describe('SCR-C-20 SessionDetailScreen', () => {
     await waitFor(() => expect(screen.queryByTestId('cancel-booking')).toBeNull());
   });
 
+  it.each([
+    ['package', /The credit you used from your class pack may not come back/],
+    ['membership', /It may still count as a session of your membership/],
+  ])(
+    'SPK-COND-001, SPK-COND-002: giving up a session paid with a %s says beforehand that it may not come back',
+    async (entitlementBasis, words) => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /session-bookings/{id}': ok({ ...booking, kind: 'session', entitlementBasis }),
+        }),
+      });
+      render(<SessionDetailScreen sessionId={SESSION_TWO} bookingId={BOOKING} />, {
+        wrapper: app.wrapper,
+      });
+      fireEvent.press(await screen.findByRole('button', { name: 'Cancel this session' }));
+      expect(screen.getByText(words)).toBeOnTheScreen();
+      expect(screen.queryByText(/can be used for another session/)).toBeNull();
+    },
+  );
+
   it('a canceled session says so with the reason; a pending payment reads "Payment processing"', async () => {
     renderSession(
       { sessionId: SESSION, enrollmentId: ENROLLMENT },

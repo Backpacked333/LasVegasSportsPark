@@ -412,6 +412,29 @@ export class EnrollmentModule implements OnModuleInit {
         ),
       { failureOwner: 'program_manager' },
     );
+    // SPK-REG-008, SPK-YOUTH-004: a class that fills after a makeup was booked into one of its days
+    // has one child too many that day, and program staff hear of it.
+    for (const taken of [
+      EnrollmentEvents.enrollmentConfirmed,
+      EnrollmentEvents.enrollmentTransferred,
+    ]) {
+      this.registry.on<{ offeringId: string } | { toOfferingId: string }>(
+        taken.type,
+        'enrollment.count_session_seats',
+        (event, ctx) =>
+          runWithTransaction(ctx.trx, () =>
+            this.bookings.onPlaceTaken(
+              ctx.trx,
+              event.organizationId,
+              'toOfferingId' in event.payload
+                ? event.payload.toOfferingId
+                : event.payload.offeringId,
+              event.correlationId,
+            ),
+          ),
+        { failureOwner: 'program_manager' },
+      );
+    }
     for (const booked of [EnrollmentEvents.sessionBooked, EnrollmentEvents.sessionBookingChanged]) {
       this.registry.on<{ bookingId: string; status: string }>(
         booked.type,
@@ -752,6 +775,7 @@ export class EnrollmentModule implements OnModuleInit {
             event.organizationId,
             event.payload.offeringId,
             event.correlationId,
+            event.payload.capacityChange.before,
           );
         }),
       { failureOwner: 'program_manager' },

@@ -382,6 +382,29 @@ export class SessionBookingsService {
   }
 
   /**
+   * enrollment.enrollment_confirmed, enrollment.enrollment_transferred (SPK-REG-008): the last
+   * place of a class can be taken after a makeup was booked into one of its days. The family that
+   * registers is not refused for that one day, and nobody books that day any more; so whoever
+   * runs the program is told now that one more comes than there are seats. Nothing happens for a class
+   * none of whose sessions has been booked.
+   */
+  async onPlaceTaken(
+    trx: Trx,
+    organizationId: string,
+    offeringId: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    const pools = await this.capacity.poolRowsForOffering(trx, organizationId, offeringId);
+    if (!pools.some((p) => p.scope_type === 'session' && p.status === 'active')) return;
+    await this.extras.reconcileSessionSeats(
+      trx,
+      organizationId,
+      await this.evaluator.snapshot(trx, organizationId, offeringId),
+      correlationId,
+    );
+  }
+
+  /**
    * SPK-YOUTH-004, §4.7 invariant 1: someone registered for the class already comes to this
    * session, so a makeup, a trial or a package credit is never spent on it. The registration's
    * place is taken under the offering's pool locks, which are held here too.

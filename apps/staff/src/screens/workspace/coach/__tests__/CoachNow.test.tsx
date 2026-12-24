@@ -421,6 +421,18 @@ describe('S 2d coach attendance tiles', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  it('SPK-ENTRY-004, SPK-UX-008: when the care flags cannot be read the coach is told, not shown children without an allergy', async () => {
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /attendance/care-flags': { status: 500, body: apiErrorBody('INTERNAL_ERROR') },
+      }),
+    });
+    render(app.at('/workspace'));
+    expect(await tile(/^Ava Kim, Here/)).toBeInTheDocument();
+    expect(await screen.findByText('Care notes could not be read.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
   it('INTERACTIONS 2d row 3: flags show on the tile; the allergy sheet reads the note on tap (audited by the API)', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
