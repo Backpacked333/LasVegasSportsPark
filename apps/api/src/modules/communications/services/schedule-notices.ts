@@ -1,26 +1,51 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  systemPrincipal,
-  type DomainEvent,
-  type EventDetails,
-  type EventPayload,
-  type NotificationKindValue,
-} from '@sportspark/contracts';
+import { systemPrincipal, type DomainEvent, type EventPayload } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
-import type { Trx } from '../../../kernel';
+import { FacilityDirectory, type Trx } from '../../../kernel';
 import type {
   ClosureImpactContribution,
   EventChanged,
+  EventsChangedTogether,
   ImpactedEventRef,
   SchedulePublished,
 } from '../../scheduling';
 import { SESSION_AUDIENCE_PORT, type SessionAudiencePort } from '../ports';
-import { noticeTitle, uniqueStrings } from '../communications.shared';
+import { uniqueStrings } from '../communications.shared';
+import { AudienceResolver } from './audience-resolver';
 import { CalendarEntriesService } from './calendar-entries.service';
 import { NotificationsService } from './notifications.service';
+import {
+  describeTogether,
+  digestItems,
+  digestKey,
+  digestKind,
+  type DigestItem,
+} from './schedule-digest';
+import { describe, describePublication, noticeKindFor } from './schedule-text';
 
 type EventChangedPayload = EventPayload<typeof EventChanged>;
+type GroupPayload = EventPayload<typeof EventsChangedTogether>;
 type SchedulePublishedPayload = EventPayload<typeof SchedulePublished>;
+
+/** `AudienceSchema`'s own bounds; a wider group is told in several messages, never cut short. */
+const MAX_PERSONS = 500;
+const MAX_TEAMS = 100;
+
+/** Somebody the events are for: a person or a team, and which of the group's events. */
+interface Party {
+  type: 'person' | 'team';
+  id: string;
+  /** Known only from an enrollment or booking: the notice is protected (§4.7 invariant 10). */
+  enrolled: boolean;
+  events: Set<string>;
+}
+
+/** The people one message goes to: they are told of exactly the same events. */
+interface DigestMessage {
+  eventIds: string[];
+  recipientPersonIds: string[];
+  parties: Party[];
+}
 
 /**
  * Outbox consumers for scheduling facts (SPK-COMMS-002 "schedule publication or change",
@@ -35,6 +60,8 @@ export class ScheduleNotices {
   constructor(
     private readonly notifications: NotificationsService,
     private readonly entries: CalendarEntriesService,
+    private readonly resolver: AudienceResolver,
+    private readonly facilities: FacilityDirectory,
     @Inject(SESSION_AUDIENCE_PORT) private readonly sessionAudience: SessionAudiencePort,
   ) {}
 
@@ -44,6 +71,8 @@ export class ScheduleNotices {
     // follow a cancellation, so it composes nothing.
     if ((await this.entries.applyEventChange(trx, event)) === 'stale') return;
     const payload = event.payload;
+    // One of several changes made together: `onEventsChangedTogether` tells people about them all.
+    if (payload.groupId) return;
     const kind = noticeKindFor(payload);
     if (!kind) return;
     // SPK-AT-009, SPK-COMMS-002: a youth session event commits no person or team; the enrolled
@@ -84,6 +113,145 @@ export class ScheduleNotices {
     );
   }
 
+  /**
+   * SPK-COMMS-002, SPK-COMMS-005: a published schedule or a changed series is one message per
+   * person, not one per event. Everyone is told of exactly the events they, their children or
+   * their teams are in; people with the same events share one notice. Someone with a single event
+   * in the group gets the ordinary notice about it.
+   */
+  async onEventsChangedTogether(trx: Trx, event: DomainEvent<GroupPayload>): Promise<void> {
+    const { organizationId, payload } = event;
+    // A change with a newer one already applied is left out: the newer one's notice has the
+    // current details (SPK-COMMS-005, §4.12).
+    const known = await this.entries.revisionsOf(
+      trx,
+      organizationId,
+      payload.changes.map((c) => c.eventId),
+    );
+    const items = digestItems(payload.changes).filter(
+      (item) => item.revision >= (known.get(item.eventId) ?? 0),
+    );
+    if (items.length === 0) return;
+    const parties = await this.partiesOf(trx, organizationId, items);
+    const system = systemPrincipal(organizationId, 'scheduling.notices');
+    for (const [part, message] of (
+      await this.messagesFor(trx, organizationId, parties)
+    ).entries()) {
+      const mine = items.filter((i) => message.eventIds.includes(i.eventId));
+      const [only] = mine;
+      const single = mine.length === 1 && only ? only : null;
+      const text = describeTogether(mine, payload.reason);
+      const ids = (type: Party['type']) =>
+        message.parties.filter((p) => p.type === type).map((p) => p.id);
+      await this.notifications.composeAndQueueIn(
+        trx,
+        system,
+        {
+          kind: digestKind(mine),
+          category: 'operational',
+          facilityId: payload.facilityId,
+          subject: single
+            ? { type: 'event', id: single.eventId }
+            : payload.publicationId
+              ? { type: 'publication', id: payload.publicationId }
+              : { type: 'event_group', id: payload.groupId },
+          audience: { subjectPersonIds: ids('person'), teamEntryIds: ids('team') },
+          title: text.title,
+          body: text.body,
+          ...(single?.before ? { detailsBefore: single.before } : {}),
+          ...(single?.after ? { detailsAfter: single.after } : {}),
+          protected: message.parties.some((p) => p.enrolled),
+          sourceEventId: digestKey(event.id, message.eventIds, part),
+          correlationId: event.correlationId,
+        },
+        {
+          recipientPersonIds: message.recipientPersonIds,
+          ...(single
+            ? {}
+            : {
+                events: mine.map((i) => ({
+                  eventId: i.eventId,
+                  kind: i.kind,
+                  before: i.before,
+                  after: i.after,
+                })),
+              }),
+        },
+      );
+    }
+  }
+
+  /** Every person and team the events are for, each with their events. */
+  private async partiesOf(
+    trx: Trx,
+    organizationId: string,
+    items: readonly DigestItem[],
+  ): Promise<Party[]> {
+    const parties = new Map<string, Party>();
+    const add = (type: Party['type'], id: string, eventId: string, enrolled: boolean): void => {
+      const key = `${type}:${id}`;
+      const party = parties.get(key) ?? { type, id, enrolled, events: new Set<string>() };
+      party.enrolled ||= enrolled;
+      party.events.add(eventId);
+      parties.set(key, party);
+    };
+    for (const item of items) {
+      for (const c of item.commitments) {
+        if (c.partyType !== 'equipment') add(c.partyType, c.partyId, item.eventId, false);
+      }
+      for (const personId of await this.sessionAudience.participantsOfSchedulingEvent(
+        trx,
+        organizationId,
+        item.eventId,
+      )) {
+        add('person', personId, item.eventId, true);
+      }
+    }
+    return [...parties.values()];
+  }
+
+  /** The people behind the parties, from current permissions, grouped by the events they share. */
+  private async messagesFor(
+    trx: Trx,
+    organizationId: string,
+    parties: readonly Party[],
+  ): Promise<DigestMessage[]> {
+    const reachedBy = new Map<string, Party[]>();
+    for (const party of parties) {
+      const recipients = await this.resolver.resolve(
+        organizationId,
+        {
+          subjectPersonIds: party.type === 'person' ? [party.id] : [],
+          teamEntryIds: party.type === 'team' ? [party.id] : [],
+          staffRoles: [],
+          personIds: [],
+          facilityId: null,
+        },
+        trx,
+      );
+      for (const r of recipients) {
+        reachedBy.set(r.personId, [...(reachedBy.get(r.personId) ?? []), party]);
+      }
+    }
+    const messages = new Map<string, DigestMessage[]>();
+    for (const [personId, own] of [...reachedBy].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const eventIds = uniqueStrings(own.flatMap((p) => [...p.events])).sort();
+      const key = eventIds.join(',');
+      const same = messages.get(key) ?? [];
+      messages.set(key, same);
+      let message = same.at(-1);
+      const together = new Set([...(message?.parties ?? []), ...own]);
+      const count = (type: Party['type']) => [...together].filter((p) => p.type === type).length;
+      if (!message || count('person') > MAX_PERSONS || count('team') > MAX_TEAMS) {
+        message = { eventIds, recipientPersonIds: [], parties: [] };
+        same.push(message);
+      }
+      message.recipientPersonIds.push(personId);
+      message.parties = [...new Set([...message.parties, ...own])];
+    }
+    return [...messages.values()].flat();
+  }
+
   /** SPK-SCHED-009 "messages": notices about the affected events that have not been sent yet. */
   async closureImpact(
     db: Db | Trx,
@@ -103,25 +271,47 @@ export class ScheduleNotices {
       .where('status', 'in', ['composed', 'queued'])
       .orderBy('id')
       .execute();
+    // Notices about several events at once name each of them (migration 1016).
+    const together = await db
+      .selectFrom('notification_events as e')
+      .innerJoin('notifications as n', (join) =>
+        join
+          .onRef('n.organization_id', '=', 'e.organization_id')
+          .onRef('n.id', '=', 'e.notification_id'),
+      )
+      .select(['n.id', 'e.event_id', 'e.kind', 'n.status'])
+      .where('e.organization_id', '=', organizationId)
+      .where(
+        'e.event_id',
+        'in',
+        events.map((e) => e.eventId),
+      )
+      .where('n.status', 'in', ['composed', 'queued'])
+      .orderBy('n.id')
+      .orderBy('e.event_id')
+      .execute();
     return {
-      messages: rows.map((r) => ({
-        notificationId: r.id,
-        eventId: r.subject_id as string,
-        kind: r.kind,
-        status: r.status,
-      })),
+      messages: [...rows.map((r) => ({ ...r, event_id: r.subject_id as string })), ...together].map(
+        (r) => ({
+          notificationId: r.id,
+          eventId: r.event_id,
+          kind: r.kind,
+          status: r.status,
+        }),
+      ),
     };
   }
 
-  /** Staff summary of a publication group: what went out and which obligations remain. */
+  /**
+   * Staff summary of a publication (SPK-SCHED-006, SPK-UX-006): what went out and what is still to
+   * do, in words. The obligations' codes and the draft's record id stay on the publication.
+   */
   async onSchedulePublished(trx: Trx, event: DomainEvent<SchedulePublishedPayload>): Promise<void> {
     const payload = event.payload;
-    const obligations =
-      payload.remainingObligations.length === 0
-        ? 'No fixture obligations remain.'
-        : `Remaining obligations: ${payload.remainingObligations
-            .map((o) => `${o.code} (${o.owner}${o.deadline ? `, by ${o.deadline}` : ''})`)
-            .join('; ')}.`;
+    const facility = (
+      await this.facilities.describe(event.organizationId, [payload.facilityId], trx)
+    ).get(payload.facilityId);
+    const text = describePublication(payload, facility?.timezone ?? 'UTC');
     await this.notifications.composeAndQueueIn(
       trx,
       systemPrincipal(event.organizationId, 'scheduling.notices'),
@@ -131,80 +321,12 @@ export class ScheduleNotices {
         facilityId: payload.facilityId,
         subject: { type: 'publication', id: payload.publicationId },
         audience: { staffRoles: ['scheduler', 'league_manager'], facilityId: payload.facilityId },
-        title: `Schedule published: ${payload.eventIds.length} ${payload.eventIds.length === 1 ? 'event' : 'events'}`,
-        body: `${payload.changes.length} change(s) were published from draft ${payload.draftId}. ${obligations}`,
+        title: text.title,
+        body: text.body,
         protected: false,
         sourceEventId: event.id,
         correlationId: event.correlationId,
       },
     );
   }
-}
-
-export function noticeKindFor(payload: EventChangedPayload): NotificationKindValue | null {
-  switch (payload.change) {
-    case 'created':
-    case 'published':
-      return payload.after?.status === 'published' ? 'schedule_published' : null;
-    case 'moved':
-    case 'resized':
-    case 'resource_changed':
-    case 'updated':
-      return payload.after?.status === 'published' ? 'schedule_changed' : null;
-    case 'canceled':
-      return payload.before?.status === 'published' ? 'cancellation' : null;
-  }
-}
-
-export function describe(
-  kind: NotificationKindValue,
-  payload: EventChangedPayload,
-): { title: string; body: string } {
-  const after = payload.after;
-  const before = payload.before;
-  const name = (after ?? before)?.title ?? 'Activity';
-  switch (kind) {
-    case 'schedule_changed':
-      return {
-        title: noticeTitle('Schedule changed: ', name),
-        body: `Was: ${when(before)} at ${where(before)}. Now: ${when(after)} at ${where(after)}.${reasonSuffix(payload.reason)}`,
-      };
-    case 'cancellation':
-      return {
-        title: noticeTitle('Canceled: ', name),
-        body: `${name} on ${when(before)} at ${where(before)} has been canceled.${reasonSuffix(payload.reason)}`,
-      };
-    default:
-      return {
-        title: noticeTitle('Scheduled: ', name),
-        body: `${name} is scheduled for ${when(after)} at ${where(after)}.`,
-      };
-  }
-}
-
-const reasonSuffix = (reason: string | null): string => (reason ? ` Reason: ${reason}` : '');
-
-/** Facility-local wall-clock rendering (SPK-SCHED-008); deterministic for a given zone. */
-export function when(details: EventDetails | null): string {
-  if (!details) return 'an unknown time';
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: details.timezone,
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  const start = formatter.format(new Date(details.scheduledStart));
-  const end = new Intl.DateTimeFormat('en-US', {
-    timeZone: details.timezone,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(details.scheduledEnd));
-  return `${start} to ${end}`;
-}
-
-export function where(details: EventDetails | null): string {
-  if (!details || details.resources.length === 0) return 'an unassigned space';
-  return details.resources.map((r) => r.name).join(', ');
 }

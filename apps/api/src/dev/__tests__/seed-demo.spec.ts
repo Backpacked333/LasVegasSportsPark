@@ -710,11 +710,13 @@ describe('demo dataset (ADR-007)', () => {
       `/v1/waitlist-entries?offeringId=${idIn(first.demo.tourLinks['waitlist'])}`,
     );
     expect(waiting).toHaveLength(1);
-    // Finance has exceptions to work: the unknown payment and the cancellation to settle.
+    // Finance has exceptions to work: the unknown payment and the cancellation to settle. The
+    // league manager has the dispute to decide (SPK-RESULT-005).
     const exceptions = await adminReads<{ items: Array<{ category: string }> }>(
       '/v1/exceptions?status=open&limit=100',
     );
     expect(exceptions.items.map((e) => e.category).sort()).toEqual([
+      'competition.dispute_open',
       'enrollment.cancellation_consequence_pending',
       'finance.unknown_payment_outcome',
     ]);

@@ -39,7 +39,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { SupportDetails } from '../../ui/SupportDetails';
 import { fonts, makeStyles, MIN_TOUCH_SIZE, radius, spacing, type } from '../../ui/theme';
 import { CommandError } from '../../ui/CommandError';
-import { fixtureAcceptsRsvp, rsvpStatus, type RsvpState } from './status';
+import { fixtureAcceptsRsvp, rsvpStatus, suspendedAnswerNote, type RsvpState } from './status';
 import { useTentativeOffered } from './tentative';
 import { a11yState } from '../../ui/a11y-state';
 
@@ -70,6 +70,8 @@ export interface RsvpControlProps {
   responseRevision?: number | null;
   /** Whether the person is on a roster (`rosterStatus`); null or absent when the read did not say. */
   onRoster?: boolean | null;
+  /** A suspension keeps the person out of this game: said next to the answer (SPK-AT-013). */
+  suspended?: boolean;
   /** Called after a stale or closed answer so the screen reloads the fixture. */
   onReload?: () => void;
 }
@@ -180,6 +182,7 @@ export function RsvpControl({
   myResponse,
   responseRevision,
   onRoster,
+  suspended = false,
   onReload,
 }: RsvpControlProps) {
   const styles = useStyles();
@@ -199,6 +202,11 @@ export function RsvpControl({
         Your availability
       </Text>
       <StatusBadge {...current} testID="rsvp-current" />
+      {suspended ? (
+        <Text style={styles.caption} testID="rsvp-suspended">
+          {suspendedAnswerNote(null)}
+        </Text>
+      ) : null}
       {open ? (
         <View
           accessibilityRole="radiogroup"

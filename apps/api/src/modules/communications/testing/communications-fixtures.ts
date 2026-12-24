@@ -21,6 +21,16 @@ import { DeliveryWorker, type DeliverySummary } from '../services/delivery-worke
 import { NotificationsService, type ComposeInput } from '../services/notifications.service';
 
 /**
+ * What a deployment needs before promotional email is sent at all (SPK-COMMS-007): links that work
+ * from a mail app, the secret that signs the unsubscribe link, and the postal address.
+ */
+export const PROMOTIONAL_EMAIL_ENV = {
+  PUBLIC_LINK_BASE_URL: 'https://api.fields.example.test',
+  PUBLIC_LINK_SECRET: 'l'.repeat(40),
+  COMMUNICATIONS_POSTAL_ADDRESS: '1 Field Road, Las Vegas, NV 89101',
+};
+
+/**
  * Fixtures for downstream module tests (enrollment, finance, competition, workforce, reporting).
  * They drive the real pipeline: outbox dispatch → recipient re-check → delivery worker → provider
  * fakes → receipts through the kernel inbox. Nothing here bypasses authorization or the outbox.
@@ -70,6 +80,7 @@ export async function deliverQueued(
     unknown: 0,
     revoked: 0,
     skipped: 0,
+    postponed: 0,
   };
   for (let pass = 0; pass < maxPasses; pass += 1) {
     const summary = await worker.runOnce();

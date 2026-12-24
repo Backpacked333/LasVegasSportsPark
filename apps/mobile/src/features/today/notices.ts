@@ -42,9 +42,16 @@ export function noticeSection(item: InboxItem, now: Date): NoticeSection | null 
       const change = scheduleChangeOf(item);
       const end = change?.after?.scheduledEnd ?? change?.before?.scheduledEnd ?? null;
       if (end && new Date(end).getTime() <= now.getTime()) return null;
+      // One without a date of its own (several games in one message, a registration that ended)
+      // would stay for good: it gives way once it has been opened.
+      if (!end && item.readAt) return null;
       return 'urgent';
     }
-    case 'payment_attention':
+    case 'payment_attention': {
+      // Money that came back asks for nothing; it is read in the inbox.
+      const refund = refundOf(item);
+      return refund === 'made' || refund === 'credited' ? null : 'actions';
+    }
     case 'registration_outcome':
       return 'actions';
     case 'availability_request': {
@@ -66,6 +73,17 @@ export function noticeSection(item: InboxItem, now: Date): NoticeSection | null 
     default:
       return null;
   }
+}
+
+export type RefundOutcome = 'made' | 'credited' | 'failed';
+
+/**
+ * What a `payment_attention` notice says about money going back to the payer (finance writes it in
+ * the notice's details), or null for one that asks for a payment.
+ */
+export function refundOf(item: Partial<Pick<InboxItem, 'detailsAfter'>>): RefundOutcome | null {
+  const refund = isRecord(item.detailsAfter) ? item.detailsAfter.refund : null;
+  return refund === 'made' || refund === 'credited' || refund === 'failed' ? refund : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

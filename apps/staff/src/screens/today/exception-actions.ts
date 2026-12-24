@@ -46,7 +46,7 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
   [/^\/v1\/assignments\/([^/]+)(?:\/replacements)?$/, (id) => `/staff/assignments/${id}`],
   [/^\/v1\/assignments()$/, () => '/staff'],
   [
-    /^\/v1\/notifications\/([^/]+)(?:\/deliveries)?$/,
+    /^\/v1\/notifications\/([^/]+)(?:\/(?:deliveries|not-seen))?$/,
     (id) => `/communications/notifications/${id}`,
   ],
   [/^\/v1\/maintenance-tasks\/([^/]+)$/, (id) => `/facilities/maintenance/tasks/${id}`],
@@ -55,6 +55,7 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
     (id) => `/facilities/restrictions/${id}`,
   ],
   [/^\/v1\/fixtures\/([^/]+)(?:\/readiness)?$/, (id) => `/leagues/fixtures/${id}`],
+  [/^\/v1\/fixtures\/([^/]+)\/disputes$/, (id) => `/leagues/fixtures/${id}/disputes`],
 ];
 
 export function staffScreenFor(action: NextAction): string | null {

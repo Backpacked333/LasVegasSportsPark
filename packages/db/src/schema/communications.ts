@@ -9,7 +9,7 @@ import type {
 } from './core';
 
 /**
- * Communications module tables (migrations 1000-1011, specification §3.18 SPK-COMMS-001..008,
+ * Communications module tables (migrations 1000-1016, specification §3.18 SPK-COMMS-001..008,
  * §4.4 Communications, §4.5 "Messages must represent actual delivery states", §4.7 invariant 10).
  */
 
@@ -137,6 +137,10 @@ export interface DeliveryAttemptsTable {
   error: string | null;
   /** The failed attempt this one retries (migration 1005, SPK-COMMS-004). */
   retry_of_attempt_id: Generated<string | null>;
+  /** How often the provider answered "try again later" for this attempt (migration 1015). */
+  send_tries: Generated<number>;
+  /** SHA-256 of the email address or phone number the attempt was handed to (migration 1015). */
+  address_hash: Generated<string | null>;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -260,6 +264,46 @@ export interface PushDevicesTable {
   updated_at: GeneratedTimestamp;
 }
 
+export type UndeliverableReason = 'bounced' | 'suppressed' | 'complained';
+
+/**
+ * An address nothing more is sent to (migration 1015, SPK-COMMS-004): the provider reported it dead
+ * or its owner reported our mail as spam. By hash only; contact points stay in identity.
+ */
+export interface UndeliverableAddressesTable {
+  id: string;
+  organization_id: string;
+  channel: 'email' | 'sms';
+  address_hash: string;
+  reason: UndeliverableReason;
+  provider: string;
+  delivery_attempt_id: string;
+  reported_at: Timestamp;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+export type PushReceiptStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
+
+/** The push service's later answer about one device of one attempt (migration 1015). */
+export interface PushReceiptsTable {
+  id: string;
+  organization_id: string;
+  delivery_attempt_id: string;
+  push_device_id: string;
+  provider: string;
+  receipt_id: string;
+  status: Generated<PushReceiptStatus>;
+  problem: string | null;
+  sent_at: Timestamp;
+  check_after: Timestamp;
+  settled_at: NullableTimestamp;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
 /** One activity reminder per scheduling event revision (migration 1007, SPK-CAP-001). Append-only. */
 export interface ReminderMarksTable {
   organization_id: string;
@@ -284,8 +328,20 @@ export interface CommunicationMergeFollowUpsTable {
   created_at: GeneratedTimestamp;
 }
 
+/** Migration 1016: what a notice about several events said of each of them (append-only). */
+export interface NotificationEventsTable {
+  organization_id: string;
+  notification_id: string;
+  event_id: string;
+  kind: 'schedule_published' | 'schedule_changed' | 'cancellation';
+  details_before: Json<JsonObject> | null;
+  details_after: Json<JsonObject> | null;
+  created_at: GeneratedTimestamp;
+}
+
 export interface CommunicationsTables {
   notifications: NotificationsTable;
+  notification_events: NotificationEventsTable;
   notification_recipients: NotificationRecipientsTable;
   delivery_attempts: DeliveryAttemptsTable;
   communication_preferences: CommunicationPreferencesTable;
@@ -294,6 +350,8 @@ export interface CommunicationsTables {
   calendar_entries: CalendarEntriesTable;
   calendar_entry_parties: CalendarEntryPartiesTable;
   push_devices: PushDevicesTable;
+  undeliverable_addresses: UndeliverableAddressesTable;
+  push_receipts: PushReceiptsTable;
   reminder_marks: ReminderMarksTable;
   communication_preference_imports: CommunicationPreferenceImportsTable;
   communication_merge_follow_ups: CommunicationMergeFollowUpsTable;

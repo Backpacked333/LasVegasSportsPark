@@ -119,6 +119,23 @@ export class CalendarEntriesService {
     return 'applied';
   }
 
+  /** The newest revision applied per event; an event not projected yet is absent. */
+  async revisionsOf(
+    trx: Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    if (eventIds.length === 0) return new Map();
+    const rows = await trx
+      .selectFrom('calendar_entries')
+      .select(['event_id', 'source_revision'])
+      .where('organization_id', '=', organizationId)
+      .where('event_id', 'in', [...eventIds])
+      .where('source_revision', 'is not', null)
+      .execute();
+    return new Map(rows.map((r) => [r.event_id, r.source_revision as number]));
+  }
+
   /** Published and canceled entries any of the people or teams is committed to, within the window. */
   async entriesFor(
     db: Db | Trx,

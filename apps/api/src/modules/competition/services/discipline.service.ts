@@ -270,6 +270,7 @@ export class DisciplineService implements SuspensionCheckPort {
           previousStatus: row.status,
           matchesServed,
           servedFixtureId: input.fixtureId,
+          ...suspensionTerms(row),
         },
         correlationId: input.correlationId,
         operationId: input.operationId,
@@ -954,6 +955,7 @@ export class DisciplineService implements SuspensionCheckPort {
         subjectPersonId: input.subjectPersonId,
         sessionId: input.sessionId ?? null,
         facilityId: input.facilityId ?? null,
+        occurredAt: input.occurredAt.toISOString(),
       },
       correlationId: input.correlationId,
     });
@@ -1447,6 +1449,7 @@ export class DisciplineService implements SuspensionCheckPort {
           previousStatus: row.status,
           matchesServed: row.matches_served,
           servedFixtureId: null,
+          ...suspensionTerms(row),
         },
         correlationId,
       });
@@ -1500,6 +1503,7 @@ export class DisciplineService implements SuspensionCheckPort {
         previousStatus: row.status,
         matchesServed: row.matches_served,
         servedFixtureId: null,
+        ...suspensionTerms(row),
       },
       correlationId,
     });
@@ -1996,5 +2000,30 @@ function toActiveSuspension(row: SuspensionRow): ActiveSuspension {
     reason: row.basis,
     scope: row.scope === 'all' ? 'organization' : 'competition',
     until: row.effective_to ? new Date(row.effective_to).toISOString() : null,
+    matchesLeft: row.match_count === null ? null : row.match_count - row.matches_served,
+    servesFrom: servesFrom(row),
+  };
+}
+
+/** The kickoff from which `serveFixture` counts a game: after the approval and the first day. */
+function servesFrom(row: SuspensionRow): string | null {
+  const starts = [row.approved_at, row.effective_from].flatMap((at) =>
+    at === null ? [] : [new Date(at).getTime()],
+  );
+  return starts.length > 0 ? new Date(Math.max(...starts)).toISOString() : null;
+}
+
+/** What a suspension covers, for the notice about it (`SuspensionChanged`); never its basis. */
+function suspensionTerms(
+  row: Pick<
+    SuspensionRow,
+    'scope' | 'competition_ids' | 'match_count' | 'effective_from' | 'effective_to'
+  >,
+) {
+  return {
+    matchCount: row.match_count,
+    effectiveFrom: row.effective_from ? new Date(row.effective_from).toISOString() : null,
+    effectiveTo: row.effective_to ? new Date(row.effective_to).toISOString() : null,
+    competitionIds: row.scope === 'all' ? null : row.competition_ids,
   };
 }

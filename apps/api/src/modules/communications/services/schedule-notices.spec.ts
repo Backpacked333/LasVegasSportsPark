@@ -1,7 +1,7 @@
 import { newId, type EventDetails, type EventPayload } from '@sportspark/contracts';
 import { describe, expect, it } from 'vitest';
 import type { EventChanged } from '../../scheduling';
-import { describe as describeNotice, noticeKindFor, when, where } from './schedule-notices';
+import { describe as describeNotice, noticeKindFor, when, where } from './schedule-text';
 
 type Payload = EventPayload<typeof EventChanged>;
 

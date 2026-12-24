@@ -82,6 +82,7 @@ import {
 import { FixtureMachine, type FixtureEvent } from '../competition.state-machines';
 import type { FixtureOutcome, FixturePort, FixtureSummary } from '../ports';
 import { readTarget } from './competitions.service';
+import { EligibilityService } from './eligibility.service';
 import { FixtureObligationsService } from './fixture-obligations.service';
 
 type FixtureRow = Selectable<FixturesTable>;
@@ -124,6 +125,7 @@ export class FixturesService implements FixturePort {
     private readonly facilities: FacilityDirectory,
     private readonly obligations: FixtureObligationsService,
     private readonly capabilities: CapabilityService,
+    private readonly eligibility: EligibilityService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -712,7 +714,13 @@ export class FixturesService implements FixturePort {
         payload: { fixtureId, teamEntryId, personId, state: input.state },
         correlationId,
       });
-      return toAvailabilityResponse(row);
+      // SPK-AT-013: the answer is theirs to give; whoever gives it learns that it does not count.
+      const suspended =
+        fixture.scheduled_start !== null &&
+        (
+          await this.eligibility.suspendedFrom(organizationId, teamEntryId, at, [personId], trx)
+        ).has(personId);
+      return { ...toAvailabilityResponse(row), ...(suspended ? { warning: 'suspended' } : {}) };
     });
   }
 
@@ -1320,6 +1328,7 @@ export class FixturesService implements FixturePort {
     const personId = principal.personId;
     const at = fixture.scheduled_start ? new Date(fixture.scheduled_start) : this.clock.now();
     const rostered = new Map<string, RosterPlayingStatus>();
+    const suspended = new Set<string>();
     const side = async (entryId: string) => {
       const entry = await db
         .selectFrom('team_entries')
@@ -1339,6 +1348,15 @@ export class FixturesService implements FixturePort {
         const status = statusAt(row);
         if (status && !rostered.has(row.person_id)) rostered.set(row.person_id, status);
       }
+      const out = fixture.scheduled_start
+        ? await this.eligibility.suspendedFrom(
+            organizationId,
+            entryId,
+            at,
+            roster.map((row) => row.person_id),
+          )
+        : new Set<string>();
+      for (const id of out) suspended.add(id);
       const { summary, mine } = await this.summaryOf(
         db,
         organizationId,
@@ -1346,6 +1364,7 @@ export class FixturesService implements FixturePort {
         entryId,
         roster.length,
         personId,
+        out,
       );
       return {
         side: { entryId, teamId: entry.team_id, teamName: entry.name, availability: summary },
@@ -1361,7 +1380,9 @@ export class FixturesService implements FixturePort {
       myResponse: home.mine ?? away?.mine ?? null,
       venue: await this.venueOf(db, fixture),
       rosterStatus: personId ? (rostered.get(personId) ?? null) : null,
-      responses: await this.responsesFor(db, principal, fixture, rostered),
+      responses: (await this.responsesFor(db, principal, fixture, rostered)).map((response) =>
+        suspended.has(response.personId) ? { ...response, suspended: true } : response,
+      ),
       playersNeeded: await this.playersNeeded(db, fixture),
     };
   }
@@ -1447,6 +1468,8 @@ export class FixturesService implements FixturePort {
     teamEntryId: string,
     rosterSize: number,
     personId: string | null,
+    /** Players a suspension keeps out of the game: counted as not available, whatever they said. */
+    suspended: ReadonlySet<string>,
   ): Promise<{ summary: AvailabilitySummary; mine: FixtureDetail['myResponse'] }> {
     const responses = await db
       .selectFrom('availability_responses')
@@ -1458,7 +1481,8 @@ export class FixturesService implements FixturePort {
     const summary = emptySummary();
     let mine: FixtureDetail['myResponse'] = null;
     for (const r of responses) {
-      if (r.state === 'available') summary.available += 1;
+      if (suspended.has(r.person_id) && r.state !== 'no_response') summary.unavailable += 1;
+      else if (r.state === 'available') summary.available += 1;
       else if (r.state === 'unavailable') summary.unavailable += 1;
       else if (r.state === 'tentative') summary.tentative += 1;
       if (personId && r.person_id === personId) mine = r.state;

@@ -104,6 +104,19 @@ export const AdminSettingsSchema = z
   .object({
     organization: AdminOrganizationSettingsSchema,
     facilities: z.array(AdminFacilitySettingsSchema),
+    /**
+     * Settings of this deployment that have no value yet (they wait on a decision of the park),
+     * each with what does not work, or works in a careful way, until it is set. Set where the
+     * system is deployed, not here.
+     */
+    unsetSettings: z.array(
+      z.object({
+        /** The environment variable whoever deploys the system sets. */
+        name: z.string(),
+        /** What staff and customers notice meanwhile. */
+        effect: z.string(),
+      }),
+    ),
   })
   .openapi('AdminSettings');
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;

@@ -25,6 +25,7 @@ export {
   PushDevicesService,
   toPushDevice,
   PUSH_REVOKED_ACCOUNT_RELINKED,
+  PUSH_REVOKED_NOT_REGISTERED,
   PUSH_REVOKED_REREGISTERED,
 } from './services/push-devices.service';
 export { DeliveryRetryService } from './services/delivery-retry.service';
@@ -49,7 +50,9 @@ export {
   type DeliverySummary,
 } from './services/delivery-worker';
 export { AudienceResolver, type ResolvedRecipient } from './services/audience-resolver';
-export { ScheduleNotices, noticeKindFor } from './services/schedule-notices';
+export { ScheduleNotices } from './services/schedule-notices';
+export { noticeKindFor } from './services/schedule-text';
+export { noticeTitle } from './communications.shared';
 export * from './providers/fake-messaging.provider';
 export { renderIcs, type IcsEvent } from './calendar/ics';
 export * from './testing/communications-fixtures';

@@ -46,6 +46,22 @@ export class CatalogSessions {
     return overlapping;
   }
 
+  /** Canceled sessions of the offering that overlap the window, so a calendar can say so. */
+  async canceledOverlapping(
+    organizationId: string,
+    offeringId: string,
+    window: { from: Date; to: Date },
+  ): Promise<OfferingSession[]> {
+    if (currentTransaction()) {
+      throw errors.internal('catalog sessions must be read outside the command transaction');
+    }
+    return this.sessions.canceledOverlapping(
+      enrollmentSystem(organizationId, 'enrollment.catalog_read'),
+      offeringId,
+      window,
+    );
+  }
+
   /** The named session of the offering; NOT_FOUND when it does not belong to that offering. */
   async get(
     organizationId: string,

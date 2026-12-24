@@ -1,6 +1,6 @@
 import { newId, systemPrincipal, type Principal } from '@sportspark/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { APP_CONFIG, Inbox, MODULE_SETTINGS, UnitOfWork, type AppConfig } from '../../../kernel';
+import { APP_CONFIG, Inbox, UnitOfWork, type AppConfig } from '../../../kernel';
 import { createTestApp, type TestApp } from '../../../testing';
 import {
   authHeaderForPerson,
@@ -14,12 +14,11 @@ import {
 import { CommunicationsModule } from '../communications.module';
 import { COMMUNICATIONS_POLICY, type CommunicationsPolicy } from '../communications.policy';
 import { MessagingWebhooksController } from '../controllers/webhooks.controller';
-import type { ChannelSendRequest } from '../ports';
+import { CHANNEL_PROVIDERS, type ChannelProviderPort, type ChannelSendRequest } from '../ports';
 import {
   FAKE_MESSAGING_SIGNATURE_HEADER,
   FakeMessagingProvider,
 } from '../providers/fake-messaging.provider';
-import type { CommunicationsSettingsValue } from '../services/activity-reminders';
 import { DeliveryWorker } from '../services/delivery-worker';
 import {
   attemptsOf,
@@ -415,12 +414,18 @@ describe('delivery states (SPK-COMMS-004, §4.5 actual delivery states, §4.11 p
     );
     const production = new MessagingWebhooksController(
       t.app.get(Inbox),
+      t.app.get(UnitOfWork),
       { ...t.app.get<AppConfig>(APP_CONFIG), NODE_ENV: 'production' },
-      t.app.get<CommunicationsSettingsValue>(MODULE_SETTINGS('communications')),
+      t.clock,
+      t.app.get<ChannelProviderPort[]>(CHANNEL_PROVIDERS),
     );
-    await expect(production.receive('fake-messaging', body, signature)).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-    });
+    await expect(
+      production.receive(
+        'fake-messaging',
+        { headers: { [FAKE_MESSAGING_SIGNATURE_HEADER]: signature } } as never,
+        Buffer.from(JSON.stringify(body)),
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     const recorded = await t.db
       .selectFrom('inbox_events')
       .select('id')

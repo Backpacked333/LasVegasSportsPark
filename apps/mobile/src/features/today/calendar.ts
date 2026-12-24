@@ -44,12 +44,14 @@ export function mergeCalendars(calendars: readonly FamilyCalendar[]): FamilyCale
   };
 }
 
-/** The first activity that has not ended yet (ongoing or upcoming). */
+/** The first activity that has not ended yet (ongoing or upcoming) and was not canceled. */
 export function nextActivity(
   items: readonly FamilyCalendarItem[],
   now: Date,
 ): FamilyCalendarItem | null {
-  return items.find((i) => new Date(i.end).getTime() > now.getTime()) ?? null;
+  return (
+    items.find((i) => i.status !== 'canceled' && new Date(i.end).getTime() > now.getTime()) ?? null
+  );
 }
 
 export interface DayGroup {

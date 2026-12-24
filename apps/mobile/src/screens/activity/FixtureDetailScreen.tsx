@@ -314,6 +314,7 @@ function FixtureContent({ fixtureId }: { fixtureId: string }) {
               myResponse={(own?.state ?? detail.myResponse ?? null) as RsvpState | null}
               responseRevision={own?.revision ?? null}
               onRoster={viewerOnRoster(detail)}
+              suspended={own?.suspended === true}
               onReload={() => void fixture.refetch()}
             />
           }

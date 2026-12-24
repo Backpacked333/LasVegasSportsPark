@@ -41,6 +41,7 @@ import { LineupActions } from '../competition-lineups.actions';
 import { LineupEvents } from '../competition-lineups.events';
 import { teamNamesOf, type Reader } from '../competition.queries';
 import { iso, organizationOf, PLAYING_STATUSES } from '../competition.shared';
+import { EligibilityService } from './eligibility.service';
 import { FixtureAttendanceService } from './fixture-attendance.service';
 import { FixturesService } from './fixtures.service';
 import { RosterService } from './roster.service';
@@ -84,6 +85,7 @@ export class LineupsService {
     private readonly roster: RosterService,
     private readonly people: PeopleService,
     private readonly sides: FixtureAttendanceService,
+    private readonly eligibility: EligibilityService,
   ) {}
 
   /** `GET /v1/fixtures/{id}/lineup?teamEntryId=`. */
@@ -128,6 +130,15 @@ export class LineupsService {
       season.filter((r) => r.person_id === personId).reduce((sum, r) => sum + r.minutes, 0);
     const gamesOf = (personId: string) =>
       season.filter((r) => r.person_id === personId && r.minutes > 0).length;
+    // SPK-AT-013: a suspended player cannot be put on the pitch, whatever they answered.
+    const suspended = fixture.scheduled_start
+      ? await this.eligibility.suspendedFrom(
+          organizationId,
+          teamEntryId,
+          new Date(fixture.scheduled_start),
+          members.map((m) => m.personId),
+        )
+      : new Set<string>();
     const players: TeamSheet['players'] = [];
     for (const member of members) {
       const person = await this.people.loadPerson(db, organizationId, member.personId);
@@ -135,7 +146,9 @@ export class LineupsService {
         personId: member.personId,
         displayName: person ? `${person.given_name} ${person.family_name}`.trim() : 'Player',
         jerseyNumber: member.jerseyNumber,
-        availability: answers.find((a) => a.person_id === member.personId)?.state ?? 'no_response',
+        availability: suspended.has(member.personId)
+          ? 'unavailable'
+          : (answers.find((a) => a.person_id === member.personId)?.state ?? 'no_response'),
         minutesThisSeason: minutesOf(member.personId),
         gamesThisSeason: gamesOf(member.personId),
       });

@@ -27,5 +27,21 @@ export const IdentitySettings = defineModuleSettings('identity', {
       ),
     '',
   ),
+  /**
+   * SPK-IAM-004, SCR-C-39 (DEC-061): the host of the page that opens links in the customer app, the
+   * same as the app build's `SPORTSPARK_LINK_HOST`. An emailed invitation then carries an https
+   * link, which every mail app opens. Without it the link uses the app's own scheme, which some mail
+   * apps show as plain text; the email says how to paste it.
+   */
+  APP_LINK_HOST: technicalSetting(
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .refine((value) => value === '' || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value), {
+        message: 'the host name alone, without https:// or a path, such as links.example.org',
+      }),
+    '',
+  ),
 });
 export type IdentitySettingsValue = ModuleSettingsOf<typeof IdentitySettings>;

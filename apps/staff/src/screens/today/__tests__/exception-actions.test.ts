@@ -1,0 +1,35 @@
+import type { Schema } from '@sportspark/api-client';
+import { describe, expect, it } from 'vitest';
+import { exceptionCategoryLabel } from '../../../ui/codes';
+import { staffScreenFor } from '../exception-actions';
+
+const ID = '01890a5d-ac96-774b-bcce-b302099a8057';
+
+const action = (href: string): Schema<'NextAction'> => ({
+  action: 'x.y',
+  verb: 'view',
+  label: 'Open',
+  method: 'GET',
+  href,
+});
+
+describe('SPK-UX-006: a task on Today opens the staff screen that does the work', () => {
+  it.each([
+    // SPK-RESULT-005: a dispute is decided on its game's disputes, a replay starts at the game.
+    [`/v1/fixtures/${ID}/disputes`, `/leagues/fixtures/${ID}/disputes`],
+    [`/v1/fixtures/${ID}`, `/leagues/fixtures/${ID}`],
+    // SPK-COMMS-004: whom a notice cannot reach is listed on the notice.
+    [`/v1/notifications/${ID}/not-seen`, `/communications/notifications/${ID}`],
+  ])('%s opens %s', (href, screen) => {
+    expect(staffScreenFor(action(href))).toBe(screen);
+  });
+
+  it('names what no staff screen serves as text', () => {
+    expect(staffScreenFor(action(`/v1/fixtures/${ID}/something-else`))).toBeNull();
+  });
+
+  it('SPK-RESULT-005: the dispute and replay tasks read as work, not as codes', () => {
+    expect(exceptionCategoryLabel('competition.dispute_open')).toBe('Dispute to decide');
+    expect(exceptionCategoryLabel('competition.replay_to_schedule')).toBe('Replay to add');
+  });
+});

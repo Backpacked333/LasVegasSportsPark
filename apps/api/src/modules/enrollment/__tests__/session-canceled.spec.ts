@@ -230,7 +230,7 @@ describe('a canceled session ends its bookings and waiters (R2-JOURNEYS-01, SPK-
       expect(reversed.status, JSON.stringify(reversed.body)).toBe(200);
       expect((await bookingRow(near.body.id as string)).credit_disposition).toBe('returned');
       expect(await redeemedCount(entitlementId)).toBe(1);
-      // The family calendar no longer lists the canceled session.
+      // SPK-AT-009: the family calendar keeps the session the facility canceled, marked as off.
       const calendar = await t.http
         .get('/v1/me/family-calendar')
         .query({
@@ -239,9 +239,12 @@ describe('a canceled session ends its bookings and waiters (R2-JOURNEYS-01, SPK-
         })
         .set(member.header);
       expect(calendar.status).toBe(200);
-      const sessions = calendar.body.items.map((i: { sessionId: string }) => i.sessionId);
-      expect(sessions).not.toContain(saturday);
-      expect(sessions).toContain(later);
+      const statusOf = (id: string) =>
+        calendar.body.items
+          .filter((i: { sessionId: string }) => i.sessionId === id)
+          .map((i: { status: string }) => i.status);
+      expect(statusOf(saturday)).toEqual(['canceled']);
+      expect(statusOf(later)).toEqual(['confirmed']);
 
       // Well before the notice deadline, the approved policy returns the credit at once.
       await cancelSession(later, 'Tournament moved');

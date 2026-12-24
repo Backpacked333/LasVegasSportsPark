@@ -8,20 +8,25 @@ import { ASSIGNMENT_CHECK_PORT, type AssignmentCheckPort } from '../competition-
 import { latestAttendanceMarks } from '../competition-field.queries';
 import { teamNamesOf } from '../competition.queries';
 import { nameForOthers, organizationOf } from '../competition.shared';
+import { EligibilityService } from './eligibility.service';
 import { FixturesService } from './fixtures.service';
 import { RosterService } from './roster.service';
 
 /** League staff who read the full match sheet by their role alone. */
 const LEAGUE_STAFF = ['league_manager', 'general_manager', 'system_administrator'] as const;
 
+/** Reasons that concern the entry or the season as a whole, not one player on the sheet. */
+const NOT_ABOUT_THE_PLAYER = new Set(['entry_not_active', 'season_closed']);
+
 /**
  * The field-limited match sheet (CMP-06; SPK-UX-007, SPK-STAFF-002/005, SPK-CAP-002, §4.14,
  * SCR-W-03, SCR-W-05): the effective rosters at kickoff with display names, jersey numbers,
- * playing status and team roles; never dates of birth, contacts, eligibility reasons, suspension
- * details or guardian data. League staff read it by role; an official only with an accepted
- * assignment for the fixture (ASSIGNMENT_CHECK_PORT; proposed or offered do not count, and
- * without workforce no official is accepted); a captain of either side reads names and numbers
- * only, and a child on the other side by given name and initial. Anyone else gets protected NOT_FOUND (§4.10).
+ * playing status, team roles and whether the player may play; never dates of birth, contacts,
+ * eligibility reasons, suspension details or guardian data. League staff read it by role; an
+ * official only with an accepted assignment for the fixture (ASSIGNMENT_CHECK_PORT; proposed or
+ * offered do not count, and without workforce no official is accepted); a captain of either side
+ * reads names and numbers only, and a child on the other side by given name and initial. Anyone
+ * else gets protected NOT_FOUND (§4.10).
  */
 @Injectable()
 export class MatchSheetService {
@@ -32,6 +37,7 @@ export class MatchSheetService {
     private readonly fixtures: FixturesService,
     private readonly roster: RosterService,
     private readonly people: PeopleService,
+    private readonly eligibility: EligibilityService,
     @Inject(ASSIGNMENT_CHECK_PORT) private readonly assignments: AssignmentCheckPort,
   ) {}
 
@@ -47,6 +53,7 @@ export class MatchSheetService {
       (id): id is string => id !== null,
     );
     const names = await teamNamesOf(db, organizationId, sides);
+    const venue = await this.fixtures.venueOf(db, fixture);
     // Fixture attendance (migration 0465): each player's current check-in mark.
     const marks = await latestAttendanceMarks(db, organizationId, [fixture.id]);
     const markOf = (entryId: string, personId: string): 'present' | 'absent' | null => {
@@ -59,7 +66,23 @@ export class MatchSheetService {
       const others = view === 'captain' && !(await this.leads(principal, fixture, entryId));
       const members = await this.roster.effectiveRoster(organizationId, entryId, at);
       const players: MatchSheet['sides'][number]['players'] = [];
-      for (const member of members) {
+      // SPK-AT-013, SPK-STAFF-002: the same evaluation as readiness. Only whether the player may
+      // play leaves here; why (a suspension, an age) stays with the league (§4.14, SPK-DISC-004).
+      const evaluations =
+        view === 'full'
+          ? await this.eligibility.evaluateRoster(
+              organizationId,
+              entryId,
+              members.map((m) => ({ personId: m.personId, membershipStatus: m.status })),
+              at,
+              {
+                existingMembership: true,
+                fixtureId: fixture.id,
+                timezone: venue?.timezone ?? null,
+              },
+            )
+          : [];
+      for (const [index, member] of members.entries()) {
         const person = await this.people.loadPerson(db, organizationId, member.personId);
         const displayName = !person
           ? 'Unknown person'
@@ -75,6 +98,9 @@ export class MatchSheetService {
                 playingStatus: member.status,
                 roles: member.roles,
                 attendance: markOf(entryId, member.personId),
+                mayPlay: !evaluations[index]?.reasons.some(
+                  (r) => r.severity === 'blocking' && !NOT_ABOUT_THE_PLAYER.has(r.code),
+                ),
               }
             : {
                 // SPK-CAP-002: a captain sees names and numbers only.
@@ -84,6 +110,7 @@ export class MatchSheetService {
                 playingStatus: null,
                 roles: [],
                 attendance: null,
+                mayPlay: null,
               },
         );
       }
@@ -107,7 +134,7 @@ export class MatchSheetService {
         ? new Date(fixture.scheduled_start).toISOString()
         : null,
       status: fixture.status,
-      venue: await this.fixtures.venueOf(db, fixture),
+      venue,
       view,
       sides: out,
       // The full view is league staff or an accepted official: both record check-in while the

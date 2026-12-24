@@ -16,6 +16,12 @@ describe('"To do" row verbs (SPK-UX-003, PA-11)', () => {
     expect(noticeVerb({ kind } as Parameters<typeof noticeVerb>[0])).toBe(verb);
   });
 
+  it('SPK-UX-003: a notice about a refund never reads "Pay"', () => {
+    for (const refund of ['made', 'credited', 'failed']) {
+      expect(noticeVerb({ kind: 'payment_attention', detailsAfter: { refund } })).toBe('View');
+    }
+  });
+
   it.each([
     ['payment', 'Pay'],
     ['forms', 'Sign form'],

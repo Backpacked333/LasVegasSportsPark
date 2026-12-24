@@ -14,7 +14,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { shortTime } from '../../features/home/when';
-import { entryPersonIds, type TodayEntry } from '../../features/today/entries';
+import { entryPersonIds, isCanceled, type TodayEntry } from '../../features/today/entries';
 import { venueOf } from '../../features/today/fixture-model';
 import { placeLabel, type SpaceRef, type Wayfinding } from '../../features/today/wayfinding';
 import { isoWeekday, WEEKDAYS } from '../../ui/DateField';
@@ -169,7 +169,10 @@ export function junctures(
   zone: (entry: TodayEntry) => string,
   walkOf: (first: TodayEntry, second: TodayEntry) => number | null = () => null,
 ): Juncture[] {
-  const sorted = [...entries].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  // Something canceled needs nobody anywhere: it neither clashes nor is back to back.
+  const sorted = entries
+    .filter((e) => !isCanceled(e))
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const out: Juncture[] = [];
   for (let i = 0; i < sorted.length; i += 1) {
     const a = sorted[i] as TodayEntry;

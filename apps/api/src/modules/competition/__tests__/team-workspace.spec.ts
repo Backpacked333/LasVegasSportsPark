@@ -556,6 +556,8 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
             'attendance',
             'displayName',
             'jerseyNumber',
+            // SPK-AT-013: whether the player may play, never why.
+            'mayPlay',
             'personId',
             'playingStatus',
             'roles',

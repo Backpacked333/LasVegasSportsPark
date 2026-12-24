@@ -103,6 +103,26 @@ describe('SCR-C-24 AvailabilityScreen', () => {
     ).toBeOnTheScreen();
   });
 
+  it('SPK-AT-013: a suspended person reads that their answer does not count', async () => {
+    renderAvailability({
+      'GET /fixtures/{id}': {
+        status: 200,
+        body: upcomingFixtureDetail({
+          responses: [
+            fixtureResponse({ personId: IDS.me, state: 'available', revision: 1, suspended: true }),
+          ],
+        }),
+      },
+    });
+    expect(
+      await screen.findByText(
+        'You are suspended and may not play this game, so your answer does not count.',
+      ),
+    ).toBeOnTheScreen();
+    // The answer stays theirs to give and to change.
+    expect(screen.getByRole('button', { name: 'Not going' })).toBeEnabled();
+  });
+
   it('DEC-064: Tentative is not offered while it is pending, but an existing tentative answer is shown', async () => {
     renderAvailability({
       'GET /fixtures/{id}': {

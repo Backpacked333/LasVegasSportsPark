@@ -16,10 +16,8 @@ import {
   PeriodicJobRegistry,
   lazyPort,
   moduleSettings,
-  providerSelection,
   type AppConfig,
   type IntegrationRegistryPort,
-  type ProviderSelector,
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import {
@@ -33,6 +31,7 @@ import { IdentityEvents, IdentityModule } from '../identity';
 import {
   ClosureImpactContributors,
   EventChanged,
+  EventsChangedTogether,
   SchedulePublished,
   SchedulingModule,
 } from '../scheduling';
@@ -47,6 +46,7 @@ import {
 } from './controllers/notifications.controller';
 import { MessageSequencesController } from './controllers/message-sequences.controller';
 import { MessageThreadsController } from './controllers/message-threads.controller';
+import { PublicLinksController } from './controllers/public-links.controller';
 import { MessagingWebhooksController } from './controllers/webhooks.controller';
 import {
   CHANNEL_PROVIDERS,
@@ -58,7 +58,11 @@ import {
   type SessionAudiencePort,
 } from './ports';
 import {
-  FAKE_MESSAGING_PROVIDER,
+  WEBHOOK_PROVIDERS,
+  channelIntegrations,
+  selectChannelProviders,
+} from './providers/channel-providers';
+import {
   FakeEmailProvider,
   FakePushProvider,
   FakeSmsProvider,
@@ -70,20 +74,30 @@ import { CalendarFeedsService } from './services/calendar-feeds.service';
 import { CodeMailSenderWorker } from './services/code-mail-sender';
 import { CompetitionTeamMembership } from './services/competition-team-membership';
 import { ChangeNoticeCheck } from './services/change-notice-check';
+import { Channels } from './services/channels';
 import { CompetitionNotices } from './services/competition-notices';
+import { DisputeNotices } from './services/dispute-notices';
+import { SuspensionNotices } from './services/suspension-notices';
 import { TeamWaitingNotices } from './services/team-waiting-notices';
 import { DeliveryReconciliationService } from './services/delivery-reconciliation.service';
 import { DeliveryRetryService } from './services/delivery-retry.service';
 import { DeliveryWorker } from './services/delivery-worker';
 import { InboxService } from './services/inbox.service';
 import { NotificationsService } from './services/notifications.service';
+import { NotSeenService } from './services/not-seen.service';
 import { MergedPersons } from './services/merged-persons';
+import { MessageLinks } from './services/message-links';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
 import { NotificationSettingsService } from './services/notification-settings.service';
 import { PreferencesService } from './services/preferences.service';
 import { PushDevicesService } from './services/push-devices.service';
+import { PushReceiptCheck } from './services/push-receipt-check';
+import { PushReceipts } from './services/push-receipts';
 import { RecipientAddresses } from './services/recipient-addresses';
 import { ScheduleNotices } from './services/schedule-notices';
+import { UndeliverableAddresses } from './services/undeliverable-addresses';
+import { UnsubscribeService } from './services/unsubscribe.service';
+import { WaitingNotices } from './services/waiting-notices';
 import { MessageScheduleService } from './sequences/message-schedule.service';
 import {
   DEFAULT_MESSAGE_SEQUENCE_POLICY,
@@ -99,13 +113,6 @@ import { DEFAULT_MESSAGING_POLICY, MESSAGING_POLICY } from './threads/messaging.
 import { ThreadNotices } from './threads/thread-notices';
 import { ThreadParties } from './threads/thread-parties';
 
-/** The selector that chooses each external channel's adapter (§5.2). */
-const CHANNEL_SELECTORS: Record<'push' | 'email' | 'sms', ProviderSelector> = {
-  push: 'MESSAGING_PUSH_PROVIDER',
-  email: 'MESSAGING_EMAIL_PROVIDER',
-  sms: 'MESSAGING_SMS_PROVIDER',
-};
-
 const providers: Provider[] = [
   { provide: COMMUNICATIONS_POLICY, useValue: DEFAULT_COMMUNICATIONS_POLICY },
   // K-15, IF-43: the communication policy's settings without defaults (DEC-012).
@@ -114,14 +121,13 @@ const providers: Provider[] = [
   FakePushProvider,
   FakeEmailProvider,
   FakeSmsProvider,
-  // MESSAGING_<CHANNEL>_PROVIDER (§5.2, DEC-020): `fake` outside production only (the
-  // configuration refuses it in production); with `none` the channel has no provider, so no
-  // notice is approved for it (NotificationsService) and nothing is sent on it.
+  // MESSAGING_<CHANNEL>_PROVIDER (§5.2, DEC-020): the fake outside production, a real adapter when
+  // it is named with everything it needs, or nothing (`none`).
   {
     provide: CHANNEL_PROVIDERS,
     inject: [APP_CONFIG, FakePushProvider, FakeEmailProvider, FakeSmsProvider],
     useFactory: (config: AppConfig, ...fakes: ChannelProviderPort[]): ChannelProviderPort[] =>
-      fakes.filter((fake) => providerSelection(config, CHANNEL_SELECTORS[fake.channel]) === 'fake'),
+      selectChannelProviders(config, fakes),
   },
   // Team audiences and calendar scopes read the competition module's effective roster (§4.2).
   CompetitionTeamMembership,
@@ -136,9 +142,15 @@ const providers: Provider[] = [
   AudienceResolver,
   MergedPersons,
   RecipientAddresses,
+  UndeliverableAddresses,
+  MessageLinks,
+  Channels,
+  UnsubscribeService,
   PreferencesService,
   NotificationSettingsService,
+  WaitingNotices,
   NotificationsService,
+  NotSeenService,
   DeliveryWorker,
   CodeMailSenderWorker,
   InboxService,
@@ -146,9 +158,13 @@ const providers: Provider[] = [
   CalendarFeedsService,
   ScheduleNotices,
   PushDevicesService,
+  PushReceipts,
+  PushReceiptCheck,
   DeliveryRetryService,
   DeliveryReconciliationService,
   CompetitionNotices,
+  DisputeNotices,
+  SuspensionNotices,
   TeamWaitingNotices,
   PersonMergeFollowUp,
   ActivityReminders,
@@ -193,6 +209,7 @@ const providers: Provider[] = [
     MeCommunicationsController,
     CalendarFeedController,
     MessagingWebhooksController,
+    PublicLinksController,
     MessageSequencesController,
     MessageThreadsController,
   ],
@@ -237,9 +254,13 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
     private readonly impactContributors: ClosureImpactContributors,
     private readonly pushDevices: PushDevicesService,
     private readonly competitionNotices: CompetitionNotices,
+    private readonly suspensionNotices: SuspensionNotices,
+    private readonly disputeNotices: DisputeNotices,
     private readonly teamWaitingNotices: TeamWaitingNotices,
     private readonly mergeFollowUp: PersonMergeFollowUp,
+    private readonly waitingNotices: WaitingNotices,
     private readonly reminders: ActivityReminders,
+    private readonly pushReceiptCheck: PushReceiptCheck,
     private readonly messageSchedule: MessageScheduleService,
     private readonly scheduledMessageSender: ScheduledMessageSender,
     private readonly threadNotices: ThreadNotices,
@@ -249,24 +270,14 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    // §5.1, §5.2 (COM-01, K-09, DEC-020): the channel adapters this module runs, all deterministic
-    // fakes refused in production; failed and unknown deliveries of essential notices reach the
-    // front desk's queue, which reconciles unknown ones (POST /delivery-attempts/{id}/reconcile).
-    // A channel whose selector is `none` runs no adapter, so none is registered for it.
-    for (const channel of ['push', 'email', 'sms'] as const) {
-      if (providerSelection(this.config, CHANNEL_SELECTORS[channel]) !== 'fake') continue;
-      this.integrations.register({
-        id: `communications.${channel}_provider`,
-        gate: 'messaging',
-        port: 'CHANNEL_PROVIDERS',
-        adapter: { name: FAKE_MESSAGING_PROVIDER, kind: 'fake' },
-        productionAllowed: false,
-        scenarios: ['success', 'failure', 'timeout_unknown', 'duplicate'],
-        reconciliationOwner: 'front_desk',
-      });
-    }
+    // §5.1, §5.2 (COM-01, K-09, DEC-020): the channel adapters this process sends with. A real one
+    // is refused here, and the process with it, until the messaging decision is recorded.
+    for (const entry of channelIntegrations(this.config)) this.integrations.register(entry);
     // COM-06 (SPK-CAP-001 "remind", K-06): composes nothing until the lead time is configured.
     this.periodicJobs.register(this.reminders.job());
+    // SPK-COMMS-004, SPK-UX-001: what became of accepted push notices; retires dead devices. Does
+    // nothing with a push provider that has no later answers, or with none.
+    this.periodicJobs.register(this.pushReceiptCheck.job());
     // SPK-COMMS-009 (proposed amendment PA-05): sends confirmed messages of sequences that are
     // due; nothing unconfirmed, and nothing while message sequences are turned off.
     this.periodicJobs.register(this.scheduledMessageSender.job());
@@ -307,6 +318,13 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       EventChanged.type,
       'communications.schedule_change_notice',
       (event, ctx) => this.scheduleNotices.onEventChanged(ctx.trx, event),
+      { failureOwner: 'front_desk' },
+    );
+    // SPK-COMMS-002: several events changed in one decision are one message per person.
+    this.registry.on<EventPayload<typeof EventsChangedTogether>>(
+      EventsChangedTogether.type,
+      'communications.notify_events_changed_together',
+      (event, ctx) => this.scheduleNotices.onEventsChangedTogether(ctx.trx, event),
       { failureOwner: 'front_desk' },
     );
     this.registry.on<EventPayload<typeof SchedulePublished>>(
@@ -366,12 +384,43 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       },
       { failureOwner: 'support_operator' },
     );
+    // SPK-COMMS-004: notices sent before somebody could sign in reach their inbox when an account
+    // is linked to them (an invitation or claim accepted, a recovered account).
+    this.registry.on<EventPayload<typeof IdentityEvents.accountLinked>>(
+      IdentityEvents.accountLinked.type,
+      'communications.deliver_waiting_notices',
+      async (event, ctx) => {
+        await this.waitingNotices.deliverTo(
+          ctx.trx,
+          event.organizationId,
+          event.payload.personId,
+          event.correlationId,
+        );
+      },
+      { failureOwner: 'support_operator' },
+    );
+    this.registry.on<EventPayload<typeof IdentityEvents.accountRelinked>>(
+      IdentityEvents.accountRelinked.type,
+      'communications.deliver_waiting_notices_on_relink',
+      async (event, ctx) => {
+        if (event.payload.personId === null) return;
+        await this.waitingNotices.deliverTo(
+          ctx.trx,
+          event.organizationId,
+          event.payload.personId,
+          event.correlationId,
+        );
+      },
+      { failureOwner: 'support_operator' },
+    );
     // SPK-IAM-007 (COM-05): the survivor reads the merged person's rows; conflicts go to support.
     this.registry.on<EventPayload<typeof IdentityEvents.personsMerged>>(
       IdentityEvents.personsMerged.type,
       'communications.follow_person_merge',
       async (event, ctx) => {
         await this.mergeFollowUp.onPersonsMerged(ctx.trx, event);
+        // What waited for the merged person's account is in the survivor's inbox, if they have one.
+        await this.waitingNotices.onPersonsMerged(ctx.trx, event);
       },
       { failureOwner: 'support_operator' },
     );
@@ -412,6 +461,26 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       FieldEvents.resultReminderRequested.type,
       'communications.notify_result_reminder',
       (event, ctx) => this.competitionNotices.onResultReminderRequested(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-AT-013: who is kept from playing, and for how long, reaches the player and the captains.
+    this.registry.on<EventPayload<typeof MatchEvents.suspensionChanged>>(
+      MatchEvents.suspensionChanged.type,
+      'communications.notify_suspension',
+      (event, ctx) => this.suspensionNotices.onSuspensionChanged(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-RESULT-005: the captains hear that a dispute arrived, and what the league decided.
+    this.registry.on<EventPayload<typeof MatchEvents.disputeSubmitted>>(
+      MatchEvents.disputeSubmitted.type,
+      'communications.notify_dispute_submitted',
+      (event, ctx) => this.disputeNotices.onDisputeSubmitted(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof MatchEvents.disputeChanged>>(
+      MatchEvents.disputeChanged.type,
+      'communications.notify_dispute_decided',
+      (event, ctx) => this.disputeNotices.onDisputeChanged(ctx.trx, event),
       { failureOwner: 'league_manager' },
     );
     // SPK-COMP-006 (QA M-5, M-7): the captain and co-captains hear about a place offered to their
@@ -519,15 +588,13 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
       { failureOwner: 'program_manager' },
     );
     // Provider receipts resolve accepted/unknown attempts; duplicates are ignored (SPK-COMMS-004).
-    this.inbox.on(
-      FAKE_MESSAGING_PROVIDER,
-      'communications.delivery_receipt',
-      async (event, ctx) => {
-        if (event.eventType !== 'delivery.receipt') return;
+    // The webhook route recorded the receipt itself, whatever the provider's own envelope was.
+    for (const provider of WEBHOOK_PROVIDERS) {
+      this.inbox.on(provider, 'communications.delivery_receipt', async (event, ctx) => {
         const receipt = DeliveryReceiptSchema.parse(event.payload);
         await this.worker.applyReceipt(ctx.trx, receipt, event.id, event.provider);
-      },
-    );
+      });
+    }
   }
 
   onModuleDestroy(): void {

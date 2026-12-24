@@ -834,6 +834,35 @@ describe('SCR-C-03 / SCR-C-04 Home: fixtures, facility clock, reasons and partic
     ).toBeOnTheScreen();
   });
 
+  it('SPK-AT-013: a suspended player reads under the answer that it does not count', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/family-calendar': ok(calendar([])),
+        'GET /me/fixtures': ok([
+          fixtureDetail({
+            responses: [
+              {
+                personId: SELF,
+                state: 'available',
+                revision: 2,
+                respondedAt: '2026-10-23T12:00:00Z',
+                suspended: true,
+              },
+            ],
+          }),
+        ]),
+        'GET /me/team-entries': ok([myTeamEntry({ members: [SELF] })]),
+      }),
+    });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const card = await screen.findByTestId('next-activity-card');
+    expect(
+      await within(card).findByText(
+        'You are suspended and may not play this game, so your answer does not count.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
   it('CMP-04: when the next activity becomes another fixture, its card shows its own answer, not the last one', async () => {
     const OTHER = '0192f1a0-0000-7000-8000-00000000f109';
     const first = fixtureDetail({

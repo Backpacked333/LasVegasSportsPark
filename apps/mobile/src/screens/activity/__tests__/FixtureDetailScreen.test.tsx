@@ -552,6 +552,27 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     });
   });
 
+  it('SPK-AT-013: a suspended player reads next to the answer that it does not count', async () => {
+    renderFixture({
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          responses: [
+            {
+              personId: SELF,
+              state: 'available',
+              revision: 1,
+              respondedAt: '2026-10-23T12:00:00.000Z',
+              suspended: true,
+            },
+          ],
+        }),
+      ),
+    });
+    expect(await screen.findByTestId('rsvp-suspended')).toHaveTextContent(
+      'You are suspended and may not play this game, so your answer does not count.',
+    );
+  });
+
   it('CMP-04: an answer after kickoff is refused as "Availability closed at kickoff" with "Reload"', async () => {
     renderFixture({
       'POST /fixtures/{id}/availability': () =>

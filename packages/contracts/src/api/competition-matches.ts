@@ -953,6 +953,12 @@ export const MatchSheetSchema = z
             roles: z.array(TeamRoleSchema),
             /** The player's latest check-in mark (fixture attendance); null when unmarked or in the captain view. */
             attendance: z.enum(['present', 'absent']).nullable(),
+            /**
+             * False when the league's rules keep the player out of this game (a suspension, an age
+             * limit), so the official knows whom not to let play; the reason stays with the league.
+             * Null in the captain view, whose roster shows it already.
+             */
+            mayPlay: z.boolean().nullable(),
           }),
         ),
         /** Players of the side marked present. */

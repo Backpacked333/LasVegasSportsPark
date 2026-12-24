@@ -39,6 +39,41 @@ export const EventChanged = defineEvent(
      * an older change (§4.12, §4.6). Optional only for events enqueued before it was carried.
      */
     revision: z.number().int().positive().optional(),
+    /**
+     * Set when this change is one of several made together (a published draft, a whole series):
+     * `scheduling.events_changed_together` carries them all, so people are told once about the group
+     * and not once per event (SPK-COMMS-002, SPK-COMMS-005). Absent or null for a change on its own.
+     */
+    groupId: z.uuid().nullable().optional(),
+  }),
+);
+
+/**
+ * Several events changed in one decision (SPK-COMMS-002 "schedule publication or change"): a draft
+ * was published, a series was created, edited or canceled. Each change is also its own
+ * `scheduling.event_changed` for the records that follow single events; this one is for telling
+ * people, once.
+ */
+export const EventsChangedTogether = defineEvent(
+  'scheduling.events_changed_together',
+  z.object({
+    groupId: z.uuid(),
+    facilityId: z.uuid(),
+    /** The publication this was, when it was one; null for a change of a series. */
+    publicationId: z.uuid().nullable(),
+    reason: z.string().nullable(),
+    changes: z.array(
+      z.object({
+        eventId: z.uuid(),
+        change: EventChangeKind,
+        before: EventDetailsSchema.nullable(),
+        after: EventDetailsSchema.nullable(),
+        commitments: z.array(
+          z.object({ partyType: z.enum(['team', 'person', 'equipment']), partyId: z.uuid() }),
+        ),
+        revision: z.number().int().positive(),
+      }),
+    ),
   }),
 );
 
@@ -123,6 +158,7 @@ export const SlotHoldEnded = defineEvent(
 export const SchedulingEvents = {
   SlotHoldEnded,
   EventChanged,
+  EventsChangedTogether,
   SchedulePublished,
   ClosureApplied,
   ClosureLifted,

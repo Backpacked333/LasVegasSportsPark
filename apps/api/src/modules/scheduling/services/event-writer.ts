@@ -36,7 +36,12 @@ import {
   type ProposedEvent,
 } from '../conflicts/conflict-detector';
 import { PartyCommitmentSources, partyLockKey } from '../conflicts/party-commitment-sources';
-import { EventChanged, SlotHoldEnded, type EventChangeKind } from '../scheduling.events';
+import {
+  EventChanged,
+  EventsChangedTogether,
+  SlotHoldEnded,
+  type EventChangeKind,
+} from '../scheduling.events';
 import { policyForFacility, SCHEDULING_POLICY, type SchedulingPolicy } from '../scheduling.policy';
 import { SlotHoldMachine } from '../scheduling.state-machines';
 
@@ -969,8 +974,56 @@ export class EventWriter {
     };
   }
 
+  /**
+   * Records changes made in one decision (a published draft, a whole series): one
+   * `scheduling.event_changed` each, as always, and, when there are several, one
+   * `scheduling.events_changed_together` naming them all, so that people are told once instead of
+   * once per event (SPK-COMMS-002, SPK-COMMS-005). Returns the single changes in the order given.
+   */
+  async notifyChangedTogether(
+    trx: Trx,
+    notices: readonly ChangeNotice[],
+  ): Promise<DomainEvent<unknown>[]> {
+    const [first] = notices;
+    if (!first) return [];
+    if (notices.length === 1) return [await this.notifyChanged(trx, first)];
+    const groupId = newId();
+    const events: DomainEvent<unknown>[] = [];
+    for (const notice of notices) events.push(await this.notifyChanged(trx, notice, groupId));
+    await this.outbox.enqueue(trx, EventsChangedTogether, {
+      organizationId: first.organizationId,
+      aggregateType: 'event_group',
+      aggregateId: groupId,
+      correlationId: first.correlationId ?? null,
+      operationId: first.operationId ?? null,
+      payload: {
+        groupId,
+        facilityId: first.event.facility_id,
+        publicationId: first.publicationId ?? null,
+        reason: first.reason ?? null,
+        changes: notices.map((notice) => ({
+          eventId: notice.event.id,
+          change: notice.change,
+          before: notice.before,
+          after: notice.after,
+          commitments: this.partiesOf(notice.event),
+          revision: notice.event.revision,
+        })),
+      },
+    });
+    return events;
+  }
+
+  private partiesOf(event: EventRow) {
+    return this.commitmentsOf(event).map((c) => ({ partyType: c.partyType, partyId: c.partyId }));
+  }
+
   /** Enqueues scheduling.event_changed with old and new practical details (SPK-COMMS-005). */
-  async notifyChanged(trx: Trx, notice: ChangeNotice): Promise<DomainEvent<unknown>> {
+  async notifyChanged(
+    trx: Trx,
+    notice: ChangeNotice,
+    groupId: string | null = null,
+  ): Promise<DomainEvent<unknown>> {
     return this.outbox.enqueue(trx, EventChanged, {
       organizationId: notice.organizationId,
       aggregateType: 'event',
@@ -986,15 +1039,13 @@ export class EventWriter {
         sourceType: notice.event.source_type,
         sourceId: notice.event.source_id,
         seriesId: notice.event.series_id,
-        commitments: this.commitmentsOf(notice.event).map((c) => ({
-          partyType: c.partyType,
-          partyId: c.partyId,
-        })),
+        commitments: this.partiesOf(notice.event),
         publicationId: notice.publicationId ?? null,
         closureId: notice.closureId ?? null,
         reason: notice.reason ?? null,
         // every caller passes the post-change row
         revision: notice.event.revision,
+        ...(groupId === null ? {} : { groupId }),
       },
     });
   }

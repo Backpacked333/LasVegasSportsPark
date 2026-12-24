@@ -97,6 +97,7 @@ describe('waitlist offer rules (PA-19, SPK-REG-013)', () => {
 
   const entryOf = async (q: Queue, i: number) =>
     (await t.http.get(`/v1/waitlist-entries/${q.entries[i]!}`).set(q.families[i]!.header)).body as {
+      id: string;
       status: string;
       revision: number;
       offers: Array<{
@@ -190,6 +191,11 @@ describe('waitlist offer rules (PA-19, SPK-REG-013)', () => {
     expect(notices.map((n) => n.title)).toEqual(['A place is available', 'More time to decide']);
     expect(notices[1]).toMatchObject({ protected: true });
     expect(notices[1]!.body).toContain('12 hours longer');
+    // Both open the family's place on the waitlist, where the offer is accepted.
+    expect(notices.map((n) => n.details_after)).toEqual([
+      { waitlistEntryId: before.id },
+      { waitlistEntryId: before.id },
+    ]);
 
     // The original expiry passes: the earlier timer finds the hold not yet due. Nothing moves.
     setClock(Date.parse(offer.expiresAt) + 1000);

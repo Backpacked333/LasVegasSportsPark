@@ -41,6 +41,8 @@ export interface CodeMailHandOff {
   /** New for every hand-off, as the text (its code) is: the provider's idempotency key. */
   handOffId: string;
   organizationId: string;
+  /** Who the email is from, in the words people know. */
+  senderName: string;
   recipientEmail: string;
   subject: string;
   body: string;
@@ -417,10 +419,12 @@ export class CodeMailsService {
           lease_until: new Date(now.getTime() + leaseSeconds * 1000),
         });
         const link = row.link_template?.replaceAll('{{code}}', token) ?? '';
+        const { organizationName } = await this.namesFor(trx, row.organization_id, null);
         handOffs.push({
           id: row.id,
           handOffId: newId(),
           organizationId: row.organization_id,
+          senderName: organizationName,
           recipientEmail: row.recipient_email,
           subject: row.subject,
           body: row.body.replaceAll('{{link}}', link).replaceAll('{{code}}', token),

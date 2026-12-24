@@ -23,6 +23,9 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
 
 /** Exception categories with a staff name (the rest are written out). */
 const CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  'communications.recipients_not_reachable': 'People to call',
+  'competition.dispute_open': 'Dispute to decide',
+  'competition.replay_to_schedule': 'Replay to add',
   'enrollment.cancellation_consequence_pending': 'Cancellation money to settle',
   'enrollment.transfer_consequence_pending': 'Transfer money to settle',
   'finance.unknown_payment_outcome': 'Payment outcome unknown',

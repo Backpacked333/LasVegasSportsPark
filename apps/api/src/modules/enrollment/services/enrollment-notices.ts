@@ -1,13 +1,42 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DomainEvent, EventPayload, Principal } from '@sportspark/contracts';
+import type {
+  DomainEvent,
+  EventPayload,
+  FinancialConsequence,
+  Principal,
+} from '@sportspark/contracts';
 import type { RegistrationIntent } from '@sportspark/db';
 import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel';
-import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
-import { NotificationsService, type ComposeInput } from '../../communications';
+import {
+  OFFERING_LOOKUP_PORT,
+  SESSION_CANCELED_EVENT_REASON,
+  SessionsService,
+  type CatalogEvents,
+  type OfferingLookupPort,
+} from '../../catalog';
+import { NotificationsService, noticeTitle, type ComposeInput } from '../../communications';
 import { TEAM_ENTRY_QUERY_PORT, type TeamEntryQueryPort } from '../../competition';
 import type { EnrollmentEvents } from '../enrollment.events';
 import { BOOKING_INTENTS } from '../enrollment.policy';
 import { enrollmentSystem } from '../enrollment.shared';
+import { stableId } from '../package-g/local-dates';
+import { attendeesOfSession } from './session-attendees';
+
+/** `AudienceSchema`'s bound on subject persons; a larger session is told in several notices. */
+const MAX_SUBJECTS = 500;
+
+/** "Tuesday, November 3 at 5:00 PM PST": a moment as people say it, on the facility's clock. */
+export function spokenDateTime(instant: Date, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(instant);
+}
 
 /** A local date and time in the facility's zone, for notice copy (SPK-SCHED-008). */
 export function localDateTime(instant: Date, timezone: string): string {
@@ -35,6 +64,7 @@ export class EnrollmentNotices {
     @Inject(TEAM_ENTRY_QUERY_PORT) private readonly teamEntries: TeamEntryQueryPort,
     private readonly facilities: FacilityDirectory,
     private readonly notifications: NotificationsService,
+    private readonly sessions: SessionsService,
   ) {}
 
   private async offeringFacts(trx: Trx, organizationId: string, offeringId: string | null) {
@@ -94,6 +124,8 @@ export class EnrollmentNotices {
         kind: 'waitlist_offer',
         facilityId: offering?.facilityId,
         subject: { type: 'waitlist_offer', id: event.payload.offerId },
+        // What the notice opens: the place on the waitlist, where the offer is accepted.
+        detailsAfter: { waitlistEntryId: event.payload.waitlistEntryId },
         audience: { subjectPersonIds: [event.payload.participantPersonId] },
         protected: true,
         title: 'A place is available',
@@ -131,6 +163,8 @@ export class EnrollmentNotices {
         kind: 'waitlist_offer',
         facilityId: offering?.facilityId,
         subject: { type: 'waitlist_offer', id: event.payload.offerId },
+        // What the notice opens: the place on the waitlist, where the offer is accepted.
+        detailsAfter: { waitlistEntryId: event.payload.waitlistEntryId },
         audience: { subjectPersonIds: [event.payload.participantPersonId] },
         protected: true,
         title: 'More time to decide',
@@ -282,6 +316,158 @@ export class EnrollmentNotices {
     );
   }
 
+  /**
+   * SPK-AT-009, SPK-COMMS-002 "Cancellation": catalog.session_canceled → `cancellation` to the
+   * registered participants who attend the session and the holders of `receive_messages` over
+   * them. Sent only when no scheduling event announces it: a session without an event, or one
+   * whose event stays because other sessions, a game or a booking use it. Holders of a booking of
+   * this one session are told by `sessionBookingCanceled`. The text is the customer-safe one: the
+   * staff reason can name a coach or a child (§4.14). A session that is already over is a
+   * correction of the record, which nobody needs a message about.
+   */
+  async sessionCanceled(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof CatalogEvents.sessionCanceled>>,
+  ): Promise<void> {
+    const { sessionId, offeringId, scheduledStart, scheduledEnd, announcedByEvent } = event.payload;
+    if (announcedByEvent !== false || !scheduledStart || !scheduledEnd) return;
+    if (Date.parse(scheduledEnd) <= this.clock.now().getTime()) return;
+    const organizationId = event.organizationId;
+    const participants = await attendeesOfSession(trx, organizationId, offeringId, sessionId);
+    if (participants.length === 0) return;
+    const offering = await this.offeringFacts(trx, organizationId, offeringId);
+    const name = offering?.name ?? 'A session';
+    const when = spokenDateTime(new Date(scheduledStart), offering?.timezone ?? 'UTC');
+    const principal = enrollmentSystem(organizationId, 'enrollment.notify_session_canceled');
+    for (let from = 0; from < participants.length; from += MAX_SUBJECTS) {
+      await this.notifications.composeAndQueueIn(trx, principal, {
+        kind: 'cancellation',
+        facilityId: offering?.facilityId,
+        subject: { type: 'offering_session', id: sessionId },
+        audience: { subjectPersonIds: participants.slice(from, from + MAX_SUBJECTS) },
+        protected: true,
+        title: noticeTitle('Canceled: ', name),
+        body: `${name} on ${when} is canceled. ${SESSION_CANCELED_EVENT_REASON}`,
+        sourceEventId: from === 0 ? event.id : stableId(`${event.id}:${from}`),
+        correlationId: event.correlationId,
+      });
+    }
+  }
+
+  /**
+   * SPK-COMMS-002 "Cancellation", SPK-REG-010: enrollment.enrollment_canceled → `cancellation` to
+   * the participant and the holders of `receive_messages` over them, whoever canceled it: news
+   * when the desk did, a confirmation when the family did. What happens to the money is said from
+   * the consequence recorded with the cancellation, without the amount (another guardian than the
+   * payer reads this too; finance tells the payer when money moves) and never with the reason a
+   * member of staff wrote (§4.14).
+   *
+   * Silent for a registration that never came to be (a held place that lapsed, a checkout that
+   * failed: the family was told of neither, or by finance), for a rental or party (each reserved
+   * time is announced as canceled by its schedule), and for a class never reached because the
+   * place was moved (a transfer has its own event).
+   */
+  async enrollmentCanceled(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof EnrollmentEvents.enrollmentCanceled>>,
+  ): Promise<void> {
+    const organizationId = event.organizationId;
+    const enrollment = await trx
+      .selectFrom('enrollments')
+      .select([
+        'id',
+        'intent',
+        'status',
+        'participant_person_id',
+        'offering_id',
+        'cancellation_consequence',
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', event.payload.enrollmentId)
+      .executeTakeFirst();
+    if (!enrollment || enrollment.status !== 'canceled') return;
+    if (BOOKING_INTENTS.includes(enrollment.intent)) return;
+    // Only the cancel command records a consequence; a pending place that ended by itself has none.
+    const consequence =
+      enrollment.cancellation_consequence as unknown as FinancialConsequence | null;
+    if (event.payload.previousStatus !== 'confirmed' && !consequence) return;
+    const offering = await this.offeringFacts(trx, organizationId, enrollment.offering_id);
+    const name = offering?.name ?? 'the activity';
+    const money = consequence ? cancellationMoney(consequence) : null;
+    const copy = registrationCanceledCopy(enrollment.intent, name);
+    await this.compose(
+      trx,
+      enrollmentSystem(organizationId, 'enrollment.notify_enrollment_canceled'),
+      event,
+      {
+        kind: 'cancellation',
+        facilityId: offering?.facilityId,
+        subject: { type: 'enrollment', id: enrollment.id },
+        audience: { subjectPersonIds: [enrollment.participant_person_id] },
+        protected: true,
+        title: noticeTitle(copy.title, name),
+        body: [copy.body, money, 'If you did not expect this, contact the front desk.']
+          .filter(Boolean)
+          .join(' '),
+      },
+    );
+  }
+
+  /**
+   * SPK-COMMS-002, SPK-REG-010: enrollment.enrollment_transferred → `registration_outcome` to the
+   * participant and the holders of `receive_messages` over them: from which activity to which, and
+   * the next session of the new one. The place left emits no cancellation, so a move is one notice.
+   */
+  async enrollmentTransferred(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof EnrollmentEvents.enrollmentTransferred>>,
+  ): Promise<void> {
+    const organizationId = event.organizationId;
+    const { toEnrollmentId, fromOfferingId, toOfferingId, financialConsequence } = event.payload;
+    const enrollment = await trx
+      .selectFrom('enrollments')
+      .select(['id', 'status', 'participant_person_id', 'selected_session_ids'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', toEnrollmentId)
+      .executeTakeFirst();
+    // Canceled or moved on again meanwhile: that event tells the family where they stand.
+    if (!enrollment || enrollment.status !== 'confirmed') return;
+    const from = await this.offeringFacts(trx, organizationId, fromOfferingId);
+    const to = await this.offeringFacts(trx, organizationId, toOfferingId);
+    const name = to?.name ?? 'another activity';
+    const days = enrollment.selected_session_ids;
+    const next = await this.sessions.nextScheduledStart(
+      trx,
+      organizationId,
+      toOfferingId,
+      this.clock.now(),
+      days && days.length > 0 ? days : null,
+    );
+    const money = transferMoney(financialConsequence);
+    await this.compose(
+      trx,
+      enrollmentSystem(organizationId, 'enrollment.notify_enrollment_transferred'),
+      event,
+      {
+        kind: 'registration_outcome',
+        facilityId: to?.facilityId,
+        subject: { type: 'enrollment', id: enrollment.id },
+        audience: { subjectPersonIds: [enrollment.participant_person_id] },
+        protected: true,
+        title: noticeTitle('Registration moved to ', name),
+        body: [
+          `The registration moved from ${from?.name ?? 'another activity'} to ${name}.`,
+          next && to?.timezone
+            ? `The next session is on ${spokenDateTime(next, to.timezone)}.`
+            : null,
+          money,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      },
+    );
+  }
+
   /** enrollment.application_decided → `registration_outcome`. */
   async applicationDecided(
     trx: Trx,
@@ -379,6 +565,67 @@ export function registrationConfirmedCopy(
         title: 'Registration confirmed',
         body: `The registration for ${name} is confirmed. Its sessions appear in the family calendar.`,
       };
+  }
+}
+
+/** What ended, in the words the confirmation used (`registrationConfirmedCopy`). */
+function registrationCanceledCopy(
+  intent: RegistrationIntent,
+  name: string,
+): { title: string; body: string } {
+  switch (intent) {
+    case 'membership':
+      return { title: 'Membership canceled: ', body: `The membership ${name} is canceled.` };
+    case 'package_purchase':
+      return {
+        title: 'Session package canceled: ',
+        body: `The session package ${name} is canceled.`,
+      };
+    default:
+      return {
+        title: 'Registration canceled: ',
+        body: `The registration for ${name} is canceled, and the place was given back.`,
+      };
+  }
+}
+
+/**
+ * SPK-REG-010, §4.7 invariant 12: what happens to the money of a canceled registration, from the
+ * recorded consequence. No amount: the reader may not be the person who paid. How a consequence is
+ * settled is DEC-009 (pending), so nothing here says that money has moved.
+ */
+export function cancellationMoney(consequence: FinancialConsequence): string | null {
+  switch (consequence.kind) {
+    case 'refund':
+      return consequence.amountMinor === 0
+        ? 'Under the cancellation terms, no money is returned.'
+        : 'A refund is due to the person who paid, who gets a message when it is made.';
+    case 'credit':
+      return consequence.amountMinor === 0
+        ? 'Under the cancellation terms, no money is returned.'
+        : 'The person who paid is due a credit for it.';
+    case 'charge':
+      return 'A fee may be due; the front desk contacts the person who paid.';
+    case 'review_required':
+      return 'Staff are checking what happens to the payment and contact the person who paid.';
+    case 'none':
+      return null;
+  }
+}
+
+/** The money of a moved registration, in the words of `cancellationMoney`. */
+export function transferMoney(consequence: FinancialConsequence): string | null {
+  switch (consequence.kind) {
+    case 'refund':
+      return 'The new place costs less; a refund is due to the person who paid.';
+    case 'credit':
+      return 'The new place costs less; the person who paid is due a credit.';
+    case 'charge':
+      return 'The new place costs more; the front desk contacts the person who paid about the difference.';
+    case 'review_required':
+      return 'Staff are checking whether the price changes and contact the person who paid.';
+    case 'none':
+      return null;
   }
 }
 

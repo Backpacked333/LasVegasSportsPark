@@ -43,7 +43,10 @@ describe('emailed invitation and claim codes (SPK-IAM-002, SPK-IAM-004, §4.11, 
       imports: [CommunicationsModule],
       principalResolver: 'module',
       clockStart: '2026-10-23T12:00:00Z',
-      env: { IDENTITY_STAFF_SITE_URL: 'https://staff.example.test/' },
+      env: {
+        IDENTITY_STAFF_SITE_URL: 'https://staff.example.test/',
+        IDENTITY_APP_LINK_HOST: 'links.example.test',
+      },
     });
     fakes = fakeProviders(t.app);
     sender = t.app.get(CodeMailSenderWorker);
@@ -291,6 +294,31 @@ describe('emailed invitation and claim codes (SPK-IAM-002, SPK-IAM-004, §4.11, 
     expect((await mailOf(id))[0]).toMatchObject({ status: 'failed', attempts: 6 });
   });
 
+  it('§4.11, §4.12: the email adapter is told who it is from, and "later" waits longer each time', async () => {
+    const { id, email } = await invite(`new+later.${newId()}@example.test`);
+    for (const wait of [60, 120, 240]) {
+      expect(await sender.runOnce()).toBe(1);
+      expect((await mailOf(id))[0]?.status).toBe('queued');
+      t.clock.advance((wait - 1) * 1000);
+      expect(await sender.runOnce()).toBe(0);
+      t.clock.advance(1000);
+    }
+    expect(new Set(fakes.email.sent.map((mail) => mail.attemptId)).size).toBe(3);
+    const organization = await t.db
+      .selectFrom('organizations')
+      .select('name')
+      .where('id', '=', fakes.email.sent[0]?.organizationId as string)
+      .executeTakeFirstOrThrow();
+    expect(fakes.email.sent[0]).toMatchObject({
+      address: email,
+      kind: 'account_code',
+      senderName: organization.name,
+      link: null,
+      unsubscribeUrl: null,
+    });
+    await post(`/v1/staff-invitations/${id}/revoke`, admin, { reason: 'Wrong address' });
+  });
+
   it('§5.8: nothing is sent for an organization recovering from a restore', async () => {
     const { id } = await invite();
     const mails = t.app.get(CodeMailsService);
@@ -447,7 +475,9 @@ describe('emailed invitation and claim codes (SPK-IAM-002, SPK-IAM-004, §4.11, 
       await sender.runOnce();
       const mail = fakes.email.sent[0] as ChannelSendRequest;
       const token = /token=([A-Za-z0-9_-]+)/.exec(mail.body)?.[1];
-      expect(mail.body).toContain(`sportspark://link?to=invitation&id=${issued.body.id}&token=`);
+      expect(mail.body).toContain(
+        `https://links.example.test/link/?to=invitation&id=${issued.body.id}#token=`,
+      );
       const aunt = await recipient(email);
       const accepted = await post(`/v1/invitations/${issued.body.id}/accept`, aunt.header, {
         token,

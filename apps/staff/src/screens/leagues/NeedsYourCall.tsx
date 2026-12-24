@@ -18,10 +18,11 @@
  * Inline decisions use the ordinary commands, each with its own idempotency key: "Accept the
  * report" publishes a submitted result (`POST /v1/results/{id}/publish` with its revision; a
  * correction that needs management review says so and publishes nothing); "Record the forfeit"
- * submits the suggested forfeit (`POST /v1/fixtures/{id}/results`) and then publishes it; "Nudge
- * captains" records a reminder to both captains (`POST /v1/fixtures/{id}/result-reminders`;
- * delivery belongs to communications). Every item also links to the screen with the full
- * decision. A read the viewer may not make says so in words and never implies there is nothing
+ * submits the suggested forfeit (`POST /v1/fixtures/{id}/results`) and then publishes it; "Remind
+ * referee and captains" asks the accepted referee to submit the result and both captains to send
+ * the score to the league office (`POST /v1/fixtures/{id}/result-reminders`; delivery belongs to
+ * communications), and says so when no referee has accepted the game. Every item also links to
+ * the screen with the full decision. A read the viewer may not make says so in words and never implies there is nothing
  * to do.
  */
 import {
@@ -192,6 +193,18 @@ function AcceptReport({ revision, match }: { revision: Revision; match: string }
   );
 }
 
+/** "Reminded 1 referee and 2 captains": who the reminder went to, counted by the API. */
+function remindedWords(reminder: Schema<'ResultReminder'>): string {
+  const captains = reminder.recipientCount - reminder.officialCount;
+  const parts = [
+    ...(reminder.officialCount > 0
+      ? [`${reminder.officialCount} ${reminder.officialCount === 1 ? 'referee' : 'referees'}`]
+      : []),
+    ...(captains > 0 ? [`${captains} ${captains === 1 ? 'captain' : 'captains'}`] : []),
+  ];
+  return parts.length > 0 ? `Reminded ${parts.join(' and ')}` : 'There was nobody to remind';
+}
+
 /** A fixture played without a result: the suggested forfeit, a reminder, or the result screen. */
 function AwaitingCall({ item }: { item: Awaiting }) {
   const now = useNow();
@@ -227,8 +240,9 @@ function AwaitingCall({ item }: { item: Awaiting }) {
       // Shown by CommandError below; a submitted forfeit then waits under "Result submitted".
     }
   };
-  const nudge = () =>
+  const sendReminder = () =>
     void remind.submit({ path: { id: item.fixtureId }, body: {} }).catch(() => undefined);
+  const hasReferee = item.acceptedOfficials > 0;
   const present = item.sides
     .map((s) => `${s.teamName} ${s.present === null ? 'not checked in' : `${s.present} present`}`)
     .join(' · ');
@@ -242,7 +256,7 @@ function AwaitingCall({ item }: { item: Awaiting }) {
         {item.reminderCount > 0 && item.lastReminderAt ? (
           <StatusBadge
             tone="pending"
-            label={`Captains nudged ${formatAge(new Date(item.lastReminderAt), now)}`}
+            label={`Reminded ${formatAge(new Date(item.lastReminderAt), now)}`}
           />
         ) : null}
       </span>
@@ -255,6 +269,11 @@ function AwaitingCall({ item }: { item: Awaiting }) {
       <span className="caption">
         {present} (minimum {item.minimumPlayersToStart})
       </span>
+      {hasReferee ? null : (
+        <span className="caption">
+          No referee has accepted this game. Enter the result yourself.
+        </span>
+      )}
       <span className="actions-row">
         {forfeit && step !== 'published' ? (
           <CommandButton
@@ -272,18 +291,18 @@ function AwaitingCall({ item }: { item: Awaiting }) {
         ) : null}
         {remind.status === 'success' && remind.data ? (
           <StatusBadge
-            tone="success"
-            label={`Reminder recorded for ${remind.data.recipientCount} ${remind.data.recipientCount === 1 ? 'captain' : 'captains'}`}
+            tone={remind.data.recipientCount > 0 ? 'success' : 'warning'}
+            label={remindedWords(remind.data)}
           />
         ) : (
           <CommandButton
             variant="secondary"
             className="button-sm"
             busy={remind.isProcessing}
-            aria-label={`Nudge captains: ${match}`}
-            onClick={nudge}
+            aria-label={`${hasReferee ? 'Remind referee and captains' : 'Remind captains'}: ${match}`}
+            onClick={sendReminder}
           >
-            Nudge captains
+            {hasReferee ? 'Remind referee and captains' : 'Remind captains'}
           </CommandButton>
         )}
         <Link
@@ -295,7 +314,7 @@ function AwaitingCall({ item }: { item: Awaiting }) {
       </span>
       <CommandError
         error={submit.error ?? publish.error ?? remind.error}
-        onRetry={() => (remind.error ? nudge() : void recordForfeit())}
+        onRetry={() => (remind.error ? sendReminder() : void recordForfeit())}
         onReload={() => {
           submit.reset();
           publish.reset();

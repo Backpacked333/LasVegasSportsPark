@@ -17,7 +17,8 @@
  * | `offering`             | activity        | `/registration/offering/{id}`   |
  * | `message_thread`       | conversation    | `/messages/thread/{id}`         |
  *
- * An availability request (COM-06) opens its game, from the subject or from its details. Anything
+ * An availability request (COM-06) opens its game, from the subject or from its details. A waitlist
+ * offer opens the place on the waitlist its details name (SPK-REG-008), where it is accepted. Anything
  * else (a schedule change about an event, which the inbox shows with its old and new details; a
  * subject without a screen of its own; an id that is not a record id) opens the notice in the
  * inbox, as before. Routes carry opaque record ids only (§4.14).
@@ -55,14 +56,22 @@ export type NoticeTarget =
   /** The notice itself, in the inbox (which marks it read on opening). */
   | { kind: 'inbox'; href: Href };
 
-/** What a notice row opens: the record it is about, or the notice in the inbox. */
-export function noticeTarget(
-  item: Pick<InboxItem, 'attemptId' | 'kind' | 'subject' | 'detailsAfter'>,
-): NoticeTarget {
+type NoticeFacts = Pick<InboxItem, 'attemptId' | 'kind' | 'subject' | 'detailsAfter'>;
+
+/** The record a notice row opens; an empty type when it names none. */
+export function noticeSubject(item: NoticeFacts): { type: string; id: string } {
   const request = availabilityRequestOf(item as InboxItem);
-  const subject = request
-    ? { type: 'fixture', id: request.fixtureId }
-    : (item.subject ?? { type: '', id: '' });
+  if (request) return { type: 'fixture', id: request.fixtureId };
+  const entryId = item.detailsAfter?.waitlistEntryId;
+  if (item.subject?.type === 'waitlist_offer' && typeof entryId === 'string') {
+    return { type: 'waitlist_entry', id: entryId };
+  }
+  return item.subject ?? { type: '', id: '' };
+}
+
+/** What a notice row opens: the record it is about, or the notice in the inbox. */
+export function noticeTarget(item: NoticeFacts): NoticeTarget {
+  const subject = noticeSubject(item);
   const route = Object.prototype.hasOwnProperty.call(ROUTES, subject.type)
     ? ROUTES[subject.type]
     : undefined;

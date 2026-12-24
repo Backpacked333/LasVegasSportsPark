@@ -102,6 +102,23 @@ export const INJURY_REPORTED = {
   ownerQueue: 'league_manager',
 } as const;
 
+/**
+ * SPK-RESULT-005, SPK-UX-006: a submitted dispute is work for the league manager until it is
+ * decided or withdrawn; a decision that orders a replay leaves them the game to add. The first
+ * closes with the dispute; the second is closed by hand once the game exists (nothing links a new
+ * game to the one it replays yet). One of each per dispute.
+ */
+export const DISPUTE_OPEN = {
+  category: 'competition.dispute_open',
+  ownerQueue: 'league_manager',
+  severity: 'warning',
+} as const;
+export const REPLAY_TO_SCHEDULE = {
+  category: 'competition.replay_to_schedule',
+  ownerQueue: 'league_manager',
+  severity: 'warning',
+} as const;
+
 /** CMP-12: the reason recorded when a correction overturns a proposed card suspension. */
 export const CARD_REMOVED_OVERTURN_REASON = 'card removed by correction';
 

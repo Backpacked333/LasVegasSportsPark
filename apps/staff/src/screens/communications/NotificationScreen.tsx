@@ -13,6 +13,10 @@
  * failed, unknown, read, acknowledged (SPK-COMMS-004), with counts per state. A push is never
  * shown as guaranteed delivery. Failed urgent notices reach the Today workspace.
  *
+ * Not seen yet (`GET /v1/notifications/{id}/not-seen`): for a notice that should not wait, the
+ * people nothing has reached and who have not opened it, with a phone number where this reader may
+ * see it. A copy in the app of a person without an account is waiting, never delivered.
+ *
  * Retry (`POST /v1/delivery-attempts/{id}/retry`, COM-02): one failed push, email or SMS delivery
  * is retried as a new queued attempt, with a reason, the attempt's expected revision and one
  * idempotency key per intent. It is offered only on a failed external attempt not already
@@ -50,6 +54,7 @@ import {
   RECIPIENT_STATUS,
   SUPPRESSION_REASON,
 } from '../../features/operations/labels';
+import { noticeDetails } from '../../features/operations/notice-details';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -111,6 +116,7 @@ export function NotificationView({
         {(n) => (
           <>
             <NotificationSummary notification={n} />
+            {n.status === 'dispatched' ? <NotSeen notification={n} /> : null}
             {n.status === 'composed' ? (
               <PreviewAndSend notification={n} />
             ) : (
@@ -127,6 +133,8 @@ function NotificationSummary({ notification: n }: { notification: Notification }
   // SPK-SCHED-008: "deliver no earlier than" was entered in the facility's zone; shown in it too.
   const zone = useFacilityZone(n.facilityId);
   const badge = NOTIFICATION_STATUS[n.status];
+  const before = noticeDetails(n.detailsBefore, zone);
+  const after = noticeDetails(n.detailsAfter, zone);
   return (
     <div className="ops-section">
       <h3>{n.title}</h3>
@@ -153,13 +161,13 @@ function NotificationSummary({ notification: n }: { notification: Notification }
         {n.queuedAt ? ` · Queued ${formatInstant(n.queuedAt, zone)}` : ''}
         {n.dispatchedAt ? ` · Dispatched ${formatInstant(n.dispatchedAt, zone)}` : ''}
       </p>
-      <p>{n.body}</p>
-      {n.detailsBefore || n.detailsAfter ? (
+      <p className="cm-body">{n.body}</p>
+      {before || after ? (
         <dl>
           <dt>Before</dt>
-          <dd>{summaryOf(n.detailsBefore)}</dd>
+          <dd>{before ?? 'None'}</dd>
           <dt>After</dt>
-          <dd>{summaryOf(n.detailsAfter)}</dd>
+          <dd>{after ?? 'None'}</dd>
         </dl>
       ) : null}
       {n.status === 'suppressed' && n.suppressionReason ? (
@@ -176,18 +184,6 @@ function NotificationSummary({ notification: n }: { notification: Notification }
       ) : null}
     </div>
   );
-}
-
-function summaryOf(details: Notification['detailsBefore']): string {
-  if (!details) return 'None';
-  const summary = (details as { summary?: unknown }).summary;
-  if (typeof summary === 'string') return summary;
-  return Object.entries(details)
-    .map(
-      ([k, v]) =>
-        `${humanize(k)}: ${typeof v === 'string' || typeof v === 'number' ? v : JSON.stringify(v)}`,
-    )
-    .join('; ');
 }
 
 function PreviewAndSend({ notification: n }: { notification: Notification }) {
@@ -262,6 +258,72 @@ function PreviewAndSend({ notification: n }: { notification: Notification }) {
           onReload={rePreview}
           subject="This message"
         />
+      ) : null}
+    </section>
+  );
+}
+
+const NOT_SEEN_REASON: Record<Schema<'NotSeenPerson'>['reason'], string> = {
+  no_account: 'No account, so they cannot see it',
+  not_opened: 'Has not opened it',
+  on_its_way: 'A message to them is on its way',
+};
+
+/**
+ * SPK-UX-006, SPK-COMMS-004: who has not seen a notice that should not wait, so that staff can call
+ * them. The API decides which notices this is for and whose phone number this reader may see.
+ */
+function NotSeen({ notification: n }: { notification: Notification }) {
+  const list = useApiQuery({
+    path: '/notifications/{id}/not-seen',
+    request: { path: { id: n.id } },
+  });
+  if (list.error) {
+    return (
+      <p className="caption" data-testid="not-seen-unavailable">
+        The list of people who have not seen this could not be read.{' '}
+        <Button variant="secondary" onClick={() => void list.refetch()}>
+          Try again
+        </Button>
+      </p>
+    );
+  }
+  if (!list.data?.worthACall) return null;
+  const { people, total } = list.data;
+  return (
+    <section className="ops-section" aria-labelledby="not-seen-title" data-testid="not-seen">
+      <h3 id="not-seen-title">
+        {total === 0 ? 'Everyone has seen this' : `Not seen yet: call these people (${total})`}
+      </h3>
+      {total > 0 ? (
+        <ul className="list" aria-label="People who have not seen it">
+          {people.map((p) => (
+            <li key={p.recipientId}>
+              <div className="row-text">
+                <span className="row-title">
+                  <Link to={`/people/${p.personId}`}>{p.displayName ?? 'Name not on record'}</Link>
+                </span>
+                <span className="caption">{NOT_SEEN_REASON[p.reason]}</span>
+                {p.phones === null ? (
+                  <span className="caption">Ask the front desk for their phone number</span>
+                ) : p.phones.length === 0 ? (
+                  <span className="caption">No phone number on record</span>
+                ) : (
+                  p.phones.map((phone) => (
+                    <a key={phone} href={`tel:${phone}`}>
+                      {phone}
+                    </a>
+                  ))
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {total > people.length ? (
+        <p className="caption">
+          Showing the first {people.length} of {total}.
+        </p>
       ) : null}
     </section>
   );
@@ -418,7 +480,11 @@ function DeliveryDetail({ data, notification }: { data: Deliveries; notification
                         {CHANNEL_LABEL[a.channel]}:{' '}
                         <StatusBadge
                           tone={DELIVERY_STATUS[a.status].tone}
-                          label={DELIVERY_STATUS[a.status].label}
+                          label={
+                            a.channel === 'in_app' && a.status === 'queued'
+                              ? 'Waiting: no account yet'
+                              : DELIVERY_STATUS[a.status].label
+                          }
                         />{' '}
                         <span className="caption">
                           queued {formatInstant(a.queuedAt, zone)}

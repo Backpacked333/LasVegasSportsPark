@@ -16,13 +16,14 @@ PA-05, message templates and sequences), see
 **Migration range:** `packages/db/migrations/1000_communications_*.sql` … `1099` (this module uses
 `1000` to `1014`; stage 3 added `1004` to `1008`, review rounds `1009` to `1011`, the result
 reminder kind `1012`, message templates and sequences `1013`, the team waiting list kinds `1014`;
-`1015` to `1019` are reserved for the amendments and unused).
+`1015` the answers of a real email or push service, `1016` the events of a grouped notice; `1017`
+to `1030` are free for this module).
 
 **Depends on:** identity (`PERSON_DIRECTORY_PORT` incl. `displayNames` and `personIdsResolvingTo`
-(IF-09), `AUTHORITY_LOOKUP_PORT`, `STAFF_DIRECTORY_PORT`, `PeopleService` for contact points;
-events `identity.access_grant_revoked`, `identity.access_restricted`, `identity.account_relinked`
-(IF-17), `identity.persons_merged` (IF-21)), scheduling (`scheduling.event_changed` and
-`scheduling.schedule_published` events, `EventDetails` shape), competition (`ROSTER_PORT`,
+(IF-09), `AUTHORITY_LOOKUP_PORT`, `STAFF_DIRECTORY_PORT`, `PeopleService` for contact points and for who has
+an account; events `identity.account_linked`, `identity.access_grant_revoked`, `identity.access_restricted`, `identity.account_relinked`
+(IF-17), `identity.persons_merged` (IF-21)), scheduling (`scheduling.event_changed`,
+`scheduling.events_changed_together` and `scheduling.schedule_published` events, `EventDetails` shape), competition (`ROSTER_PORT`,
 `TEAM_ENTRY_QUERY_PORT` incl. `roleHolders` (IF-15), `FIXTURE_PORT`; events
 `competition.team_invitation_created`, `competition.result_published`,
 `competition.availability_requested` (IF-45)), kernel (`INTEGRATION_REGISTRY` (IF-04),
@@ -91,6 +92,7 @@ Lifecycles (`communications.machines.ts`; the database check constraints list ex
 | `reminder_marks`, `communication_merge_follow_ups` (1009)                     | the mark names its event and the follow-up its merge by organization-scoped foreign key (`reminder_marks_event_fk`, `communication_merge_follow_ups_merge_fk`; INTEGRITY-07, §4.3)                                                                                                                                                       |
 | `delivery_attempts.failure_code` (1010)                                       | gains `CHANNEL_DISABLED`: an attempt on a channel the person switched off before its hand-off (R4-COMMS-AUTOMATION-05, SPK-COMMS-007)                                                                                                                                                                                                    |
 | `notification_recipients.superseded_by_notification_id`, `_at` (1011)         | the newer notice that replaced this notice for this recipient only (SPK-COMMS-005, R4-COMMS-AUTOMATION-03), set once (trigger `notification_recipients_supersession_fixed`); trigger `delivery_attempts_supersession_guard` refuses any new attempt (a dispatch, a retry) for such a recipient or for a notice replaced as a whole       |
+| `notification_events` (1016)                                                  | append-only: the events one notice is about when it is about several (a published draft, a changed series), each with the kind and the old and new details the notice gave; a notice about one event keeps that event as its subject                                                                                                     |
 
 Database-enforced invariants (tests in `__tests__/schema-invariants.spec.ts`): organization scope
 and composite `(organization_id, id)` foreign keys everywhere (an attempt or acknowledgment names a
@@ -111,27 +113,28 @@ rewritten (migration 1011, `__tests__/supersede-coverage.spec.ts`).
 
 ## Endpoints (`/v1`, contracts in `packages/contracts/src/api/communications.ts`)
 
-| Method | Path                                    | Who (action)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| POST   | `/notifications`                        | composer roles (`communications.compose`): compose against an audience; `protected` marks participant-private content; `scheduledFor` makes a reminder                                                                                                                                                                                                                                                                                                                                                                                                 |
-| GET    | `/notifications`, `/notifications/{id}` | reader roles (`communications.read_notification`), newest first, filters status/kind/facility, cursor paging (the cursor keeps the database's microsecond instant, so pages are complete and disjoint; `__tests__/keyset-paging.spec.ts`)                                                                                                                                                                                                                                                                                                              |
-| GET    | `/notifications/{id}/recipients`        | composer roles (`communications.preview_recipients`): names, basis and a count from CURRENT permissions; never contact details (SPK-COMMS-006)                                                                                                                                                                                                                                                                                                                                                                                                         |
-| POST   | `/notifications/{id}/send`              | composer roles (`communications.send`): resolves recipients now, suppresses obsolete unsent notices about the same subject, creates an operation, requests delivery                                                                                                                                                                                                                                                                                                                                                                                    |
-| GET    | `/notifications/{id}/deliveries`        | reader roles: recipients (with `displayName`, COM-02, and `supersededByNotificationId` when a newer notice replaced it for that recipient only) and attempts (with `retryOfAttemptId`) with their actual states (SPK-COMMS-004, SPK-UX-006)                                                                                                                                                                                                                                                                                                            |
-| GET    | `/me/inbox`                             | self: in-app attempts newest first (`unreadOnly`), cursor paging with a microsecond cursor (SPK-UX-003, §4.5); each item carries `revision` and `subjectPersonIds` (COM-02); after a merge, also the merged person's notices (COM-05)                                                                                                                                                                                                                                                                                                                  |
-| POST   | `/me/inbox/{id}/read`, `/acknowledge`   | self (`communications.acknowledge`); `expectedRevision` honoured (STALE_REVISION) for a change; a repeat of a read or acknowledgment already recorded answers the current item whatever revision was sent (§4.9: nothing is overwritten); another person's notice is NOT_FOUND; acknowledgment recorded once                                                                                                                                                                                                                                           |
-| GET    | `/me/communication-preferences`         | self: the effective 4 × 2 matrix with `stored` and `locked` flags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| PATCH  | `/me/communication-preferences`         | self (`communications.manage_preferences`); disabling operational in-app is refused by the service and the database                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| GET    | `/me/calendar-feeds`                    | self: feeds without tokens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| POST   | `/me/calendar-feeds`                    | self (`communications.manage_calendar_feeds`); including another person requires `view` over them (`communications.include_in_calendar_feed`, otherwise NOT_FOUND)                                                                                                                                                                                                                                                                                                                                                                                     |
-| POST   | `/me/calendar-feeds/{id}/revoke`        | owner only; future fetches answer 404 (SPK-COMMS-008, SPK-IAM-006)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| GET    | `/calendar-feeds/{token}.ics`           | public, token-authorized `text/calendar`; unknown, malformed or revoked tokens are NOT_FOUND; scope re-checked on every fetch                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| POST   | `/delivery-attempts/{id}/retry`         | general manager, system administrator, support (`communications.retry_delivery`, COM-02): one failed push/email/SMS attempt as a new queued attempt; `unknown` → INVALID_TRANSITION, revoked recipient → RESOURCE_CONFLICT `RECIPIENT_REVOKED`, second retry → `ALREADY_RETRIED`, obsolete notice (for everyone, or for this recipient) → `NOTICE_SUPERSEDED`, channel switched off since → `CHANNEL_DISABLED`                                                                                                                                         |
-| POST   | `/delivery-attempts/{id}/reconcile`     | front desk, general manager, system administrator, support (`communications.reconcile_delivery`; §4.11, §5.11, R4-COMMS-AUTOMATION-07): `{ outcome: provider_accepted \| delivered \| failed, evidence, expectedRevision?, reason? }` records what staff established for one `unknown` push/email/SMS attempt, recorded like a receipt (same events; `failed` is `PROVIDER_ERROR`, which a retry may then repeat); resolves its `communications.delivery_unknown` exception; audited with the evidence; any other state or in-app → INVALID_TRANSITION |
-| POST   | `/me/push-devices`                      | self (`communications.register_push_device`, COM-01): register `{ platform, token, appVersion? }`; same token and account refreshes the row; a token active for another account is moved (the older row revoked `reregistered`); the token is never returned (`tokenHint`)                                                                                                                                                                                                                                                                             |
-| GET    | `/me/push-devices`                      | self: the signed-in account's devices, token hints only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| POST   | `/me/push-devices/{id}/revoke`          | self, own account's device only (another's is NOT_FOUND): `{ reason }`; erases the token, nothing more is pushed to it                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| POST   | `/webhooks/messaging/{provider}`        | public, signed receipt from the (fake) messaging provider; recorded once in the kernel inbox (202 with `duplicate`), applied by the inbox worker. The fake provider's default secret is a published test constant, so the endpoint answers NOT_FOUND in production, and a host reachable from the internet sets `COMMUNICATIONS_FAKE_WEBHOOK_SECRET` (§4.14), after which receipts signed with the constant are refused; a receipt resolves only attempts of the provider that sent it                                                                 |
+| Method | Path                                    | Who (action)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/notifications`                        | composer roles (`communications.compose`): compose against an audience; `protected` marks participant-private content; `scheduledFor` makes a reminder                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| GET    | `/notifications`, `/notifications/{id}` | reader roles (`communications.read_notification`), newest first, filters status/kind/facility, cursor paging (the cursor keeps the database's microsecond instant, so pages are complete and disjoint; `__tests__/keyset-paging.spec.ts`)                                                                                                                                                                                                                                                                                                                                                        |
+| GET    | `/notifications/{id}/recipients`        | composer roles (`communications.preview_recipients`): names, basis and a count from CURRENT permissions; never contact details (SPK-COMMS-006)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| POST   | `/notifications/{id}/send`              | composer roles (`communications.send`): resolves recipients now, suppresses obsolete unsent notices about the same subject, creates an operation, requests delivery                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| GET    | `/notifications/{id}/deliveries`        | reader roles: recipients (with `displayName`, COM-02, and `supersededByNotificationId` when a newer notice replaced it for that recipient only) and attempts (with `retryOfAttemptId`) with their actual states (SPK-COMMS-004, SPK-UX-006)                                                                                                                                                                                                                                                                                                                                                      |
+| GET    | `/notifications/{id}/not-seen`          | reader roles (`communications.read_notification`): for a sent operational notice of a kind that should not wait (`callWorthyKinds`), the people nothing has reached and who have not opened it (never one who may no longer hear about the child, SPK-IAM-006), with the reason (no account, not opened, on its way) and, for a reader who may open the person's record (`identity.read_person`), their phone numbers                                                                                                                                                                            |
+| GET    | `/me/inbox`                             | self: in-app attempts newest first (`unreadOnly`), cursor paging with a microsecond cursor (SPK-UX-003, §4.5); each item carries `revision` and `subjectPersonIds` (COM-02); after a merge, also the merged person's notices (COM-05)                                                                                                                                                                                                                                                                                                                                                            |
+| POST   | `/me/inbox/{id}/read`, `/acknowledge`   | self (`communications.acknowledge`); `expectedRevision` honoured (STALE_REVISION) for a change; a repeat of a read or acknowledgment already recorded answers the current item whatever revision was sent (§4.9: nothing is overwritten); another person's notice is NOT_FOUND; acknowledgment recorded once                                                                                                                                                                                                                                                                                     |
+| GET    | `/me/communication-preferences`         | self: the effective 4 × 2 matrix with `stored` and `locked` flags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| PATCH  | `/me/communication-preferences`         | self (`communications.manage_preferences`); disabling operational in-app is refused by the service and the database                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| GET    | `/me/calendar-feeds`                    | self: feeds without tokens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| POST   | `/me/calendar-feeds`                    | self (`communications.manage_calendar_feeds`); including another person requires `view` over them (`communications.include_in_calendar_feed`, otherwise NOT_FOUND)                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| POST   | `/me/calendar-feeds/{id}/revoke`        | owner only; future fetches answer 404 (SPK-COMMS-008, SPK-IAM-006)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| GET    | `/calendar-feeds/{token}.ics`           | public, token-authorized `text/calendar`; unknown, malformed or revoked tokens are NOT_FOUND; scope re-checked on every fetch                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| POST   | `/delivery-attempts/{id}/retry`         | general manager, system administrator, support (`communications.retry_delivery`, COM-02): one failed push/email/SMS attempt as a new queued attempt; `unknown` → INVALID_TRANSITION, revoked recipient → RESOURCE_CONFLICT `RECIPIENT_REVOKED`, second retry → `ALREADY_RETRIED`, obsolete notice (for everyone, or for this recipient) → `NOTICE_SUPERSEDED`, channel switched off since → `CHANNEL_DISABLED`                                                                                                                                                                                   |
+| POST   | `/delivery-attempts/{id}/reconcile`     | front desk, general manager, system administrator, support (`communications.reconcile_delivery`; §4.11, §5.11, R4-COMMS-AUTOMATION-07): `{ outcome: provider_accepted \| delivered \| failed, evidence, expectedRevision?, reason? }` records what staff established for one `unknown` push/email/SMS attempt, recorded like a receipt (same events; `failed` is `PROVIDER_ERROR`, which a retry may then repeat); resolves its `communications.delivery_unknown` exception; audited with the evidence; any other state or in-app → INVALID_TRANSITION                                           |
+| POST   | `/me/push-devices`                      | self (`communications.register_push_device`, COM-01): register `{ platform, token, appVersion? }`; same token and account refreshes the row; a token active for another account is moved (the older row revoked `reregistered`); the token is never returned (`tokenHint`)                                                                                                                                                                                                                                                                                                                       |
+| GET    | `/me/push-devices`                      | self: the signed-in account's devices, token hints only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| POST   | `/me/push-devices/{id}/revoke`          | self, own account's device only (another's is NOT_FOUND): `{ reason }`; erases the token, nothing more is pushed to it                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| POST   | `/webhooks/messaging/{provider}`        | public, signed receipt from a selected messaging provider that has webhooks, checked over the raw bytes received; recorded once in the kernel inbox (202 with `duplicate`), applied by the inbox worker. A provider that is not selected answers NOT_FOUND. The fake provider's default secret is a published test constant, so the endpoint answers NOT_FOUND in production, and a host reachable from the internet sets `COMMUNICATIONS_FAKE_WEBHOOK_SECRET` (§4.14), after which receipts signed with the constant are refused; a receipt resolves only attempts of the provider that sent it |
 
 Every consequential POST/PATCH is `@Idempotent()` and zod-validated; the stage-3 write routes carry
 `@NoRecordAuthority('Not a §5.3 record category')` (IF-41); every write runs in
@@ -165,6 +168,18 @@ dispatch creates the attempts or suppresses the notice.
   `delivered` (the platform delivers its own channel) and one `queued` attempt per external channel
   the person's preferences enable. A notice nobody may receive is `suppressed`
   (`authority_revoked` or `no_recipients`).
+- **People without an account** (`services/waiting-notices.ts`, SPK-COMMS-004, SPK-UX-006): nobody
+  can open the app copy of somebody who cannot sign in, so it is stored `queued` with no delivery
+  time, never `delivered`. When an account is linked to them (`identity.account_linked`,
+  `identity.account_relinked`, or a merge into a person who has one) the waiting copies are
+  delivered, after the authority re-check for a protected notice; somebody who signs in before that
+  follow-up ran already reads them. The composer's count says how many people have no account or no
+  usable address (`noAccount`, `noAddress`) and counts only people a channel can reach. When an
+  operational notice of a kind that should not wait (`callWorthyKinds`) goes to people with no
+  account and through no other channel, one `front_desk` exception
+  `communications.recipients_not_reachable` per notice leads to the list of whom to call; it closes
+  when they can all open the notice or a newer notice replaces it. **Verified**:
+  `__tests__/out-of-reach.spec.ts`, staff `Communications.test.tsx`.
 - **Delivery worker** (`services/delivery-worker.ts`, §4.11): claims queued external attempts with a
   lock lease (`FOR UPDATE SKIP LOCKED`), resolves the addresses — email and SMS through identity's
   `PeopleService` (contact points are never copied), push to every active registered device of the
@@ -200,7 +215,7 @@ dispatch creates the attempts or suppresses the notice.
   hand-off reads the recipient's own `superseded_by_notification_id` under the recipient lock as
   well as the notification's, so an attempt left queued by a supersede that committed first fails
   `SUPERSEDED` and is never handed over. **Verified**: `__tests__/supersede-coverage.spec.ts`.
-- **Receipts** (`DeliveryWorker.applyReceipt`, inbox provider `fake-messaging`): resolve
+- **Receipts** (`DeliveryWorker.applyReceipt`, one inbox provider per adapter with webhooks): resolve
   `queued/provider_accepted/unknown` into `provider_accepted/delivered/failed`; duplicates and
   out-of-order receipts are ignored rather than rewriting a later fact. An outcome staff reconciled
   as `delivered` or `failed` is final; one reconciled as `provider_accepted` is an acceptance and a
@@ -223,8 +238,20 @@ dispatch creates the attempts or suppresses the notice.
   changes without a revision or of equal revision, so clock skew between instances cannot reorder
   them — so it can neither roll the feed back with a higher `SEQUENCE` nor
   supersede the current notice; `scheduling.schedule_published`
-  composes a staff summary for schedulers and league managers of the facility. Draft events
-  produce nothing (SPK-SCHED-005).
+  composes a staff summary for schedulers and league managers of the facility, in words (counts and
+  what is left to do; no codes or record ids). Draft events produce nothing (SPK-SCHED-005).
+- **One message for changes made together** (`services/schedule-digest.ts`, SPK-COMMS-002/005): when
+  a draft with several changes is published, or a series is made, edited or called off, scheduling
+  adds `scheduling.events_changed_together` and marks each `scheduling.event_changed` with its
+  `groupId`. The single changes then only update the calendar projection; the group is one notice
+  per set of people with the same events, so a parent with children on two teams gets one message
+  with all their games. The kind is `schedule_published`, `cancellation` or, when mixed,
+  `schedule_changed`; the text gives the count and the first date, then at most 20 events (called
+  off and moved first, with old and new details). Somebody with one event in the group gets the
+  ordinary notice about it. What was said of each event is in `notification_events`, which fixture
+  readiness (`change-notice-check.ts`), the closure impact and the replacement of older unsent
+  notices read. Events closed by one closure are still told one by one. **Verified**:
+  `__tests__/schedule-digest.spec.ts`, `services/schedule-digest.spec.ts`.
 - **Obsolete reminders** (SPK-COMMS-005): queuing a `schedule_changed` or `cancellation` about a
   subject suppresses unsent `schedule_published/schedule_changed` notices about the same subject
   (`obsolete`, `supersedes_notification_id`) and points dispatched ones at the newer notice
@@ -272,17 +299,20 @@ dispatch creates the attempts or suppresses the notice.
 
 ## Ports (`ports.ts`)
 
-- `CHANNEL_PROVIDERS` (`ChannelProviderPort[]`): `send(request) → accepted | failed | unknown`,
-  called outside any transaction; the request carries `addresses[]` (one email address or phone
-  number, or every active push token). Shipped: `FakePushProvider`, `FakeEmailProvider`,
-  `FakeSmsProvider` (`providers/fake-messaging.provider.ts`) with the four §5.2 scenarios — success,
+- `CHANNEL_PROVIDERS` (`ChannelProviderPort[]`): `send(request, signal) → accepted | failed |
+retry_later | unknown`, called outside any transaction; the request carries `addresses[]` (one
+  email address or phone number, or every active push token), the words of the message, the
+  facility's name, an https link and, for promotional email, the unsubscribe link. Real adapters:
+  see [Real email and push](#real-email-and-push-dec-020). Fakes: `FakePushProvider`,
+  `FakeEmailProvider`, `FakeSmsProvider` (`providers/fake-messaging.provider.ts`) with the four §5.2 scenarios — success,
   failure (`+fail` or scripted), timeout/unknown (`+unknown`, scripted `unknown` or `throw`) and
   duplicate (a second hand-off of an accepted attempt answers the same message id and sends
   nothing; a repeated receipt id is recorded once by the kernel inbox) — and signed receipts
   (`receipt()`) for the webhook. The push fake fans out per device (`deviceSends`). No vendor SDK
-  (§5.2, DEC-020). All three are in the kernel integration register as
-  `communications.{push,email,sms}_provider` (gate `messaging`, `productionAllowed: false`,
-  reconciliation owner `front_desk`; COM-01, K-09): the front desk receives the
+  (§5.2). The selected adapters are in the kernel integration register as
+  `communications.{push,email,sms}_provider` (gate `messaging`, a fake with
+  `productionAllowed: false`, a real one only with the gate's decision recorded, reconciliation
+  owner `front_desk`; COM-01, K-09): the front desk receives the
   `communications.delivery_unknown` exceptions and reconciles them. The port has no status lookup
   (a provider's is unselected, DEC-020); a selected adapter's lookup could feed a periodic
   reconciliation job (**Proposed**).
@@ -353,6 +383,9 @@ identifiers only (never a push token).
 
 Handlers registered: `communications.dispatch_notification` (`communications.delivery_requested`),
 `communications.schedule_change_notice` (`scheduling.event_changed`),
+`communications.notify_events_changed_together` (`scheduling.events_changed_together`),
+`communications.deliver_waiting_notices` (`identity.account_linked`) and
+`communications.deliver_waiting_notices_on_relink` (`identity.account_relinked`),
 `communications.schedule_published_summary` (`scheduling.schedule_published`),
 `communications.reevaluate_revoked_grant` (`identity.access_grant_revoked`),
 `communications.reevaluate_restricted_access` (`identity.access_restricted`),
@@ -360,17 +393,22 @@ Handlers registered: `communications.dispatch_notification` (`communications.del
 `communications.follow_person_merge` (`identity.persons_merged`, failure owner support),
 `communications.notify_team_invitation` (`competition.team_invitation_created`),
 `communications.notify_result_published` (`competition.result_published`),
-`communications.notify_availability_request` (`competition.availability_requested`) (the last three
-with failure owner league manager), inbox handler `communications.delivery_receipt` (provider
-`fake-messaging`). Periodic job `communications.compose_activity_reminders` (300 s, failure owner
-support). The events, handlers and job of message sequences are listed in their own section below.
+`communications.notify_availability_request` (`competition.availability_requested`),
+`communications.notify_result_reminder` (`competition.result_reminder_requested`),
+`communications.notify_suspension` (`competition.suspension_changed`),
+`communications.notify_dispute_submitted` (`competition.dispute_submitted`),
+`communications.notify_dispute_decided` (`competition.dispute_changed`) (the last seven
+with failure owner league manager), inbox handler `communications.delivery_receipt` (every provider
+in `WEBHOOK_PROVIDERS`). Periodic jobs `communications.compose_activity_reminders` and
+`communications.check_push_receipts` (300 s each, failure owner support). The events, handlers and job of message sequences are listed in their own section below.
 
 ## Policy defaults (proposed, pending operator decisions DEC-012, DEC-020, DEC-062)
 
 - Channel use is not yet approved by the operating team (SPK-COMMS-001). The mechanism exists; the
   defaults in `DEFAULT_COMMUNICATIONS_POLICY` are: operational → in-app (locked), push, email on,
-  SMS off; promotional → in-app and email on, push and SMS off (so marketing never pushes over
-  today's activity, SPK-UX-003).
+  SMS off; promotional → in-app on, email, push and SMS off (SPK-UX-003). Promotional email is off
+  until the person turns it on themself: the cautious default until the owner decides
+  (DEC-012, DEC-062).
 - `schedule_published`, `schedule_changed` and (stage 3) `activity_reminder` notices are
   supersedable, by `schedule_changed` and `cancellation` notices about the same subject.
 - `availability_request` and `activity_reminder` are operational kinds (proposed split, DEC-062).
@@ -378,9 +416,56 @@ support). The events, handlers and job of message sequences are listed in their 
 - **Pending (DEC-012): the activity reminder lead time.** `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES`
   (module settings, IF-43) has no default; unset, no activity reminder is composed. Whether and when
   invitations to contact details are messaged by the platform is part of the same decision.
-- **Pending (DEC-020, DEC-061): push.** The push provider is not selected (fake adapter only) and
-  the app's push registration (bundle identifiers, permission prompts) waits for DEC-061; the device
-  registry and addressing are built against the port.
+- **Pending (DEC-020, DEC-061): push.** The adapter exists and is off until selected; the app's
+  push registration (bundle identifiers, permission prompts) waits for DEC-061.
+
+## Real email and push (DEC-020)
+
+Two real adapters exist and are **off until the owner selects them**. Both call the service over
+plain HTTPS with the platform's `fetch`; there is no vendor SDK. **Verified** only against a local
+stub server that answers as the services' public API pages document (the pages are cited in the
+code): `providers/{resend-email,expo-push}.provider.spec.ts`, `__tests__/real-adapters.spec.ts`,
+`__tests__/message-links.spec.ts`, `kernel/__tests__/messaging-config.spec.ts`,
+`src/__tests__/production-boot.spec.ts`. No message has been sent through the real services
+(**pending**: accounts, a sending domain and a test with real mailboxes and phones). Text messages
+(SMS) have no real adapter.
+
+| Setting                          | For                                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `MESSAGING_EMAIL_PROVIDER`       | `resend`, `none` (or `fake` outside production)                                           |
+| `MESSAGING_EMAIL_API_KEY`        | secret; the email service's key                                                           |
+| `MESSAGING_EMAIL_FROM`           | sender address on a domain verified with the service; the facility's name is put in front |
+| `MESSAGING_EMAIL_REPLY_TO`       | the inbox that answers go to                                                              |
+| `MESSAGING_EMAIL_WEBHOOK_SECRET` | secret; `whsec_...` of the webhook endpoint `/v1/webhooks/messaging/resend`               |
+| `MESSAGING_PUSH_PROVIDER`        | `expo`, `none` (or `fake` outside production)                                             |
+| `MESSAGING_PUSH_ACCESS_TOKEN`    | secret; the push service's access token                                                   |
+| `MESSAGING_SEND_TIMEOUT_MS`      | how long one call may take before its outcome is `unknown` (15000)                        |
+| `PUBLIC_LINK_BASE_URL`           | the one public https address message links are built on (`/v1/open`, `/v1/unsubscribe`)   |
+| `PUBLIC_LINK_SECRET`             | secret; signs unsubscribe links                                                           |
+| `COMMUNICATIONS_POSTAL_ADDRESS`  | the facility's postal address, printed under promotional email; without it none is sent   |
+
+The process refuses to start when a selected adapter lacks one of its settings (`kernel/config.ts`)
+or `PROVIDER_DECISIONS` does not carry `messaging=DEC-020` (`IntegrationRegistry`).
+
+- **Answers of the service.** Accepted; refused for good (`PROVIDER_REJECTED`); "later" (a rate
+  limit, a server error, a refused connection): the attempt goes back to the queue with the same
+  idempotency key and a growing wait (`retryLater`: 8 tries over about two hours), then fails and
+  the front desk hears of it; no answer in time: `unknown`, never retried blindly (§4.12).
+- **Bounces and complaints.** A receipt that says the address does not work or its owner reported
+  spam is stored by address fingerprint (`undeliverable_addresses`, migration 1015). Later email to
+  it fails at once (`NO_ADDRESS`). A bounce is lifted when the person confirms the address again; a
+  spam complaint is not.
+- **Dead push tokens.** A token the service no longer knows retires that device
+  (`not_registered`), both from the answer to the send and from the delivery receipt, which
+  `communications.check_push_receipts` asks for after 15 minutes and for at most 24 hours.
+- **What an email looks like** (`providers/email-content.ts`). Subject, plain text and simple HTML;
+  the facility's name as sender; a reply-to; one https link that opens in any mail app. A
+  promotional email also has the postal address, an unsubscribe link and the one-click headers of
+  RFC 8058; opening the link shows a page with a button (mail scanners open links), pressing it or
+  the mail app's own button records the choice once.
+- **A child's name goes only to a confirmed address.** A protected notice, or one about somebody
+  else than its reader, is sent only to an email address or phone its owner confirmed; without one
+  the attempt fails `NO_ADDRESS` with the reason in words.
 
 ## Message templates and sequences (SPK-COMMS-009, proposed amendment PA-05)
 
@@ -702,10 +787,9 @@ module's route classification counts once MIG-00 lands.
   itself (§4.11). The handler does the transactional half (recipient re-check, attempts) and
   `DeliveryWorker` performs the hand-off outside any transaction, nudged after commit and otherwise
   driven by its own poll loop (`start()` in every non-test process; tests call `runOnce()`).
-- Webhook receipts are authenticated with the fake provider's HMAC secret (`FakeMessagingProvider`:
-  `COMMUNICATIONS_FAKE_WEBHOOK_SECRET` when set, else the published test constant;
-  `providers/fake-messaging.provider.spec.ts`);
-  a real adapter verifies its own signature scheme before `Inbox.record`.
+- Each adapter authenticates its own webhook over the raw bytes received (`webhooks.read`), before
+  anything is recorded. The fake's HMAC secret is `COMMUNICATIONS_FAKE_WEBHOOK_SECRET` when set,
+  else the published test constant (`providers/fake-messaging.provider.spec.ts`).
 
 ## Stage-6 integration — verified 2026-10-31
 
@@ -737,6 +821,10 @@ Verified by `__tests__/composer-counts.spec.ts`:
 
 ## Known gaps
 
+- A grouped notice is not replaced by a later change of one of its games: while its email is still
+  waiting (quiet hours, a provider outage) the message can arrive after the change with the old
+  time of that game. The change is a message of its own, and every grouped message says that the
+  app shows the current schedule.
 - Pending: a per-person authority basis for protected notices to explicitly chosen people (an
   identity port for "active staff at facility"); until then protected content goes only through
   subject persons, team entries (roster and captain/co-captain holders) and staff roles.
@@ -769,9 +857,8 @@ Verified by `__tests__/composer-counts.spec.ts`:
   resolved at, and a new 10xx migration storing that revision on each device row at registration
   and refresh, so the follow-up revokes rows of an older generation. That is an identity and
   kernel change (**Proposed**), not made here.
-- Push: a provider's "token no longer valid" answer does not revoke the device yet (the fake has no
-  such outcome); a merged person's devices keep addressing the merged person until the app
-  re-registers under the survivor's account (a refresh takes the account's current person over).
+- Push: a merged person's devices keep addressing the merged person until the app re-registers
+  under the survivor's account (a refresh takes the account's current person over).
 - A protected notice reached through a team role or roster row of a merged person is not served to
   the survivor's inbox (team membership is checked for the survivor's own id); unprotected ones are.
 - The ICS feed is a projection of `scheduling.event_changed`; it carries the facility zone in the
@@ -867,10 +954,32 @@ idempotency store.
 `communications.notify_injury_report` on `competition.incident_reported`: an injury about a person
 is one protected operational `injury_report` notice with that person as its subject (the guardians
 holding `receive_messages` over a child hear about it, re-checked before dispatch), keyed on the
-source event (a replay composes nothing). It says that a report was made and where to ask; the
-restricted narrative is never copied. Migration 1072 adds the kind to the check constraint (a
+source event (a replay composes nothing). It says that a report was made, on which day it happened
+(on the facility's clock, not the day of the report) and where to ask, in words for its reader:
+"you" for an adult who alone is told, "your child" for a child's guardians, the person's name when
+somebody else hears for an adult; the restricted narrative is never copied. Migration 1072 adds the kind to the check constraint (a
 parallel branch adding another kind must merge both lists). Tested in
-`apps/api/src/modules/competition/__tests__/session-incidents.spec.ts`.
+`apps/api/src/modules/competition/__tests__/session-incidents.spec.ts` and
+`__tests__/result-and-injury-notices.spec.ts`.
+
+## A missing result, a suspension, a dispute (SPK-RESULT-001, SPK-AT-013, SPK-RESULT-005) — verified 2026-12-23
+
+- `communications.notify_result_reminder` composes two protected `result_reminder` notices from one
+  reminder: the accepted officials are asked to submit the result in their workspace; the captains,
+  whom the app refuses to submit one, are asked to send the score to the league office. Somebody who
+  is both is asked once, to submit (`__tests__/result-and-injury-notices.spec.ts`).
+- `communications.notify_suspension` tells the player (or their guardians) and the captains and
+  co-captains of each team the suspension covers when it takes effect (for how many games or until
+  when), is served or is lifted. The cause is never written (SPK-DISC-004): the player is sent to
+  the league office. A proposal, a proposal turned down and a game served on the way are announced
+  to nobody (`services/suspension-notices.ts`, `__tests__/suspension-notices.spec.ts`).
+- `communications.notify_dispute_submitted` tells the captains of the team that submitted a dispute
+  that it arrived; `communications.notify_dispute_decided` tells the captains of both teams the
+  decision and what follows from it, never the reason staff wrote
+  (`services/dispute-notices.ts`, `__tests__/dispute-notices.spec.ts`).
+- Suspension and dispute notices use a kind that exists: `staff_broadcast` of category
+  `operational`. A kind of their own needs a migration that re-creates `notifications_kind_check`
+  after 1074.
 
 ## Notification topics, a mute per participant, quiet hours (SPK-COMMS-011, proposed amendment PA-20) — 2026-12-12
 

@@ -219,7 +219,13 @@ describe('SPK-AT-009: field closure affects youth and adult bookings (assembled 
       .get('/v1/me/family-calendar')
       .query(window)
       .set(parentHeader);
-    expect(calendarAfter.body.items).toEqual([]);
+    // The session is off, and says so: it stays on the family calendar as canceled.
+    expect(
+      (calendarAfter.body.items as Array<{ sessionId: string; status: string }>).map((i) => [
+        i.sessionId,
+        i.status,
+      ]),
+    ).toEqual([[sessions[0]?.id, 'canceled']]);
     const inbox = await t.http.get('/v1/me/inbox').set(parentHeader);
     expect(inbox.status).toBe(200);
     const notices = (inbox.body.items as Array<{ title: string }>).filter((n) =>

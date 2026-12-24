@@ -246,6 +246,24 @@ describe('SPK-UX-004 status vocabulary (journeys.md section 3)', () => {
     ).toBe('processing');
   });
 
+  it('SPK-AT-009: a session the facility canceled reads Canceled and is never the next activity', () => {
+    const off = calendarItem({ id: 'enrollment:off', status: 'canceled' });
+    const later = calendarItem({
+      id: 'enrollment:later',
+      start: '2026-10-25T17:00:00.000Z',
+      end: '2026-10-25T18:00:00.000Z',
+    });
+    expect(calendarItemStatus(off as never)).toEqual({ tone: 'danger', label: 'Canceled' });
+    const now = new Date('2026-10-24T12:00:00.000Z');
+    expect(nextActivity([off, later] as never, now)?.id).toBe('enrollment:later');
+    expect(
+      nextEntry(
+        [off, later].map((i) => sessionEntry(i as never)),
+        now,
+      )?.id,
+    ).toBe('enrollment:later');
+  });
+
   it('labels calendar items, RSVP, readiness and results with their own words', () => {
     expect(calendarItemStatus(BOOKING_ITEM as never).label).toBe('Booking pending');
     expect(calendarItemStatus(calendarItem() as never).label).toBe('Confirmed');
@@ -300,6 +318,27 @@ describe('SPK-UX-003 notices on Home', () => {
     expect(section({ kind: 'renewal_opportunity', category: 'promotional' })).toBeNull();
     expect(section({ kind: 'payment_attention', acknowledgedAt: 'x' })).toBeNull();
     expect(section({ kind: 'payment_attention', supersededByNotificationId: 'n' })).toBeNull();
+  });
+
+  it('SPK-UX-003: a refund that was made asks for nothing; one that did not go through stays on Home', () => {
+    const section = (refund: string) =>
+      noticeSection(asItem(notice({ kind: 'payment_attention', detailsAfter: { refund } })), NOW);
+    expect(section('made')).toBeNull();
+    expect(section('credited')).toBeNull();
+    expect(section('failed')).toBe('actions');
+  });
+
+  it('SPK-UX-003, SPK-COMMS-005: a change without a date of its own leaves Home once it was opened', () => {
+    // One message about several games, and a registration that ended.
+    for (const o of [
+      { kind: 'schedule_changed', subject: { type: 'publication', id: EVENT } },
+      { kind: 'cancellation', subject: { type: 'enrollment', id: EVENT } },
+    ]) {
+      expect(noticeSection(asItem(notice(o)), NOW)).toBe('urgent');
+      expect(noticeSection(asItem(notice({ ...o, readAt: 'x' })), NOW)).toBeNull();
+    }
+    // A change with a date stays until that activity is over, read or not.
+    expect(noticeSection(asItem(scheduleChange({ readAt: 'x' })), NOW)).toBe('urgent');
   });
 
   it('COM-06, SPK-UX-003: an availability request is an action until its fixture starts', () => {

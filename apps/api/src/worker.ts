@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { loadConfig } from './kernel/config';
+import { loadConfig, unsetPolicySettingLines } from './kernel/config';
 import { createLogger } from './kernel/logging/json-logger';
 import { IdempotencySweeper } from './kernel/http/idempotency-sweeper';
 import { Inbox } from './kernel/inbox/inbox';
@@ -31,6 +31,7 @@ async function main(): Promise<void> {
     logger: createLogger(config, 'worker'),
   });
   const logger = new Logger('Worker');
+  for (const line of unsetPolicySettingLines(config)) logger.warn(line);
   const dispatcher = app.get(OutboxDispatcher);
   const inbox = app.get(Inbox);
   let stopping = false;

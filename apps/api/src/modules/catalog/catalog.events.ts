@@ -1,6 +1,7 @@
 import {
   CapacityUnitSchema,
   defineEvent,
+  Instant,
   OfferingKindSchema,
   PolicyKindSchema,
   PublicationStateSchema,
@@ -102,6 +103,17 @@ export const CatalogEvents = {
       sequence: z.number().int(),
       schedulingEventId: z.uuid().nullable(),
       reason: z.string(),
+      /** When the session would have been; a canceled session keeps its times. */
+      scheduledStart: Instant.optional(),
+      scheduledEnd: Instant.optional(),
+      /**
+       * SPK-COMMS-002, SPK-AT-009: whether the session's scheduling event was canceled with it
+       * after being published, so the notice about that event reaches the session's families. False
+       * for a session with no event of its own, one whose event stays (other sessions share it, or
+       * a game or booking owns it) and one whose event was never published. Absent from an event
+       * recorded before the field existed.
+       */
+      announcedByEvent: z.boolean().optional(),
     }),
   ),
   /**

@@ -234,12 +234,16 @@ describe('handoff M 2d: changes, marking read (SPK-COMMS-005, INTERACTIONS 2d ro
     const offer = notice({
       title: 'A place opened: Goalkeeper Basics',
       kind: 'waitlist_offer',
-      subject: { type: 'waitlist_entry', id: '0192f1a0-0000-7000-8000-00000000e901' },
+      // As the API writes it: about the offer, naming the place on the waitlist.
+      subject: { type: 'waitlist_offer', id: '0192f1a0-0000-7000-8000-00000000e902' },
+      detailsAfter: { waitlistEntryId: '0192f1a0-0000-7000-8000-00000000e901' },
     });
     const app = createTestApp({ routes: { 'GET /me/inbox': page([offer]) } });
     render(<InboxScreen />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByTestId(`inbox-offer-${offer.attemptId}`));
-    expect(mockPush).toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith(
+      '/registration/waitlist/0192f1a0-0000-7000-8000-00000000e901',
+    );
   });
 });
 

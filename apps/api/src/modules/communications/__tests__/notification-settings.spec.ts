@@ -337,14 +337,30 @@ describe('notice topics, muted participants and quiet hours (SPK-COMMS-011, PA-2
       const on = await patch({ topics: [{ topic: 'new_programs', enabled: true }] }).expect(200);
       expect(on.body.topics[4]).toMatchObject({ enabled: true });
       const restored = await t.http.get('/v1/me/communication-preferences').set(parent).expect(200);
-      // the organization's default channels for marketing, never more (push stays off)
+      // the organization's default channels for marketing, never more (SPK-COMMS-007: push stays
+      // off, and email until the person turns it on themself)
       expect(
         Object.fromEntries(
           restored.body.preferences
             .filter((p: { category: string }) => p.category === 'promotional')
             .map((p: { channel: string; enabled: boolean }) => [p.channel, p.enabled]),
         ),
-      ).toEqual({ in_app: true, push: false, email: true, sms: false });
+      ).toEqual({ in_app: true, push: false, email: false, sms: false });
+      // An email choice the person made stays when the switch is saved on again.
+      await t.http
+        .patch('/v1/me/communication-preferences')
+        .set(parent)
+        .set('Idempotency-Key', newId())
+        .send({ preferences: [{ channel: 'email', category: 'promotional', enabled: true }] })
+        .expect(200);
+      await patch({ topics: [{ topic: 'new_programs', enabled: true }] }).expect(200);
+      const kept = await t.http.get('/v1/me/communication-preferences').set(parent).expect(200);
+      expect(
+        kept.body.preferences.find(
+          (p: { category: string; channel: string }) =>
+            p.category === 'promotional' && p.channel === 'email',
+        ),
+      ).toMatchObject({ enabled: true });
     });
 
     describe('quiet hours on the facility clock', () => {

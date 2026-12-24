@@ -254,6 +254,22 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   team's fixtures instead. One notice per event (`notifications_source_event_idx`). **Verified**,
   `follow-ups.spec.ts` "R2-JOURNEYS-04 …" (both tests). Notices for a checkout that ends in
   `recovery_required` or is compensated are finance's (finance owns those events).
+- `enrollment.notify_enrollment_canceled` on `enrollment.enrollment_canceled` (SPK-COMMS-002
+  "Cancellation", SPK-REG-010): a registration, membership or session package canceled by the desk
+  or by the family composes one `cancellation` notice for the participant and the holders of
+  `receive_messages`: what ended and, from the recorded consequence, what happens to the money
+  (without the amount, because the reader may not be the payer; never the staff reason). Silent for
+  a pending place that ended by itself and for a rental or party, whose reserved times are
+  announced as canceled by the schedule. **Verified**, `enrollment-ended-notices.spec.ts`.
+- `enrollment.notify_enrollment_transferred` on `enrollment.enrollment_transferred`
+  (SPK-COMMS-002, SPK-REG-010): one `registration_outcome` notice, from which activity to which,
+  with the next session of the new one. **Verified**, `enrollment-ended-notices.spec.ts`.
+- A canceled catalog session (SPK-AT-009, SPK-COMMS-002, SPK-YOUTH-007): when no scheduling event
+  announces it, `enrollment.follow_session_canceled` tells the families registered for it once
+  (`EnrollmentNotices.sessionCanceled`); the session stays on the family calendar with status
+  `canceled` until the end of its day, counts as no overlap, and
+  `GET /offerings/:id/sessions/:sessionId/cancel-preview` tells staff how many people hear of it
+  before they cancel. **Verified**, `session-cancel-notice.spec.ts`.
 - `enrollment.sync_capacity` on `catalog.offering_updated`: commercial pools follow catalog limits;
   staffing pools keep their staff count (SPK-YOUTH-002); a limit below commitments raises an
   operational exception. The event only says the limits changed: the offering's pools are locked
@@ -843,8 +859,8 @@ bookingTermsPolicyVersionId`). **Pending** finance (FIN) and DEC-073.
   `cancel_cause = 'session_canceled'`) and a closure impact contributor (customers, and the orders
   they paid through; live bookings only). After the cancellation, the session's bookings and
   waiters follow it (`enrollment.follow_session_canceled`, R2-JOURNEYS-01; each booked family gets
-  enrollment's own `cancellation` notice), and the family calendar leaves out a booking whose
-  session is no longer scheduled even before that follow-up has run. The audience is shared with
+  enrollment's own `cancellation` notice), and the family calendar shows a booking whose session is
+  no longer scheduled as canceled even before that follow-up has run. The audience is shared with
   communications' activity reminders, which only remind of published scheduling events: a session
   canceled directly in the catalog leaves its scheduling event (if it has one) as scheduling
   published it, so its reminder still reaches the session's participants (enrolled, and booked

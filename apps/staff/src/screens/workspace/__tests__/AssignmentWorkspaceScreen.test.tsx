@@ -312,6 +312,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
                     playingStatus: 'guest',
                     roles: ['captain', 'member'],
                     attendance: null,
+                    mayPlay: true,
                   },
                 ],
                 presentCount: 0,
@@ -342,6 +343,56 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     expect(screen.getByText(/11:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
   });
 
+  it('SPK-AT-013: the referee sees who may not play today, and is told where to ask why', async () => {
+    const accepted = workspaceItem(assignmentRecord({ status: 'accepted', revision: 6 }), [
+      'withdraw',
+    ]);
+    const player = (jerseyNumber: number, displayName: string, mayPlay: boolean) => ({
+      personId: `0192f1a0-0000-7000-8000-0000000007b${jerseyNumber}`,
+      displayName,
+      jerseyNumber,
+      playingStatus: 'active',
+      roles: [],
+      attendance: null,
+      mayPlay,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/assignments': myAssignments([accepted]),
+        'GET /fixtures/{id}/match-sheet': {
+          status: 200,
+          body: {
+            fixtureId: FIXTURE_1,
+            scheduledStart: '2026-10-24T18:00:00.000Z',
+            status: 'scheduled',
+            venue: null,
+            view: 'full',
+            sides: [
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a1',
+                teamName: 'Red',
+                players: [player(7, 'Jo Park', false), player(8, 'Sam Diaz', true)],
+                presentCount: 0,
+              },
+            ],
+            canRecordAttendance: false,
+          },
+        },
+      }),
+    });
+    render(app.at(PATH));
+    const players = await screen.findByRole('list', { name: 'Players: Red' });
+    const barred = within(players).getByRole('listitem', {
+      name: '#7 Jo Park (May not play today)',
+    });
+    expect(barred).toHaveTextContent('May not play today');
+    expect(within(players).getByRole('listitem', { name: '#8 Sam Diaz' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/The league office can tell you why a player may not play today/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/suspen/i)).toBeNull();
+  });
+
   it('SPK-UX-007: the accepted official checks players in on the match sheet; pressing again clears', async () => {
     const user = userEvent.setup();
     const accepted = workspaceItem(assignmentRecord({ status: 'accepted', revision: 6 }), [
@@ -365,6 +416,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
               playingStatus: 'active',
               roles: [],
               attendance,
+              mayPlay: true,
             },
           ],
           presentCount: attendance ? 1 : 0,

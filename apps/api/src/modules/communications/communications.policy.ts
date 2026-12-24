@@ -28,6 +28,18 @@ export interface CommunicationsPolicy {
   /** Attempts handed to providers per worker pass. */
   deliveryBatchSize: number;
   /**
+   * A provider that took nothing and asked to come back (a rate limit, an outage; §4.12): how often
+   * one attempt is handed over at most, and the first and longest wait between two hand-offs. The
+   * wait doubles each time. All of it stays well inside the day an email service remembers an
+   * idempotency key.
+   */
+  retryLater: { maxTries: number; firstWaitSeconds: number; maxWaitSeconds: number };
+  /**
+   * Push receipts (SPK-COMMS-004): how long after a hand-off the push service is first asked what
+   * became of it, and when an answer that never came is given up.
+   */
+  pushReceipts: { checkAfterMinutes: number; giveUpAfterHours: number };
+  /**
    * SPK-COMMS-005: an unsent notice of one of these kinds about a subject becomes obsolete when a
    * newer notice of a `superseding` kind about the same subject is queued.
    */
@@ -44,6 +56,12 @@ export interface CommunicationsPolicy {
   >;
   /** The quiet hours offered to a person who has not chosen their own, on the facility's clock. */
   quietHoursDefault: { start: LocalTime; end: LocalTime };
+  /**
+   * Operational notices worth a phone call when they reached nobody (SPK-UX-006, SPK-COMMS-004): the
+   * front desk gets an item when a person has no way to receive one, and the notice's own page
+   * lists who has not seen it. Proposed: what cannot wait until the person next opens the app.
+   */
+  callWorthyKinds: readonly NotificationKindValue[];
   /** Window of entries a calendar feed returns around "now" (SPK-COMMS-008). */
   feedPastDays: number;
   feedFutureDays: number;
@@ -56,8 +74,10 @@ export const DEFAULT_COMMUNICATIONS_POLICY: CommunicationsPolicy = {
     // Essential operational notices: in-app always (cannot be disabled), push and email on, SMS off
     // until the operator approves SMS use (SPK-COMMS-001, DEC-062).
     operational: { in_app: true, push: true, email: true, sms: false },
-    // Promotional: never pushed by default so marketing cannot obscure today's activity (SPK-UX-003).
-    promotional: { in_app: true, push: false, email: true, sms: false },
+    // Promotional: only in the app until the person asks for more. Never pushed by default so
+    // marketing cannot obscure today's activity (SPK-UX-003), and never emailed until the person
+    // turns it on. Proposed, the cautious default until the owner decides (DEC-012, DEC-062).
+    promotional: { in_app: true, push: false, email: false, sms: false },
   },
   // Proposed split, pending the operator/privacy owner (DEC-062, DEC-012): every trigger of
   // SPK-COMMS-002 is essential except the renewal opportunity, which is promotional; a staff
@@ -123,10 +143,21 @@ export const DEFAULT_COMMUNICATIONS_POLICY: CommunicationsPolicy = {
   quietHoursDefault: { start: '21:00', end: '07:00' },
   deliveryLeaseSeconds: 60,
   deliveryBatchSize: 25,
+  // Waits of 1, 2, 4, 8, 16, 32 and 60 minutes: about two hours, then the front desk hears of it.
+  retryLater: { maxTries: 8, firstWaitSeconds: 60, maxWaitSeconds: 3600 },
+  pushReceipts: { checkAfterMinutes: 15, giveUpAfterHours: 24 },
   // SPK-COMMS-005 "suppress obsolete unsent reminders": an unsent activity reminder about an event
   // that is then changed or canceled is obsolete like an unsent schedule notice.
   supersedableKinds: ['schedule_published', 'schedule_changed', 'activity_reminder'],
   supersedingKinds: ['schedule_changed', 'cancellation'],
+  callWorthyKinds: [
+    'cancellation',
+    'schedule_changed',
+    'waitlist_offer',
+    'team_place_offer',
+    'injury_report',
+    'staff_broadcast',
+  ],
   feedPastDays: 30,
   feedFutureDays: 365,
   calendarProductId: '-//Sportspark//Private calendar feed//EN',

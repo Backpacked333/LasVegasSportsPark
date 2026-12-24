@@ -65,6 +65,9 @@ function MatchSheetSide({ side, view }: { side: MatchSheet['sides'][number]; vie
                     ) : (
                       'Not stated'
                     )}
+                    {player.mayPlay === false ? (
+                      <StatusBadge tone="danger" label="May not play" />
+                    ) : null}
                   </td>
                 ) : null}
                 {view === 'full' ? (
@@ -91,8 +94,8 @@ function MatchSheetPanel({ fixtureId }: { fixtureId: string }) {
     <section className="panel" aria-labelledby="match-sheet-title">
       <h3 id="match-sheet-title">Match sheet</h3>
       <p className="caption">
-        The effective rosters at kickoff: names, numbers, playing status and team roles only. Dates
-        of birth, contacts, eligibility reasons and suspension details are never on the sheet.
+        The effective rosters at kickoff: names, numbers, playing status, team roles and who may not
+        play. Dates of birth, contacts and the reasons a player may not play are never on the sheet.
       </p>
       <QueryBoundary
         query={sheet}

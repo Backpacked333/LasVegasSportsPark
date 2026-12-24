@@ -1272,6 +1272,32 @@ export class PeopleService implements PersonDirectoryPort {
     return out;
   }
 
+  /**
+   * SPK-COMMS-004: which of these people can sign in, so that something shown only in the app can
+   * reach them: an active account linked to the person, or to the record they were merged with
+   * (SPK-IAM-007). Answers the given ids; it says nothing else about the account.
+   */
+  async personsWithActiveAccount(
+    organizationId: string,
+    personIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Set<string>> {
+    const resolving = await this.personIdsResolvingToMany(organizationId, personIds, trx);
+    const all = [...new Set([...resolving.values()].flat())];
+    if (all.length === 0) return new Set();
+    const rows = await (trx ?? executorFor(this.db))
+      .selectFrom('accounts')
+      .select('person_id')
+      .where('organization_id', '=', organizationId)
+      .where('status', '=', 'active')
+      .where('person_id', 'in', all)
+      .execute();
+    const withAccount = new Set(rows.map((r) => r.person_id));
+    return new Set(
+      [...resolving].filter(([, ids]) => ids.some((id) => withAccount.has(id))).map(([id]) => id),
+    );
+  }
+
   // -------------------------------------------------------------------------------------------
   async findPerson(
     organizationId: string,

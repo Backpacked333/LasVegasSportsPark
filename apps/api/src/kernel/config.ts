@@ -33,18 +33,25 @@ export type OidcAlgorithm = (typeof OIDC_ALGORITHMS)[number];
  * `fake` is the deterministic test adapter (development and tests only, refused in production);
  * `none` means no provider is selected and the port refuses every call with a recorded failure,
  * so production can boot while a gate's decision (named here) is pending and the work that needs
- * the provider stays visibly unavailable. A real adapter's name joins the list when its decision
- * is recorded and the adapter exists.
+ * the provider stays visibly unavailable. A real adapter's name is in the list once the adapter
+ * exists; it runs only when chosen and its gate's decision is named in PROVIDER_DECISIONS.
  */
 export const PROVIDER_SELECTORS = {
   PAYMENT_PROVIDER: { gate: 'payments', decisionRef: 'DEC-019', choices: ['fake', 'none'] },
   ACCOUNTING_PROVIDER: { gate: 'accounting', decisionRef: 'DEC-022', choices: ['fake', 'none'] },
   ACCESS_DEVICE_PROVIDER: { gate: 'hardware', decisionRef: 'DEC-023', choices: ['fake', 'none'] },
-  MESSAGING_PUSH_PROVIDER: { gate: 'messaging', decisionRef: 'DEC-020', choices: ['fake', 'none'] },
+  // The two real messaging adapters exist (communications/providers) and stay off until chosen
+  // here: each also needs its own settings (`checkMessagingSettings`) and `messaging=DEC-020` in
+  // PROVIDER_DECISIONS (the integration register refuses it otherwise). Text messages have none.
+  MESSAGING_PUSH_PROVIDER: {
+    gate: 'messaging',
+    decisionRef: 'DEC-020',
+    choices: ['fake', 'none', 'expo'],
+  },
   MESSAGING_EMAIL_PROVIDER: {
     gate: 'messaging',
     decisionRef: 'DEC-020',
-    choices: ['fake', 'none'],
+    choices: ['fake', 'none', 'resend'],
   },
   MESSAGING_SMS_PROVIDER: { gate: 'messaging', decisionRef: 'DEC-020', choices: ['fake', 'none'] },
 } as const;
@@ -52,6 +59,14 @@ export type ProviderSelector = keyof typeof PROVIDER_SELECTORS;
 export type ProviderChoice = (typeof PROVIDER_SELECTORS)[ProviderSelector]['choices'][number];
 
 const providerChoice = z.enum(['fake', 'none']).optional();
+
+/** An optional value for which an empty variable (`NAME=`, as env files often carry) means unset. */
+function blankIsUnset<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    schema.optional(),
+  );
+}
 
 /** The issuer the local development identity provider writes into its tokens. */
 export const LOCAL_ISSUER = 'sportspark-local';
@@ -135,9 +150,42 @@ export const ConfigSchema = z
     PAYMENT_PROVIDER: providerChoice,
     ACCOUNTING_PROVIDER: providerChoice,
     ACCESS_DEVICE_PROVIDER: providerChoice,
-    MESSAGING_PUSH_PROVIDER: providerChoice,
-    MESSAGING_EMAIL_PROVIDER: providerChoice,
+    MESSAGING_PUSH_PROVIDER: z.enum(PROVIDER_SELECTORS.MESSAGING_PUSH_PROVIDER.choices).optional(),
+    MESSAGING_EMAIL_PROVIDER: z
+      .enum(PROVIDER_SELECTORS.MESSAGING_EMAIL_PROVIDER.choices)
+      .optional(),
     MESSAGING_SMS_PROVIDER: providerChoice,
+    /** The email service's API key (secret). Required when a real email adapter is selected. */
+    MESSAGING_EMAIL_API_KEY: blankIsUnset(z.string().trim().min(8).max(500)),
+    /** The address emails come from, on a domain verified with the email service. */
+    MESSAGING_EMAIL_FROM: blankIsUnset(z.email()),
+    /** The inbox a person's answer to an email goes to (someone must read it). */
+    MESSAGING_EMAIL_REPLY_TO: blankIsUnset(z.email()),
+    /** Signing secret of the email service's delivery webhook (secret, `whsec_...`). */
+    MESSAGING_EMAIL_WEBHOOK_SECRET: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** Where the email adapter calls (technical value; a stub server in tests). */
+    MESSAGING_EMAIL_API_URL: z.url().default('https://api.resend.com'),
+    /**
+     * The push service's access token (secret). Required when a real push adapter is selected:
+     * with it, and "enhanced security" switched on at the service, nobody else who learns a
+     * device's token can push to it.
+     */
+    MESSAGING_PUSH_ACCESS_TOKEN: blankIsUnset(z.string().trim().min(8).max(500)),
+    /** Where the push adapter calls (technical value; a stub server in tests). */
+    MESSAGING_PUSH_API_URL: z.url().default('https://exp.host/--/api/v2'),
+    /**
+     * How long one provider call may take before it is given up and recorded as `unknown`
+     * (SPK-COMMS-004, technical value). Always shorter than the delivery worker's 60 s claim.
+     */
+    MESSAGING_SEND_TIMEOUT_MS: z.coerce.number().int().min(100).max(45_000).default(15_000),
+    /**
+     * The address people reach this API at from the internet (`https://api.example.org`): the
+     * links in messages are built on it (`/v1/open`, `/v1/unsubscribe`). The one place the address
+     * of message links is set.
+     */
+    PUBLIC_LINK_BASE_URL: blankIsUnset(z.url()),
+    /** Signs the unsubscribe links in promotional email (secret, at least 32 characters). */
+    PUBLIC_LINK_SECRET: blankIsUnset(z.string().trim().min(32).max(500)),
     AUTH_TOKEN_TTL_SECONDS: z.coerce
       .number()
       .int()
@@ -421,6 +469,7 @@ export const ConfigSchema = z
         }
       }
     }
+    checkMessagingSettings(cfg, ctx);
     if (cfg.NODE_ENV === 'production') {
       // §4.14 (security review M-3): the rate limits of the public and token routes key on the
       // client address Express reports. Unset behind a proxy, every visitor shares the proxy's
@@ -499,10 +548,89 @@ export const ConfigSchema = z
     }
   });
 
+/** What a real email adapter cannot run without, and why (§5.2, DEC-020). */
+const EMAIL_ADAPTER_NEEDS = {
+  MESSAGING_EMAIL_API_KEY: "the email service's API key",
+  MESSAGING_EMAIL_FROM: 'the address emails come from',
+  MESSAGING_EMAIL_REPLY_TO: 'the inbox that answers to emails go to',
+  MESSAGING_EMAIL_WEBHOOK_SECRET:
+    'the signing secret of its delivery webhook, so a bounce or complaint is believed only when the service sent it',
+  PUBLIC_LINK_BASE_URL: 'the public address the links in emails are built on',
+  PUBLIC_LINK_SECRET: 'the secret that signs unsubscribe links',
+} as const;
+
+/**
+ * A real messaging adapter runs only with every setting it needs (§5.2, DEC-020), so a deployment
+ * that half-configured email refuses to boot instead of failing one message at a time. The gate's
+ * recorded decision is checked where every real adapter registers (`IntegrationRegistry`).
+ */
+function checkMessagingSettings(
+  cfg: Partial<Record<keyof typeof EMAIL_ADAPTER_NEEDS, string | undefined>> & {
+    NODE_ENV: string;
+    MESSAGING_EMAIL_PROVIDER?: string | undefined;
+    MESSAGING_PUSH_PROVIDER?: string | undefined;
+    MESSAGING_EMAIL_API_URL: string;
+    MESSAGING_PUSH_ACCESS_TOKEN?: string | undefined;
+    MESSAGING_PUSH_API_URL: string;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const refuse = (key: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [key], message });
+  };
+  if (cfg.MESSAGING_EMAIL_PROVIDER === 'resend') {
+    for (const key of Object.keys(EMAIL_ADAPTER_NEEDS) as Array<keyof typeof EMAIL_ADAPTER_NEEDS>) {
+      if (cfg[key] === undefined) {
+        refuse(
+          key,
+          `${key} is required when MESSAGING_EMAIL_PROVIDER=resend (${EMAIL_ADAPTER_NEEDS[key]})`,
+        );
+      }
+    }
+    if (
+      cfg.MESSAGING_EMAIL_WEBHOOK_SECRET !== undefined &&
+      !/^whsec_[A-Za-z0-9+/]{16,}={0,2}$/.test(cfg.MESSAGING_EMAIL_WEBHOOK_SECRET)
+    ) {
+      refuse(
+        'MESSAGING_EMAIL_WEBHOOK_SECRET',
+        'MESSAGING_EMAIL_WEBHOOK_SECRET must be the whole signing secret of the webhook endpoint, starting with whsec_',
+      );
+    }
+  }
+  if (cfg.MESSAGING_PUSH_PROVIDER === 'expo' && cfg.MESSAGING_PUSH_ACCESS_TOKEN === undefined) {
+    refuse(
+      'MESSAGING_PUSH_ACCESS_TOKEN',
+      "MESSAGING_PUSH_ACCESS_TOKEN is required when MESSAGING_PUSH_PROVIDER=expo (the push service's access token, so nobody else can push to our devices)",
+    );
+  }
+  if (cfg.NODE_ENV !== 'production') return;
+  for (const key of [
+    'PUBLIC_LINK_BASE_URL',
+    'MESSAGING_EMAIL_API_URL',
+    'MESSAGING_PUSH_API_URL',
+  ] as const) {
+    const value = cfg[key];
+    if (value !== undefined && !value.startsWith('https://')) {
+      refuse(key, `${key} must be an https address in production (§4.14 encrypted transport)`);
+    }
+  }
+}
+
 export type AppConfig = z.infer<typeof ConfigSchema> & {
   /** Each module's parsed settings section (`defineModuleSettings`, K-15), by module name. */
   readonly moduleSettings: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /**
+   * The policy settings this process runs without (`policySetting`): whoever deploys is told, in
+   * the start-up log and on the staff settings screen, what does not work until they are set.
+   */
+  readonly unsetPolicySettings: readonly UnsetPolicySetting[];
 };
+
+/** One policy setting with no value: its environment variable and what follows from that. */
+export interface UnsetPolicySetting {
+  readonly name: string;
+  readonly effect: string;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Module settings (K-15, IF-43)
@@ -569,9 +697,38 @@ export function defineModuleSettings<S extends z.ZodRawShape>(
   return definition;
 }
 
-/** A policy value: optional, no default (absent = the item's conservative behaviour). */
-export function policySetting<T extends z.ZodType>(schema: T) {
-  return schema.optional();
+const unsetEffects = new WeakMap<z.ZodType, string>();
+const UNDESCRIBED_EFFECT = 'The careful behaviour described where the setting is defined applies.';
+
+/**
+ * A policy value: optional, no default (absent = the item's conservative behaviour). `whenUnset`
+ * says in plain words what staff and customers notice while it has no value; it is shown to
+ * whoever runs the system (`unsetPolicySettings`).
+ */
+export function policySetting<T extends z.ZodType>(schema: T, whenUnset?: string) {
+  const setting = schema.optional();
+  unsetEffects.set(setting, whenUnset ?? UNDESCRIBED_EFFECT);
+  return setting;
+}
+
+/** Every policy setting of every module: its environment variable and what being unset means. */
+export function policySettingList(): Array<UnsetPolicySetting & { module: string; key: string }> {
+  return moduleSettingsDefinitionList().flatMap((definition) =>
+    Object.entries(definition.schema.shape).flatMap(([key, schema]) => {
+      const effect = unsetEffects.get(schema as z.ZodType);
+      return effect === undefined
+        ? []
+        : [{ module: definition.module, key, name: `${definition.prefix}${key}`, effect }];
+    }),
+  );
+}
+
+/** One line per policy setting without a value, for the start-up log of a deployed process. */
+export function unsetPolicySettingLines(
+  config: Pick<AppConfig, 'NODE_ENV' | 'unsetPolicySettings'>,
+): string[] {
+  if (config.NODE_ENV !== 'production') return [];
+  return config.unsetPolicySettings.map(({ name, effect }) => `${name} is not set. ${effect}`);
 }
 
 /** A technical value (interval, batch size, retry threshold): may default. */
@@ -875,7 +1032,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!parsed.success || lines.length > 0) {
     throw new Error(`Invalid configuration:\n${lines.join('\n')}`);
   }
-  return { ...parsed.data, moduleSettings: modules.settings };
+  return {
+    ...parsed.data,
+    moduleSettings: modules.settings,
+    unsetPolicySettings: policySettingList()
+      .filter(({ module, key }) => modules.settings[module]?.[key] === undefined)
+      .map(({ name, effect }) => ({ name, effect })),
+  };
 }
 
 /**

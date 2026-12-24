@@ -48,6 +48,15 @@ describe('placement and field-side work (SPK-PLACE-002/005, SPK-UX-007, SPK-STAF
     isAcceptedOfficial: async (_organizationId, fixture, personId) =>
       accepted.has(`${fixture}:${personId}`),
     sessionCoverage: async () => null,
+    acceptedOfficials: async (_organizationId, fixtureIds) =>
+      new Map(
+        fixtureIds.map((fixture) => [
+          fixture,
+          [...accepted]
+            .filter((entry) => entry.startsWith(`${fixture}:`))
+            .map((entry) => entry.slice(fixture.length + 1)),
+        ]),
+      ),
   };
 
   const post = (path: string, actor: Actor, body: object, k: string = key()) =>
@@ -485,6 +494,7 @@ describe('placement and field-side work (SPK-PLACE-002/005, SPK-UX-007, SPK-STAF
   // Results awaiting, suggested forfeit, reminders
   // -------------------------------------------------------------------------------------------
   it('SPK-RESULT-002: after the game a fixture without a result waits, with the forfeit the rule set and the attendance suggest', async () => {
+    accepted.clear(); // no official has this game any more
     const early = await get(`/seasons/${season.seasonId}/results-awaiting`, leagueManager);
     expect(early.status).toBe(200);
     expect(early.body.items).toEqual([]);
@@ -514,6 +524,7 @@ describe('placement and field-side work (SPK-PLACE-002/005, SPK-UX-007, SPK-STAF
       },
       reminderCount: 0,
       lastReminderAt: null,
+      acceptedOfficials: 0,
     });
     const refused = await get(`/seasons/${season.seasonId}/results-awaiting`, frontDesk);
     expect(refused.status).toBe(403);
@@ -551,6 +562,35 @@ describe('placement and field-side work (SPK-PLACE-002/005, SPK-UX-007, SPK-STAF
       .where('id', '=', res.body.id)
       .execute();
     await expect(rewrite).rejects.toSatisfy(isRestrictViolation);
+  });
+
+  it('SPK-RESULT-001: a game with an accepted official counts the official, who is asked for the result as well', async () => {
+    accepted.add(`${fixtureId}:${official.personId}`);
+    const listed = await get(`/seasons/${season.seasonId}/results-awaiting`, leagueManager);
+    expect(listed.body.items[0]).toMatchObject({ fixtureId, acceptedOfficials: 1 });
+    const res = await post(`/fixtures/${fixtureId}/result-reminders`, leagueManager, {});
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ recipientCount: 3, officialCount: 1 });
+    const events = await t.db
+      .selectFrom('outbox_events')
+      .select('payload')
+      .where('event_type', '=', 'competition.result_reminder_requested')
+      .where('aggregate_id', '=', fixtureId)
+      .execute();
+    const payload = events
+      .map(
+        (event) =>
+          event.payload as {
+            reminderId: string;
+            officialPersonIds: string[];
+            recipientPersonIds: string[];
+          },
+      )
+      .find((candidate) => candidate.reminderId === res.body.id);
+    expect(payload?.officialPersonIds).toEqual([official.personId]);
+    expect(payload?.recipientPersonIds).toEqual(
+      [lions.captain.personId, tigers.captain.personId].sort(),
+    );
   });
 
   it('SPK-RESULT-002: recording the suggested forfeit through the ordinary submission takes the fixture off the list; attendance closes', async () => {

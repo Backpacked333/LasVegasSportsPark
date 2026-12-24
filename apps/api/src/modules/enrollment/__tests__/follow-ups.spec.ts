@@ -377,6 +377,8 @@ describe('enrollment follow-ups (ENR-07, ENR-08, ENR-09)', () => {
     expect(notice).toMatchObject({ protected: true, category: 'operational' });
     expect(notice.status).not.toBe('suppressed');
     expect(notice.body).toContain('America/Los_Angeles');
+    // What its link opens: the place on the waitlist, where the offer is accepted.
+    expect(notice.details_after).toEqual({ waitlistEntryId: joined.body.id });
     const recipients = await t.db
       .selectFrom('notification_recipients')
       .select(['person_id', 'resolved_basis'])

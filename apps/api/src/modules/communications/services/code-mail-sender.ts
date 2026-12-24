@@ -13,9 +13,12 @@ import {
   type CodeMailSender,
 } from '../../identity';
 import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
+import { handOver } from './hand-over';
 
 /** One email at a time, so a hand-off never outlives its lease. */
 const LEASE_SECONDS = 120;
+/** The first wait when the provider asks to come back later without saying when; it doubles. */
+const POSTPONED_SECONDS = 60;
 
 /**
  * Sends the emails that carry invitation and claim codes (SPK-IAM-002, SPK-IAM-004, §4.11, §4.14).
@@ -118,30 +121,45 @@ export class CodeMailSenderWorker implements OnModuleInit, CodeMailSender, Backg
     provider: ChannelProviderPort,
     mail: CodeMailHandOff,
   ): Promise<CodeMailOutcome> {
-    try {
-      const result = await provider.send({
-        attemptId: mail.handOffId,
-        organizationId: mail.organizationId,
-        notificationId: mail.id,
-        channel: 'email',
-        // The address need not belong to anyone known here.
-        personId: '',
-        address: mail.recipientEmail,
-        addresses: [mail.recipientEmail],
-        title: mail.subject,
-        body: mail.body,
-        category: 'operational',
-        correlationId: mail.correlationId,
-      });
-      return result.outcome === 'accepted'
-        ? { kind: 'sent', provider: provider.name, providerMessageId: result.providerMessageId }
-        : { kind: result.outcome, provider: provider.name, reason: result.error };
-    } catch (error) {
-      return {
-        kind: 'unknown',
-        provider: provider.name,
-        reason: `provider adapter failed: ${error instanceof Error ? error.message : String(error)}`,
-      };
+    const result = await handOver(provider, this.config.MESSAGING_SEND_TIMEOUT_MS, {
+      attemptId: mail.handOffId,
+      organizationId: mail.organizationId,
+      notificationId: mail.id,
+      channel: 'email',
+      // The address need not belong to anyone known here.
+      personId: '',
+      address: mail.recipientEmail,
+      addresses: [mail.recipientEmail],
+      title: mail.subject,
+      body: mail.body,
+      category: 'operational',
+      correlationId: mail.correlationId,
+      kind: 'account_code',
+      senderName: mail.senderName,
+      replyTo: this.config.MESSAGING_EMAIL_REPLY_TO ?? null,
+      // The text says where its own link or code goes; there is no notice to open.
+      link: null,
+      appLink: null,
+      unsubscribeUrl: null,
+      postalAddress: null,
+    });
+    switch (result.outcome) {
+      case 'accepted':
+        return {
+          kind: 'sent',
+          provider: provider.name,
+          providerMessageId: result.providerMessageId,
+        };
+      case 'retry_later':
+        return {
+          kind: 'postponed',
+          provider: provider.name,
+          reason: result.error,
+          retryAfterSeconds:
+            result.retryAfterSeconds ?? POSTPONED_SECONDS * 2 ** (mail.attempts - 1),
+        };
+      default:
+        return { kind: result.outcome, provider: provider.name, reason: result.error };
     }
   }
 }

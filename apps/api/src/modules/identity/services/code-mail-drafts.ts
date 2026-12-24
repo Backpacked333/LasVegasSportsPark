@@ -27,6 +27,17 @@ function phrase(value: string, fallback: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
+/**
+ * The link of an emailed invitation, in the customer app's two forms (`appLink` in
+ * packages/api-client): on the web host the code stands after the `#`, which no server receives.
+ */
+export function appInvitationLink(invitationId: string, linkHost: string): string {
+  const query = `to=invitation&id=${invitationId}`;
+  return linkHost === ''
+    ? `sportspark://link?${query}&token={{code}}`
+    : `https://${linkHost}/link/?${query}#token={{code}}`;
+}
+
 /** "for 3 more days", "for 5 more hours": right whenever the email is read soon after it is sent. */
 export function validFor(now: Date, expiresAt: Date): string {
   const hours = Math.max(1, Math.floor((expiresAt.getTime() - now.getTime()) / HOUR));

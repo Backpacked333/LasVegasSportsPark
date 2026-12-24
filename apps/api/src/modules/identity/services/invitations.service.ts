@@ -30,18 +30,19 @@ import {
   AuditWriter,
   AuthorizationService,
   CLOCK,
+  type Clock,
   DATABASE,
+  KeysetInstant,
+  MODULE_SETTINGS,
   Outbox,
+  type Trx,
   UnitOfWork,
+  type VerifiedIdentity,
+  afterKeyset,
   assertExpectedRevision,
   ensureUpdated,
-  snapshotActor,
-  type Clock,
-  type Trx,
-  afterKeyset,
   exactInstantOf,
-  KeysetInstant,
-  type VerifiedIdentity,
+  snapshotActor,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -61,7 +62,8 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
-import { personInvitationText, validFor } from './code-mail-drafts';
+import { IdentitySettings, type IdentitySettingsValue } from '../identity.settings';
+import { appInvitationLink, personInvitationText, validFor } from './code-mail-drafts';
 import { CodeMailsService, NO_CODE_EMAIL } from './code-mails.service';
 import { PeopleService } from './people.service';
 import { buildPrincipal } from './principal-resolver.service';
@@ -119,6 +121,8 @@ export class InvitationsService {
     private readonly authority: RelationshipAuthority,
     private readonly people: PeopleService,
     private readonly codeMails: CodeMailsService,
+    @Inject(MODULE_SETTINGS(IdentitySettings.module))
+    private readonly settings: IdentitySettingsValue,
   ) {}
 
   async create(
@@ -302,8 +306,7 @@ export class InvitationsService {
           recipientEmail: row.recipient_contact_value,
           validFor: validFor(this.clock.now(), expiresAt),
         }),
-        // The customer app's own link format (apps/mobile/src/links/link-targets.ts).
-        linkTemplate: `sportspark://link?to=invitation&id=${row.id}&token={{code}}`,
+        linkTemplate: appInvitationLink(row.id, this.settings.APP_LINK_HOST),
         expiresAt,
       },
       correlationId,

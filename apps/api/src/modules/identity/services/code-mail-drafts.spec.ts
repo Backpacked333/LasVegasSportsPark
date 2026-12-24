@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  appInvitationLink,
   bookingRosterInvitationText,
   personInvitationText,
   teamInvitationText,
@@ -45,5 +46,15 @@ describe('emailed invitations (SPK-IAM-004, §4.14)', () => {
       subjectName: 'F.C. Hawks U12',
     });
     expect(subject).toBe('Dr. J. O’Neil-Smith invited you to F.C. Hawks U12');
+  });
+
+  it('SCR-C-39: the link is a web address where the app has a link host, with the code after the #', () => {
+    const id = '01a2a567-aa7b-7b35-9b45-7758a223a68c';
+    expect(appInvitationLink(id, 'links.example.org')).toBe(
+      `https://links.example.org/link/?to=invitation&id=${id}#token={{code}}`,
+    );
+    expect(appInvitationLink(id, '')).toBe(
+      `sportspark://link?to=invitation&id=${id}&token={{code}}`,
+    );
   });
 });
