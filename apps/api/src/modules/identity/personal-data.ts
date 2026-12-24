@@ -45,6 +45,7 @@ export const identityPersonalData: PersonalDataMap = {
       about: `t.person_id = any ($1)`,
       copy: {
         title: 'Email addresses and phone numbers',
+        person: 't.person_id',
         columns: { kind: 't.kind', value: 't.value', verifiedAt: 't.verified_at' },
       },
     },
@@ -54,6 +55,7 @@ export const identityPersonalData: PersonalDataMap = {
       erase: ['body', 'retired_reason'],
       copy: {
         title: 'Care notes',
+        person: 't.person_id',
         columns: {
           kind: 't.kind',
           body: 't.body',

@@ -17,6 +17,7 @@ export const supportPersonalData: PersonalDataMap = {
       erase: ['title', 'description', 'resolution_summary'],
       copy: {
         title: 'Questions to the desk',
+        person: 't.subject_person_id',
         columns: {
           openedAt: 't.created_at',
           title: 't.title',

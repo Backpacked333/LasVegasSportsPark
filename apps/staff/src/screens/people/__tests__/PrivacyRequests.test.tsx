@@ -213,6 +213,39 @@ describe('Privacy requests (§4.14)', () => {
     );
   });
 
+  it('a request started and deleted in one visit no longer says it is being handled', async () => {
+    const user = userEvent.setup();
+    let current = started({ status: 'received', revision: 1 });
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': ADMINISTRATOR,
+        'GET /privacy-requests/{id}': () => fakeResponse(200, current),
+        'POST /privacy-requests/{id}/start': () => {
+          current = started();
+          return fakeResponse(200, current);
+        },
+        'POST /privacy-requests/{id}/erase': () => {
+          current = started({ status: 'completed', closedAt: '2026-10-24T12:00:00.000Z' });
+          return fakeResponse(200, {
+            request: current,
+            removed: { persons: 1 },
+            signIns: [],
+            confirmation: 'not_sent',
+          });
+        },
+      },
+    });
+    render(app.at(PATH));
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    expect(await screen.findByText(/Started\. They see/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Delete for good' }));
+    await user.type(screen.getByLabelText(/Reason/), 'Asked for in the app.');
+    await user.click(screen.getByRole('button', { name: 'Delete for good now' }));
+    expect(await screen.findByTestId('after-deletion')).toBeInTheDocument();
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.queryByText(/Started\. They see/)).toBeNull();
+  });
+
   it('§4.9: a deletion whose answer was lost is shown as done, without the sign-ins', async () => {
     const user = userEvent.setup();
     let current = started();

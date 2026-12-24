@@ -441,8 +441,14 @@ export class PrivacyRequestsService {
       }
       const leftOut = await this.leftOutOf(trx, row);
       const scope = await this.scopeOf(trx, principal, row, leftOut);
-      const sections = await this.personalData.copy(trx, scope);
       const view = await this.view(trx, row);
+      const people = view.people.filter((p) => !leftOut.includes(p.personId));
+      const names = new Map<string, string>();
+      for (const { personId, name } of people.length > 1 ? people : []) {
+        const same = await this.people.personIdsResolvingTo(organizationId, personId, trx);
+        for (const id of same) names.set(id, name);
+      }
+      const sections = await this.personalData.copy(trx, scope, names);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -460,7 +466,7 @@ export class PrivacyRequestsService {
       return {
         requestId: row.id,
         producedAt: iso(this.clock.now()),
-        people: view.people.filter((p) => !leftOut.includes(p.personId)),
+        people,
         sections,
       };
     });

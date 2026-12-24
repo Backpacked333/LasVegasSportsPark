@@ -51,6 +51,7 @@ export const enrollmentPersonalData: PersonalDataMap = {
       erase: ['eligibility_result', 'cancellation_reason'],
       copy: {
         title: 'Registrations',
+        person: 't.participant_person_id',
         columns: {
           activity: '(select o.name from offerings o where o.id = t.offering_id)',
           status: 't.status',
@@ -108,6 +109,7 @@ export const enrollmentPersonalData: PersonalDataMap = {
       erase: ['eligibility_result', 'cancel_reason'],
       copy: {
         title: 'Booked sessions',
+        person: 't.participant_person_id',
         columns: { starts: 't.scheduled_start', ends: 't.scheduled_end', status: 't.status' },
       },
     },
@@ -122,6 +124,7 @@ export const enrollmentPersonalData: PersonalDataMap = {
       erase: ['comments', 'staff_note', 'review_note', 'withdrawn_reason', 'correction_reason'],
       copy: {
         title: 'Coaching notes',
+        person: 't.participant_person_id',
         columns: { date: 't.observed_on', skill: 't.skill_area_key', comments: 't.comments' },
         // SPK-YOUTH-005: a family reads feedback once it was reviewed and shared, and the
         // correction instead of what it corrected.

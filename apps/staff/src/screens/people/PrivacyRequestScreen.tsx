@@ -474,7 +474,13 @@ function Request({ request }: { request: PrivacyRequestDetail }) {
               <Answer request={request} how="complete" onDone={setMessage} />
             </>
           ) : mayErase ? (
-            <DeleteForGood request={request} onDone={(outcome) => setErased({ outcome })} />
+            <DeleteForGood
+              request={request}
+              onDone={(outcome) => {
+                setMessage(null);
+                setErased({ outcome });
+              }}
+            />
           ) : (
             <p>Reviewed. A system administrator carries the deletion out.</p>
           )}

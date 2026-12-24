@@ -652,6 +652,31 @@ describe('requests to delete or copy data (§4.14)', () => {
     }
   });
 
+  it('§4.14: a copy about several people says whose each record is, in the order it is read', async () => {
+    const { header, parentId, childId } = await family();
+    const second = await createPersonFixture(t, { kind: 'child', givenName: 'Ione' });
+    await createRelationshipFixture(t, { actorPersonId: parentId, subjectPersonId: second });
+    for (const [person, body] of [
+      [childId, 'Nuts'],
+      [second, 'Bee stings'],
+    ] as const) {
+      expect(
+        (await post(`/people/${person}/care-notes`, header, { kind: 'allergy', body })).status,
+      ).toBe(201);
+    }
+    const id = (await post('/me/privacy-requests', header, { kind: 'export' })).body.id as string;
+    await post(`/privacy-requests/${id}/start`, manager, {});
+    const copy = (await get(`/privacy-requests/${id}/data`, manager)).body;
+    const nameOf = (personId: string) =>
+      copy.people.find((p: { personId: string }) => p.personId === personId).name;
+    const notes = copy.sections.find((s: { title: string }) => s.title === 'Care notes').rows;
+    expect(notes.map((r: { person: string; body: string }) => [r.person, r.body])).toEqual([
+      [nameOf(childId), 'Nuts'],
+      [nameOf(second), 'Bee stings'],
+    ]);
+    expect(Object.keys(notes[0])).toEqual(['person', 'kind', 'body', 'recordedAt', 'status']);
+  });
+
   it('§4.14: a copy too long for one page holds the latest records and says that it is not all', async () => {
     const { header, parentId } = await family();
     await sql`insert into contact_points (id, organization_id, person_id, kind, value, is_primary)

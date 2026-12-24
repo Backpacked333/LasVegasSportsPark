@@ -74,6 +74,8 @@ export const communicationsPersonalData: PersonalDataMap = {
       erase: ['body'],
       copy: {
         title: 'Messages with coaches',
+        person: `(select m.subject_person_id from message_threads m
+          where m.organization_id = t.organization_id and m.id = t.thread_id)`,
         columns: {
           sentAt: 't.created_at',
           sentByThem: 't.author_person_id = any ($1)',

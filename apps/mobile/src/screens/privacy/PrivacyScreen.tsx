@@ -335,11 +335,10 @@ function AskSheet({
       <View style={GAP}>
         {kind === 'export' ? (
           <Text variant="body">
-            {`You get a copy of what we keep about you${
-              options.children.length > 0
-                ? ` and ${listOf(options.children.map((c) => c.name))}`
-                : ''
-            }: names, contact details, registrations, payments, forms and your own messages.`}
+            {`You get a copy of what we keep about ${listOf([
+              'you',
+              ...options.children.map((c) => c.name),
+            ])}: names, contact details, registrations, payments, forms and your own messages.`}
           </Text>
         ) : (
           <DeleteFacts child={child} options={options} />

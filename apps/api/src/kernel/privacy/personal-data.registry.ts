@@ -25,8 +25,14 @@ export interface PersonalRecords {
    * replaces `about` where a record about the person also holds what somebody else wrote in
    * confidence or staff wrote for themselves: the copy holds what the person asking may read in
    * the application, nothing more (SPK-IAM-003). In it `$3` is the ids of the person asking.
+   * `person` is the id of the person a record is about: a copy about several people names them.
    */
-  copy?: { title: string; columns: Readonly<Record<string, string>>; rows?: string };
+  copy?: {
+    title: string;
+    columns: Readonly<Record<string, string>>;
+    rows?: string;
+    person?: string;
+  };
 }
 
 export interface PrivacyScope {
@@ -194,18 +200,29 @@ export class PersonalDataRegistry {
     return [...ids];
   }
 
-  /** What the modules keep about these people and they may read, for the copy they asked for. */
-  async copy(trx: Trx, scope: PrivacyScope): Promise<PersonalDataSection[]> {
+  /**
+   * What the modules keep about these people and they may read, for the copy they asked for.
+   * `names` says whose each record is; a copy about one person needs none.
+   */
+  async copy(
+    trx: Trx,
+    scope: PrivacyScope,
+    names: ReadonlyMap<string, string> = new Map(),
+  ): Promise<PersonalDataSection[]> {
     const sections: PersonalDataSection[] = [];
     for (const map of this.list()) {
       for (const record of map.records ?? []) {
         if (!record.copy) continue;
-        const columns = Object.entries(record.copy.columns);
+        const { person } = record.copy;
+        const columns = [
+          ...(person && names.size > 0 ? [['person', person] as const] : []),
+          ...Object.entries(record.copy.columns),
+        ];
         const picked = sql.join(
           columns.map(([label, column]) => sql`${sql.lit(label)}, ${bound(column, scope)}`),
         );
         const result = await sql<{ row: Record<string, unknown> }>`
-          select jsonb_build_object(${picked}) as row
+          select json_build_object(${picked}) as row
             from ${sql.table(record.table)} as t
            where t.organization_id = ${scope.organizationId}
              and (${bound(record.copy.rows ?? record.about, scope)})
@@ -218,7 +235,9 @@ export class PersonalDataRegistry {
           rows: result.rows
             .slice(0, COPY_ROWS)
             .reverse()
-            .map((r) => r.row),
+            .map(({ row }) =>
+              'person' in row ? { ...row, person: names.get(String(row['person'])) ?? null } : row,
+            ),
         });
       }
     }

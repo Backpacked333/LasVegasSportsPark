@@ -40,6 +40,7 @@ export const financePersonalData: PersonalDataMap = {
       about: `t.debtor_person_id = any ($1) or t.responsible_payer_person_id = any ($1)`,
       copy: {
         title: 'Fees',
+        person: 't.debtor_person_id',
         columns: {
           description: 't.description',
           amountMinor: 't.amount_minor',

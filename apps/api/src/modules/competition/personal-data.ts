@@ -36,6 +36,7 @@ export const competitionPersonalData: PersonalDataMap = {
       erase: ['eligibility_snapshot', 'removal_reason'],
       copy: {
         title: 'Teams',
+        person: 't.person_id',
         columns: {
           team: `(select x.name from team_entries e join teams x on x.id = e.team_id
                    where e.id = t.team_entry_id)`,

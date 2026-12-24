@@ -17,6 +17,7 @@ export const catalogPersonalData: PersonalDataMap = {
       about: `t.subject_person_id = any ($1) or t.signed_by_person_id = any ($1)`,
       copy: {
         title: 'Signed waivers',
+        person: 't.subject_person_id',
         columns: {
           signedAt: 't.signed_at',
           status: 't.status',

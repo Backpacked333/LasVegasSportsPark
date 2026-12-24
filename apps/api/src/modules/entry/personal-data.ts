@@ -32,6 +32,7 @@ export const entryPersonalData: PersonalDataMap = {
       erase: ['visitor_description', 'void_reason'],
       copy: {
         title: 'Visits',
+        person: 't.person_id',
         columns: { arrivedAt: 't.arrived_at', leftAt: 't.departed_at', status: 't.status' },
       },
     },
@@ -42,6 +43,7 @@ export const entryPersonalData: PersonalDataMap = {
       redact: ['authority_basis', 'denial_reason', 'manual_procedure_reference'],
       copy: {
         title: 'Pickups',
+        person: 't.child_person_id',
         columns: { decidedAt: 't.decided_at', outcome: 't.outcome' },
       },
     },
