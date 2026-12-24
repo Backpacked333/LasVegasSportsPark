@@ -1,5 +1,5 @@
 import { newId } from '@sportspark/contracts';
-import { json, pgConstraintName, seedOrganization } from '@sportspark/db';
+import { json, loadMigrationFiles, pgConstraintName, seedOrganization } from '@sportspark/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
@@ -24,6 +24,7 @@ import {
 const UNIQUE = '23505';
 const CHECK = '23514';
 const FOREIGN_KEY = '23503';
+const RESTRICT = '23001';
 
 describe('enrollment schema invariants (§4.7 invariants 2, 3, 7; §4.6 machines; SPK-AT-004/005/020)', () => {
   let t: TestApp;
@@ -464,6 +465,11 @@ describe('enrollment schema invariants (§4.7 invariants 2, 3, 7; §4.6 machines
       scheduledStart: new Date('2026-12-01T01:00:00Z'),
       scheduledEnd: new Date('2026-12-01T02:00:00Z'),
     });
+    const otherSessionId = await createOfferingSessionFixture(t, {
+      offeringId: setup.offeringId,
+      scheduledStart: new Date('2026-12-02T01:00:00Z'),
+      scheduledEnd: new Date('2026-12-02T02:00:00Z'),
+    });
     const insert = (origin: {
       origin_kind: 'session_canceled' | 'absence' | 'policy_event' | 'manual';
       originating_session_id?: string | null;
@@ -498,12 +504,16 @@ describe('enrollment schema invariants (§4.7 invariants 2, 3, 7; §4.6 machines
         return pgConstraintName(error);
       }
     };
-    for (const kind of ['session_canceled', 'absence'] as const) {
+    // One makeup per missed session (0535), so each kind names a session of its own.
+    for (const [kind, session] of [
+      ['session_canceled', sessionId],
+      ['absence', otherSessionId],
+    ] as const) {
       expect(await constraintOf(insert({ origin_kind: kind }))).toBe(
         'makeup_entitlements_origin_referenced',
       );
       expect(
-        await constraintOf(insert({ origin_kind: kind, originating_session_id: sessionId })),
+        await constraintOf(insert({ origin_kind: kind, originating_session_id: session })),
       ).toBe('inserted');
     }
     for (const reference of [null, '   ']) {
@@ -518,6 +528,114 @@ describe('enrollment schema invariants (§4.7 invariants 2, 3, 7; §4.6 machines
       await constraintOf(insert({ origin_kind: 'policy_event', origin_reference: 'POL-041' })),
     ).toBe('inserted');
     expect(await constraintOf(insert({ origin_kind: 'manual' }))).toBe('inserted');
+  });
+
+  it('SPK-YOUTH-004: the database refuses a second makeup for the same participant and missed session, a revoked one aside', async () => {
+    const kid = await createPersonFixture(t, { kind: 'child' });
+    const missed = await createOfferingSessionFixture(t, {
+      offeringId: setup.offeringId,
+      scheduledStart: new Date('2026-12-16T17:00:00Z'),
+      scheduledEnd: new Date('2026-12-16T18:00:00Z'),
+    });
+    const give = () =>
+      createMakeupEntitlementFixture(t, {
+        participantPersonId: kid,
+        originatingSessionId: missed,
+      });
+    const first = await give();
+    expect(await rejectsWith(give())).toBe(UNIQUE);
+    // Another child, or a makeup without a session, is another matter.
+    await createMakeupEntitlementFixture(t, {
+      participantPersonId: person,
+      originatingSessionId: missed,
+    });
+    await createMakeupEntitlementFixture(t, { participantPersonId: kid });
+    await createMakeupEntitlementFixture(t, { participantPersonId: kid });
+    await t.db
+      .updateTable('makeup_entitlements')
+      .set({ status: 'revoked', revoked_at: t.clock.now(), revoked_reason: 'wrong child' })
+      .where('id', '=', first)
+      .execute();
+    const second = await give();
+    // A revoked makeup never comes back beside the one given since.
+    expect(
+      await rejectsWith(
+        t.db
+          .updateTable('makeup_entitlements')
+          .set({ status: 'active', revoked_at: null, revoked_reason: null })
+          .where('id', '=', first)
+          .execute(),
+      ),
+    ).toBe(UNIQUE);
+    // Nobody marks a makeup as a duplicate to get around the rule.
+    expect(
+      await rejectsWith(
+        sql`update makeup_entitlements set duplicate_of_makeup_id = ${first} where id = ${second}`.execute(
+          t.db,
+        ),
+      ),
+    ).toBe(RESTRICT);
+  });
+
+  it('SPK-YOUTH-004 (0535): a database that already holds two makeups for one missed session keeps both and marks the later one', async () => {
+    const files = await loadMigrationFiles();
+    const migration = files.find((f) => f.version === '0535')!;
+    // The table as it was before 0535, with a child who was given the same session twice.
+    await sql
+      .raw(
+        `drop trigger makeup_entitlements_duplicate_mark_guard on makeup_entitlements;
+         drop function makeup_entitlements_duplicate_mark_guard();
+         drop index makeup_entitlements_one_per_session_idx;
+         alter table makeup_entitlements drop column duplicate_of_makeup_id;`,
+      )
+      .execute(t.db);
+    const kid = await createPersonFixture(t, { kind: 'child' });
+    const missed = await createOfferingSessionFixture(t, {
+      offeringId: setup.offeringId,
+      scheduledStart: new Date('2026-12-17T17:00:00Z'),
+      scheduledEnd: new Date('2026-12-17T18:00:00Z'),
+    });
+    const given: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      given.push(
+        await createMakeupEntitlementFixture(t, {
+          participantPersonId: kid,
+          originatingSessionId: missed,
+        }),
+      );
+      await t.db
+        .updateTable('makeup_entitlements')
+        .set({ created_at: new Date(Date.UTC(2026, 10, 1 + i)) } as never)
+        .where('id', '=', given[i]!)
+        .execute();
+    }
+    await t.db.transaction().execute((trx) => sql.raw(migration.sql).execute(trx));
+    const rows = await t.db
+      .selectFrom('makeup_entitlements')
+      .select(['id', 'status', 'duplicate_of_makeup_id'])
+      .where('participant_person_id', '=', kid)
+      .orderBy('created_at')
+      .execute();
+    expect(rows).toEqual([
+      { id: given[0], status: 'active', duplicate_of_makeup_id: null },
+      { id: given[1], status: 'active', duplicate_of_makeup_id: given[0] },
+      { id: given[2], status: 'active', duplicate_of_makeup_id: given[0] },
+    ]);
+    // From then on there is no third.
+    expect(
+      await rejectsWith(
+        createMakeupEntitlementFixture(t, {
+          participantPersonId: kid,
+          originatingSessionId: missed,
+        }),
+      ),
+    ).toBe(UNIQUE);
+    // The kept duplicate still works: staff revoke it, or the family uses it.
+    await t.db
+      .updateTable('makeup_entitlements')
+      .set({ status: 'revoked', revoked_at: t.clock.now(), revoked_reason: 'given twice' })
+      .where('id', '=', given[1]!)
+      .execute();
   });
 
   it('§4.3: composite keys keep every reference inside its organization', async () => {

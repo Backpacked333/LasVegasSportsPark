@@ -85,8 +85,12 @@ redemption_limit)` is the final guarantee.
 - **SPK-YOUTH-004, one makeup per missed session:** issuing a makeup for a session the person already
   holds a makeup for is refused (409 `DUPLICATE_ENTITLEMENT`, `details.code = makeup_already_given`), so
   "a makeup for everyone" can be pressed again after a partial failure. An advisory lock on person and
-  session decides two concurrent issues; a revoked makeup may be given again. This is a service rule,
-  not a database index. **Verified**, `__tests__/youth.spec.ts`.
+  session decides two concurrent issues; a revoked makeup may be given again. The unique index
+  `makeup_entitlements_one_per_session_idx` (0535) refuses a second one from any writer. Makeups
+  that already repeated another when 0535 ran are kept, marked `duplicate_of_makeup_id` and still
+  redeemable; staff may revoke them. To list them:
+  `select id, participant_person_id, duplicate_of_makeup_id from makeup_entitlements where duplicate_of_makeup_id is not null and status = 'active'`.
+  **Verified**, `__tests__/youth.spec.ts`, `__tests__/enrollment-schema.spec.ts`.
 - **SPK-YOUTH-004 / R3-TRACE-B-02:** `makeup_entitlements_origin_referenced` (0520) refuses a
   `session_canceled` or `absence` makeup without its originating session and a `policy_event` one
   without a non-blank reference (`manual` may name neither); the issue command answers 400 for the
