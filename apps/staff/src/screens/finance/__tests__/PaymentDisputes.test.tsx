@@ -118,6 +118,27 @@ describe('card disputes (SPK-PAY-008, SPK-PAY-011)', () => {
     expect(screen.queryByText(/selected payment processor/)).toBeNull();
   });
 
+  it('SPK-PAY-008: while the bank holds the money no refund is offered, on the payment or behind its link', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /payments/{id}': ok(
+          paymentDetail(paymentAttempt({ provider: 'stripe' }), { refundableMinor: 0 }),
+        ),
+        'GET /payment-disputes': ok({ items: [dispute()], nextCursor: null }),
+        'GET /refunds': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    const { unmount } = render(app.at(`/finance/payments/${PAYMENT_ID}`));
+    await screen.findByRole('list', { name: 'Card disputes of this payment' });
+    expect(screen.getByText('Nothing of this payment can be refunded now.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Refund this payment' })).toBeNull();
+    unmount();
+    render(app.at(`/finance/payments/${PAYMENT_ID}/refunds`));
+    expect(await screen.findByRole('heading', { name: 'Nothing to refund' })).toBeInTheDocument();
+    expect(screen.getByText(/the customer's bank/)).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Request a refund' })).toBeNull();
+  });
+
   it('SPK-UX-005: a role that may not read disputes is not offered them', async () => {
     const app = createTestApp({ routes: routes({ 'GET /me/permissions': mePermissions() }) });
     render(app.at('/finance/payments'));

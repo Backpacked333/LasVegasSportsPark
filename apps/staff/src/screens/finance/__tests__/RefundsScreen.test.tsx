@@ -311,6 +311,27 @@ describe('SCR-S-37 RefundsScreen', () => {
     expect(screen.getByText(/permission to refund/)).toBeInTheDocument();
   });
 
+  it('SPK-PAY-008: a refund of all that was left still says it was made, though nothing is left to refund', async () => {
+    const user = userEvent.setup();
+    let left = 2_500;
+    const app = createTestApp({
+      routes: routes({
+        'GET /payments/{id}': () => fakeResponse(200, paymentDetail({}, { refundableMinor: left })),
+        'POST /payments/{id}/refunds': () => {
+          left = 0;
+          return fakeResponse(201, refund());
+        },
+      }),
+    });
+    render(app.at(REFUNDS_PATH));
+    await requestRefund(user, '25');
+    expect(await screen.findByRole('link', { name: 'Open this refund' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(screen.getByLabelText('Payment')).getByText('$0.00')).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('link', { name: 'Open this refund' })).toBeInTheDocument();
+  });
+
   it('does not offer a refund of a payment that did not succeed', async () => {
     const app = createTestApp({
       routes: routes({ 'GET /payments/{id}': ok(paymentDetail({ status: 'failed' })) }),

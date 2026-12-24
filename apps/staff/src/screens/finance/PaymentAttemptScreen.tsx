@@ -118,7 +118,7 @@ export function PaymentAttemptScreen() {
                 {data.obligationId ? (
                   <Link to={`/finance/obligations/${data.obligationId}`}>Obligation</Link>
                 ) : null}
-                {data.status === 'succeeded' ? (
+                {data.status === 'succeeded' && data.refundableMinor > 0 ? (
                   <Link to={`/finance/payments/${data.id}/refunds`}>Refund this payment</Link>
                 ) : null}
               </nav>
@@ -203,10 +203,14 @@ export function PaymentAttemptScreen() {
               />
               <section className="rf-panel" aria-labelledby="payment-refunds-title">
                 <h3 id="payment-refunds-title">Refunds of this payment</h3>
-                <p>
-                  Still refundable: {formatMoney(data.refundableMinor, data.currency)} (captured
-                  minus refunded minus reserved by pending refunds).
-                </p>
+                {data.refundableMinor > 0 ? (
+                  <p>
+                    Still refundable: {formatMoney(data.refundableMinor, data.currency)} (captured
+                    minus refunded minus reserved by pending refunds).
+                  </p>
+                ) : (
+                  <p>Nothing of this payment can be refunded now.</p>
+                )}
                 {data.refunds.length === 0 ? (
                   <p className="caption">No refund has been requested for this payment.</p>
                 ) : (
