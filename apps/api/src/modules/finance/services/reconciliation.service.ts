@@ -20,6 +20,7 @@ import {
   OperationalExceptions,
   Outbox,
   UnitOfWork,
+  unknownRecord,
   snapshotActor,
   type Clock,
   type Trx,
@@ -177,7 +178,13 @@ export class ReconciliationService {
             performed_by_person_id: principal.personId,
             performed_at: now,
           })
-          .execute();
+          .execute()
+          .catch(
+            unknownRecord({
+              settlement_reconciliations_organization_id_facility_id_fkey: () =>
+                errors.notFound('facility', input.facilityId),
+            }),
+          );
         if (drawer && (matches || acceptedReason)) {
           await this.holdCounted(trx, organizationId, id, drawer);
         }

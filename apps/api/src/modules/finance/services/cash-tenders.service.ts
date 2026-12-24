@@ -17,6 +17,7 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  unknownRecord,
   executorFor,
   listFacilityScope,
   snapshotActor,
@@ -316,7 +317,13 @@ export class CashTendersService {
           recorded_at: now,
           reconciliation_id: null,
         })
-        .execute();
+        .execute()
+        .catch(
+          unknownRecord({
+            cash_tenders_organization_id_payer_person_id_fkey: () =>
+              errors.protectedNotFound('person'),
+          }),
+        );
       const recorded = await this.facts.recordReceipt(trx, {
         organizationId,
         sourceKind: 'cash_tender',

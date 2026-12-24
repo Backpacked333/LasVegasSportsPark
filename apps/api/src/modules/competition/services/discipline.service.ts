@@ -46,6 +46,7 @@ import {
   assertExpectedRevision,
   currentTransaction,
   snapshotActor,
+  unknownRecord,
   type Clock,
   type Trx,
   afterKeyset,
@@ -904,7 +905,19 @@ export class DisciplineService implements SuspensionCheckPort {
         closure_note: null,
       })
       .returningAll()
-      .executeTakeFirstOrThrow();
+      .executeTakeFirstOrThrow()
+      .catch(
+        unknownRecord({
+          incidents_organization_id_season_id_fkey: () =>
+            errors.notFound('season', input.seasonId ?? undefined),
+          incidents_organization_id_competition_id_fkey: () =>
+            errors.notFound('competition', input.competitionId ?? undefined),
+          incidents_organization_id_team_entry_id_fkey: () =>
+            errors.notFound('team_entry', input.teamEntryId ?? undefined),
+          incidents_organization_id_subject_person_id_fkey: () =>
+            errors.protectedNotFound('person'),
+        }),
+      );
     // The audit carries identifiers and the safe summary only, never the narrative (§4.14).
     await this.audit.record(trx, {
       organizationId: input.organizationId,
@@ -1136,7 +1149,15 @@ export class DisciplineService implements SuspensionCheckPort {
           overturn_reason: null,
         })
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirstOrThrow()
+        .catch(
+          unknownRecord({
+            disciplinary_decisions_organization_id_subject_person_id_fkey: () =>
+              errors.protectedNotFound('person'),
+            disciplinary_decisions_organization_id_rule_set_id_fkey: () =>
+              errors.notFound('rule_set', input.ruleSetId),
+          }),
+        );
       let suspensionId: string | null = null;
       if (input.suspension) {
         const suspension = await this.insertSuspension(trx, principal, {
@@ -1385,7 +1406,13 @@ export class DisciplineService implements SuspensionCheckPort {
         created_by: json(snapshotActor(principal)),
       })
       .returningAll()
-      .executeTakeFirstOrThrow();
+      .executeTakeFirstOrThrow()
+      .catch(
+        unknownRecord({
+          suspensions_organization_id_subject_person_id_fkey: () =>
+            errors.protectedNotFound('person'),
+        }),
+      );
     await this.audit.record(trx, {
       organizationId: input.organizationId,
       actor: principal,

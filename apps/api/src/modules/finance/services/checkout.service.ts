@@ -27,6 +27,7 @@ import {
   OperationsService,
   Outbox,
   UnitOfWork,
+  unknownRecord,
   assertExpectedRevision,
   snapshotActor,
   type Clock,
@@ -1096,7 +1097,13 @@ export class CheckoutService {
         recorded_at: now,
         reconciliation_id: null,
       })
-      .execute();
+      .execute()
+      .catch(
+        unknownRecord({
+          cash_tenders_organization_id_facility_id_fkey: () =>
+            errors.notFound('facility', payment.facilityId),
+        }),
+      );
     const recorded = await this.facts.recordReceipt(trx, {
       organizationId,
       sourceKind: 'cash_tender',
