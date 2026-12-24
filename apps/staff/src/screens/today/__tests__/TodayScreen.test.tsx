@@ -1060,6 +1060,33 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(screen.getByText(/Nothing needs action right now/)).toBeInTheDocument();
   });
 
+  it('SPK-COMP-004: who does not decide about teams is not told of them; who does is told when they cannot be read', async () => {
+    const withStatus = (status: 'not_permitted' | 'unavailable') => {
+      const f = feed([]);
+      f.body.sources = [
+        {
+          source: 'competition.team_applications',
+          facilityId: null,
+          status,
+          count: 0,
+          truncated: false,
+          omitted: null,
+        },
+      ] as never;
+      return createTestApp({ routes: routes({ 'GET /today': f }) as never }).at('/today');
+    };
+    const desk = render(withStatus('not_permitted'));
+    expect(await screen.findByText(/Nothing needs action right now/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not included/)).not.toBeInTheDocument();
+    desk.unmount();
+    render(withStatus('unavailable'));
+    expect(
+      await screen.findByText(
+        'Not included: teams that applied (all facilities: unavailable right now).',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('S 1d: on a phone two issues show first, then the KPI tiles and the field board; "Show all" lists the rest', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(max-width: 600px)',
