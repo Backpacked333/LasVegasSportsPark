@@ -52,6 +52,7 @@ import type { GrantPermission } from '../../features/people/people';
 import './people.css';
 import { AuditHistory } from '../today/AuditHistory';
 import { CareNotesCard } from './CareNotesCard';
+import { EmergencyContactsCard } from './EmergencyContactsCard';
 import { AddContact, ConfirmContact, EditDetails } from './PersonEditing';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
@@ -872,6 +873,9 @@ function PersonRecord({ personId }: { personId: string }) {
               <PersonFacts person={data} />
             </section>
             <CareNotesCard personId={personId} merged={data.status === 'merged'} />
+            {data.kind === 'child' ? (
+              <EmergencyContactsCard personId={personId} merged={data.status === 'merged'} />
+            ) : null}
             <WaiversCard personId={personId} merged={data.status === 'merged'} />
             <AccountSection person={data} />
           </div>

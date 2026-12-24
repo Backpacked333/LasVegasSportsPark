@@ -3,8 +3,9 @@
  * phoned comes first, the restricted note is not there, the family's numbers open for a session of
  * today, and only an answered call marks the family as reached.
  */
-import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
+import { onlineManager } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
@@ -123,6 +124,37 @@ describe('Injuries at the front desk', () => {
     expect(app.fake.requests.find((r) => r.route === '/injury-notices')?.query['facilityId']).toBe(
       FACILITY_A,
     );
+  });
+
+  it('§4.15: without a connection the numbers do not load without an end; the desk is sent to the printed list', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: routes() });
+    render(app.at('/arrival/injuries'));
+    const phone = await screen.findByRole('button', { name: 'Phone the family: Noah B.' });
+    act(() => {
+      onlineManager.setOnline(false);
+      app.connectivity.set(false);
+    });
+    await user.click(phone);
+    expect(
+      await screen.findByText('Phone numbers need a connection. Use the printed day list.'),
+    ).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: numbers that cannot load never tell the desk to call itself', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /attendance/contacts': {
+          status: 500,
+          body: apiErrorBody('INTERNAL_ERROR', { message: 'Failed.' }),
+        },
+      }),
+    });
+    render(app.at('/arrival/injuries'));
+    await user.click(await screen.findByRole('button', { name: 'Phone the family: Noah B.' }));
+    expect(await screen.findByText(/The phone numbers could not load/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Call the desk');
   });
 
   it("SPK-COMMS-004: opened from Today, the desk phones with the family's numbers and records the answer", async () => {

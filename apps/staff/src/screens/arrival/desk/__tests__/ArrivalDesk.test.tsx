@@ -227,6 +227,11 @@ describe('S 2a arrival desk', () => {
     render(app.at('/arrival'));
     await scan(user);
     expect(await within(alexCard()).findByText(/No emergency contact\. Ask Alex/)).toBeVisible();
+    // The desk may add it on the child's record for a family without the app.
+    expect(within(alexCard()).getByRole('link', { name: 'add it for them' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/people\/[0-9a-f-]+$/),
+    );
     expect(within(blakeCard()).queryByText(/No emergency contact/)).toBeNull();
     expect(alexCard()).toHaveAccessibleName('Alex Rivera: Cleared');
     expect(screen.getByRole('button', { name: 'Check in Alex' })).toBeEnabled();

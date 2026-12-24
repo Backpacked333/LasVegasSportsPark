@@ -119,7 +119,7 @@ export function useEmergencyContactFlags(
   );
 }
 
-/** "Call family" on a child's row: the numbers are read when it is opened, not before. */
+/** "Call family" on a child's row at the desk: the numbers are read when it is opened, not before. */
 export function CallFamilyButton({
   activity,
   personId,
@@ -141,7 +141,9 @@ export function CallFamilyButton({
         <Icon name="call" size={18} />
         Call family
       </Button>
-      {open ? <FamilyContactList activity={activity} personId={personId} name={name} /> : null}
+      {open ? (
+        <FamilyContactList activity={activity} personId={personId} name={name} atDesk />
+      ) : null}
     </>
   );
 }
@@ -151,35 +153,60 @@ export function FamilyContactList({
   activity,
   personId,
   name,
+  atDesk = false,
   onCalled,
 }: {
   activity: ActivityRef;
   personId: string;
   /** How the child is named to this reader, for the list's label. */
   name: string;
+  /** The desk reads this: it is not told to call itself. */
+  atDesk?: boolean;
   /** After a call link was opened: the caller may ask what came of it. */
   onCalled?: (person: PersonToCall) => void;
 }) {
   const pickup = useSupervisedPickup();
+  const { online } = useApp();
   const contacts = useFamilyContacts(activity, personId);
   if (contacts.error) {
+    const closed = presentationForError(contacts.error) === 'unavailable';
     return (
       <div className="family-contacts" role="alert">
         <p>
-          {presentationForError(contacts.error) === 'unavailable'
-            ? 'Phone numbers are shown on the day of the activity, to the coach of the session and the desk. Call the desk.'
-            : 'The phone numbers could not load. Call the desk.'}
+          {closed
+            ? 'Phone numbers are shown on the day of the activity, to the coach of the session and the desk.'
+            : 'The phone numbers could not load.'}{' '}
+          {atDesk
+            ? closed
+              ? 'The family’s record has them on any day.'
+              : 'Try again, or open the family’s record.'
+            : 'Call the desk.'}
         </p>
         <ErrorReference error={contacts.error} />
       </div>
     );
   }
-  if (!contacts.data) return <Skeleton height={96} radius={16} />;
+  if (!contacts.data) {
+    // The read waits for a connection: say so instead of loading without an end.
+    if (!online) {
+      return (
+        <div className="family-contacts" role="alert">
+          <p>
+            Phone numbers need a connection.{' '}
+            {atDesk ? 'Use the printed day list.' : 'Call the desk.'}
+          </p>
+        </div>
+      );
+    }
+    return <Skeleton height={96} radius={16} />;
+  }
   const people = peopleToCall(contacts.data);
   return (
     <div className="family-contacts">
       {people.length === 0 ? (
-        <p>No parent or emergency contact is on file for {name}. Call the desk.</p>
+        <p>
+          No parent or emergency contact is on file for {name}.{atDesk ? '' : ' Call the desk.'}
+        </p>
       ) : (
         <ul aria-label={`People to call for ${name}`}>
           {people.map((p) => (

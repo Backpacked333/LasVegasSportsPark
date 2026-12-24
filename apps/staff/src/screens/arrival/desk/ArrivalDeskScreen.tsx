@@ -939,7 +939,8 @@ function PersonCard({
         <CarePills person={person} />
         {contacts.get(person.personId) === false ? (
           <span className="desk-no-contact">
-            ▲ No emergency contact. Ask {person.givenName}&apos;s family to add one in the app.
+            ▲ No emergency contact. Ask {person.givenName}&apos;s family to add one in the app, or{' '}
+            <Link to={`/people/${person.personId}`}>add it for them</Link>.
           </span>
         ) : null}
         {verdict.kind === 'not_cleared' ? (

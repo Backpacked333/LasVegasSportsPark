@@ -1,6 +1,6 @@
 /**
- * Injuries for the front desk (SPK-DISC-001, SPK-DISC-004, SPK-COMMS-004, §4.14): who was hurt in
- * the last week, how serious it is, and whether anybody has reached the family by phone.
+ * Injuries for the front desk (SPK-DISC-001, SPK-DISC-004, SPK-COMMS-004, §4.14): which child was
+ * hurt in the last week, how serious it is, and whether anybody has reached the family by phone.
  *
  * - `GET /v1/injury-notices` gives the limited form only: the coach's private note, the signs seen
  *   and any evidence stay with the managers, and are not in this answer at all.
@@ -23,6 +23,7 @@ import {
 import { ChooseFacility } from '../../features/operations/feedback';
 import { formatInstant } from '../../features/operations/format';
 import { sessionActivity, useTodaySessions } from '../../features/operations/sessions';
+import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { PageHeader } from '../../ui/Page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -99,7 +100,7 @@ function InjuryList({
         isEmpty={(data) => data.items.length === 0}
         empty={{
           title: 'No injuries reported',
-          description: 'An injury a coach or a referee reports appears here.',
+          description: 'A child’s injury appears here when a coach or a referee reports it.',
         }}
       >
         {() => (
@@ -202,6 +203,7 @@ function InjuryDetail({
   timezone: string | null;
   window: { start: string; end: string } | null;
 }) {
+  const { online } = useApp();
   const [called, setCalled] = useState<PersonToCall | null>(null);
   // The numbers are read against today's session, which the day's list names with its program.
   const sessions = useTodaySessions({ facilityId, window, enabled: injury.sessionId !== null });
@@ -213,8 +215,11 @@ function InjuryDetail({
           activity={sessionActivity(session)}
           personId={injury.personId}
           name={name}
+          atDesk
           onCalled={setCalled}
         />
+      ) : injury.sessionId && !online && !sessions.data ? (
+        <p role="alert">Phone numbers need a connection. Use the printed day list.</p>
       ) : null}
       <p>
         <Link to={`/people/${injury.personId}/household`}>Open the family&rsquo;s record</Link>
