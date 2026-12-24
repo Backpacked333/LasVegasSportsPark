@@ -60,6 +60,7 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
     'GET /offerings/{id}/uniforms': ok([]),
     'GET /policy-versions': () => fakeResponse(200, { items: [], nextCursor: null }),
     'GET /entitlement-definitions': ok([entitlement()]),
+    'GET /me/permissions': mePermissions({ actions: ['catalog.manage_price_rules'] }),
     ...extra,
   };
 }
@@ -86,7 +87,10 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ enabled: ['price_tiers_addons'] }),
+        'GET /me/permissions': mePermissions({
+          enabled: ['price_tiers_addons'],
+          actions: ['catalog.manage_price_rules'],
+        }),
         'GET /offerings/{id}/price-rules': ok([
           priceRule({
             tiers: [tier({ availableUntil: '2026-11-10T08:00:00.000Z' }), TWO_DAYS],

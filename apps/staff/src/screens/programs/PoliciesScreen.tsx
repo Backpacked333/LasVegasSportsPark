@@ -490,7 +490,7 @@ function ReadyToPublish({ onWrite }: { onWrite: (kind: PolicyKind) => void }) {
             {!has(need.kind) && !waiting(need.kind) && mayDraft ? (
               <Button
                 variant="secondary"
-                aria-label={`Write: ${need.label}`}
+                aria-label={`Write it: ${need.label}`}
                 onClick={() => onWrite(need.kind)}
               >
                 Write it

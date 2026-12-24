@@ -65,6 +65,13 @@ function priceRule(overrides: Partial<Schema<'PriceRule'>> = {}): Schema<'PriceR
   };
 }
 
+/** What the general manager may do on this screen. */
+const MANAGER = [
+  'catalog.manage_offerings',
+  'catalog.manage_sessions',
+  'catalog.manage_price_rules',
+];
+
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
     'GET /offerings/{id}': ok(offering()),
@@ -73,11 +80,40 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
     'GET /resources': ok([]),
     'GET /policy-versions': () => fakeResponse(200, { items: [], nextCursor: null }),
     'GET /entitlement-definitions': ok([entitlement()]),
+    'GET /me/permissions': mePermissions({ actions: MANAGER }),
     ...extra,
   };
 }
 
 describe('SCR-S-14 OfferingSetupScreen', () => {
+  it('§4.14 / SPK-UX-008: a program manager who may not set prices reads who does, and gets no price form', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['catalog.manage_offerings'] }),
+      }),
+    });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    expect(
+      await screen.findByText(
+        /A finance operator, a general manager or a system administrator enters the price/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'New price rule version' })).toBeNull();
+    expect(screen.queryByText(/Add the first version below/)).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Save offering' })).toBeEnabled();
+    expect(screen.getByText('Copy as a new draft')).toBeInTheDocument();
+  });
+
+  it('§4.14 / SPK-UX-008: staff who may not change offerings read the configuration and are offered no change', async () => {
+    const app = createTestApp({ routes: routes({ 'GET /me/permissions': mePermissions() }) });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    expect(
+      await screen.findByText('Changing this offering is not available to your role.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Save offering' })).toBeDisabled();
+    expect(screen.queryByText('Copy as a new draft')).toBeNull();
+  });
+
   it('shows the configuration, sessions in the facility time zone and links to publication', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
@@ -261,7 +297,10 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ enabled: ['per_session_pricing'] }),
+        'GET /me/permissions': mePermissions({
+          enabled: ['per_session_pricing'],
+          actions: MANAGER,
+        }),
         'GET /offerings/{id}/price-rules': ok([
           priceRule({ basePriceMinor: 2400, pricingBasis: 'per_session' }),
         ]),
@@ -313,7 +352,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     };
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ enabled: ['member_pricing'] }),
+        'GET /me/permissions': mePermissions({ enabled: ['member_pricing'], actions: MANAGER }),
         'GET /entitlement-definitions': ok([entitlement(), membership]),
         'GET /offerings/{id}/price-rules': ok([
           priceRule({

@@ -75,7 +75,7 @@ describe('policies and waivers', () => {
     render(app.at('/programs/policies'));
     const needs = await screen.findByRole('list', { name: 'What publishing needs' });
     expect(within(needs).getAllByText('Needs one')).toHaveLength(2);
-    await user.click(within(needs).getByRole('button', { name: 'Write: Who may register' }));
+    await user.click(within(needs).getByRole('button', { name: 'Write it: Who may register' }));
     const form = await screen.findByRole('form', { name: 'Write a policy' });
     await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'Youth under tens');
     await user.click(within(form).getByRole('button', { name: 'Save draft' }));
@@ -104,9 +104,9 @@ describe('policies and waivers', () => {
     render(app.at('/programs/policies'));
     const needs = await screen.findByRole('list', { name: 'What publishing needs' });
     expect(within(needs).getByText('Written, waiting for approval below')).toBeInTheDocument();
-    expect(within(needs).queryByRole('button', { name: 'Write: Who may register' })).toBeNull();
+    expect(within(needs).queryByRole('button', { name: 'Write it: Who may register' })).toBeNull();
     expect(
-      within(needs).getByRole('button', { name: 'Write: Cancellation terms' }),
+      within(needs).getByRole('button', { name: 'Write it: Cancellation terms' }),
     ).toBeInTheDocument();
   });
 

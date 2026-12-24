@@ -19,6 +19,9 @@
  * uniform (SPK-REG-012, PA-07, `uniforms`, pending DEC-101) are in `OfferingExtras.tsx`: tier
  * rows in the price form and the add-on and uniform sections appear only while their capability
  * is on; the tiers a rule already carries are always listed.
+ *
+ * Prices have their own permission (§4.14): a program manager sets up everything else and reads
+ * here who enters the price. Copying is offered only to staff who may make offerings.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -74,11 +77,14 @@ type ChargeLine = Schema<'ChargeLine'>;
 type PricingBasis = Schema<'PricingBasis'>;
 
 const OFFERING_KEY = ['api', '/offerings/{id}'] as const;
+const MANAGE_OFFERINGS_ACTION = 'catalog.manage_offerings';
+const MANAGE_PRICE_RULES_ACTION = 'catalog.manage_price_rules';
 
 function EditOffering({ offering }: { offering: Offering }) {
   const online = useOnline();
   const queryClient = useQueryClient();
   const { ready } = useFacilities();
+  const mayManage = usePermissions().isPermitted(MANAGE_OFFERINGS_ACTION, offering.facilityId);
   const update = useApiCommand('patch', '/offerings/{id}', {
     invalidate: [OFFERING_KEY, ['api', '/programs/{id}/offerings']],
   });
@@ -104,12 +110,15 @@ function EditOffering({ offering }: { offering: Offering }) {
           programId={offering.programId}
           initial={offering}
           busy={update.isProcessing}
-          disabled={!online}
+          disabled={!online || mayManage !== true}
           serverErrors={fieldErrorsOf(update.error)}
           onUpdate={(body) => {
             update.submit({ path: { id: offering.id }, body }).catch(() => undefined);
           }}
         />
+      ) : null}
+      {editable && mayManage === false ? (
+        <p className="caption">Changing this offering is not available to your role.</p>
       ) : null}
       {!editable ? (
         <p>
@@ -157,6 +166,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
   // SPK-PAY-013 (PA-02) and SPK-PAY-015 (PA-04): the inputs exist only while the organization
   // has the capability turned on; with it off the request is exactly the one sent before.
   const permissions = usePermissions();
+  const manages = permissions.isPermitted(MANAGE_PRICE_RULES_ACTION, offering.facilityId);
   const perSessionOn = permissions.isCapabilityEnabled('per_session_pricing') === true;
   const memberOn = permissions.isCapabilityEnabled('member_pricing') === true;
   // Known to be off (not merely unread yet): what the price list says customers are shown.
@@ -265,8 +275,9 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
         isEmpty={(list) => list.length === 0}
         empty={{
           title: 'No price rule',
-          description:
-            'Publication needs a current or future price rule. Add the first version below.',
+          description: `Publication needs a current or future price rule.${
+            manages === true ? ' Add the first version below.' : ''
+          }`,
         }}
       >
         {(list) => (
@@ -329,190 +340,199 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
           </ul>
         )}
       </QueryBoundary>
-      <form
-        noValidate
-        aria-label="New price rule version"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <div className="rf-grid">
-          <TextField
-            label="Base price"
-            inputMode="decimal"
-            required
-            value={price}
-            onChange={setPrice}
-            error={local.basePriceMinor ?? server.basePriceMinor}
-          />
-          <TextField
-            label="Currency"
-            required
-            hint="Three letters, for example the code your finance team uses."
-            value={currency}
-            onChange={setCurrency}
-            error={local.currency ?? server.currency}
-          />
-          <SelectField
-            label="This price starts"
-            hint="Now: from the moment you create this version."
-            value={starts}
-            onChange={(v) => setStarts(v === 'later' ? 'later' : 'now')}
-            options={[
-              { value: 'now', label: 'Starts now' },
-              { value: 'later', label: 'Starts at a date and time' },
-            ]}
-            error={starts === 'now' ? server.effectiveFrom : undefined}
-          />
-          {starts === 'later' ? (
+      {manages === true ? (
+        <form
+          noValidate
+          aria-label="New price rule version"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <div className="rf-grid">
             <TextField
-              label={`Effective from (${zoneLabel})`}
-              type="datetime-local"
+              label="Base price"
+              inputMode="decimal"
               required
-              value={from}
-              onChange={setFrom}
-              error={local.effectiveFrom ?? server.effectiveFrom}
+              value={price}
+              onChange={setPrice}
+              error={local.basePriceMinor ?? server.basePriceMinor}
             />
-          ) : null}
-          <TextField
-            label={`Effective until (${zoneLabel})`}
-            type="datetime-local"
-            value={to}
-            onChange={setTo}
-            error={local.effectiveTo ?? server.effectiveTo}
-          />
-          {perSessionOn ? (
+            <TextField
+              label="Currency"
+              required
+              hint="Three letters, for example the code your finance team uses."
+              value={currency}
+              onChange={setCurrency}
+              error={local.currency ?? server.currency}
+            />
             <SelectField
-              label="The base price is for"
-              hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending a decision: a session counts until it starts, with no minimum charge.`}
-              value={basis}
-              onChange={(v) => setBasis(v as PricingBasis)}
+              label="This price starts"
+              hint="Now: from the moment you create this version."
+              value={starts}
+              onChange={(v) => setStarts(v === 'later' ? 'later' : 'now')}
               options={[
-                { value: 'term', label: 'The whole term' },
-                { value: 'per_session', label: 'Each session' },
+                { value: 'now', label: 'Starts now' },
+                { value: 'later', label: 'Starts at a date and time' },
               ]}
-              error={server.pricingBasis}
+              error={starts === 'now' ? server.effectiveFrom : undefined}
+            />
+            {starts === 'later' ? (
+              <TextField
+                label={`Effective from (${zoneLabel})`}
+                type="datetime-local"
+                required
+                value={from}
+                onChange={setFrom}
+                error={local.effectiveFrom ?? server.effectiveFrom}
+              />
+            ) : null}
+            <TextField
+              label={`Effective until (${zoneLabel})`}
+              type="datetime-local"
+              value={to}
+              onChange={setTo}
+              error={local.effectiveTo ?? server.effectiveTo}
+            />
+            {perSessionOn ? (
+              <SelectField
+                label="The base price is for"
+                hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending a decision: a session counts until it starts, with no minimum charge.`}
+                value={basis}
+                onChange={(v) => setBasis(v as PricingBasis)}
+                options={[
+                  { value: 'term', label: 'The whole term' },
+                  { value: 'per_session', label: 'Each session' },
+                ]}
+                error={server.pricingBasis}
+              />
+            ) : null}
+            {memberOn ? (
+              <>
+                <TextField
+                  label="Member price"
+                  inputMode="decimal"
+                  hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending a decision.`}
+                  value={memberPrice}
+                  onChange={setMemberPrice}
+                  error={local.memberPriceMinor ?? server.memberPriceMinor}
+                />
+                <SelectField
+                  label="Membership for the member price"
+                  placeholder="None"
+                  value={membershipId}
+                  onChange={setMembershipId}
+                  options={membershipOptions}
+                  error={
+                    local.memberEntitlementDefinitionId ?? server.memberEntitlementDefinitionId
+                  }
+                />
+              </>
+            ) : null}
+          </div>
+          {tiersOn ? (
+            <TierEditor
+              rows={tierRows}
+              onChange={setTierRows}
+              errors={local}
+              memberAllowed={memberOn && membershipId !== ''}
+              zoneLabel={zoneLabel}
             />
           ) : null}
-          {memberOn ? (
-            <>
-              <TextField
-                label="Member price"
-                inputMode="decimal"
-                hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending a decision.`}
-                value={memberPrice}
-                onChange={setMemberPrice}
-                error={local.memberPriceMinor ?? server.memberPriceMinor}
-              />
-              <SelectField
-                label="Membership for the member price"
-                placeholder="None"
-                value={membershipId}
-                onChange={setMembershipId}
-                options={membershipOptions}
-                error={local.memberEntitlementDefinitionId ?? server.memberEntitlementDefinitionId}
-              />
-            </>
-          ) : null}
-        </div>
-        {tiersOn ? (
-          <TierEditor
-            rows={tierRows}
-            onChange={setTierRows}
-            errors={local}
-            memberAllowed={memberOn && membershipId !== ''}
-            zoneLabel={zoneLabel}
-          />
-        ) : null}
-        <ul className="list" aria-label="Taxes and fees">
-          {charges.map((row, i) => (
-            <li key={i}>
-              <div className="rf-grid">
-                <TextField
-                  label={`Charge ${i + 1} code`}
-                  value={row.code}
-                  onChange={(v) => updateCharge(i, { code: v })}
-                  error={local[`chargeLines.${i}`]}
-                />
-                <TextField
-                  label={`Charge ${i + 1} label`}
-                  value={row.label}
-                  onChange={(v) => updateCharge(i, { label: v })}
-                />
-                <SelectField
-                  label={`Charge ${i + 1} kind`}
-                  value={row.kind}
-                  onChange={(v) => updateCharge(i, { kind: v as 'tax' | 'fee' })}
-                  options={[
-                    { value: 'tax', label: 'Tax' },
-                    { value: 'fee', label: 'Fee' },
-                  ]}
-                />
-                <SelectField
-                  label={`Charge ${i + 1} basis`}
-                  value={row.basis}
-                  onChange={(v) => updateCharge(i, { basis: v as ChargeRow['basis'] })}
-                  options={[
-                    { value: 'basisPoints', label: 'Rate in basis points' },
-                    { value: 'amount', label: 'Fixed amount' },
-                  ]}
-                />
-                <TextField
-                  label={`Charge ${i + 1} rate or amount`}
-                  value={row.value}
-                  onChange={(v) => updateCharge(i, { value: v })}
-                />
-                <CheckboxField
-                  label={`Charge ${i + 1} is included in the price`}
-                  checked={row.inclusive}
-                  onChange={(v) => updateCharge(i, { inclusive: v })}
-                />
-              </div>
-              <Button
-                variant="secondary"
-                aria-label={`Remove charge ${i + 1}`}
-                onClick={() => setCharges((rows) => rows.filter((_, j) => j !== i))}
-              >
-                Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <div className="rf-actions">
-          <Button
-            variant="secondary"
-            onClick={() =>
-              setCharges((rows) => [
-                ...rows,
-                {
-                  code: '',
-                  label: '',
-                  kind: 'tax',
-                  basis: 'basisPoints',
-                  value: '',
-                  inclusive: false,
-                },
-              ])
-            }
-          >
-            Add a tax or fee
-          </Button>
-          {tiersOn ? (
+          <ul className="list" aria-label="Taxes and fees">
+            {charges.map((row, i) => (
+              <li key={i}>
+                <div className="rf-grid">
+                  <TextField
+                    label={`Charge ${i + 1} code`}
+                    value={row.code}
+                    onChange={(v) => updateCharge(i, { code: v })}
+                    error={local[`chargeLines.${i}`]}
+                  />
+                  <TextField
+                    label={`Charge ${i + 1} label`}
+                    value={row.label}
+                    onChange={(v) => updateCharge(i, { label: v })}
+                  />
+                  <SelectField
+                    label={`Charge ${i + 1} kind`}
+                    value={row.kind}
+                    onChange={(v) => updateCharge(i, { kind: v as 'tax' | 'fee' })}
+                    options={[
+                      { value: 'tax', label: 'Tax' },
+                      { value: 'fee', label: 'Fee' },
+                    ]}
+                  />
+                  <SelectField
+                    label={`Charge ${i + 1} basis`}
+                    value={row.basis}
+                    onChange={(v) => updateCharge(i, { basis: v as ChargeRow['basis'] })}
+                    options={[
+                      { value: 'basisPoints', label: 'Rate in basis points' },
+                      { value: 'amount', label: 'Fixed amount' },
+                    ]}
+                  />
+                  <TextField
+                    label={`Charge ${i + 1} rate or amount`}
+                    value={row.value}
+                    onChange={(v) => updateCharge(i, { value: v })}
+                  />
+                  <CheckboxField
+                    label={`Charge ${i + 1} is included in the price`}
+                    checked={row.inclusive}
+                    onChange={(v) => updateCharge(i, { inclusive: v })}
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  aria-label={`Remove charge ${i + 1}`}
+                  onClick={() => setCharges((rows) => rows.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div className="rf-actions">
             <Button
               variant="secondary"
-              onClick={() => setTierRows((rows) => [...rows, EMPTY_TIER])}
+              onClick={() =>
+                setCharges((rows) => [
+                  ...rows,
+                  {
+                    code: '',
+                    label: '',
+                    kind: 'tax',
+                    basis: 'basisPoints',
+                    value: '',
+                    inclusive: false,
+                  },
+                ])
+              }
             >
-              Add a price tier
+              Add a tax or fee
             </Button>
-          ) : null}
-          <Button type="submit" busy={create.isProcessing} disabled={!online}>
-            Create price rule version
-          </Button>
-        </div>
-        <OfflineCaption action="creating a price rule" />
-        <CommandError error={create.error} />
-      </form>
+            {tiersOn ? (
+              <Button
+                variant="secondary"
+                onClick={() => setTierRows((rows) => [...rows, EMPTY_TIER])}
+              >
+                Add a price tier
+              </Button>
+            ) : null}
+            <Button type="submit" busy={create.isProcessing} disabled={!online}>
+              Create price rule version
+            </Button>
+          </div>
+          <OfflineCaption action="creating a price rule" />
+          <CommandError error={create.error} />
+        </form>
+      ) : manages === false ? (
+        <p>
+          A finance operator, a general manager or a system administrator enters the price. Ask one
+          of them to add it here.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -624,6 +644,7 @@ export function OfferingHeader({ offering }: { offering: Offering }) {
 
 export function OfferingSetupScreen() {
   const { offeringId = '' } = useParams();
+  const permissions = usePermissions();
   const { timeZoneOf } = useFacilities();
   // SPK-SCHED-008: the offering names its facility's zone; the directory is the fallback.
   const zoneOf = (o: Offering) => o.facility?.timezone ?? timeZoneOf(o.facilityId);
@@ -693,7 +714,9 @@ export function OfferingSetupScreen() {
               <OfferingSessions offering={data} zone={zoneOf(data)} />
               <PriceRules offering={data} zone={zoneOf(data)} />
               <OfferingExtrasSections offering={data} />
-              <CopyOffering offering={data} />
+              {permissions.isPermitted(MANAGE_OFFERINGS_ACTION, data.facilityId) === true ? (
+                <CopyOffering offering={data} />
+              ) : null}
             </>
           )
         }
