@@ -19,6 +19,8 @@
  *   again, so a draft is never rebased past what the user saw.
  * - Validation: `POST /v1/schedule-drafts/{id}/validate` lists conflicts per change (conflict unit
  *   overlap, team or official overlap, rest, closure, operating hours, format).
+ * - A new event of the draft, a generated game included, gets another time or space here
+ *   (`RetimeForm`) and stays the event of that game.
  * - Read-only when the draft is published, discarded or publishing, or when the viewer's roles do
  *   not include scheduling.manage_drafts at its facility (`GET /v1/me/permissions`; shown as not
  *   available, naming the permission). "Review and publish" needs scheduling.publish_schedule.
@@ -45,7 +47,7 @@ import { resourceNames } from '../../features/schedule-facilities/inventory';
 import { NotAvailableToYou, useActionAllowed } from '../../features/schedule-facilities/permission';
 import { draftBadge } from '../../features/schedule-facilities/labels';
 import { clockOf, formatInstant } from '../../features/schedule-facilities/time';
-import { ExistingEventForm, NewEventForm } from './DraftChangeForms';
+import { ExistingEventForm, NewEventForm, RetimeForm } from './DraftChangeForms';
 import {
   CHANGE_KIND_LABEL,
   describeChange,
@@ -366,6 +368,8 @@ function DraftEditor({
   // The revision of each target event the user had in front of them when they pressed Rebase.
   const [reviewed, setReviewed] = useState<ReadonlyMap<string, number>>(new Map());
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // The new event whose time or space is being changed in the draft (its place in the list).
+  const [retiming, setRetiming] = useState<number | null>(null);
   const resources = useApiQuery({
     path: '/resources',
     request: { query: { facilityId: draft.facilityId } },
@@ -441,6 +445,7 @@ function DraftEditor({
     void refetch().then((latest) => {
       if (!latest) return;
       setWorking(latest.changes.map(toInput));
+      setRetiming(null);
       setName(latest.name);
       autosave.discardPending(latest);
     });
@@ -577,13 +582,41 @@ function DraftEditor({
                       issues={issuesFor(index + 1)}
                       label={`Validation results for change ${index + 1}`}
                     />
+                    {editable && retiming === index ? (
+                      <RetimeForm
+                        facility={facility}
+                        resources={resources.data ?? []}
+                        change={change}
+                        title={text.title}
+                        onSave={(next) => {
+                          commit(working.map((c, j) => (j === index ? next : c)));
+                          setRetiming(null);
+                        }}
+                        onCancel={() => setRetiming(null)}
+                      />
+                    ) : null}
                   </div>
                   <span className="caption">{CHANGE_KIND_LABEL[change.kind]}</span>
+                  {editable &&
+                  change.kind === 'create' &&
+                  !change.targetEventId &&
+                  retiming !== index ? (
+                    <Button
+                      variant="secondary"
+                      aria-label={`Change time or space of change ${index + 1}: ${text.title}`}
+                      onClick={() => setRetiming(index)}
+                    >
+                      Change time or space
+                    </Button>
+                  ) : null}
                   {editable ? (
                     <Button
                       variant="secondary"
                       aria-label={`Remove change ${index + 1}: ${text.title}`}
-                      onClick={() => commit(working.filter((_, j) => j !== index))}
+                      onClick={() => {
+                        setRetiming(null);
+                        commit(working.filter((_, j) => j !== index));
+                      }}
                     >
                       Remove
                     </Button>

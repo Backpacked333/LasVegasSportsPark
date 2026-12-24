@@ -155,6 +155,62 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     expectNothingUndecided();
   });
 
+  it('SPK-SCHED-005, SPK-COMP-007: a generated game gets another time and space in the draft and stays that game', async () => {
+    const user = userEvent.setup();
+    const proposed = {
+      kind: 'game' as const,
+      title: 'Red v Blue',
+      scheduledStart: '2026-10-25T01:00:00.000Z',
+      scheduledEnd: '2026-10-25T01:40:00.000Z',
+      sourceType: 'fixture',
+      sourceId: '0192f1a0-0000-7000-8000-0000000f1c71',
+    };
+    const generated = draft({
+      id: 'd1',
+      changes: [
+        {
+          sequence: 1,
+          kind: 'create',
+          targetEventId: null,
+          baseEventRevision: null,
+          proposed,
+          resourceIds: [PITCH],
+        },
+      ],
+    });
+    const app = createTestApp({
+      routes: routes({ 'GET /schedule-drafts/{id}': { status: 200, body: generated } }),
+    });
+    render(app.at('/schedule/drafts/d1'));
+    const change = within(await screen.findByTestId('draft-change-1'));
+    await user.click(change.getByRole('button', { name: /^Change time or space/ }));
+    const form = within(change.getByRole('form'));
+    setLocal('New start', '2026-10-24', '20:15');
+    // The game keeps its length.
+    expect(
+      within(screen.getByRole('group', { name: 'New end (America/Los_Angeles)' })).getByLabelText(
+        'Time',
+      ),
+    ).toHaveValue('20:55');
+    await user.click(form.getByLabelText(/Pitch 1 North/));
+    await user.click(form.getByLabelText(/^Pitch 1 \(/));
+    await user.click(form.getByRole('button', { name: 'Save in the draft' }));
+    await waitFor(() => expect(patches(app)).toHaveLength(1));
+    expect((patches(app)[0]?.body as { changes: unknown[] }).changes).toEqual([
+      {
+        kind: 'create',
+        resourceIds: [HALF_A],
+        proposed: {
+          ...proposed,
+          scheduledStart: '2026-10-25T03:15:00.000Z',
+          scheduledEnd: '2026-10-25T03:55:00.000Z',
+        },
+      },
+    ]);
+    expect(await change.findByText(/8:15 PM to 8:55 PM PDT on Pitch 1 North/)).toBeInTheDocument();
+    expect(change.queryByRole('form')).toBeNull();
+  });
+
   it('autosaves a new event entered in facility local time, with expectedRevision and an idempotency key', async () => {
     const user = userEvent.setup();
     const app = createTestApp({ routes: routes() });
