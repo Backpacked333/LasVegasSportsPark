@@ -17,7 +17,7 @@
  *   (tour issue 2-2: never "the desk will confirm" next to the refund it approved).
  * - "Ask the desk" opens Support. "Download PDF" (SPK-PAY-019 **Proposed**, PA-17; capability
  *   `money_documents`) asks for the receipt as a PDF and hands it to the browser or PDF viewer
- *   (`features/money/documents`); with the capability off it is disabled with the "Proposed" tag.
+ *   (`features/money/documents`); with the capability off it is absent.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -382,19 +382,7 @@ function Receipt({ payment }: { payment: PaymentDetail }) {
         <View style={styles.pdfOn}>
           <ReceiptDocumentButton paymentId={payment.id} />
         </View>
-      ) : (
-        <View style={styles.pdf}>
-          <Button
-            label="Download PDF"
-            icon="download"
-            variant="tonal"
-            block
-            disabled
-            onPress={() => undefined}
-          />
-          <StatusBadge tone="pending" label="Proposed" />
-        </View>
-      )}
+      ) : null}
 
       <CancelSheet
         open={cancelling}
@@ -468,12 +456,6 @@ const useStyles = makeStyles(({ colors }) => ({
   totalText: { ...tabular(type.body), ...fonts.bold, color: colors.text },
   reference: { flexDirection: 'row', paddingTop: spacing.xs },
   buttons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
-  pdf: {
-    marginHorizontal: layout.gutter,
-    marginTop: spacing.xl,
-    gap: spacing.xs,
-    alignItems: 'center',
-  },
   pdfOn: { marginHorizontal: layout.gutter, marginTop: spacing.xl },
   sheet: { gap: spacing.md },
   week: {

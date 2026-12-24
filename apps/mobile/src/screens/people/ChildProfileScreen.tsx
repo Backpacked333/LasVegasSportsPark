@@ -2,9 +2,8 @@
  * Handoff M 3e Child profile (from You › a child; INTERACTIONS 2f row 1; SPK-IAM-003, SPK-REG-011,
  * SPK-ENTRY-007, §4.14; ADR-008 visual system v2, **Proposed**):
  *
- * - The photo ring in the child's person colour (the same as the who chips and Calendar) around
- *   their initials; the camera badge opens "Add a photo", which is **Proposed**: the API stores no
- *   profile photos yet, so nothing is uploaded. The name, age, birth date and their colour in
+ * - A ring in the child's person colour (the same as the who chips and Calendar) around their
+ *   initials. The API stores no photos, so none is offered (SPK-UX-011). The name, age, birth date and their colour in
  *   words (`GET /v1/people/{id}`). Edit changes the name and birth date
  *   (`PATCH /v1/people/{id}` with the record's revision; STALE_REVISION reloads) and, while the
  *   organization has the `person_colours` capability on (SPK-IAM-008 **Proposed**, amendment
@@ -52,7 +51,6 @@ import { PersonColourPicker } from '../../ui/PersonColourPicker';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import {
   elevation,
@@ -209,7 +207,6 @@ function Profile({ person }: { person: Person }) {
   const member = people.find((p) => p.id === person.id);
   const color = member ? personColorOf(theme, member.slot) : undefined;
   const [editing, setEditing] = useState(false);
-  const [photo, setPhoto] = useState(false);
   const [signing, setSigning] = useState(false);
   const renewRef = useRef<View>(null);
 
@@ -279,25 +276,14 @@ function Profile({ person }: { person: Person }) {
         </Pressable>
       </View>
       <View style={styles.head}>
-        <View>
-          <Avatar
-            name={`${person.givenName} ${person.familyName}`}
-            id={person.id}
-            personColor={color}
-            ring
-            size={104}
-            decorative
-          />
-          <Pressable
-            onPress={() => setPhoto(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Add a photo"
-            style={styles.camera}
-            testID="child-photo"
-          >
-            <Icon name="photo_camera" size={18} color={theme.colors.primary} />
-          </Pressable>
-        </View>
+        <Avatar
+          name={`${person.givenName} ${person.familyName}`}
+          id={person.id}
+          personColor={color}
+          ring
+          size={104}
+          decorative
+        />
         <Text style={styles.name} accessibilityRole="header">
           {`${person.givenName} ${person.familyName}`}
         </Text>
@@ -462,15 +448,6 @@ function Profile({ person }: { person: Person }) {
         onClose={() => setEditing(false)}
         colour={colourChoice}
       />
-      <Sheet open={photo} onClose={() => setPhoto(false)} title="Add a photo">
-        <View style={styles.sheet} testID="child-photo-proposed">
-          <StatusBadge tone="pending" label="Proposed" />
-          <Text variant="body">
-            A photo helps staff at check-in. Adding one from your camera or library is coming; the
-            app does not store photos yet, so staff see {person.givenName}&apos;s initials for now.
-          </Text>
-        </View>
-      </Sheet>
       <SignSheet
         open={signing && form !== null}
         onClose={() => setSigning(false)}
@@ -559,19 +536,6 @@ const useStyles = makeStyles(({ colors }) => ({
   link: { minHeight: MIN_TOUCH_SIZE, justifyContent: 'center' },
   linkText: { ...fonts.semibold, fontSize: 15, color: colors.primary },
   head: { alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.gutter },
-  camera: {
-    position: 'absolute',
-    right: -2,
-    bottom: 2,
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   name: { ...type.title1, ...fonts.bold, color: colors.text, marginTop: spacing.sm },
   card: {
     marginHorizontal: layout.gutter,

@@ -14,8 +14,7 @@
  * The summary carries only where and what was done (it is the Today title, read by staff); the
  * concussion signs and the coach's note go in the restricted narrative (SPK-DISC-004).
  *
- * Proposed (shown in the pending tone): a voice note instead of typing. Browsers can record, but
- * the API stores no attachments, so the button is disabled and a typed note stands in.
+ * The note is typed. The API stores no attachments, so no voice note is offered (SPK-UX-011).
  * A field or equipment problem is still reported from here (`/workspace/report-problem`).
  */
 import { useMemo, useState } from 'react';
@@ -50,9 +49,6 @@ export const CONCUSSION_SIGNS = [
   'Felt sick or vomited',
   'Blurry vision or sensitive to light',
 ] as const;
-
-/** The voice note waits on attachment storage in the API (none today): shown as proposed. */
-export const VOICE_NOTES_AVAILABLE = false;
 
 type Severity = 'low' | 'medium' | 'high';
 
@@ -314,18 +310,6 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
                 Call the desk now if it&apos;s serious.
               </p>
             </div>
-            <button
-              type="button"
-              className="coach-voice"
-              disabled={!VOICE_NOTES_AVAILABLE}
-              aria-describedby="voice-proposed"
-            >
-              <Icon name="campaign" size={20} />
-              Add a voice note
-              <span className="coach-tag" id="voice-proposed">
-                ◷ Proposed
-              </span>
-            </button>
             {typing ? (
               <label className="coach-note">
                 A short note (optional)
@@ -338,7 +322,7 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
               </label>
             ) : (
               <button type="button" className="coach-showall" onClick={() => setTyping(true)}>
-                Type a note instead
+                Add a note
               </button>
             )}
           </>

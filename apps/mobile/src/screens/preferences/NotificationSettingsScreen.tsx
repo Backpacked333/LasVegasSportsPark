@@ -21,16 +21,15 @@
  * category, one fact). The API decides who can be muted (`participants`) and what the topics
  * cover; the app only shows it.
  *
- * With the capability off (the default) those parts keep the first pass's **Proposed** state
- * (disabled, the purple "Proposed" tag; nothing is faked) and "New programs" is written as
- * before. Channel choices for operational notices, calendar feeds and devices stay in
+ * With the capability off (the default) those parts are absent (SPK-UX-011: a control that cannot
+ * work is not shown) and "New programs" is written as before. Channel choices for operational notices, calendar feeds and devices stay in
  * "Notifications and calendar" (`/preferences`); which channels exist is DEC-020 and DEC-062.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useHousehold } from '../../features/home/household';
@@ -44,7 +43,6 @@ import { personColorOf } from '../../ui/person-colors';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { SwitchRow } from '../../ui/SwitchRow';
 import { Text } from '../../ui/Text';
 import {
@@ -153,25 +151,6 @@ function Row({
   );
 }
 
-/** A switch of the design the API cannot back yet: shown on, disabled, tagged "Proposed". */
-function ProposedSwitch({ label }: { label: string }) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  return (
-    <View style={styles.proposed}>
-      <StatusBadge tone="pending" label="Proposed" />
-      <Switch
-        value
-        disabled
-        accessibilityLabel={`${label}, proposed: not available yet`}
-        accessibilityState={{ disabled: true, checked: true }}
-        trackColor={{ true: colors.control, false: colors.control }}
-        thumbColor={colors.background}
-      />
-    </View>
-  );
-}
-
 function Settings({ prefs }: { prefs: Preferences }) {
   const styles = useStyles();
   const theme = useTheme();
@@ -180,10 +159,7 @@ function Settings({ prefs }: { prefs: Preferences }) {
   const queryClient = useQueryClient();
   const offline = useConnectivity().reachable === false;
   const run = useOptimisticWrite();
-  const { people } = useHousehold();
-  const children = people.filter((p) => !p.self);
   const [programs, setPrograms] = useState<boolean | null>(null);
-  const [quiet, setQuiet] = useState(false);
   const shown = programs ?? promotionalOn(prefs);
   const channels = promotionalChannels(prefs);
 
@@ -230,21 +206,6 @@ function Settings({ prefs }: { prefs: Preferences }) {
           }
           testID="notify-changes"
         />
-        <Row
-          title="Game reminders"
-          detail="The evening before and 1 h before"
-          trailing={<ProposedSwitch label="Game reminders" />}
-        />
-        <Row
-          title="Coach asks who's going"
-          detail="Answer from the notification"
-          trailing={<ProposedSwitch label="Coach asks who's going" />}
-        />
-        <Row
-          title="Results and standings"
-          detail="After each game"
-          trailing={<ProposedSwitch label="Results and standings" />}
-        />
         <View style={styles.divider}>
           <SwitchRow
             label="New programs for your kids"
@@ -257,54 +218,6 @@ function Settings({ prefs }: { prefs: Preferences }) {
         </View>
       </View>
 
-      {children.length > 0 ? (
-        <>
-          <Text style={styles.heading} accessibilityRole="header">
-            Whose updates
-          </Text>
-          <View style={styles.card}>
-            {children.map((child, index) => (
-              <View
-                key={child.id}
-                style={[styles.row, index === 0 ? null : styles.divider]}
-                testID={`notify-person-${child.id}`}
-              >
-                <Avatar
-                  name={child.givenName}
-                  id={child.id}
-                  personColor={personColorOf(theme, child.slot)}
-                  size={36}
-                  decorative
-                />
-                <Text style={[styles.title, styles.flex]}>{child.givenName}</Text>
-                <ProposedSwitch label={`Updates for ${child.givenName}`} />
-              </View>
-            ))}
-          </View>
-          <Text variant="footnote" tone="muted" style={styles.note}>
-            Turning off a child would mute everything for them except changes.
-          </Text>
-        </>
-      ) : null}
-
-      <Pressable
-        onPress={() => setQuiet(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Quiet hours, 9 PM to 7 AM, proposed"
-        style={[styles.card, styles.quiet]}
-        testID="notify-quiet"
-      >
-        <Icon name="bedtime" size={22} color={theme.colors.pending} />
-        <View style={styles.flex}>
-          <Text style={styles.title}>Quiet hours</Text>
-          <Text variant="footnote" tone="muted">
-            9 PM – 7 AM · changes still come through
-          </Text>
-        </View>
-        <StatusBadge tone="pending" label="Proposed" />
-        <Icon name="chevron_right" size={22} color={theme.colors.primary} />
-      </Pressable>
-
       <Pressable
         onPress={() => router.push('/preferences')}
         accessibilityRole="link"
@@ -313,16 +226,6 @@ function Settings({ prefs }: { prefs: Preferences }) {
       >
         <Text style={styles.moreText}>Channels, calendar feeds and devices</Text>
       </Pressable>
-
-      <Sheet open={quiet} onClose={() => setQuiet(false)} title="Quiet hours">
-        <View style={styles.sheet} testID="notify-quiet-proposed">
-          <StatusBadge tone="pending" label="Proposed" />
-          <Text variant="body">
-            Holding reminders and news until 7 AM is coming. Changes and cancellations would still
-            come through at any hour.
-          </Text>
-        </View>
-      </Sheet>
     </View>
   );
 }
@@ -613,7 +516,7 @@ function FirstPassRoute() {
 
 export function NotificationSettingsScreen() {
   // The organization's switch, from GET /v1/me/permissions; the client never decides it. Until
-  // that read answers, and while the switch is off, the first pass's screen stands.
+  // that read answers, and while the switch is off, only what every family can choose is shown.
   const live = usePermissions().isCapabilityEnabled(NOTIFICATION_TOPICS_CAPABILITY) === true;
   return (
     <Screen>
@@ -645,7 +548,6 @@ const useStyles = makeStyles(({ colors }) => ({
   divider: { borderTopWidth: 1, borderTopColor: colors.divider },
   title: { ...fonts.semibold, fontSize: 16, lineHeight: 21, color: colors.text },
   lock: { minWidth: MIN_TOUCH_SIZE, alignItems: 'center' },
-  proposed: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   heading: {
     ...type.title3,
     ...fonts.semibold,

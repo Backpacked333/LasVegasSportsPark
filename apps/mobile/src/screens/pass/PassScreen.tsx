@@ -25,8 +25,8 @@
  * - The scannable symbol (SPK-ENTRY-010 **Proposed**, amendment PA-22, capability `pass_symbol`,
  *   DEC-127): with the organization's switch on, the card draws a QR Code of the reference and
  *   nothing else, made on this device (PassCard.tsx, qr-code.ts); the last known state of the
- *   switch is kept with the stored pass, so the symbol also shows offline. With the switch off the
- *   reference is shown as text and the code as pending. Which scanners the desk buys is DEC-023
+ *   switch is kept with the stored pass, so the symbol also shows offline. With the switch off
+ *   the card shows the reference alone. Which scanners the desk buys is DEC-023
  *   (Technical lead/account owners); the staff camera scan reads the symbol today.
  * - A failed issue or withdrawal is shown by the shared `ui/CommandError` (§4.9, SPK-UX-008):
  *   no definite answer (`mayHaveTakenEffect`) reads "No answer yet" with "Check again", which
@@ -47,9 +47,8 @@
  *   readers (`ui/announce`, SPK-UX-009).
  * - Look (ADR-008, PA-11): the pass is a full-height night card over the lines of a pitch
  *   (PassCard.tsx) with the reference in large tabular figures, "Show this at the front desk" and
- *   "Works offline". No name is printed on it (SPK-ENTRY-002), and no symbol is drawn until DEC-023
- *   decides the scanners. "Replace pass", what the pass carries and the pending scanner decision are
- *   behind the "More" fold, so the card is all a person sees at the desk. Codes of a failed request
+ *   "Works offline". No name is printed on it (SPK-ENTRY-002), and no symbol is drawn while the
+ *   organization has it off. "Replace pass" and what the pass carries are behind the "More" fold, so the card is all a person sees at the desk. Codes of a failed request
  *   are in the "Details for support" fold (PA-11). Pull to refresh reads the passes again.
  */
 import {
@@ -93,7 +92,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { NightCard, PassCard } from './PassCard';
 import { PassPeople } from './PassPeople';
 import { usePassStore, type StoredPass } from './pass-store';
-import { pendingMessage } from '../../copy/pending';
 
 export { groupReference, referenceRuns } from './PassCard';
 
@@ -445,15 +443,7 @@ function PassContent({ personFor }: { personFor: string | null }) {
               <Text variant="callout" tone="muted" testID="pass-symbol-note">
                 {SYMBOL_NOTE}
               </Text>
-            ) : (
-              <StateView
-                variant="pending-decision"
-                subject="A scannable code for this pass"
-                decisions={['DEC-023']}
-                owner="Technical lead/account owners"
-                message={SCANNABLE_CODE_MESSAGE}
-              />
-            )}
+            ) : null}
             {canAct && !confirmReplace ? (
               <Button
                 label="Replace pass"
@@ -597,9 +587,6 @@ export const PASS_SYMBOL_CAPABILITY = 'pass_symbol';
 /** What the symbol is, in the "More" fold. */
 export const SYMBOL_NOTE =
   'The code on the pass holds the same reference that is written under it, and nothing else. The front desk can scan it or type the reference.';
-
-/** The scanner decision (DEC-023) is open: what the person does at the desk until then. */
-export const SCANNABLE_CODE_MESSAGE = pendingMessage('DEC-023');
 
 const SAVE_PROBLEM_LABEL = 'New pass not saved';
 const SAVE_PROBLEM_TEXT =

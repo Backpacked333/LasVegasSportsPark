@@ -9,9 +9,8 @@
  *   (SPK-IAM-008 **Proposed**, amendment PA-21, DEC-125) the family picks one of the five person
  *   colours; the next free one is preselected, the colours already used are faded (and can still
  *   be picked), and the choice is stored with the child. With the capability off the colour is
- *   the next one in the order children are added (`src/ui/person-colors.ts`), shown as theirs
- *   with "Choosing another colour" **Proposed**, as before. A photo is **Proposed** (the API
- *   stores no photos).
+ *   the next one in the order children are added (`src/ui/person-colors.ts`) and there is nothing
+ *   to choose, so nothing is shown. The API stores no photos, so none is offered (SPK-UX-011).
  * - Adding creates the child record (`POST /v1/people`, kind `child`), makes the parent their
  *   guardian (`POST /v1/relationships`, self-service: an adult may become guardian of a child
  *   record they created, with every permission, as the desk gives a parent over their own child,
@@ -44,7 +43,6 @@ import { Icon } from '../../ui/Icon';
 import { colourOfSlot, PERSON_COLOUR_KEYS, type PersonColourKey } from '../../ui/person-colors';
 import { PersonColourPicker } from '../../ui/PersonColourPicker';
 import { Screen } from '../../ui/Screen';
-import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import {
@@ -116,8 +114,6 @@ function AddChild() {
     personId: null,
     guardian: false,
   });
-  const children = people.filter((p) => !p.self);
-  const nextSlot = children.length;
   const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
   const used = coloursInUse(people);
   const [picked, setPicked] = useState<PersonColourKey | null>(null);
@@ -193,19 +189,6 @@ function AddChild() {
       </View>
 
       <View style={styles.body}>
-        <View
-          style={styles.photo}
-          accessible
-          accessibilityLabel="Photo, optional. Proposed: photos are not stored yet."
-        >
-          <View style={styles.photoCircle}>
-            <Icon name="add_a_photo" size={30} color={theme.colors.primary} />
-          </View>
-          <Text variant="footnote" tone="muted">
-            Photo helps staff at check-in · optional
-          </Text>
-          <StatusBadge tone="pending" label="Proposed" />
-        </View>
         <View style={styles.names}>
           <TextField
             label="First name"
@@ -240,43 +223,7 @@ function AddChild() {
             disabled={busy}
             testID="add-child-colour"
           />
-        ) : (
-          <View style={styles.colours} testID="add-child-colours">
-            <Text style={styles.label}>Their colour in your calendar</Text>
-            <View style={styles.swatches}>
-              {theme.personColors.map((color, index) => {
-                const used = index < nextSlot;
-                const theirs = index === nextSlot % theme.personColors.length;
-                return (
-                  <View
-                    key={color.accent}
-                    style={[
-                      styles.swatch,
-                      { backgroundColor: color.accent },
-                      used ? styles.swatchUsed : null,
-                      theirs ? styles.swatchTheirs : null,
-                    ]}
-                    accessible
-                    accessibilityLabel={
-                      theirs ? 'Their colour' : used ? 'Already used' : 'Another colour'
-                    }
-                  />
-                );
-              })}
-            </View>
-            <Text variant="footnote" tone="muted">
-              {children.length > 0
-                ? `Faded colours are already used by ${children.map((c) => c.givenName).join(' and ')}.`
-                : 'Each child keeps their colour everywhere in the app.'}
-            </Text>
-            <View style={styles.proposedLine}>
-              <StatusBadge tone="pending" label="Proposed" />
-              <Text variant="footnote" tone="muted" style={styles.flex}>
-                Choosing another colour
-              </Text>
-            </View>
-          </View>
-        )}
+        ) : null}
         <Pressable
           onPress={() => setThenCare((v) => !v)}
           accessibilityRole="checkbox"
@@ -342,25 +289,7 @@ const useStyles = makeStyles(({ colors }) => ({
     color: colors.text,
   },
   body: { paddingHorizontal: layout.gutter, gap: spacing.lg },
-  photo: { alignItems: 'center', gap: spacing.sm },
-  photoCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   names: { flexDirection: 'row', gap: spacing.md },
-  colours: { gap: spacing.sm },
-  label: { ...fonts.semibold, fontSize: 14, lineHeight: 18, color: colors.text },
-  swatches: { flexDirection: 'row', gap: spacing.md },
-  swatch: { width: 40, height: 40, borderRadius: radius.pill },
-  swatchUsed: { opacity: 0.35 },
-  swatchTheirs: { borderWidth: 3, borderColor: colors.text },
-  proposedLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   care: {
     flexDirection: 'row',
     alignItems: 'center',

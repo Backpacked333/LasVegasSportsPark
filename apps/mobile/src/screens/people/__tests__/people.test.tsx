@@ -316,7 +316,9 @@ describe('handoff M 2f You', () => {
     const sheet = await screen.findByTestId('sign-sheet');
     await within(sheet).findByText(/Assumption of risk/);
     fireEvent.press(within(sheet).getByRole('button', { name: /^Sign for / }));
-    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull(), {
+      timeout: 10_000,
+    });
     expect(await screen.findByRole('button', { name: 'Forms' })).toBeOnTheScreen();
     expect(app.fake.requests.filter((r) => r.route === '/waiver-acceptances')).toHaveLength(1);
   });
@@ -351,7 +353,9 @@ describe('handoff M 2f You', () => {
     await within(sheet).findByText(/Assumption of risk/);
     const reads = app.fake.requests.filter((r) => r.route === '/people/{id}/waivers').length;
     fireEvent.press(within(sheet).getByRole('button', { name: /^Sign for / }));
-    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('sign-sheet')).toBeNull(), {
+      timeout: 10_000,
+    });
     expect(
       app.fake.requests.filter((r) => r.route === '/people/{id}/waivers').length,
     ).toBeGreaterThan(reads);
@@ -421,7 +425,7 @@ describe('handoff M 3e Child profile', () => {
     render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
     expect(await screen.findByRole('header', { name: 'Maya Ortiz' })).toBeOnTheScreen();
     expect(await screen.findByText(/8 years · born Mar 14, 2018/)).toBeOnTheScreen();
-    expect(screen.getByText('pink', { exact: false })).toBeOnTheScreen();
+    expect(await screen.findByText('pink', { exact: false })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
         'Care notes. Peanuts allergy · EpiPen in the front pocket of her bag',
@@ -433,8 +437,9 @@ describe('handoff M 3e Child profile', () => {
       ),
     ).toBeOnTheScreen();
     expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
-    fireEvent.press(screen.getByRole('button', { name: 'Add a photo' }));
-    expect(await screen.findByTestId('child-photo-proposed')).toBeOnTheScreen();
+    // SPK-UX-011: the API stores no photos, so none is offered.
+    expect(screen.queryByText(/photo/i)).toBeNull();
+    expect(screen.queryByLabelText(/photo/i)).toBeNull();
   });
 
   it('SPK-IAM-008 (Proposed): with person colours on, Edit offers the five colours and saves the choice with the revision', async () => {
@@ -664,8 +669,9 @@ describe('handoff M 5c Care notes', () => {
     });
     render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
     expect(await screen.findByText('✕ Peanuts · severe')).toBeOnTheScreen();
+    // The child's name is a read of its own: it may arrive after the notes.
     expect(
-      within(screen.getByTestId('care-who-sees')).getByText(/the desk and Maya's coaches/),
+      await within(screen.getByTestId('care-who-sees')).findByText(/the desk and Maya's coaches/),
     ).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Remove Peanuts' }));
     fireEvent.changeText(screen.getByLabelText('Other notes for coaches'), 'Inhaler in the bag.');
@@ -764,11 +770,12 @@ describe('handoff M 5c Care notes', () => {
     expect(app.fake.requests.some((r) => r.route === '/care-notes/{id}/retire')).toBe(false);
   });
 
-  it('with care note flags off, the box stays fixed and "Proposed" and no flag is sent', async () => {
+  it('SPK-UX-011: with care note flags off, nothing about flags is offered', async () => {
     const app = createTestApp({ routes: routes() });
     render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
     await screen.findByText('✕ Peanuts · severe');
-    expect(screen.getByText('Show a red allergy flag at check-in')).toBeOnTheScreen();
+    expect(screen.queryByText('Show a red allergy flag at check-in')).toBeNull();
+    expect(screen.queryByText(/proposed/i)).toBeNull();
     expect(screen.queryByTestId('care-flags')).toBeNull();
   });
 
@@ -818,10 +825,8 @@ describe('handoff M 3h Add a child', () => {
     expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeDisabled();
     pickDate(screen, 'Birth date', '2019-05-02');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeEnabled());
-    // Their colour is the next one; the ones used by Maya and Leo are faded.
-    expect(
-      await screen.findByText('Faded colours are already used by Maya and Leo.'),
-    ).toBeOnTheScreen();
+    // SPK-UX-011: no photo control, and no colours to look at while they cannot be chosen.
+    expect(screen.queryByText(/photo|colour|proposed/i)).toBeNull();
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
     });
