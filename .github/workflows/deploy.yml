@@ -119,7 +119,9 @@ jobs:
           target: ${{ matrix.target }}
           push: true
           # SOURCE_COMMIT becomes the `version` GET /v1/health and GET /v1/ready report (spec §5.8).
-          # The staff site refuses to build without an address to sign in at.
+          # The staff site refuses to build without an address to sign in at. VITE_SIGN_IN_PAGE=own
+          # with VITE_AUTH_PUBLIC_KEY and VITE_AUTH_APP_CLIENT_IDS: this site shows the sign-in page
+          # itself (docs/deploy/production.md section 3d).
           build-args: |
             SOURCE_COMMIT=${{ github.sha }}
             VITE_AUTH_ISSUER=${{ vars[format('{0}_VITE_AUTH_ISSUER', inputs.environment)] }}

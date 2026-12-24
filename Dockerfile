@@ -97,7 +97,7 @@ COPY --from=prod-deps /app /app
 COPY --from=build /app/packages/contracts/dist /app/packages/contracts/dist
 COPY --from=build /app/packages/db/dist /app/packages/db/dist
 COPY --from=build /app/packages/db/migrations /app/packages/db/migrations
-COPY scripts/watch.mjs scripts/check-staff-headers.mjs /app/scripts/
+COPY scripts/watch.mjs scripts/check-staff-headers.mjs scripts/check-sign-in-provider.mjs /app/scripts/
 COPY apps/staff/vercel.json /app/apps/staff/vercel.json
 RUN mkdir -p /backups /scratch && chown postgres:postgres /backups /scratch && chmod 700 /backups /scratch
 USER postgres
