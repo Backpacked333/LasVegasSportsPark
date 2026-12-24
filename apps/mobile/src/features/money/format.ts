@@ -8,6 +8,7 @@
  * entitlements carry no facility of their own (reported as an API gap), so the screens pass the
  * facility zone the app already knows (`useKnownFacilityZone`), else nothing.
  */
+import type { Schema } from '@sportspark/api-client';
 
 /**
  * `formatMoney(12550, 'USD')` is "$125.50"; negative amounts keep their sign. An unknown currency

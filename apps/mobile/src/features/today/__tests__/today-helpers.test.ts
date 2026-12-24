@@ -337,7 +337,7 @@ describe('SPK-UX-003 notices on Home', () => {
   it('SPK-COMMS-002, SPK-UX-003: the receipt of a payment at the front desk asks for nothing', () => {
     const receipt = notice({ kind: 'payment_attention', detailsAfter: { paymentReceived: true } });
     expect(noticeSection(asItem(receipt), NOW)).toBeNull();
-    expect(noticeVerb(receipt)).toBe('View');
+    expect(noticeVerb(asItem(receipt))).toBe('View');
   });
 
   it('SPK-DISC-001, SPK-UX-003: an injury report is urgent on Home until it was opened', () => {
