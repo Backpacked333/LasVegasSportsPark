@@ -224,6 +224,21 @@ describe('S 4e manager week', () => {
     expectNothingUndecided();
   });
 
+  it('SPK-REPORT-004: the page says that team fees are not in the figure, and where the money taken is', async () => {
+    const app = createTestApp({ routes: routes() });
+    await open(app);
+    const kpis = await screen.findByRole('list', { name: 'The numbers' });
+    expect(
+      await within(kpis).findByText(
+        'Sales as charged. Without team fees and other charges entered by staff.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Reconciliation' })).toHaveAttribute(
+      'href',
+      '/finance/reconciliation',
+    );
+  });
+
   it('SPK-UX-005: a role gets only the figures it may read, and nothing it may not read is asked for', async () => {
     const app = createTestApp({
       routes: {
