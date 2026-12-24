@@ -70,4 +70,38 @@ export * from './workforce';
  * The complete database type. Each module contributes its own table interfaces from
  * `./<module>.ts`; run `node scripts/regenerate-registrations.mjs` after adding one.
  */
-export interface Database extends CoreTables, AutomationTables, CatalogExtrasTables, CatalogWaiversTables, CatalogTables, CommunicationsNotificationSettingsTables, CommunicationsSequencesTables, CommunicationsThreadsTables, CommunicationsTables, CompetitionFieldTables, CompetitionInjuriesTables, CompetitionLineupsTables, CompetitionMatchesTables, CompetitionTables, EnrollmentExtrasTables, EnrollmentPackageGTables, EnrollmentRostersTables, EnrollmentTables, EntryTables, FacilitiesFieldPrepTables, FacilitiesWayfindingTables, FacilitiesTables, FinanceAccountingTables, FinanceMoneyDocumentsTables, FinancePaymentMethodsTables, FinancePosTables, FinanceTables, IdentityTables, MigrationTables, ReportingTables, SchedulingTables, SupportTables, WorkforceTables {}
+export interface Database
+  extends
+    CoreTables,
+    AutomationTables,
+    CatalogExtrasTables,
+    CatalogWaiversTables,
+    CatalogTables,
+    CommunicationsNotificationSettingsTables,
+    CommunicationsSequencesTables,
+    CommunicationsThreadsTables,
+    CommunicationsTables,
+    CompetitionFieldTables,
+    CompetitionInjuriesTables,
+    CompetitionLineupsTables,
+    CompetitionMatchesTables,
+    CompetitionTables,
+    EnrollmentExtrasTables,
+    EnrollmentPackageGTables,
+    EnrollmentRostersTables,
+    EnrollmentTables,
+    EntryTables,
+    FacilitiesFieldPrepTables,
+    FacilitiesWayfindingTables,
+    FacilitiesTables,
+    FinanceAccountingTables,
+    FinanceMoneyDocumentsTables,
+    FinancePaymentMethodsTables,
+    FinancePosTables,
+    FinanceTables,
+    IdentityTables,
+    MigrationTables,
+    ReportingTables,
+    SchedulingTables,
+    SupportTables,
+    WorkforceTables {}
