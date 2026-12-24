@@ -381,6 +381,24 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(app.fake.requests.some((r) => r.route === '/reports/sales-by-product-line')).toBe(false);
   });
 
+  it('SPK-UX-006 / §4.10: a figure the service could not read says so, and only a refusal says "Not available to you"', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /facilities/{id}/occupancy': { status: 500, body: apiErrorBody('INTERNAL_ERROR') },
+        'GET /reports/sales-by-product-line': {
+          status: 403,
+          body: apiErrorBody('ACCESS_DENIED'),
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
+    expect(
+      await kpis.findByText('Not updated: the service did not answer', {}, { timeout: 15_000 }),
+    ).toBeInTheDocument();
+    expect(await kpis.findAllByText('Not available to you')).toHaveLength(1);
+  }, 20_000);
+
   it('SPK-UX-005: finance finds its issues and the sales on Today, and nothing it may not read is asked for', async () => {
     const app = createTestApp({
       routes: routes({
