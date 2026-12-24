@@ -19,11 +19,10 @@
  * shown only while staff check who collects a child (`supervised_pickup`, DEC-075).
  * The workspace tab bar stays below.
  */
-import { presentationForError } from '@sportspark/api-client';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router';
-import { useApiQuery } from '../../../api/useApiQuery';
 import { activityFromAssignment, type ActivityRef } from '../../../features/operations/activity';
+import { CareNotesDetail } from '../../../features/operations/CareNotes';
 import { FamilyContactList } from '../../../features/operations/FamilyContacts';
 import { useSupervisedPickup } from '../../../features/operations/supervised-pickup';
 import { useNow } from '../../../providers/AppProviders';
@@ -46,7 +45,6 @@ import {
 import { useSessionRoster, type RosterChild } from './useSessionRoster';
 import { useTileAttendance, type TileView } from './useTileAttendance';
 import './coach.css';
-import { ErrorReference } from '../../../ui/ErrorReference';
 
 /** Tiles shown before "Show all". */
 export const FIRST_TILES = 6;
@@ -239,7 +237,11 @@ function CoachNowSession({
               name={flagChild.name}
             />
           ) : (
-            <CareDetail child={flagChild} activity={activity} />
+            <CareNotesDetail
+              activity={activity}
+              personId={flagChild.personId}
+              name={flagChild.name}
+            />
           )
         ) : null}
       </BottomSheet>
@@ -380,64 +382,6 @@ function FormDetail({ child }: { child: RosterChild }) {
       <p className="caption">
         The front desk can have a parent sign it on the desk tablet. Mark attendance as usual; the
         desk follows up.
-      </p>
-    </div>
-  );
-}
-
-function CareDetail({
-  child,
-  activity,
-}: {
-  child: RosterChild;
-  activity: Extract<ActivityRef, { type: 'session' }>;
-}) {
-  const notes = useApiQuery({
-    path: '/attendance/care-notes',
-    request: {
-      query: {
-        activityType: 'session',
-        activityId: activity.sessionId,
-        offeringId: activity.offeringId,
-        personId: child.personId,
-      },
-    },
-    staleTime: 0,
-  });
-  if (notes.error) {
-    return (
-      <div className="coach-sheet-body">
-        <p>
-          {presentationForError(notes.error) === 'unavailable'
-            ? 'Care notes are not shown to your role.'
-            : 'The care note could not load. Try again, or ask the front desk.'}
-        </p>
-        <ErrorReference error={notes.error} />
-      </div>
-    );
-  }
-  if (!notes.data) {
-    return (
-      <div className="coach-sheet-body">
-        <Skeleton height={48} />
-      </div>
-    );
-  }
-  return (
-    <div className="coach-sheet-body">
-      <ul className="coach-care" aria-label={`Care notes for ${child.name}`}>
-        {notes.data.notes.map((n) => (
-          <li key={n.id} data-kind={n.kind}>
-            <b>{n.kind === 'allergy' ? '✕ Allergy' : 'ℹ Care'}</b>
-            <span>
-              {n.body}
-              {n.flagAtCheckIn === false ? ' (not flagged for check-in)' : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="caption">
-        <Icon name="lock" size={14} /> Protected: this view is recorded in the audit log.
       </p>
     </div>
   );

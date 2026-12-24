@@ -1189,6 +1189,16 @@ export class BasketsService implements BasketPort {
       correlationId,
     });
     const result = this.resultWithOverride(evaluation.result, scope);
+    // What was missing when the line was added (a waiver) is settled: no decision is left for staff.
+    if (application) {
+      await this.applications.settleWhenEligible(
+        trx,
+        organizationId,
+        application,
+        evaluation,
+        correlationId,
+      );
+    }
     const enrollment = await this.enrollments.createPending(trx, organizationId, {
       offeringId: snapshot.offering.id,
       participantPersonId: person.id,

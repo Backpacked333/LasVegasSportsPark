@@ -173,4 +173,24 @@ describe('Finance overview', () => {
       'No money is recorded yet',
     );
   });
+
+  it('SPK-PAY-005: a park whose payments were all taken at the desk and settled reads its month, not "No money is recorded yet"', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': {
+          status: 200,
+          body: fakePermissions({ actions: ['finance.read_tenders'] }),
+        },
+        'GET /payments': empty,
+        'GET /refunds': empty,
+        'GET /obligations': empty,
+        'GET /cash-tenders': ok({ items: [{ id: PAYMENT_ID, currency: 'USD' }], nextCursor: null }),
+      }),
+    });
+    render(app.at('/finance'));
+    expect(await screen.findByRole('progressbar', { name: 'Settlements balanced' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Reconciliation' })).not.toHaveTextContent(
+      'No money is recorded yet',
+    );
+  });
 });

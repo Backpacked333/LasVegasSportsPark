@@ -11,6 +11,7 @@
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useSupervisedPickup } from '../../../api/supervised-pickup';
 import { Card } from '../../../ui/Card';
 import { fonts, makeStyles, spacing, type, useTheme } from '../../../ui/theme';
 import { permissionState, type GrantView } from '../../family/grants';
@@ -19,6 +20,7 @@ import {
   listPermissions,
   personNameText,
   usePersonName,
+  useSpokenPermissions,
   type Authority,
 } from './account-data';
 import { PersonHeading } from './PersonHeading';
@@ -41,6 +43,8 @@ export function PersonAccessCard({
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const spoken = useSpokenPermissions()(authority.permissions);
+  const pickup = useSupervisedPickup() || spoken.includes('collect');
   const zone = useKnownFacilityZone().zone;
   const read = personNameText(usePersonName(givenName ? '' : authority.subjectPersonId));
   const name = givenName ?? read;
@@ -48,7 +52,7 @@ export function PersonAccessCard({
     <Card style={styles.card} testID={`person-access-${index}`}>
       <PersonHeading name={name} personId={authority.subjectPersonId} />
       <View accessibilityRole="list" accessibilityLabel={`What you may do for ${name}`}>
-        {GRANT_PERMISSIONS.map((g) => {
+        {GRANT_PERMISSIONS.filter((g) => pickup || g.permission !== 'collect').map((g) => {
           const state = permissionState(
             g.permission,
             authority.permissions.includes(g.permission),

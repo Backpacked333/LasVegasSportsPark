@@ -31,7 +31,7 @@ export type InjuryNotice = Schema<'InjuryNotice'>;
 export interface PersonToCall {
   key: string;
   name: string;
-  /** "Parent or guardian", or what the family wrote ("Aunt"). */
+  /** "Parent or guardian", an adult the family named, or what the family wrote ("Aunt"). */
   relation: string;
   phone: string | null;
   mayCollect: boolean | null;
@@ -43,7 +43,8 @@ export function peopleToCall(contacts: ParticipantContacts): PersonToCall[] {
     ...contacts.guardians.map((g) => ({
       key: g.personId,
       name: g.displayName,
-      relation: 'Parent or guardian',
+      // Another adult the family named to collect the child is not told what only a parent is.
+      relation: g.isGuardian ? 'Parent or guardian' : 'Named by the family, not a parent',
       phone: g.phone,
       mayCollect: g.mayCollect,
     })),

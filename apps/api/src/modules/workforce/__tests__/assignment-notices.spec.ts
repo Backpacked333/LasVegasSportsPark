@@ -201,7 +201,7 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(['queued', 'dispatched']).toContain(notice.status);
     expect(notice.title).toBe('Assignment offered: referee');
     // facility-local time and zone (SPK-SCHED-008)
-    expect(notice.body).toContain('Main complex, 2027-01-27 18:00-19:00 (America/Los_Angeles)');
+    expect(notice.body).toContain('Main complex, Wed, Jan 27, 2027, 6:00 PM to 7:00 PM PST');
     const recipients = await t.db
       .selectFrom('notification_recipients')
       .select(['person_id', 'resolved_basis'])
@@ -250,7 +250,9 @@ describe('assignment offer notices (WRK-04)', () => {
       'Assignment offered: referee',
       'Assignment withdrawn: referee',
     ]);
-    expect(notices[1]?.body).toContain('was withdrawn: Assessor assigned instead');
+    expect(notices[1]?.body).toMatch(
+      /^You are no longer referee for .+: Assessor assigned instead\.$/,
+    );
 
     const bySelf = await proposal('2027-01-30');
     await post(t, `/v1/assignments/${bySelf}/offer`, leagueManager, {});
@@ -285,9 +287,9 @@ describe('assignment offer notices (WRK-04)', () => {
       ['schedule_changed', 'Assignment rescheduled: referee'],
     ]);
     const move = offeredNotices[1]!;
-    expect(move.body).toMatch(/^Your offered referee \(slot 1\) for .+ at Main complex was/);
+    expect(move.body).toMatch(/^Your assignment as referee for .+ at Main complex has a new time/);
     expect(move.body).toContain(
-      'at Main complex was rescheduled: now 2027-02-07 15:00-16:00 (America/Los_Angeles), previously 2027-02-06 18:00-19:00.',
+      'at Main complex has a new time: now Sun, Feb 7, 2027, 3:00 PM to 4:00 PM PST, previously Sat, Feb 6, 2027, 6:00 PM to 7:00 PM PST.',
     );
     expect(move.body).toContain('accept or decline');
     expect(move).toMatchObject({
@@ -317,7 +319,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const acceptedNotices = await noticesFor(accepted.id);
     expect(acceptedNotices.map((n) => n.kind)).toEqual(['assignment_offer', 'schedule_changed']);
     expect(acceptedNotices[1]?.body).toContain(
-      'now 2027-02-09 10:00-11:00 (America/Los_Angeles), previously 2027-02-08 18:00-19:00. You remain assigned at the new time.',
+      'now Tue, Feb 9, 2027, 10:00 AM to 11:00 AM PST, previously Mon, Feb 8, 2027, 6:00 PM to 7:00 PM PST. You remain assigned at the new time.',
     );
   });
 
@@ -336,10 +338,8 @@ describe('assignment offer notices (WRK-04)', () => {
     // "rescheduled, previously Saturday" about an offer they had not heard of
     const notices = await noticesFor(id);
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer']);
-    expect(notices[0]?.body).toContain(
-      'Main complex, 2027-02-14 15:00-16:00 (America/Los_Angeles)',
-    );
-    expect(notices[0]?.body).not.toContain('2027-02-13');
+    expect(notices[0]?.body).toContain('Main complex, Sun, Feb 14, 2027, 3:00 PM to 4:00 PM PST');
+    expect(notices[0]?.body).not.toContain('Feb 13');
   });
 
   it('SPK-COMMS-005: after two moves whose first notice lagged, the move notice names the time the assignee was told, not an intermediate one', async () => {
@@ -357,12 +357,12 @@ describe('assignment offer notices (WRK-04)', () => {
 
     const notices = await noticesFor(id);
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer', 'schedule_changed']);
-    expect(notices[0]?.body).toContain('2027-05-01 18:00-19:00');
+    expect(notices[0]?.body).toContain('Sat, May 1, 2027, 6:00 PM to 7:00 PM PDT');
     const move = notices[1]!;
     expect(move.body).toContain(
-      'now 2027-05-03 09:00-10:00 (America/Los_Angeles), previously 2027-05-01 18:00-19:00.',
+      'now Mon, May 3, 2027, 9:00 AM to 10:00 AM PDT, previously Sat, May 1, 2027, 6:00 PM to 7:00 PM PDT.',
     );
-    expect(move.body).not.toContain('2027-05-02');
+    expect(move.body).not.toContain('May 2');
     expect(move).toMatchObject({
       details_before: { scheduledStart: at('2027-05-01', '18:00') },
       details_after: { scheduledStart: at('2027-05-03', '09:00') },
@@ -391,7 +391,7 @@ describe('assignment offer notices (WRK-04)', () => {
     ]);
     expect(notices[1]?.superseded_by_notification_id).toBe(notices[2]?.id);
     expect(notices[2]?.body).toContain(
-      'now 2027-05-10 09:00-10:00 (America/Los_Angeles), previously 2027-05-08 18:00-19:00. You remain assigned at the new time.',
+      'now Mon, May 10, 2027, 9:00 AM to 10:00 AM PDT, previously Sat, May 8, 2027, 6:00 PM to 7:00 PM PDT. You remain assigned at the new time.',
     );
   });
 
@@ -415,9 +415,9 @@ describe('assignment offer notices (WRK-04)', () => {
       ['schedule_changed', 'dispatched', 'Assignment time unchanged: referee'],
     ]);
     expect(notices[2]?.body).toContain(
-      'stays at 2027-06-19 18:00-19:00 (America/Los_Angeles). You remain assigned.',
+      'is unchanged: Sat, Jun 19, 2027, 6:00 PM to 7:00 PM PDT. You remain assigned.',
     );
-    expect(notices[2]?.body).not.toContain('2027-06-20');
+    expect(notices[2]?.body).not.toContain('Jun 20');
   });
 
   it('SPK-COMMS-005: an offer withdrawn by staff while its move notice waits unsent suppresses that notice and tells the assignee the offer is gone', async () => {
@@ -451,7 +451,7 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(withdrawal?.title).toBe('Assignment offer withdrawn: referee');
     // named by the time the assignee was told (the offer), with the activity's current time
     expect(withdrawal?.body).toBe(
-      `The offer of the referee (slot 1) for ${await titleOf(id)} at Main complex, 2027-05-15 18:00-19:00 (America/Los_Angeles), was withdrawn: Assessor assigned instead. You no longer need to answer it. The activity is now 2027-05-16 10:00-11:00.`,
+      `The offer to be referee for ${await titleOf(id)} at Main complex, Sat, May 15, 2027, 6:00 PM to 7:00 PM PDT, was withdrawn: Assessor assigned instead. You no longer need to answer it. The activity is now Sun, May 16, 2027, 10:00 AM to 11:00 AM PDT.`,
     );
   });
 
@@ -488,7 +488,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const notices = await noticesFor(told1.id);
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer', 'cancellation']);
     expect(notices[1]?.body).toContain(
-      'Main complex, 2027-05-22 18:00-19:00 (America/Los_Angeles), was withdrawn: The fixture was canceled. You no longer need to answer it.',
+      'Main complex, Sat, May 22, 2027, 6:00 PM to 7:00 PM PDT, was withdrawn: The fixture was canceled. You no longer need to answer it.',
     );
   });
 
@@ -547,11 +547,11 @@ describe('assignment offer notices (WRK-04)', () => {
         timezone: 'America/Los_Angeles',
         facilityId: t.facilityId,
         resources: [],
-        summary: expect.stringContaining('(America/Los_Angeles): referee (slot 1) for '),
+        summary: expect.stringContaining(' PDT: referee for '),
       });
     }
     expect((move?.details_after as { summary: string }).summary).toBe(
-      `2027-06-06 10:00-11:00 (America/Los_Angeles): referee (slot 1) for ${title} at Main complex, accepted`,
+      `Sun, Jun 6, 2027, 10:00 AM to 11:00 AM PDT: referee for ${title} at Main complex, accepted`,
     );
   });
 
@@ -583,7 +583,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const notices = await noticesFor(id);
     expect(notices).toHaveLength(3);
     expect(notices[2]?.body).toContain(
-      'now 2027-02-22 09:00-10:00 (America/Los_Angeles), previously 2027-02-21 09:00-10:00.',
+      'now Mon, Feb 22, 2027, 9:00 AM to 10:00 AM PST, previously Sun, Feb 21, 2027, 9:00 AM to 10:00 AM PST.',
     );
   });
 
@@ -608,7 +608,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const [, move, withdrawal] = notices;
     expect(withdrawal?.title).toBe('Assignment withdrawn: referee');
     expect(withdrawal?.body).toContain(
-      'Main complex, 2027-02-28 11:00-12:00 (America/Los_Angeles), was withdrawn: Assessor assigned instead',
+      'Main complex, Sun, Feb 28, 2027, 11:00 AM to 12:00 PM PST: Assessor assigned instead',
     );
     // the move notice went out before the withdrawal: it now points at the withdrawal, and any of
     // its push, email or SMS attempts not yet handed to a provider are never sent (SPK-COMMS-005)
@@ -647,7 +647,7 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer', 'cancellation']);
     const withdrawal = notices[1]!;
     expect(withdrawal.body).toContain(
-      'Main complex, 2027-03-13 18:00-19:00 (America/Los_Angeles), was withdrawn: The rescheduled time overlaps another commitment of the person. The activity is now 2027-03-06 18:30-19:30.',
+      'Main complex, Sat, Mar 13, 2027, 6:00 PM to 7:00 PM PST: The rescheduled time overlaps another commitment of the person. The activity is now Sat, Mar 6, 2027, 6:30 PM to 7:30 PM PST.',
     );
     expect(withdrawal).toMatchObject({
       details_before: { scheduledStart: at('2027-03-13', '18:00') },

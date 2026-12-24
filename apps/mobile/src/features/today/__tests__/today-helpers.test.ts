@@ -333,6 +333,12 @@ describe('SPK-UX-003 notices on Home', () => {
     expect(noticeSection(asItem(closed), NOW)).toBeNull();
   });
 
+  it('SPK-DISC-001, SPK-UX-003: an injury report is urgent on Home until it was opened', () => {
+    const report = { kind: 'injury_report', subject: { type: 'incident', id: EVENT } };
+    expect(noticeSection(asItem(notice(report)), NOW)).toBe('urgent');
+    expect(noticeSection(asItem(notice({ ...report, readAt: 'x' })), NOW)).toBeNull();
+  });
+
   it('SPK-UX-003, SPK-COMMS-005: a change without a date of its own leaves Home once it was opened', () => {
     // One message about several games, and a registration that ended.
     for (const o of [

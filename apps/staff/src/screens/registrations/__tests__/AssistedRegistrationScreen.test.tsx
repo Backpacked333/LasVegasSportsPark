@@ -136,6 +136,15 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       focusManager.setFocused(undefined);
     });
 
+    it('SPK-REG-011: a family without the app accepts the waiver at the desk: the page leads to the record where that is done', async () => {
+      const { app } = deskWithParentSigning();
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      const hint = (
+        await screen.findByText(/No app\? Let them accept the waiver on your screen/)
+      ).closest('.caption') as HTMLElement;
+      expect(within(hint).getByRole('link')).toHaveAttribute('href', `/people/${PERSON_ID}`);
+    });
+
     it('shows it on "Check again", which is offered only while something is missing', async () => {
       const user = userEvent.setup();
       const { app, sign } = deskWithParentSigning();

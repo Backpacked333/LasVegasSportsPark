@@ -9,6 +9,7 @@ import {
   IDS,
   accountRoutes,
   createRouterMock,
+  enrollment,
   makeup,
   offering,
   offeringSession,
@@ -73,6 +74,36 @@ describe('SCR-C-35 MakeupRedeemScreen', () => {
       }),
     ).toBeOnTheScreen();
     expect(screen.queryByRole('radio', { name: /^Week 1/ })).toBeNull();
+  });
+
+  it('SPK-YOUTH-004: a session the child is registered for is not offered; when that is every session, the screen says so', async () => {
+    renderRedeem({
+      'GET /enrollments': page([
+        {
+          ...enrollment(),
+          offeringId: IDS.offering,
+          status: 'confirmed',
+          selectedSessionIds: null,
+        },
+      ]),
+    });
+    fireEvent.press(await screen.findByRole('radio', { name: /^Autumn U10 League/ }));
+    expect(await screen.findByText('No other session here')).toBeOnTheScreen();
+    expect(screen.getByText(/is already registered for every session/)).toBeOnTheScreen();
+    expect(screen.queryByRole('radio', { name: /^Week 4/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Book this session' })).toBeDisabled();
+  });
+
+  it('SPK-REG-008: a full session is said to be full, and the makeup is kept', async () => {
+    renderRedeem({
+      'POST /makeup-entitlements/{id}/redeem': () =>
+        fakeResponse(409, apiErrorBody('CAPACITY_UNAVAILABLE', { nextAction: 'join_waitlist' })),
+    });
+    await chooseAndBook();
+    expect(await screen.findByTestId('redeem-refused')).toHaveProp(
+      'accessibilityLabel',
+      'This session is full: choose another one',
+    );
   });
 
   it('includes the published offerings of an eligible program', async () => {

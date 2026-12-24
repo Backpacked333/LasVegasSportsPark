@@ -19,6 +19,7 @@ import {
   adult,
   basketWith,
   child,
+  drain,
   enrollmentTestApp,
   key,
   offering,
@@ -219,6 +220,64 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
     });
     expect(held.status, JSON.stringify(held.body)).toBeLessThan(300);
     expect(held.body.status).toBe('held');
+  });
+
+  const waiting = async (setup: OfferingSetup, participant: string) => {
+    const res = await t.http
+      .get(`/v1/applications?offeringId=${setup.offeringId}&participantPersonId=${participant}`)
+      .set(manager.header);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.items as Array<{ id: string; status: string; revision: number }>;
+  };
+  const accept = async (subjectPersonId: string, policyKey: string) => {
+    const res = await t.http
+      .post('/v1/waiver-acceptances')
+      .set(parent.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId, policyKey });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+  };
+
+  it('SPK-REG-002, SPK-REG-011: a waiver signed while registering leaves staff nothing to decide, and the held place waits for payment, not for an approval', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'block' });
+    const setup = await offeringRequiring(policyKey);
+    const kid = await child(t, [parent]);
+    const basket = await basketWith(t, parent, [
+      { participantPersonId: kid, offeringId: setup.offeringId },
+    ]);
+    expect((await waiting(setup, kid)).map((a) => a.status)).toEqual(['submitted']);
+    await acknowledge(t, setup, kid, parent.personId);
+    await accept(kid, policyKey);
+    // Held at once, before the follow-up of the signature ran.
+    const held = await post(t, `/v1/baskets/${basket.id}/hold`, parent.header);
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    const enrollment = await t.http
+      .get(`/v1/enrollments/${held.body.lines[0].enrollmentId as string}`)
+      .set(parent.header);
+    expect(enrollment.body).toMatchObject({ status: 'pending', pendingReason: 'payment' });
+    const [settled] = await waiting(setup, kid);
+    expect(settled).toMatchObject({ status: 'accepted' });
+    // The follow-up finds nothing more to do.
+    await drain(t);
+    expect((await waiting(setup, kid)).map((a) => [a.status, a.revision])).toEqual([
+      ['accepted', settled!.revision],
+    ]);
+  });
+
+  it("SPK-REG-011, SPK-REG-007: an application that waited for a waiver leaves the staff's list when the family signs; anything else still in the way keeps it there", async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'block' });
+    const setup = await offeringRequiring(policyKey);
+    const kid = await child(t, [parent]);
+    const tooOld = await child(t, [parent], { dateOfBirth: '2005-01-01' });
+    expect((await apply(setup, kid)).status).toBe('submitted');
+    expect((await apply(setup, tooOld)).status).toBe('submitted');
+    await accept(kid, policyKey);
+    await accept(tooOld, policyKey);
+    await drain(t);
+    expect((await waiting(setup, kid)).map((a) => a.status)).toEqual(['accepted']);
+    expect((await waiting(setup, tooOld)).map((a) => a.status)).toEqual(['submitted']);
   });
 
   it('SPK-REG-009, SPK-REG-006: a held basket stops naming the form and the waiver once the parent signs them, and nothing else about the held places changes', async () => {

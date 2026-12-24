@@ -13,8 +13,9 @@
  *   waiver's approved rule blocks check-in, else "▲ Leo's waiver isn't signed" with Sign: the
  *   desk clears a "warn" waiver, so the app never says check-in is refused (tour issue 7).
  * - The current status of a class or camp (SPK-UX-004: "Confirmed", "Payment processing" and
- *   the rest never look alike) is a badge on the picture's top right corner, so the first screen
- *   keeps room for To do; it is also part of the card's spoken name.
+ *   the rest never look alike) is a badge on the picture's top right corner, under the time when
+ *   both do not fit side by side, so the first screen keeps room for To do; it is also part of the
+ *   card's spoken name.
  * - Where: the space, then the facility and the gate the space is reached through when one is
  *   recorded ("North Complex · Gate B"). Directions opens the device's maps app at that gate's
  *   pin; with no gate recorded it opens the facility's address (the handoff's stated fallback).
@@ -166,17 +167,15 @@ function HeroShell({
         testID="hero-photo"
       >
         <Artwork source={source} rounded={false} aspectRatio={390 / 196} style={styles.art} />
-        {pill ? (
-          <View style={[styles.pill, live ? styles.pillLive : null]} testID="hero-countdown">
-            <View style={styles.pillDot} />
-            <Text style={styles.pillText}>{pill}</Text>
-          </View>
-        ) : null}
-        {status ? (
-          <View style={styles.status}>
-            <StatusBadge {...status} testID="next-activity-card-status" />
-          </View>
-        ) : null}
+        <View style={styles.tags} testID="hero-tags">
+          {pill ? (
+            <View style={[styles.pill, live ? styles.pillLive : null]} testID="hero-countdown">
+              <View style={styles.pillDot} />
+              <Text style={styles.pillText}>{pill}</Text>
+            </View>
+          ) : null}
+          {status ? <StatusBadge {...status} testID="next-activity-card-status" /> : null}
+        </View>
         <View style={styles.scrim}>
           <Text style={styles.eyebrow} numberOfLines={1}>
             {eyebrow}
@@ -637,10 +636,20 @@ const useStyles = makeStyles(({ colors, toneBackgrounds }) => ({
   },
   photo: { position: 'relative' },
   art: { height: 196 },
-  pill: {
+  // One row while both fit; a long status ("Registration pending: payment outstanding") goes under
+  // the time, never over it.
+  tags: {
     position: 'absolute',
     top: 14,
     left: 14,
+    right: 14,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pill: {
     height: 28,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
@@ -650,7 +659,6 @@ const useStyles = makeStyles(({ colors, toneBackgrounds }) => ({
     backgroundColor: colors.floodlight,
   },
   pillLive: { backgroundColor: colors.floodlight },
-  status: { position: 'absolute', top: 14, right: 14 },
   pillDot: { width: 7, height: 7, borderRadius: radius.pill, backgroundColor: colors.onFloodlight },
   pillText: { ...fonts.bold, fontSize: 13, lineHeight: 18, color: colors.onFloodlight },
   scrim: {

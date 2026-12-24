@@ -8,7 +8,7 @@
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { CHILD, me, ok, SELF } from '../../../features/today/__tests__/fixtures';
-import { createTestApp, waitForAbsent } from '../../../testing/test-app';
+import { createTestApp, mePermissions, waitForAbsent } from '../../../testing/test-app';
 import type { GrantView } from '../../family/grants';
 import { ChildAccessList, collectorsAmong, holdersOver, useChildAccess } from '../ChildAccess';
 
@@ -79,17 +79,28 @@ function start(state: { grants: GrantView[] }, routes: Record<string, FakeHandle
   return app;
 }
 
+/** Staff check who collects a child (`supervised_pickup`, DEC-075). */
+const PICKUP_ON: Record<string, FakeHandler> = {
+  'GET /me/permissions': mePermissions({ enabled: ['supervised_pickup'] }),
+};
+
 const posts = (app: ReturnType<typeof createTestApp>) =>
   app.fake.requests.filter((r) => r.method === 'POST');
 
 describe('who has access to a child (SPK-IAM-003, SPK-IAM-005, SPK-IAM-006)', () => {
+  it('DEC-075: while nobody checks who collects a child, the list does not speak of it', async () => {
+    start({ grants: LIST });
+    const helper = within(await screen.findByTestId(`access-${SITTER}`));
+    expect(helper.getByText('Can: View')).toBeOnTheScreen();
+  });
+
   it('SPK-IAM-003: names every other adult with what they may do and how they got it', async () => {
-    const app = start({ grants: LIST });
+    const app = start({ grants: LIST }, PICKUP_ON);
     const list = await screen.findByLabelText('Who has access to Maya');
     const helper = within(within(list).getByTestId(`access-${SITTER}`));
     expect(helper.getByText('Jo Park')).toBeOnTheScreen();
     expect(helper.getByText('You invited them')).toBeOnTheScreen();
-    expect(helper.getByText('Can: View and Collect')).toBeOnTheScreen();
+    expect(await helper.findByText('Can: View and Collect')).toBeOnTheScreen();
     expect(helper.getByRole('button', { name: 'Remove Jo Park' })).toBeOnTheScreen();
     const other = within(within(list).getByTestId(`access-${PARENT}`));
     expect(other.getByText('Parent or guardian')).toBeOnTheScreen();
@@ -109,11 +120,13 @@ describe('who has access to a child (SPK-IAM-003, SPK-IAM-005, SPK-IAM-006)', ()
   it('SPK-IAM-006: removing an adult one invited needs a reason and ends each permission with its revision', async () => {
     const state = { grants: LIST };
     const app = start(state, {
+      ...PICKUP_ON,
       'POST /access-grants/{id}/revoke': (req) => {
         state.grants = state.grants.filter((g) => g.grantId !== req.params.id);
         return fakeResponse(200, { id: req.params.id, permission: 'view', revision: 9 });
       },
     });
+    await screen.findByText('Can: View and Collect');
     fireEvent.press(await screen.findByRole('button', { name: 'Remove Jo Park' }));
     const sheet = within(screen.getByTestId('access-remove'));
     expect(

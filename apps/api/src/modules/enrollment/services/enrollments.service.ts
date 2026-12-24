@@ -1045,11 +1045,10 @@ export class EnrollmentsService implements EnrollmentPort {
           organizationId,
           category: 'enrollment.cancellation_consequence_pending',
           severity: 'warning',
-          title: `Cancellation accepted with a ${consequence.kind}${
-            consequence.amountMinor !== null
-              ? ` of ${consequenceAmount(consequence.amountMinor, consequence.currency)}`
-              : ''
-          } to settle`,
+          title:
+            consequence.amountMinor === null
+              ? 'Registration canceled: decide what goes back to the family'
+              : `Cancellation accepted with a ${consequence.kind} of ${consequenceAmount(consequence.amountMinor, consequence.currency)} to settle`,
           affectedType: 'enrollment',
           affectedId: id,
           ownerQueue: 'finance_operator',
@@ -1836,11 +1835,10 @@ export class EnrollmentsService implements EnrollmentPort {
           organizationId,
           category: 'enrollment.transfer_consequence_pending',
           severity: 'warning',
-          title: `Transfer accepted with a ${consequence.kind}${
-            consequence.amountMinor !== null
-              ? ` of ${consequenceAmount(consequence.amountMinor, consequence.currency)}`
-              : ''
-          } to settle`,
+          title:
+            consequence.amountMinor === null
+              ? 'Registration changed: decide what the family pays or gets back'
+              : `Transfer accepted with a ${consequence.kind} of ${consequenceAmount(consequence.amountMinor, consequence.currency)} to settle`,
           affectedType: 'enrollment',
           affectedId: id,
           ownerQueue: 'finance_operator',

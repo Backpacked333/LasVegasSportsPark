@@ -3,7 +3,7 @@
  * SPK-SCHED-008, SPK-UX-008, SPK-UX-009, §4.10, §4.14).
  */
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import {
   BOOKING,
   calendar,
@@ -235,6 +235,33 @@ describe('SCR-C-20 SessionDetailScreen', () => {
       ),
     ).toBeOnTheScreen();
     expect(app.fake.requests.some((r) => r.route === '/enrollments/{id}')).toBe(false);
+  });
+
+  it('SPK-YOUTH-004: a booked makeup is given up from its page, asked once, and says that the makeup comes back', async () => {
+    let status = 'confirmed';
+    const app = createTestApp({
+      routes: routes({
+        'GET /session-bookings/{id}': () =>
+          fakeResponse(200, { ...booking, kind: 'makeup', status, revision: 2 }),
+        'POST /session-bookings/{id}/cancel': () => {
+          status = 'canceled';
+          return fakeResponse(200, { ...booking, kind: 'makeup', status, revision: 3 });
+        },
+      }),
+    });
+    render(<SessionDetailScreen sessionId={SESSION_TWO} bookingId={BOOKING} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Cancel this session' }));
+    expect(screen.getByText(/the makeup can be used for another session/)).toBeOnTheScreen();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Yes, cancel this session' }));
+    });
+    const sent = app.fake.requests.find((r) => r.route === '/session-bookings/{id}/cancel');
+    expect(sent?.body).toMatchObject({ expectedRevision: 2 });
+    expect(sent?.headers['idempotency-key']).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('cancel-booking')).toBeNull());
   });
 
   it('a canceled session says so with the reason; a pending payment reads "Payment processing"', async () => {

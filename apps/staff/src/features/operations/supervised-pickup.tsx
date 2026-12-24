@@ -7,9 +7,20 @@
 import type { ReactNode } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { StateView } from '../../ui/StateView';
+import { GUARDIAN_PERMISSIONS } from '../people/new-person';
 
 export function useSupervisedPickup(): boolean {
   return usePermissions().isCapabilityEnabled('supervised_pickup') === true;
+}
+
+/**
+ * What a parent may do for a child, as the forms ask it: without taking the child home while staff
+ * do not check who does. A parent recorded meanwhile still holds it, so that switching the check on
+ * turns no parent away.
+ */
+export function useGuardianPermissions(): typeof GUARDIAN_PERMISSIONS {
+  const checked = useSupervisedPickup();
+  return checked ? GUARDIAN_PERMISSIONS : GUARDIAN_PERMISSIONS.filter((p) => p.value !== 'collect');
 }
 
 /** A release screen opened by its address: its content while the check is used, else "not available". */

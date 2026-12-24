@@ -19,6 +19,7 @@ import {
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import type { CareNoteReadContext } from './care-notes.service';
+import { guardiansOf } from './guardians';
 import { PeopleService } from './people.service';
 import { RelationshipAuthority } from './relationship-authority.service';
 
@@ -29,6 +30,8 @@ export interface GuardianToCall {
   displayName: string;
   phone: string | null;
   mayCollect: boolean;
+  /** False for another adult the family named: they may collect the child, not hear all about it. */
+  isGuardian: boolean;
 }
 
 /** One line of a printed list: a participant and at most two numbers to phone about them. */
@@ -213,6 +216,9 @@ export class EmergencyContactsService {
     const ids = [...new Set([...collectors, ...reached])].filter((id) => id !== personId);
     const names = await this.people.displayNames(organizationId, ids, trx);
     const phones = await this.phonesOf(trx, organizationId, ids);
+    const parents = new Set(
+      (await guardiansOf(trx, organizationId, [personId], this.clock.now())).get(personId),
+    );
     const guardians = ids
       .flatMap((id) => {
         const name = names.get(id);
@@ -224,12 +230,14 @@ export class EmergencyContactsService {
             displayName: name.displayName,
             phone: phones.get(id) ?? null,
             mayCollect: collectors.has(id),
+            isGuardian: parents.has(id),
           },
         ];
       })
-      // Somebody who can be phoned first, then by name.
+      // A parent or guardian first, then somebody who can be phoned, then by name.
       .sort(
         (a, b) =>
+          Number(b.isGuardian) - Number(a.isGuardian) ||
           Number(b.phone !== null) - Number(a.phone !== null) ||
           a.displayName.localeCompare(b.displayName),
       );
@@ -251,7 +259,8 @@ export class EmergencyContactsService {
 
   /**
    * The same people for a whole list at once, for the desk's paper list (§4.15): a child's first
-   * guardian with a phone (one who may collect the child before any other) and first emergency
+   * guardian with a phone (a parent before another adult the family named, one who may collect the
+   * child before one who may not) and first emergency
    * contact, an adult's own number. One audit record names every person whose numbers were read, by
    * id only.
    */
@@ -266,7 +275,8 @@ export class EmergencyContactsService {
     const ids = [...new Set(personIds)];
     if (ids.length === 0) return [];
     const persons = await this.people.loadPersons(trx, organizationId, ids);
-    const guardiansOf = new Map<string, string[]>();
+    const adultsOf = new Map<string, string[]>();
+    const parentsOf = await guardiansOf(trx, organizationId, ids, this.clock.now());
     const listOf = new Map<string, StoredList>();
     for (const id of ids) {
       if (persons.get(id)?.kind !== 'child') continue;
@@ -277,15 +287,18 @@ export class EmergencyContactsService {
         'receive_messages',
         trx,
       );
-      // One number fits on paper: an adult who may collect the child comes before one who only
-      // gets messages, or whose pickup is on hold (SPK-IAM-005).
-      guardiansOf.set(
+      // One number fits on paper: a parent comes first, and an adult who may collect the child before
+      // one who only gets messages, or whose pickup is on hold (SPK-IAM-005).
+      const parents = parentsOf.get(id) ?? [];
+      adultsOf.set(
         id,
-        [...new Set([...[...collect].sort(), ...[...reached].sort()])].filter((a) => a !== id),
+        [...new Set([...[...collect].sort(), ...[...reached].sort()])]
+          .filter((a) => a !== id)
+          .sort((a, b) => Number(parents.includes(b)) - Number(parents.includes(a))),
       );
       listOf.set(id, await this.load(trx, organizationId, id));
     }
-    const everybody = [...new Set([...ids, ...[...guardiansOf.values()].flat()])];
+    const everybody = [...new Set([...ids, ...[...adultsOf.values()].flat()])];
     const names = await this.people.displayNames(organizationId, everybody, trx);
     const phones = await this.phonesOf(trx, organizationId, everybody);
     const lines = ids.flatMap((id): PersonOnPaper[] => {
@@ -303,7 +316,7 @@ export class EmergencyContactsService {
       const numbers =
         kind === 'child'
           ? [
-              ...(guardiansOf.get(id) ?? []).flatMap((a) => numberOf(a, 'guardian')).slice(0, 1),
+              ...(adultsOf.get(id) ?? []).flatMap((a) => numberOf(a, 'guardian')).slice(0, 1),
               ...(listOf.get(id)?.contacts ?? []).slice(0, 1).map((c) => ({
                 name: `${c.name} (${c.relationship})`,
                 phone: c.phone,

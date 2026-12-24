@@ -31,6 +31,9 @@ import { UpdateGate } from './UpdateGate';
 export function stackHeader({ colors }: Theme, reducedMotion: boolean) {
   return {
     animation: reducedMotion ? ('none' as const) : ('default' as const),
+    // A screen without a title yet (one behind the sign-up or agreement gate) shows none, never
+    // the name of its route file.
+    title: '',
     headerBackTitle: 'Back',
     headerStyle: { backgroundColor: colors.page },
     headerShadowVisible: false,

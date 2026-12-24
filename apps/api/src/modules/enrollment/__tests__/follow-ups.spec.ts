@@ -376,7 +376,8 @@ describe('enrollment follow-ups (ENR-07, ENR-08, ENR-09)', () => {
     const notice = notices[0]!;
     expect(notice).toMatchObject({ protected: true, category: 'operational' });
     expect(notice.status).not.toBe('suppressed');
-    expect(notice.body).toContain('America/Los_Angeles');
+    // The zone as people name it, never as computers do.
+    expect(notice.body).toMatch(/ is held until [A-Z][a-z]+, [^.]+ at [^.]+ P[SD]T\. /);
     // What its link opens: the place on the waitlist, where the offer is accepted.
     expect(notice.details_after).toEqual({ waitlistEntryId: joined.body.id });
     const recipients = await t.db

@@ -258,6 +258,12 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   change of the event the audience keeps the bookings canceled with the session whichever follow-up
   commits first (ASYNC-01 for session bookings), never one the family canceled itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
   `session-canceled.spec.ts` "stage-6 R2-JOURNEYS-01 …" and the waiter test.
+- `enrollment.settle_applications_signed` on `catalog.acknowledgment_recorded` (SPK-REG-002,
+  SPK-REG-011): the signed person's `submitted` applications are evaluated again; one that now
+  passes becomes `accepted`, or `awaiting_review` where a human approval is configured, as a
+  complete one does at once (`ApplicationsService.settleWhenEligible`, which a hold runs too). It
+  leaves the staff's list of decisions and tells the family nothing. An application for one session
+  is settled by its hold only. **Verified**, `__tests__/registration-waivers.spec.ts`.
 - `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session held no
   space (no scheduling event, so communications hears of no change): one notice with the old and the
   new local time to everyone the offering's live registrations put in that session and to its live
@@ -1326,7 +1332,13 @@ not a participant's registration and is not checked. Free-agent placement create
 required a uniform…"; the transfer test).
 
 **Session seats count everyone who attends** (migration 0525). Where the price rule lets customers
-choose days, a session's seats are shared by everyone who attends that day. Before a seat of a
+choose days, and where the offering has no `session_seats` and its sessions so use its places, a session's seats are shared by everyone who attends that day: a full class has no seat
+for a makeup, a trial or a pickup booking (`youth.spec.ts`: "nor on a class that is full"). An
+offering with `session_seats` keeps those beside the places it sells. Nobody books a
+session they are already registered for (`ALREADY_REGISTERED_FOR_SESSION`), so a makeup or a
+package credit is never spent on it. A registration for the whole class taken afterwards does not
+look at makeups already booked: the next booking counts everybody and raises
+`enrollment.capacity_below_commitments` when a session is over its seats. Before a seat of a
 session pool is reserved (a basket hold, a waitlist entry and its offer, a transfer, a pickup,
 trial or makeup booking), every live enrollment of the offering that attends the session and has
 no place in its pool is committed to it, under the locks of the offering's pools

@@ -39928,6 +39928,9 @@
                 },
                 "mayCollect": {
                   "type": "boolean"
+                },
+                "isGuardian": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -39935,7 +39938,8 @@
                 "givenName",
                 "displayName",
                 "phone",
-                "mayCollect"
+                "mayCollect",
+                "isGuardian"
               ]
             }
           },
@@ -46824,6 +46828,27 @@
           },
           "returnedMinor": {
             "type": "integer"
+          },
+          "returnedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "orderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "obligationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [

@@ -213,7 +213,8 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     });
     render(app.at(`/people/${PERSON_ID}`));
     const household = await screen.findByRole('list', { name: 'Household and guardians' });
-    expect(household).toHaveTextContent('guardian · collect, pay');
+    expect(household).toHaveTextContent('guardian · pay');
+    expect(household).not.toHaveTextContent('collect');
     expect(document.body).not.toHaveTextContent(/pick ?s? ?up/i);
   });
 
@@ -391,6 +392,35 @@ describe('SCR-S-20 PersonRecordScreen', () => {
       'href',
       `/admin/cases/new?subject=${PERSON_ID}`,
     );
+  });
+
+  it('SPK-PAY-002: a child\'s money card sends staff to the adult who pays, not to "Nothing yet"', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_person_money'] }),
+        'GET /people/{id}': { status: 200, body: person(PERSON_ID, { kind: 'child' }) },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/money-summary': {
+          status: 200,
+          body: {
+            personId: PERSON_ID,
+            accountBalance: [],
+            openObligations: 0,
+            pastDueObligations: 0,
+            creditsAvailable: [],
+            creditsPendingApproval: [],
+            paidThisYear: [],
+            refundedThisYear: [],
+            paidSince: '2026-01-01T08:00:00.000Z',
+            yearTimeZone: 'America/Los_Angeles',
+            asOf: '2026-10-24T12:00:00.000Z',
+          },
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const summary = await screen.findByLabelText('Account summary');
+    expect(summary).toHaveTextContent('Paid this yearSee the adult who pays');
   });
 
   it('SPK-PAY-004/009/011: the money card states the account balance, credits and paid this year from the protected summary', async () => {

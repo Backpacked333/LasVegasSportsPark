@@ -2,6 +2,7 @@ import { newId, type PersonErased, type PrivacyRequestDetail } from '@sportspark
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CodeMailSenderWorker } from '../../modules/communications/services/code-mail-sender';
+import { DeliveryWorker } from '../../modules/communications/services/delivery-worker';
 import { fakeProviders } from '../../modules/communications/testing/communications-fixtures';
 import { createTeamEntryFixture, addRosterMemberFixture } from '../../modules/competition';
 import { createSeasonFixture } from '../../modules/competition';
@@ -114,6 +115,17 @@ describe('a family asks for their account to be deleted (assembled application)'
         .where('owner_queue', '=', queue)
         .execute()
     ).map((r) => ({ category: r.category, title: r.title, status: r.status }));
+
+  const deliveriesWithAnAddress = async () =>
+    (
+      await t.db
+        .selectFrom('delivery_attempts as d')
+        .innerJoin('notification_recipients as r', 'r.id', 'd.recipient_id')
+        .select('d.id')
+        .where('r.person_id', '=', parent.personId)
+        .where('d.address_hash', 'is not', null)
+        .execute()
+    ).length;
 
   it('§4.14: they use the application like any family does, and leave their names all over it', async () => {
     // The desk adds the parent and emails the code for their record.
@@ -310,6 +322,9 @@ describe('a family asks for their account to be deleted (assembled application)'
     );
     await drain(t);
     await t.app.get(CodeMailSenderWorker).runOnce();
+    // The notices really go out by email: the deliveries hold which address they went to.
+    await t.app.get(DeliveryWorker).runOnce();
+    expect(await deliveriesWithAnAddress()).toBeGreaterThan(0);
 
     const everywhere = new Set((await tracesLeft(t, TRACES)).map((f) => f.split('.')[0]));
     // The search finds them: it can tell when they are gone.
@@ -377,7 +392,11 @@ describe('a family asks for their account to be deleted (assembled application)'
         expectedRevision: asked.revision,
       }),
     );
-    expect(started.blockers.map((b) => b.code).sort()).toEqual(['CASE_OPEN', 'ON_A_TEAM']);
+    expect(started.blockers.map((b) => b.code).sort()).toEqual([
+      'CASE_OPEN',
+      'ON_A_TEAM',
+      'REFUND_TO_DECIDE',
+    ]);
     expect(await openCards('system_administrator')).toEqual([
       expect.objectContaining({ category: 'identity.privacy_erasure_due', status: 'open' }),
     ]);
@@ -417,6 +436,23 @@ describe('a family asks for their account to be deleted (assembled application)'
         reason: 'Zéphine left the team',
       }),
     );
+    // SPK-REG-010: finance says that the canceled place is settled while the family can be reached.
+    const followUp = await t.db
+      .selectFrom('operational_exceptions')
+      .select(['id', 'revision'])
+      .where('category', '=', 'enrollment.cancellation_consequence_pending')
+      .where('status', '=', 'open')
+      .executeTakeFirstOrThrow();
+    await ok(
+      post(t, `/v1/exceptions/${followUp.id}/resolve`, finance.header, {
+        expectedRevision: followUp.revision,
+        reason: 'The whole amount went back to the card',
+      }),
+    );
+    expect(
+      (await ok<PrivacyRequestDetail>(get(t, `/v1/privacy-requests/${asked.id}`, manager.header)))
+        .blockers,
+    ).toEqual([]);
     await drain(t);
 
     const money = {
@@ -465,6 +501,8 @@ describe('a family asks for their account to be deleted (assembled application)'
     await t.app.get(CodeMailSenderWorker).runOnce();
 
     expect(outsideTheKept(await tracesLeft(t, TRACES))).toEqual([]);
+    // §4.14: nor does a delivery say, not even as a digest, which address it went to.
+    expect(await deliveriesWithAnAddress()).toBe(0);
     // The kept records are still there, and point at a person who is called "Removed person".
     const kept = await t.db
       .selectFrom('acknowledgments')

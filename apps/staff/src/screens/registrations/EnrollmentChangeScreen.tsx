@@ -141,9 +141,14 @@ function CancelSection({ enrollment }: { enrollment: Enrollment }) {
                     'Capacity released',
                     data.capacity.released.length === 0
                       ? 'None'
-                      : data.capacity.released
-                          .map((r) => `${r.quantity} ${CAPACITY_UNIT[r.unit]}`)
-                          .join(', '),
+                      : // One place can sit under two limits (seats and the staffing ratio): name it once.
+                        [
+                          ...new Set(
+                            data.capacity.released.map(
+                              (r) => `${r.quantity} ${CAPACITY_UNIT[r.unit]}`,
+                            ),
+                          ),
+                        ].join(', '),
                   ],
                   ['Approval required', data.requiredApproval ? 'Yes' : 'No'],
                   ['Permitted by the cancellation policy', data.permitted ? 'Yes' : 'No'],

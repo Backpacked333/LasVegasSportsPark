@@ -63,7 +63,10 @@ export const PersonCareNotesSchema = z
     personId: z.uuid(),
     /** Active notes, oldest first (a merged person's notes are included, SPK-IAM-007). */
     notes: z.array(CareNoteSchema),
-    /** The staff roles that may read these notes besides the person and holders of `view`. */
+    /**
+     * The staff roles that may read these notes besides the person and holders of `view`; coaches
+     * and officials only for the people of an activity assigned to them.
+     */
     visibleToRoles: z.array(StaffRole),
     /** Every read of care notes is recorded in the audit log (§4.14). */
     readAudited: z.literal(true),

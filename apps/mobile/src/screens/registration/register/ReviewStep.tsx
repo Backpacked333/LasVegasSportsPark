@@ -251,6 +251,7 @@ export function ReviewStep({
   offering,
   subtitle,
   heldFor,
+  full = false,
   weekNameOf,
   nameOf,
   codes,
@@ -284,6 +285,8 @@ export function ReviewStep({
   subtitle: string;
   /** "Maya's place", "Maya and Leo's places". */
   heldFor: string;
+  /** Every activity in the cart has no free place (read while a form is still to sign). */
+  full?: boolean;
   weekNameOf: (offeringId: string) => string | null;
   nameOf: (personId: string) => string;
   codes: readonly string[];
@@ -377,6 +380,8 @@ export function ReviewStep({
       return `${heldFor} held for ${countdown(basket.holdExpiresAt, now)}`;
     // Mid-sentence the account holder's place is "your place" (heldFor starts "Your" for them).
     const inSentence = heldFor.replace(/^Your /u, 'your ');
+    if (status === 'needs_forms' && full)
+      return 'This activity is full. Sign the form below, then you can join the waitlist';
     if (status === 'needs_forms') return `Sign the form below to hold ${inSentence}`;
     if (status === 'working') return `Holding ${inSentence}…`;
     return null;

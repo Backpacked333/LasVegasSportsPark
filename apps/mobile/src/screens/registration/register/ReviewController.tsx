@@ -213,7 +213,8 @@ export function ReviewController(props: ReviewControllerProps) {
   const availability = useApiQuery({
     path: '/offering-availability',
     request: { query: { offeringIds: lineOfferings.join(',') } },
-    enabled: lost && lineOfferings.length > 0,
+    // Also while a form is still to sign: nothing is held yet, so a full activity is said to be full.
+    enabled: (lost || prep.status === 'needs_forms') && lineOfferings.length > 0,
   });
   // Read the places again each time the sheet opens: the counts changed while paying.
   const refetchAvailability = availability.refetch;
@@ -345,6 +346,7 @@ export function ReviewController(props: ReviewControllerProps) {
         offering={props.offering}
         subtitle={props.subtitle}
         heldFor={props.heldFor}
+        full={lineOfferings.length > 0 && lineOfferings.every((id) => fullIds.includes(id))}
         weekNameOf={props.weekNameOf}
         nameOf={props.nameOf}
         codes={props.codes}

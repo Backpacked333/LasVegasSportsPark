@@ -137,6 +137,17 @@ function AddNote({ personId, onDone }: { personId: string; onDone: (m: string) =
   );
 }
 
+/** The roles by name; coaches and officials read them only for the people of their own activities. */
+function visibleTo(roles: Schema<'PersonCareNotes'>['visibleToRoles']): string[] {
+  const assigned = (role: string) => role === 'coach' || role === 'official';
+  return [
+    ...roles.filter((r) => !assigned(r)).map((r) => roleLabel(r)),
+    ...(roles.some(assigned)
+      ? ['coaches and officials for the people in their own activities']
+      : []),
+  ];
+}
+
 export function CareNotesCard({ personId, merged }: { personId: string; merged: boolean }) {
   const { online } = useApp();
   const permissions = usePermissions();
@@ -189,8 +200,8 @@ export function CareNotesCard({ personId, merged }: { personId: string; merged: 
           </ul>
         )}
         <p className="caption">
-          <b>Visible to:</b> {data.visibleToRoles.map((r) => roleLabel(r)).join(', ')}, the person
-          and adults holding view permission.
+          <b>Visible to:</b> {visibleTo(data.visibleToRoles).join(', ')}, the person and adults
+          holding view permission.
         </p>
         <p className="caption">Every view of these notes is recorded in the audit log.</p>
       </>

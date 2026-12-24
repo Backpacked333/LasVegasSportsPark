@@ -35,7 +35,8 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { formatDateRange, formatMoney } from '../../features/money/format';
 import { formatInstant } from '../../features/registration/format';
 import { useRecoveryCheckouts } from '../../features/registration/in-progress';
-import { useNameOf } from '../../features/money/people';
+import { lacks } from '../../features/home/household';
+import { useMe, useNameOf } from '../../features/money/people';
 import { useApiRecords } from '../../features/money/records';
 import { moneyRoutes, param } from '../../features/money/routes';
 import { SecondaryRead, type SecondaryQuery } from '../../features/money/SecondaryRead';
@@ -180,6 +181,7 @@ function EnrollmentDetail({ enrollment }: { enrollment: Enrollment }) {
   const { reachable } = useConnectivity();
   const offline = reachable === false;
   const nameOf = useNameOf();
+  const me = useMe();
   const ctx = useEnrollmentContext(enrollment);
   const about = enrollmentOffering(enrollment, ctx.offering.data);
   const offeringName = about?.name ?? null;
@@ -349,7 +351,9 @@ function EnrollmentDetail({ enrollment }: { enrollment: Enrollment }) {
         <MembershipSection enrollment={enrollment} timeZone={timeZone} />
       ) : null}
 
-      {CANCELABLE.includes(enrollment.status) ? (
+      {/* Changing a registration needs `register` for the person (SPK-IAM-003). */}
+      {CANCELABLE.includes(enrollment.status) &&
+      !lacks(me.data, enrollment.participantPersonId, 'register') ? (
         <Section title="Change this registration">
           <Text variant="caption" tone="muted">
             You see what a change means, including any refund, credit or charge, before anything is

@@ -21,6 +21,7 @@ import { CommandError } from '../../ui/CommandFeedback';
 import { CheckboxField, CheckboxGroup, TextField } from '../../ui/FormFields';
 import { Icon } from '../../ui/Icon';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { useGuardianPermissions } from '../operations/supervised-pickup';
 import { AdultFields } from './AdultFields';
 import {
   adultBody,
@@ -30,6 +31,7 @@ import {
   CREATE_PERSON_ACTION,
   EMPTY_ADULT,
   GUARDIAN_PERMISSIONS,
+  recordedPermissions,
   localDate,
   searchesFor,
   type AdultDraft,
@@ -95,6 +97,7 @@ export function FamilyForm({
   const permissions = usePermissions();
   const steps = useSteps();
   const formId = useId();
+  const asked = useGuardianPermissions();
   const [draft, setDraft] = useState<AdultDraft>(initial);
   const [adult, setAdult] = useState<SavedPerson | null>(existingAdult);
   const [children, setChildren] = useState<ChildDraft[]>(() =>
@@ -169,7 +172,7 @@ export function FamilyForm({
           actorPersonId: adultId,
           subjectPersonId: childId,
           kind: 'guardian' as const,
-          permissions: allowed,
+          permissions: recordedPermissions(allowed, asked),
         };
         await steps.run(
           `${child.key}:guardian`,
@@ -389,7 +392,7 @@ export function FamilyForm({
                     : 'What this adult may do for the children'
                 }
                 hint="All of them for a parent or legal guardian. Change them later on the child's record."
-                options={GUARDIAN_PERMISSIONS}
+                options={asked}
                 value={allowed}
                 onChange={(next) => setAllowed(next as GrantPermission[])}
                 error={attempted ? permissionError : null}

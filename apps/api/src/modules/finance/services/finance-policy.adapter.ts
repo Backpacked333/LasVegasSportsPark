@@ -278,13 +278,16 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
         };
       }
     }
+    // The words the family agreed to, so that they know what to expect before they cancel.
+    const rule = typeof content.text === 'string' ? content.text.trim().slice(0, 600) : '';
     return {
       kind: 'review_required',
       amountMinor: null,
       currency: charged.currency,
       explanation:
-        'The cancellation policy states no refund or credit share; finance reviews it.' +
-        uniformNote,
+        (rule
+          ? `The park decides the amount under its cancellation rule: “${rule}”`
+          : 'The cancellation policy sets no fixed amount; the park decides it.') + uniformNote,
       policyVersionId: policy?.id ?? input.cancellationPolicyVersionId,
       ...(basis ? { basis } : {}),
     };

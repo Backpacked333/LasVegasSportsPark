@@ -777,6 +777,72 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(await within(audit).findByText('Not available')).toBeInTheDocument();
   });
 
+  it('SPK-ENTRY-007: a refused pickup says which child, who came and why, with the family to phone', async () => {
+    const CHILD = '0192f1a0-0000-7000-8000-00000000fe01';
+    const RELEASE = '0192f1a0-0000-7000-8000-00000000fe02';
+    const pickup = {
+      status: 200,
+      body: operationalException({
+        category: 'entry.pickup_escalated',
+        title: 'Pickup escalated: the collector has no current pickup authority',
+        affected: { type: 'release_record', id: RELEASE },
+        details: { releaseId: RELEASE },
+      }),
+    };
+    const read = {
+      status: 200,
+      body: {
+        id: RELEASE,
+        childPersonId: CHILD,
+        collectorPersonId: null,
+        collectorDescription: 'A neighbor in a red jacket',
+        activity: { type: 'session', id: RELEASE, offeringId: CHILD, sessionId: RELEASE },
+        denialReason: 'The collecting person has no verified record.',
+        restrictionNotes: null,
+        escalationNotes: 'Waiting at the desk',
+        outcome: 'not_released',
+        decidedAt: '2026-10-24T17:05:00.000Z',
+        staffActor: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Casey M.' },
+      },
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['entry.read_release'] }),
+        'GET /exceptions/{id}': pickup,
+        'GET /releases/{id}': read,
+        'GET /people/{id}': {
+          status: 200,
+          body: { id: CHILD, kind: 'child', givenName: 'Sam', familyName: 'Ortiz' },
+        },
+      },
+    });
+    const view = render(app.at(PATH));
+    const panel = within(await screen.findByRole('region', { name: 'Who came for whom' }));
+    expect(panel.getByText('Not handed over')).toBeInTheDocument();
+    expect(await panel.findByRole('link', { name: 'Sam Ortiz' })).toHaveAttribute(
+      'href',
+      `/people/${CHILD}`,
+    );
+    expect(panel.getByText(/asked for by A neighbor in a red jacket/)).toBeInTheDocument();
+    expect(panel.getByText('The collecting person has no verified record.')).toBeInTheDocument();
+    expect(panel.getByText('Notes: Waiting at the desk')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Call family: Sam Ortiz' })).toBeInTheDocument();
+    view.unmount();
+
+    // §4.14: a role that may not read releases is told nothing more, and nothing is asked for.
+    const other = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: [] }),
+        'GET /exceptions/{id}': pickup,
+        'GET /releases/{id}': read,
+      },
+    });
+    render(other.at(PATH));
+    await screen.findByText('Pickup escalated: the collector has no current pickup authority');
+    expect(screen.queryByRole('region', { name: 'Who came for whom' })).toBeNull();
+    expect(other.fake.requests.some((r) => r.route === '/releases/{id}')).toBe(false);
+  });
+
   describe('settling a canceled or changed place (SPK-REG-010)', () => {
     const FROM = '0192f1a0-0000-7000-8000-00000000fc01';
     const TO = '0192f1a0-0000-7000-8000-00000000fc02';
@@ -798,6 +864,82 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
         payerPersonId: PAYER,
       },
     };
+
+    it('SPK-REG-010: where the policy leaves the amount to staff, finance reads whose place it was, the rule and how many sessions were held', async () => {
+      const session = (id: number, day: string, status = 'scheduled') => ({
+        id: `0192f1a0-0000-7000-8000-00000000fd0${id}`,
+        status,
+        scheduledStart: `2026-10-${day}T16:00:00.000Z`,
+        scheduledEnd: `2026-10-${day}T17:00:00.000Z`,
+      });
+      const rule = 'We refund the sessions that have not been held yet.';
+      const app = createTestApp({
+        routes: {
+          'GET /exceptions/{id}': {
+            status: 200,
+            body: operationalException({
+              category: 'enrollment.cancellation_consequence_pending',
+              title: 'Registration canceled: decide what goes back to the family',
+              affected: { type: 'enrollment', id: FROM },
+              details: {
+                consequence: {
+                  kind: 'review_required',
+                  amountMinor: null,
+                  currency: 'USD',
+                  explanation: `The park decides the amount under its cancellation rule: “${rule}”`,
+                },
+                enrollmentId: FROM,
+                payerPersonId: PAYER,
+              },
+            }),
+          },
+          'GET /people/{id}': people,
+          'GET /enrollments/{id}': {
+            status: 200,
+            body: {
+              id: FROM,
+              offeringId: TO,
+              participantPersonId: PAYER,
+              canceledAt: '2026-10-20T12:00:00.000Z',
+              selectedSessionIds: null,
+              offering: { id: TO, name: 'Kickers' },
+            },
+          },
+          'GET /offerings/{id}/sessions': {
+            status: 200,
+            body: [
+              session(1, '03'),
+              session(2, '10'),
+              session(3, '17', 'canceled'),
+              session(4, '24'),
+            ],
+          },
+          'GET /makeup-entitlements': {
+            status: 200,
+            body: [
+              { id: ORDER, originatingEnrollmentId: FROM, status: 'active' },
+              { id: TO, originatingEnrollmentId: FROM, status: 'exhausted' },
+            ],
+          },
+        },
+      });
+      render(app.at(PATH));
+      const money = await screen.findByRole('region', { name: 'Settle the money' });
+      expect(await within(money).findByText(/Dana Ortiz/)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(money).toHaveTextContent(
+          '2 of 4 sessions were held before the registration ended; 1 was canceled.',
+        ),
+      );
+      expect(money).toHaveTextContent('Kickers');
+      expect(money).toHaveTextContent(rule);
+      // SPK-YOUTH-004: the canceled session is not paid back and made up as well.
+      expect(money).toHaveTextContent('One makeup given for this place can still be used.');
+      expect(within(money).getByRole('link', { name: 'the registration' })).toHaveAttribute(
+        'href',
+        `/registrations/enrollments/${FROM}`,
+      );
+    });
 
     it('SPK-PAY-004: charges the price difference to the payer, filled in, and resolves the follow-up', async () => {
       const user = userEvent.setup();

@@ -63,7 +63,16 @@ export const communicationsPersonalData: PersonalDataMap = {
       about: `exists (select 1 from notification_recipients r
         where r.organization_id = t.organization_id and r.id = t.recipient_id
           and r.person_id = any ($1))`,
-      erase: ['provider_response', 'error', 'address_hash'],
+      erase: ['provider_response', 'error'],
+    },
+    {
+      // The same notice to somebody else: a failed delivery is on Today under the notice's title,
+      // which may name them.
+      table: 'delivery_attempts',
+      about: `exists (select 1 from notification_recipients r
+        where r.organization_id = t.organization_id and r.notification_id = t.notification_id
+          and (r.person_id = any ($1) or r.subject_person_ids && $1))`,
+      redact: ['provider_response', 'error'],
     },
     {
       table: 'thread_messages',
@@ -114,6 +123,21 @@ export const communicationsPersonalData: PersonalDataMap = {
       }))
       .where('organization_id', '=', scope.organizationId)
       .where('status', '=', 'queued')
+      .where('recipient_id', 'in', (eb) =>
+        eb
+          .selectFrom('notification_recipients')
+          .select('id')
+          .where('organization_id', '=', scope.organizationId)
+          .where('person_id', 'in', people),
+      )
+      .execute();
+    // Which address each notice went to: a digest or nothing, so it is emptied here and not
+    // replaced by a word (the check of migration 1015 refuses anything else).
+    await trx
+      .updateTable('delivery_attempts')
+      .set({ address_hash: null })
+      .where('organization_id', '=', scope.organizationId)
+      .where('address_hash', 'is not', null)
       .where('recipient_id', 'in', (eb) =>
         eb
           .selectFrom('notification_recipients')

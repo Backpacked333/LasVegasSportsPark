@@ -52,6 +52,7 @@ import {
   creditStatus,
   makeupRedeemable,
   makeupRemaining,
+  lastMoment,
   makeupStatus,
   type Credit,
   type MakeupEntitlement,
@@ -148,7 +149,7 @@ function MakeupCard({ makeup }: { makeup: MakeupEntitlement }) {
       <StatusBadge {...makeupStatus(makeup, now)} />
       <Field label="Why" value={MAKEUP_ORIGIN_LABELS[makeup.originKind]} />
       <Field label="Used" value={`${makeup.redeemedCount} of ${makeup.redemptionLimit}`} />
-      <Field label="Expires" value={formatInstant(makeup.expiresAt)} />
+      <Field label="Last day to use it" value={formatDay(lastMoment(makeup.expiresAt))} />
       <Field
         label="Can replace"
         value={`${replacements} eligible ${replacements === 1 ? 'activity or program' : 'activities or programs'}`}

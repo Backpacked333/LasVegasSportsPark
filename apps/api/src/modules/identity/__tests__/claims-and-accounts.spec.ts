@@ -1,6 +1,6 @@
 import { newId } from '@sportspark/contracts';
 import { json } from '@sportspark/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { idempotencyStoreContains } from '../../../testing/idempotency-store';
 import { createTestApp, type TestApp } from '../../../testing/test-app';
 import { IdentityModule } from '../identity.module';
@@ -216,6 +216,48 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
     ]);
     expect(await authority.hasPermission(t.organizationId, parent, child, 'collect')).toBe(false);
     expect(await authority.hasPermission(t.organizationId, parent, child, 'view')).toBe(true);
+  });
+
+  it('SPK-IAM-002: while time passes during the claim, the answer still calls the given permissions effective', async () => {
+    const people = await createOrganizationPeople(t);
+    const child = await createPersonFixture(t, { kind: 'child' });
+    const parent = await createPersonFixture(t, { kind: 'adult' });
+    const account = await createAccountFixture(t, { personId: parent });
+    await createContactPointFixture(t, {
+      personId: parent,
+      kind: 'email',
+      value: 'moving-clock@example.test',
+      verified: true,
+    });
+    const issued = await t.http
+      .post(`/v1/people/${child}/claims`)
+      .set(await authHeaderForPerson(t, people.staff.personId))
+      .set('Idempotency-Key', key())
+      .send({
+        kind: 'guardian',
+        requestedPermissions: ['view'],
+        recipientContact: { kind: 'email', value: 'moving-clock@example.test' },
+      });
+    expect(issued.status).toBe(201);
+    const header = await authHeaderForAccount(t, account.id);
+    // A clock that moves between two readings, as a real one does.
+    const start = t.clock.now().getTime();
+    let readings = 0;
+    const moving = vi.spyOn(t.clock, 'now').mockImplementation(() => {
+      readings += 1;
+      return new Date(start + readings);
+    });
+    try {
+      const accepted = await t.http
+        .post(`/v1/claims/${issued.body.token}/accept`)
+        .set(header)
+        .set('Idempotency-Key', key())
+        .send();
+      expect(accepted.status).toBe(200);
+      expect(accepted.body.grants).toMatchObject([{ permission: 'view', effective: true }]);
+    } finally {
+      moving.mockRestore();
+    }
   });
 
   it('SPK-IAM-002: self-claim validation — wrong token, expired, already-linked account, child subject', async () => {

@@ -15,6 +15,8 @@
  *   facility of the offering (`GET /v1/facilities/{id}`), which also names the place.
  * - The top is the activity's picture with its facts as tags, its status and the change
  *   (`ActivityHero`, ADR-008).
+ * - A booked session (makeup, pickup, class pack) that has not started is given up here
+ *   (`CancelBooking`).
  * - Arrival guidance is POL-046 (Operations, pending): its plain message, the code in the fold
  *   (PA-11).
  */
@@ -25,6 +27,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { pendingMessage } from '../../copy/pending';
 import { usePersonNames } from '../../api/person-names';
+import { lacks } from '../../features/home/household';
 import { joinNames } from '../../features/today/fixture-model';
 import { UNNAMED_PERSON, useMe, useSignedIn } from '../../features/today/queries';
 import { SectionQueryState } from '../../features/today/read-state';
@@ -39,6 +42,7 @@ import { StateView } from '../../ui/StateView';
 import { Text } from '../../ui/Text';
 import { layout, spacing } from '../../ui/theme';
 import { ActivityHero } from './ActivityHero';
+import { CancelBooking } from './CancelBooking';
 
 type Enrollment = Schema<'Enrollment'>;
 type SessionBooking = Schema<'SessionBooking'>;
@@ -190,6 +194,13 @@ function SessionContent({
 
   const session = activity.session;
   const notice = zoneNotice(activity.model.zone, activity.model.start || now);
+  // A booked session that has not started is given up here by whoever may register the person.
+  const mayCancel =
+    !!booking.data &&
+    (booking.data.status === 'confirmed' || booking.data.status === 'pending') &&
+    session?.status !== 'canceled' &&
+    Date.parse(booking.data.scheduledStart) > now.getTime() &&
+    !lacks(me.data, booking.data.participantPersonId, 'register');
   return (
     <View testID="session-detail">
       <LastUpdated at={owner.updatedAt} now={now} />
@@ -211,6 +222,9 @@ function SessionContent({
             This session was canceled{session.cancelReason ? `: ${session.cancelReason}` : '.'}
           </Text>
         </Section>
+      ) : null}
+      {mayCancel && booking.data ? (
+        <CancelBooking booking={booking.data} reload={() => void booking.refetch()} />
       ) : null}
       {activity.offering?.description ? (
         <Section variant="carousel" title="About">

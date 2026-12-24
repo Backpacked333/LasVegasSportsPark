@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createProgramFixture } from '../../modules/catalog';
+import {
+  createAcknowledgmentFixture,
+  createPolicyVersionFixture,
+  createProgramFixture,
+} from '../../modules/catalog';
 import {
   addRosterMemberFixture,
   createSeasonFixture,
@@ -7,6 +11,7 @@ import {
 } from '../../modules/competition';
 import { offering } from '../../modules/enrollment/__tests__/support';
 import { createEnrollmentFixture } from '../../modules/enrollment/testing/enrollment-fixtures';
+import { createObligationFixture } from '../../modules/finance/testing/finance-fixtures';
 import type { TestApp } from '../../testing';
 import { adult, child, get, journeyApp, ok, post, staff, type Actor } from './support';
 
@@ -177,6 +182,47 @@ describe('a copy of the data one parent asks for (assembled application)', () =>
     const text = await copyFor({ childPersonId: kid });
     expect(text).toContain('Shown: a great first touch');
     expect(text).not.toContain('Draft:');
+    expect(text).not.toContain('Inside:');
+  });
+
+  it('§4.14, SPK-PAY-012: it says what was given back, not only what was paid, and names the waiver that was signed', async () => {
+    const finance = await staff(t, ['finance_operator']);
+    const obligationId = await createObligationFixture(t, {
+      debtorPersonId: asking.personId,
+      amountMinor: 16_000,
+    });
+    const paid = await ok<{ id: string }>(
+      post(t, '/v1/cash-tenders', finance.header, {
+        obligationId,
+        facilityId: t.facilityId,
+        tenderKind: 'cash',
+        amountMinor: 16_000,
+        currency: 'USD',
+        evidence: { reference: 'Drawer 1' },
+      }),
+      201,
+    );
+    await ok(
+      post(t, `/v1/cash-tenders/${paid.id}/refunds`, finance.header, {
+        amountMinor: 12_000,
+        evidence: { reference: 'Slip 7' },
+        reason: 'Inside: she complained twice',
+      }),
+      201,
+    );
+    await createAcknowledgmentFixture(t, {
+      subjectPersonId: kid,
+      signedByPersonId: asking.personId,
+      policyVersionId: await createPolicyVersionFixture(t, {
+        kind: 'waiver',
+        title: 'Participation waiver',
+      }),
+    });
+    const text = await copyFor({});
+    expect(text).toContain('Desk payments returned or corrected');
+    expect(text).toMatch(/"amountMinor":12000[^}]*"what":"Money given back"/);
+    expect(text).toContain('"waiver":"Participation waiver"');
+    // What staff wrote for themselves about it is not hers to read in the app, nor here.
     expect(text).not.toContain('Inside:');
   });
 

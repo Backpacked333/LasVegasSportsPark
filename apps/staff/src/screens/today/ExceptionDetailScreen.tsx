@@ -21,13 +21,15 @@
  * Recovery mode after a restore offers its way out here (`RecoveryResume.tsx`, §5.8, SPK-AT-028).
  *
  * The follow-up of a canceled or changed place is settled here (`SettleConsequence`, SPK-REG-010):
- * the difference is charged, or the money taken at the desk goes back.
+ * the difference is charged, or the money taken at the desk goes back. A refused pickup says whose
+ * child it is and who came (`PickupFollowUp`, SPK-ENTRY-007).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { PickupFollowUp } from '../../features/operations/PickupFollowUp';
 import { SettleConsequence } from '../../features/registration-finance/SettleConsequence';
 import { ATTENTION_KEY } from '../../layout/AreaNav';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -274,6 +276,7 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
             ]}
           />
         </section>
+        <PickupFollowUp exception={exception} zone={zone} />
         <AffectedRecord exception={exception} />
         <section className="panel" aria-labelledby="next-title">
           <h3 id="next-title">Next permitted actions</h3>

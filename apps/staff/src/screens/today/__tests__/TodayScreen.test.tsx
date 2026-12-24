@@ -355,6 +355,17 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(kpis.getByText(/blocks a 5:15 AM start/)).toBeInTheDocument();
   });
 
+  it('SPK-UX-010: an issue open for days says days, not thousands of minutes', async () => {
+    render(
+      createTestApp({
+        routes: routes({ 'GET /today': feed([exceptionItem({ ageMinutes: 12_974 })]) }) as never,
+      }).at('/today'),
+    );
+    const kpis = await screen.findByRole('group', { name: 'Today at a glance' });
+    await waitFor(() => expect(kpis).toHaveTextContent('Oldest open 9 d'));
+    expect(screen.getByRole('list', { name: 'Needs action' })).toHaveTextContent('open 9 d');
+  });
+
   it('tour issue 15 (§4.10, SPK-REPORT-004): a role without the financial reports (the front desk) never asks for sales, and has no tile for them', async () => {
     const app = createTestApp({
       routes: routes({

@@ -38,13 +38,25 @@ export function spokenDateTime(instant: Date, timezone: string): string {
   }).format(instant);
 }
 
-/** A local date and time in the facility's zone, for notice copy (SPK-SCHED-008). */
-export function localDateTime(instant: Date, timezone: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+/**
+ * Until when something can be used. Staff choose a last day, which ends at midnight, so that moment
+ * is said as "the end of Wednesday, March 3", never as "Thursday, March 4 at 12:00 AM".
+ */
+function endOfUse(expiresAt: Date, timezone: string): string {
+  const time = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(instant);
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(expiresAt);
+  if (time !== '00:00') return spokenDateTime(expiresAt, timezone);
+  const lastDay = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  }).format(new Date(expiresAt.getTime() - 1));
+  return `the end of ${lastDay}`;
 }
 
 /**
@@ -116,7 +128,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
     const expiresAt = new Date(event.payload.expiresAt);
     const until = offering?.timezone
-      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      ? spokenDateTime(expiresAt, offering.timezone)
       : expiresAt.toISOString();
     await this.compose(
       trx,
@@ -155,7 +167,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
     const expiresAt = new Date(event.payload.expiresAt);
     const until = offering?.timezone
-      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      ? spokenDateTime(expiresAt, offering.timezone)
       : expiresAt.toISOString();
     await this.compose(
       trx,
@@ -296,7 +308,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, booking.offering_id);
     const start = new Date(booking.scheduled_start);
     const when = offering?.timezone
-      ? `${localDateTime(start, offering.timezone)} (${offering.timezone})`
+      ? spokenDateTime(start, offering.timezone)
       : start.toISOString();
     const outcome = canceledBookingOutcome(
       booking.entitlement_basis,
@@ -576,7 +588,8 @@ export class EnrollmentNotices {
         body:
           (missed && offering
             ? `It replaces the ${offering.name} session on ${at(new Date(missed.scheduledStart))}. `
-            : '') + `Choose another session to use it for by ${at(new Date(makeup.expires_at))}.`,
+            : '') +
+          `Choose another session to use it for by ${endOfUse(new Date(makeup.expires_at), offering?.timezone ?? 'UTC')}.`,
       },
     );
   }

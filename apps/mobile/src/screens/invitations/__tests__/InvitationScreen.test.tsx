@@ -214,6 +214,22 @@ describe('SCR-C-17 InvitationScreen (family access)', () => {
     expect(readLinkSecret('invitation', INVITATION)).toBeNull(); // a used token is not kept
   });
 
+  it('SPK-IAM-004, SPK-ENTRY-007: who was asked only to collect a child still reads the name after accepting', async () => {
+    const accepted = familyAccepted();
+    accepted.invitation.requestedPermissions = ['collect'];
+    accepted.grants = [grant('collect', CHILD)];
+    accepted.droppedPermissions = [];
+    const app = familyApp({
+      'GET /person-names': namesRoute([]),
+      'POST /invitations/{id}/accept': ok(accepted),
+    });
+    render(<InvitationScreen invitationId={INVITATION} type="family" token={TOKEN} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Accept invitation' }));
+    expect(await screen.findByLabelText('Sam Morgan: Collect')).toBeOnTheScreen();
+  });
+
   it('SPK-IAM-004: a household invitation says, per child, what was left out (only one child lost a permission)', async () => {
     const household = familyAccepted();
     household.invitation.scope = {

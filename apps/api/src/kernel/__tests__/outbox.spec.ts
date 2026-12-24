@@ -1,4 +1,5 @@
 import { defineEvent, newId, z, type DomainEvent } from '@sportspark/contracts';
+import { json } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffPrincipal } from '../../testing/principals';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -86,6 +87,34 @@ describe('transactional outbox and durable dispatch (§4.12, SPK-AT-023)', () =>
       .where('aggregate_id', '=', 'rolled-back')
       .execute();
     expect(rows).toEqual([]);
+  });
+
+  it('§4.12: events of one batch are handled in the order they happened, whatever order they are stored in', async () => {
+    const at = t.clock.now().getTime();
+    // Twelve changes, each a moment after the last, written to the table in a shuffled order.
+    const ids = Array.from({ length: 12 }, (_, i) => newId(at + i));
+    for (const i of [7, 2, 11, 0, 5, 9, 1, 10, 3, 8, 6, 4]) {
+      await t.db
+        .insertInto('outbox_events')
+        .values({
+          id: ids[i]!,
+          organization_id: t.organizationId,
+          event_type: Pinged.type,
+          aggregate_type: 'ping',
+          aggregate_id: `ordered-${i}`,
+          payload: json({ n: i }),
+          occurred_at: t.clock.now(),
+          available_at: t.clock.now(),
+          max_attempts: 5,
+        })
+        .execute();
+    }
+    expect(await dispatcher.runOnce()).toMatchObject({ claimed: 12, dispatched: 12 });
+    expect(
+      received
+        .filter((r) => r.handler === 'recorder' && ids.includes(r.event.id))
+        .map((r) => r.event.aggregateId),
+    ).toEqual(ids.map((_, i) => `ordered-${i}`));
   });
 
   it('dispatches each event to every handler exactly once, even when redelivered', async () => {

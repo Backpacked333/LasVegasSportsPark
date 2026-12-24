@@ -12,6 +12,7 @@ import type { RegistrationIntent } from '../registration/format';
 import {
   blockingEligibilityReasons,
   eligibilityOf,
+  formsOutstanding,
   mayRegister,
   type EligibilityResult,
   type RegistrationOptions,
@@ -133,7 +134,7 @@ export function whoRow(input: {
       ? ageOn(input.dateOfBirth, result.referenceDate)
       : null;
   const age = onReference ?? input.age ?? statedAge(result);
-  const forms = result.reasons.some((r) => r.code === 'acknowledgment_missing');
+  const forms = formsOutstanding(result);
   return {
     ...base,
     state: forms ? 'forms_first' : 'can_join',

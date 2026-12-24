@@ -58,7 +58,7 @@ import {
   type Schema,
 } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -1020,7 +1020,16 @@ function PriceAndPay({ basket }: { basket: Basket }) {
  * SPK-REG-009: a line that still lacks something may be settled on the parent's own phone while
  * staff wait. The page reads the basket again when it is opened again; this does it on request.
  */
-function CheckAgain({ checking, onCheck }: { checking: boolean; onCheck: () => void }) {
+function CheckAgain({
+  waivers,
+  checking,
+  onCheck,
+}: {
+  /** The participants whose waiver is missing: the desk can take it on their record. */
+  waivers: readonly string[];
+  checking: boolean;
+  onCheck: () => void;
+}) {
   return (
     <div className="rf-actions">
       <CommandButton variant="secondary" busy={checking} onClick={onCheck}>
@@ -1029,6 +1038,22 @@ function CheckAgain({ checking, onCheck }: { checking: boolean; onCheck: () => v
       <span className="caption">
         When the parent signs a form or accepts a waiver in the app, it shows here when you come
         back to this page or check again.
+        {waivers.length > 0 ? (
+          <>
+            {' '}
+            No app? Let them accept the waiver on your screen, or record the signed paper, on the
+            record of{' '}
+            {waivers.map((id, index) => (
+              <Fragment key={id}>
+                {index > 0 ? ', ' : null}
+                <Link to={`/people/${id}`}>
+                  <PersonName id={id} fallback="the participant" />
+                </Link>
+              </Fragment>
+            ))}
+            .
+          </>
+        ) : null}
       </span>
     </div>
   );
@@ -1037,13 +1062,13 @@ function CheckAgain({ checking, onCheck }: { checking: boolean; onCheck: () => v
 /** What the family settles in the app while staff have the basket: a form or a waiver to sign. */
 const SIGNED_IN_THE_APP: readonly string[] = ['complete_acknowledgment', 'accept_waiver'];
 
-function waitsForFamily(basket: Basket): boolean {
-  return (
-    (basket.status === 'open' || basket.status === 'held' || basket.status === 'checking_out') &&
-    basket.lines.some((line) =>
-      line.eligibility?.reasons.some((r) => SIGNED_IN_THE_APP.includes(r.requiredAction)),
-    )
+/** The participants one of these is still to be done for, while the basket is being worked on. */
+function waitingOn(basket: Basket, actions: readonly string[]): string[] {
+  if (!['open', 'held', 'checking_out'].includes(basket.status)) return [];
+  const lines = basket.lines.filter((line) =>
+    line.eligibility?.reasons.some((r) => actions.includes(r.requiredAction)),
   );
+  return [...new Set(lines.map((line) => line.participantPersonId))];
 }
 
 function BasketView({
@@ -1105,7 +1130,13 @@ function BasketView({
             ))}
           </ul>
         )}
-        {waitsForFamily(basket) ? <CheckAgain checking={checking} onCheck={onCheck} /> : null}
+        {waitingOn(basket, SIGNED_IN_THE_APP).length > 0 ? (
+          <CheckAgain
+            waivers={waitingOn(basket, ['accept_waiver'])}
+            checking={checking}
+            onCheck={onCheck}
+          />
+        ) : null}
         {basket.status === 'open' ? <AddLine basket={basket} /> : null}
       </section>
       {basket.holds.length > 0 ? (

@@ -443,6 +443,19 @@ describe('handoff M 3e Child profile', () => {
     expect(screen.queryByLabelText(/photo/i)).toBeNull();
   });
 
+  it('SPK-IAM-003: an adult who may only view the child is not offered to change the record', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me': ok(me([{ subjectPersonId: CHILD, permissions: ['view'] }])),
+        'GET /people/{id}': ok(maya),
+        'GET /me/waitlist-entries': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
+    expect(await screen.findByRole('header', { name: 'Maya Ortiz' })).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByTestId('child-edit')).toBeNull());
+  });
+
   it('SPK-IAM-008 (Proposed): with person colours on, Edit offers the five colours and saves the choice with the revision', async () => {
     const app = createTestApp({
       routes: routes({
@@ -654,6 +667,9 @@ describe('handoff M 5c Care notes', () => {
       'Peanuts allergy · EpiPen in the front pocket of her bag',
     );
     expect(whoSees('Maya', ['front_desk', 'coach'])).toBe("the desk and Maya's coaches");
+    expect(
+      whoSees('Maya', ['front_desk', 'program_manager', 'general_manager', 'coach', 'official']),
+    ).toBe("the desk, program managers, managers, Maya's coaches and officials");
   });
 
   it('saving retires a removed allergy with its revision and records new text; who sees it is said', async () => {
@@ -696,6 +712,29 @@ describe('handoff M 5c Care notes', () => {
       (r) => r.route === '/people/{id}/care-notes' && r.method === 'POST',
     );
     expect(record?.body).toEqual({ kind: 'care_instruction', body: 'Inhaler in the bag.' });
+  });
+
+  it('SPK-IAM-003: an adult who may only view the child reads the notes; nothing there offers to change them', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me': ok(me([{ subjectPersonId: CHILD, permissions: ['view'] }])),
+        'GET /me/permissions': mePermissions({ enabled: ['care_note_flags'] }),
+      }),
+      toasts: true,
+    });
+    render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByText(
+        'You can read these notes. Only someone who may complete forms for Maya can change them.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('✕ Peanuts · severe')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Peanuts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add an allergy' })).toBeNull();
+    expect(screen.queryByTestId('care-flags')).toBeNull();
+    expect(screen.getByLabelText('If it happens').props.editable).toBe(false);
+    expect(screen.getByLabelText('Other notes for coaches').props.editable).toBe(false);
   });
 
   it('SPK-IAM-009 (Proposed) model: a flag changed on a kept note is changed in place; a new note is recorded with its flag', () => {

@@ -99,6 +99,10 @@ scan and session reads carry neither (a follow-up for the entry module).
   emergency contacts. Read by the desk on the day of the session only, one audit record per session
   (`GET /attendance/day-sheet`). The match sheet prints from the referee's and the league's screens.
   `ui/paper.css` leaves the shell and the controls out of every printout.
+- **A refused pickup** (`PickupFollowUp.tsx` on `/today/exceptions/:exceptionId`, SPK-ENTRY-007): who may
+  read releases sees whose child it is, who came, why the child was not handed over and Call family. An
+  adult the family named only to collect is listed as "Named by the family, not a parent", after the
+  parents.
 - **Pickup hold** (`features/people/PickupHold.tsx`, SPK-IAM-005): while `supervised_pickup` is on, the
   desk can stop named adults from collecting a child for at most 24 hours, when it opens an access
   review or on an open one. A review alone stops nobody, and the screen says so.

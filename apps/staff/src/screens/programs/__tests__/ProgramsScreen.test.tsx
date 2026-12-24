@@ -8,7 +8,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { askedFor } from '../../../testing/asked';
-import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { createTestApp, MENU_READS, mePermissions } from '../../../testing/test-app';
 import {
   OFFERING_B_ID,
   OFFERING_ID,
@@ -87,6 +87,95 @@ describe('SCR-S-14 ProgramsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Readiness: Winter camp' }));
     expect(screen.getByRole('region', { name: 'Readiness: Winter camp' })).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/offerings')?.query.view).toBe('staff');
+  });
+
+  const RATIO = {
+    capacityUnits: [
+      { unit: 'seats' as const, limit: 12, staffingRatio: { participantsPerStaff: 6 } },
+    ],
+  };
+
+  it('SPK-REG-008, SPK-YOUTH-002: before the first registration the places and the staff ratio set on the offering are shown, not "no pool"', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /programs': LIST,
+        'GET /offerings': ok({
+          items: [
+            offering(
+              { publicationState: 'registration_open', capacity: [{ unit: 'seats', limit: 12 }] },
+              RATIO,
+            ),
+          ],
+          nextCursor: null,
+        }),
+        'GET /capacity-pools': ok([]),
+      },
+    });
+    render(app.at('/programs'));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(await within(card).findByText('0 / 12')).toBeInTheDocument();
+    expect(within(card).getByText('12 places left')).toBeInTheDocument();
+    const rail = screen.getByRole('region', { name: 'Readiness: Spring academy' });
+    const checks = within(rail).getByRole('list', { name: 'Readiness checks' });
+    expect(within(checks).getByText('Staff planned (1:6 ratio)')).toBeInTheDocument();
+    expect(within(checks).getByText('2 / 2')).toBeInTheDocument();
+    expect(screen.queryByText(/pool/i)).toBeNull();
+  });
+
+  it('SPK-REG-008, SPK-YOUTH-002: 12 places with a staffing ratio are 12 places, not 24: the staffing pool is not a second set of places', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /programs': LIST,
+        'GET /offerings': ok({
+          items: [offering({ publicationState: 'registration_open' }, RATIO)],
+          nextCursor: null,
+        }),
+        'GET /capacity-pools': ok([
+          capacityPool({ capacity: 12, committed: 2, held: 1, available: 9 }),
+          capacityPool({
+            id: `${PROGRAM_ID.slice(0, -1)}9`,
+            constraintKind: 'staffing',
+            capacity: 12,
+            committed: 2,
+            held: 1,
+            available: 9,
+            participantsPerStaff: 6,
+            staffCount: 2,
+          }),
+        ]),
+      },
+    });
+    render(app.at('/programs'));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(await within(card).findByText('2 / 12 · 1 held')).toBeInTheDocument();
+    expect(within(card).getByText('9 places left')).toBeInTheDocument();
+    expect(screen.getByText(/2 places committed/)).toBeInTheDocument();
+  });
+
+  it('SPK-CAT-001, SPK-UX-010: a role that is listed published offerings only is not told that a program has none; who makes them is', async () => {
+    const open = (actions: string[]) =>
+      createTestApp({
+        routes: {
+          'GET /me/permissions': mePermissions({ actions }),
+          'GET /programs': LIST,
+          'GET /offerings': ok({ items: [], nextCursor: null }),
+          'GET /capacity-pools': ok([]),
+        },
+      }).at('/programs');
+    const reads = [...MENU_READS, 'enrollment.read_capacity'];
+    const finance = render(open(reads));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(
+      await within(card).findByText('No published offerings. Open the program to see its drafts.'),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('0 published offerings')).toBeInTheDocument();
+    expect(screen.queryByText(/No dated offerings yet/)).toBeNull();
+    finance.unmount();
+    render(open([...reads, 'catalog.manage_offerings']));
+    expect((await screen.findAllByText('No dated offerings yet.')).length).toBeGreaterThan(0);
   });
 
   it('SPK-REG-008/SPK-CAT-001: the rail shows enrollment by age, form completion and the waitlist from the offering summaries', async () => {

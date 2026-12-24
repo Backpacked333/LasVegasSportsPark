@@ -9,6 +9,7 @@ import {
   personInvitationText,
   privacyRequestFinishedText,
   teamInvitationText,
+  validFor,
 } from './code-mail-drafts';
 
 const common = {
@@ -86,5 +87,14 @@ describe('emailed invitations (SPK-IAM-004, §4.14)', () => {
     expect(appInvitationLink(id, '')).toBe(
       `sportspark://link?to=invitation&id=${id}&token={{code}}`,
     );
+  });
+
+  it('SPK-IAM-004: a mail written a moment after the invitation says the days the app shows, not one less', () => {
+    const made = new Date('2026-11-01T17:00:00.000Z');
+    const written = new Date(made.getTime() + 40);
+    const after = (hours: number) => new Date(made.getTime() + hours * 3_600_000);
+    expect(validFor(written, after(72))).toBe('for 3 days');
+    expect(validFor(written, after(24))).toBe('for 24 hours');
+    expect(validFor(new Date(made.getTime() + 3_600_000), after(72))).toBe('for 2 days');
   });
 });

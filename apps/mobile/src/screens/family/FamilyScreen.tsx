@@ -69,6 +69,7 @@ import { layout, spacing } from '../../ui/theme';
 import {
   personDisplayName,
   useMe,
+  useSpokenPermissions,
   type Authority,
   type MeData,
 } from '../account/components/account-data';
@@ -200,14 +201,22 @@ function FamilyBody({ me }: { me: MeData }) {
           <View accessibilityRole="list" style={styles.people}>
             {people.map((authority, index) => {
               const entry = names.get(authority.subjectPersonId);
+              const grants = held.data?.filter(
+                (g) => g.subjectPersonId === authority.subjectPersonId,
+              );
+              // Who may only collect a child reads no names, but their own permission says for whom.
+              const granted =
+                entry?.state === 'unavailable'
+                  ? grants?.find((g) => g.subjectDisplayName)?.subjectDisplayName
+                  : null;
               return (
                 <ManagedPerson
                   key={authority.subjectPersonId}
                   authority={authority}
                   index={index}
-                  name={nameOf(entry)}
-                  subject={entry?.state === 'ready' ? nameOf(entry) : 'this person'}
-                  grants={held.data?.filter((g) => g.subjectPersonId === authority.subjectPersonId)}
+                  name={granted ?? nameOf(entry)}
+                  subject={granted ?? (entry?.state === 'ready' ? nameOf(entry) : 'this person')}
+                  grants={grants}
                   mayGiveUp={mayGiveUp}
                 />
               );
@@ -302,15 +311,19 @@ function ManagedPerson({
   const inviteButton = useRef<View>(null);
   const mayViewCare = authority.permissions.includes('view');
   // Every grant not withdrawn or ended can be given up (the API refuses only a revoked one).
-  const givable = (grants ?? []).filter(isCurrentGrant);
+  const current = (grants ?? []).filter(isCurrentGrant);
+  const spoken = useSpokenPermissions()(current.map((g) => g.permission));
+  const givable = current.filter((g) => spoken.includes(g.permission));
   // The API answers who else has access to a parent or guardian only (SPK-IAM-003).
   const guardian = mayViewCare && givable.some((g) => g.relationshipKind === 'guardian');
+  // Only a parent or guardian passes permissions on (SPK-IAM-004); offered until the grants say no.
+  const mayInvite = grants === undefined || givable.some((g) => g.relationshipKind === 'guardian');
   return (
     <View>
       <PersonAccessCard authority={authority} index={index} name={name} grants={grants}>
         {open === null || open === 'invite' ? (
           <View style={styles.action}>
-            {authority.permissions.length > 0 ? (
+            {authority.permissions.length > 0 && mayInvite ? (
               <View ref={inviteButton}>
                 <Button
                   label={`${INVITE_ADULT_TITLE} for ${subject}`}

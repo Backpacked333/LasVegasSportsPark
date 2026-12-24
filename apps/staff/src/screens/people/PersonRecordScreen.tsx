@@ -40,10 +40,13 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { EmailClaimAgain, GiveClaimCode, WithdrawClaim } from '../../features/people/ClaimCode';
 import { emailWords } from '../../features/people/CodeEmail';
-import { CREATE_PERSON_ACTION, GUARDIAN_PERMISSIONS } from '../../features/people/new-person';
+import { CREATE_PERSON_ACTION } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { displayName, formatMoney, KEPT_NOT_SHOWN } from '../../features/people/people';
-import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
+import {
+  useGuardianPermissions,
+  useSupervisedPickup,
+} from '../../features/operations/supervised-pickup';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
@@ -291,8 +294,12 @@ const CLAIM_TONE = {
   expired: 'neutral',
 } as const;
 
-const permissionWords = (list: readonly GrantPermission[]) =>
-  GUARDIAN_PERMISSIONS.filter((p) => list.includes(p.value))
+const permissionWords = (
+  list: readonly GrantPermission[],
+  spoken: ReturnType<typeof useGuardianPermissions>,
+) =>
+  spoken
+    .filter((p) => list.includes(p.value))
     .map((p) => p.label.charAt(0).toLowerCase() + p.label.slice(1))
     .join(', ');
 
@@ -309,6 +316,7 @@ function AccountAndClaims({
   authority: PersonAuthority;
   person: PersonDetail;
 }) {
+  const spoken = useGuardianPermissions();
   // An adult whose account is linked has nothing left to claim; a child has no account of its own.
   const claimable =
     person.status === 'active' && (person.kind === 'child' || !authority.accountLinked);
@@ -353,7 +361,9 @@ function AccountAndClaims({
                   {c.recipientHint ? ` · works for ${c.recipientHint}` : ''}
                 </span>
                 {c.requestedPermissions.length > 0 ? (
-                  <span className="caption">Gives: {permissionWords(c.requestedPermissions)}</span>
+                  <span className="caption">
+                    Gives: {permissionWords(c.requestedPermissions, spoken)}
+                  </span>
                 ) : null}
                 {c.effectiveStatus === 'pending' ? (
                   <>
@@ -610,7 +620,8 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
             : kindWords(person.kinds)}{' '}
           ·{' '}
           {[...person.permissions]
-            .map((p) => (p === 'collect' && !checked ? 'collect' : PERMISSION_WORDS[p]))
+            .filter((p) => checked || p !== 'collect')
+            .map((p) => PERMISSION_WORDS[p])
             .join(', ')}
         </span>
       </div>
@@ -715,9 +726,10 @@ const amounts = (list: readonly { amountMinor: number; currency: string }[], non
  * The person's money summary (`GET /v1/people/{id}/money-summary`, finance.read_person_money,
  * protected household money, §4.10): open balance, credits and receipts this year, per currency as
  * the API states them. A role that may not read it, or a person it does not show, says so; nothing
- * is summed or shown as zero that the API did not state.
+ * is summed or shown as zero that the API did not state. A child pays nothing, so instead of
+ * "Nothing yet" beside a paid order it says whose record has the payments.
  */
-function MoneySummary({ personId }: { personId: string }) {
+function MoneySummary({ personId, child }: { personId: string; child: boolean }) {
   const permissions = usePermissions();
   const permitted = permissions.isPermitted(READ_PERSON_MONEY);
   const summary = useApiQuery({
@@ -760,7 +772,11 @@ function MoneySummary({ personId }: { personId: string }) {
       </div>
       <div>
         <dt>Paid this year</dt>
-        <dd>{amounts(m.paidThisYear, 'Nothing yet')}</dd>
+        <dd>
+          {child && m.paidThisYear.length === 0
+            ? 'See the adult who pays'
+            : amounts(m.paidThisYear, 'Nothing yet')}
+        </dd>
         {m.refundedThisYear.length > 0 ? (
           <dd className="caption">{amounts(m.refundedThisYear, '')} refunded</dd>
         ) : null}
@@ -773,7 +789,7 @@ function MoneySummary({ personId }: { personId: string }) {
  * Money: the account summary (MoneySummary) and the latest money entries of the person's scoped
  * timeline (the same read the timeline below makes; without it the summary stands alone).
  */
-function MoneyCard({ personId }: { personId: string }) {
+function MoneyCard({ personId, child }: { personId: string; child: boolean }) {
   const facilities = useFacilityDirectory();
   const permissions = usePermissions();
   const page = useApiQuery({
@@ -788,7 +804,7 @@ function MoneyCard({ personId }: { personId: string }) {
         <h4 id="money-title">Money</h4>
         <Link to="/finance">Finance</Link>
       </div>
-      <MoneySummary personId={personId} />
+      <MoneySummary personId={personId} child={child} />
       {permissions.isPermitted(READ_TIMELINE_ACTION) === false ? null : !page.data ? (
         <p className="caption">
           {page.error ? 'Money entries are shown with the timeline.' : 'Loading money entries…'}
@@ -888,7 +904,7 @@ function PersonRecord({ personId }: { personId: string }) {
           <div className="person-grid">
             <HouseholdCard personId={personId} />
             <ActivitiesCard personId={personId} />
-            <MoneyCard personId={personId} />
+            <MoneyCard personId={personId} child={data.kind === 'child'} />
             <section className="card" aria-label="Details and contacts">
               <PersonFacts person={data} />
             </section>

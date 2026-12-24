@@ -19,6 +19,8 @@ export const catalogPersonalData: PersonalDataMap = {
         title: 'Signed waivers',
         person: 't.subject_person_id',
         columns: {
+          waiver: `(select v.title from policy_versions v
+            where v.organization_id = t.organization_id and v.id = t.policy_version_id)`,
           signedAt: 't.signed_at',
           status: 't.status',
           signedForThemselves: 't.subject_person_id = t.signed_by_person_id',

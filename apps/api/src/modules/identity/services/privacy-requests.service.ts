@@ -398,7 +398,8 @@ export class PrivacyRequestsService {
         answer: input.answer,
         correlationId,
       });
-      if (event === 'decline' && row.requested_by_person_id) {
+      // A deletion sends its own email when it is carried out.
+      if (row.requested_by_person_id) {
         const email = await this.emailOf(trx, organizationId, row.requested_by_person_id);
         const { organizationName } = await this.codeMails.namesFor(trx, organizationId, null);
         if (email) {
@@ -411,7 +412,7 @@ export class PrivacyRequestsService {
               recipientEmail: email,
               ...privacyRequestFinishedText({
                 organizationName,
-                outcome: { kind: 'declined' },
+                outcome: { kind: event === 'complete' ? 'copied' : 'declined' },
                 answer: input.answer,
               }),
             },

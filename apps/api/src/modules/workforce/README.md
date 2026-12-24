@@ -438,7 +438,7 @@ timezone }` from the kernel `FacilityDirectory`, one directory read per response
   injected `COMMUNICATIONS_POLICY`. Limit (verified by reading, not tested): the status read is
   not locked, so a move notice dispatched in the instant between that read and the new notice's
   queueing is pointed at the new notice, which then names the time told before it. The text
-  names the role, slot, activity, facility and the facility-local time with its zone;
+  names the role, activity, facility and the facility-local time as people write it, with PST or PDT;
   `detailsBefore`/`detailsAfter` carry the fields clients read for schedule notices (`title`,
   `status`, `scheduledStart`, `scheduledEnd`, `timezone`, `facilityId`, `resources: []`) plus a
   facility-local `summary`, `role` and `slot`, so a client's "over already" expiry applies to

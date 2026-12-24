@@ -61,6 +61,7 @@ import {
 } from '../enrollment.shared';
 import { missingAcknowledgments } from '../eligibility/registration-eligibility';
 import { CapacityService, type HoldRow } from './capacity.service';
+import { attendsSessionSql } from './attended-sessions';
 import { CatalogSessions } from './catalog-sessions';
 import { EnrollmentsService } from './enrollments.service';
 import { EnrollmentFacilityScope } from './facility-scope';
@@ -381,6 +382,37 @@ export class SessionBookingsService {
   }
 
   /**
+   * SPK-YOUTH-004, §4.7 invariant 1: someone registered for the class already comes to this
+   * session, so a makeup, a trial or a package credit is never spent on it. The registration's
+   * place is taken under the offering's pool locks, which are held here too.
+   */
+  private async assertNotRegisteredFor(
+    trx: Trx,
+    organizationId: string,
+    input: Pick<CreateBookingInTrx, 'snapshot' | 'session' | 'person'>,
+  ): Promise<void> {
+    await this.capacity.lockOfferingPools(trx, organizationId, input.snapshot.offering.id);
+    const registered = await trx
+      .selectFrom('enrollments')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('offering_id', '=', input.snapshot.offering.id)
+      .where('participant_person_id', '=', input.person.id)
+      .where('status', 'in', ['pending', 'confirmed'])
+      .where(attendsSessionSql(input.session.id))
+      .executeTakeFirst();
+    if (!registered) return;
+    throw errors.duplicateEntitlement(
+      'The participant is already registered for this session. Choose another one.',
+      {
+        code: 'ALREADY_REGISTERED_FOR_SESSION',
+        participantPersonId: input.person.id,
+        sessionId: input.session.id,
+      },
+    );
+  }
+
+  /**
    * Shared booking body: refuses a booking that would owe money (GAPS-TRIAGE-01) before anything
    * is held, takes (or adopts) the seat in every pool of the session, writes the booking and
    * confirms it at once (nothing is owed).
@@ -403,6 +435,7 @@ export class SessionBookingsService {
           input.kind,
         );
 
+    await this.assertNotRegisteredFor(trx, organizationId, input);
     let holds: HoldRow[] = [];
     if (input.existingHoldIds && input.existingHoldIds.length > 0) {
       for (const holdId of input.existingHoldIds) {

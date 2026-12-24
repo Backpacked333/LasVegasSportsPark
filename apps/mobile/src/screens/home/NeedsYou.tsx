@@ -123,7 +123,7 @@ export function NoticeRow({
 }
 
 /**
- * An urgent schedule change about something other than the next activity (SPK-UX-003 keeps it
+ * An injury report, or an urgent schedule change about something other than the next activity (SPK-UX-003 keeps it
  * first on Home): one line that opens it, never a card above the hero (handoff M 1b starts with
  * the hero; the old and new details are in the Inbox under Changes, INTERACTIONS 2d). A change
  * to the next activity itself is on the hero card instead.
@@ -134,6 +134,8 @@ export function UrgentLine({ item, names }: { item: InboxItem; names: Map<string
   const { colors } = useTheme();
   const change = scheduleChangeOf(item);
   const now = change ? changeSummary(change).now : null;
+  // An injury report has no old and new details: whom it is about and what it says.
+  const line = now ? `Now: ${now}` : item.kind === 'injury_report' ? noticeLine(item, names) : null;
   return (
     <Pressable
       onPress={() => openNotice(item)}
@@ -150,9 +152,9 @@ export function UrgentLine({ item, names }: { item: InboxItem; names: Map<string
         <Text variant="callout" style={styles.urgentTitle} numberOfLines={1}>
           {item.title}
         </Text>
-        {now ? (
-          <Text variant="footnote" tone="muted" numberOfLines={1}>
-            {`Now: ${now}`}
+        {line ? (
+          <Text variant="footnote" tone="muted" numberOfLines={now ? 1 : 3}>
+            {line}
           </Text>
         ) : null}
       </View>

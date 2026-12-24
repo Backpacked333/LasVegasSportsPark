@@ -33,6 +33,7 @@ import {
 import { deadlineWords, offerClock } from '../../../features/register/offer-clock';
 import { formatMoney } from '../../../features/registration/format';
 import { MY_BASKETS_KEY, MY_WAITLIST_KEY } from '../../../features/registration/in-progress';
+import { waitsForSignature } from '../../../features/registration/options';
 import { registrationRoutes } from '../../../features/registration/routes';
 import { formatTime } from '../../../features/today/time';
 import { useConnectivity, useNow } from '../../../providers/AppProviders';
@@ -128,7 +129,7 @@ export function OfferView({
       else refetch();
     } catch (error) {
       const apiError = error as ApiError;
-      if (apiError.code === 'MISSING_ACKNOWLEDGMENT') setForms(true);
+      if (waitsForSignature(apiError)) setForms(true);
       else setFailure(apiError);
       if (apiError.code === 'INVALID_TRANSITION' || apiError.code === 'STALE_REVISION') refetch();
     }

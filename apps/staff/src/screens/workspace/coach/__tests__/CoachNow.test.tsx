@@ -455,6 +455,21 @@ describe('S 2d coach attendance tiles', () => {
     expect(await screen.findByText(/Liability waiver/)).toBeInTheDocument();
   });
 
+  it('SPK-UX-008, §4.15: without a connection the allergy sheet says so, it never loads without an end', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: coachRoutes() });
+    render(app.at('/workspace'));
+    const flag = await screen.findByRole('button', { name: 'Allergy for Noah Brooks: details' });
+    act(() => app.connectivity.set(false));
+    await user.click(flag);
+    const sheet = await screen.findByTestId('coach-flag-sheet');
+    expect(
+      await within(sheet).findByText(
+        'The care note needs a connection. Ask the front desk what it says.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('"Show all" expands the grid past the first six children', async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 8 }, (_, i) => ({

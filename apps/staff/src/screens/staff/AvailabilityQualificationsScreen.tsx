@@ -410,6 +410,14 @@ function QualificationRow({
   );
 }
 
+/** What staff type ("Background check") as the name it is stored and checked under. */
+function qualificationName(typed: string): string {
+  return typed
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 function RecordQualification() {
   const { timezone, facilityId } = useOperatingFacility();
   const [open, setOpen] = useState(false);
@@ -439,7 +447,8 @@ function RecordQualification() {
     const from = fromInput.iso;
     const to = toInput.iso;
     const next: Record<string, string> = {};
-    if (!kind.trim()) next.kind = 'Name the qualification.';
+    const kindName = qualificationName(kind);
+    if (!kindName) next.kind = 'Name the qualification.';
     if (fromInput.error) next.validFrom = fromInput.error;
     else if (!from) next.validFrom = 'Give the date it is valid from.';
     if (toInput.error) next.validTo = toInput.error;
@@ -449,7 +458,7 @@ function RecordQualification() {
       .submit({
         body: {
           ...(personId ? { personId } : {}),
-          kind: kind.trim(),
+          kind: kindName,
           ...(level.trim() ? { level: level.trim() } : {}),
           ...(evidence.trim() ? { evidenceReference: evidence.trim() } : {}),
           validFrom: from,
@@ -481,7 +490,7 @@ function RecordQualification() {
         value={kind}
         onChange={setKind}
         required
-        hint="A lower-case name, for example referee_grade_8."
+        hint="For example background check, or referee grade 8. A children's session asks its coaches for a background check."
         error={missing.kind ?? apiErrors.kind}
       />
       <TextField

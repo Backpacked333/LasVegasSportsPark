@@ -178,7 +178,11 @@ export function draftFromSearch(term: string): AdultDraft {
   return { ...EMPTY_ADULT, givenName: given, familyName: rest.join(' ') };
 }
 
-/** What a parent may do for a child, in words. All of them, as when a parent adds a child in the app. */
+/**
+ * What a parent may do for a child, in words. All of them, as when a parent adds a child in the app.
+ * The screens ask through `useGuardianPermissions`, which leaves out taking the child home while
+ * nobody checks it (DEC-075).
+ */
 export const GUARDIAN_PERMISSIONS: readonly { value: GrantPermission; label: string }[] = [
   { value: 'view', label: 'See their schedule and record' },
   { value: 'register', label: 'Register them and correct their details' },
@@ -187,6 +191,16 @@ export const GUARDIAN_PERMISSIONS: readonly { value: GrantPermission; label: str
   { value: 'complete_forms', label: 'Sign forms for them' },
   { value: 'collect', label: 'Take them home afterwards' },
 ];
+
+/** What is recorded: a parent who may do everything asked holds what was not asked as well. */
+export function recordedPermissions(
+  allowed: readonly GrantPermission[],
+  asked: typeof GUARDIAN_PERMISSIONS,
+): GrantPermission[] {
+  return asked.every((p) => allowed.includes(p.value))
+    ? GUARDIAN_PERMISSIONS.map((p) => p.value)
+    : [...allowed];
+}
 
 /** The date the browser shows today, as the API writes dates. */
 export function localDate(now: Date): string {

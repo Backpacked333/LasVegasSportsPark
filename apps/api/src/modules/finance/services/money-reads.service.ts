@@ -30,7 +30,7 @@ import {
   toReceipt,
 } from '../finance.shared';
 import { CheckoutService } from './checkout.service';
-import { takenBackByReceipt } from './cash-tender-views';
+import { NOTHING_TAKEN_BACK, takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { ObligationsService } from './obligations.service';
 import { PaymentsService } from './payments.service';
@@ -168,9 +168,11 @@ export class MoneyReadsService {
       page.rows.map((row) => row.id),
     );
     return {
-      items: page.rows.map((row) =>
-        toReceipt(row, taken.get(row.id) ?? { reversedMinor: 0, returnedMinor: 0 }),
-      ),
+      items: page.rows.map((row) => ({
+        ...toReceipt(row, taken.get(row.id) ?? NOTHING_TAKEN_BACK),
+        orderId: row.order_id,
+        obligationId: row.obligation_id,
+      })),
       nextCursor: page.nextCursor,
     };
   }

@@ -281,6 +281,18 @@ describe('requests to delete or copy data (§4.14)', () => {
       answer: 'Handed over at the desk.',
     });
     expect(done.body).toMatchObject({ status: 'completed' });
+    // §4.14: the answer reaches the person, who may never open that page of the app again.
+    const mails = await t.db
+      .selectFrom('identity_code_mails')
+      .select(['recipient_email', 'body'])
+      .where('purpose', '=', 'privacy_request')
+      .where('reference_id', '=', id)
+      .execute();
+    expect(mails).toEqual([
+      { recipient_email: email, body: expect.stringContaining('Handed over at the desk.') },
+    ]);
+    expect(mails[0]!.body).toContain('a copy of your data');
+    expect(mails[0]!.body).not.toContain('could not');
   });
 
   it('§4.7: a deletion is refused before the review, while an access review is open, and without the right role', async () => {

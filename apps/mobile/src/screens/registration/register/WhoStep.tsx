@@ -4,11 +4,12 @@
  * buying. One row per person the account may register, with the API's eligibility in plain words
  * (`eligibility-words.ts`): "✓ Age 8 · can join", or greyed with the reason and the activity the
  * API suggests instead ("Ages 7 to 9. Leo is 5. Try Little Kickers."). Someone already holding a
- * place reads "✓ Already in" and cannot be ticked. "Someone else" opens the family to add a child.
+ * place reads "✓ Already in" and cannot be ticked. "Someone else" opens the family to add a child;
+ * with nobody to choose yet it reads "Add your child" and opens that form at once.
  * Continue names who is going and is disabled until someone is ticked.
  */
 import type { Schema } from '@sportspark/api-client';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useInsets } from '../../../ui/insets';
 import { artworkFor } from '../../../artwork/artworkFor';
@@ -94,6 +95,8 @@ export function WhoStep({
     '/offerings/{id}',
     rows.map((r) => r.alternativeOfferingId).filter((id): id is string => id !== null),
   );
+  // A new account manages nobody yet: the first child is one tap away, not at the end of Family.
+  const nobody = !loading && rows.length === 0;
   const chosen = rows.filter((r) => selected.includes(r.personId) && r.tickable);
   const label =
     chosen.length === 0 ? 'Continue' : `Continue with ${namesList(chosen.map((r) => r.name))}`;
@@ -223,14 +226,18 @@ export function WhoStep({
             })}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Someone else"
-              accessibilityHint="Opens your family, where you can add a child"
-              onPress={() => router.push('/family')}
+              accessibilityLabel={nobody ? 'Add your child' : 'Someone else'}
+              accessibilityHint={
+                nobody
+                  ? 'Asks for the name and date of birth, then you carry on here'
+                  : 'Opens your family, where you can add a child'
+              }
+              onPress={() => router.push((nobody ? '/people/new' : '/family') as Href)}
               style={styles.someone}
               testID="who-someone-else"
             >
               <Icon name="person_add" size={22} color={theme.colors.primary} />
-              <Text style={styles.someoneLabel}>Someone else</Text>
+              <Text style={styles.someoneLabel}>{nobody ? 'Add your child' : 'Someone else'}</Text>
             </Pressable>
           </View>
           {problem}

@@ -118,6 +118,7 @@ function routes(extra: Record<string, unknown> = {}) {
     'GET /people/{id}/waivers': ok({ personId: IDS.child, evaluated: true, waivers: [] }),
     'GET /me/team-invitations': ok({ items: [], nextCursor: null }),
     'GET /me/payments': ok({ items: [paid], nextCursor: null }),
+    'GET /me/receipts': ok({ items: [receipt()], nextCursor: null }),
     'GET /payments/{id}': ok({
       ...paid,
       refundableMinor: 20880,
@@ -245,6 +246,60 @@ describe('handoff M 4a Payments & receipts', () => {
       screen.getByRole('button', { name: 'Filter: every payment, receipt and order' }),
     );
     expect(mockPush).toHaveBeenLastCalledWith('/payments/all?show=everyone');
+  });
+
+  it('SPK-PAY-005, SPK-PAY-012: cash paid at the front desk is in the history with what it was for, and so is money handed back there', async () => {
+    const cash = receipt({
+      id: IDS.booking,
+      sourceKind: 'cash_tender',
+      paymentAttemptId: null,
+      cashTenderId: IDS.operation,
+      amountMinor: 20880,
+      allocatedMinor: 20880,
+      reversedMinor: 0,
+      returnedMinor: 5000,
+      returnedAt: '2026-10-25T10:00:00.000Z',
+      orderId: camp.id,
+      obligationId: IDS.obligation,
+    });
+    // A wrong entry the desk took back never counted.
+    const mistake = receipt({
+      ...cash,
+      id: IDS.makeup,
+      reversedMinor: 20880,
+      returnedMinor: 0,
+      returnedAt: null,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/payments': ok({ items: [], nextCursor: null }),
+        'GET /me/receipts': ok({ items: [cash, mistake], nextCursor: null }),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    const history = await screen.findByTestId('payments-history');
+    expect(screen.queryByText('No payments yet')).toBeNull();
+    expect(within(history).getAllByRole('button')).toHaveLength(2);
+    expect(within(history).getAllByText(/At the front desk$/)).toHaveLength(2);
+    expect(within(history).getByText('+$50.00')).toBeOnTheScreen();
+    fireEvent.press(
+      await within(history).findByRole('button', {
+        name: /^Winter Break Camp · week 1 \+ 1 more, Maya, .*at the front desk, \$208\.80$/,
+      }),
+    );
+    expect(mockPush).toHaveBeenLastCalledWith(`/payments/order/${camp.id}`);
+  });
+
+  it('SPK-UX-008: payments at the front desk that could not be read are said so, never "No payments yet"', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/payments': ok({ items: [], nextCursor: null }),
+        'GET /me/receipts': () => fakeResponse(500, apiErrorBody('INTERNAL')),
+      }) as never,
+    });
+    render(<PaymentsHomeScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+    expect(screen.queryByText('No payments yet')).toBeNull();
   });
 
   it("SPK-PAY-004 (family walkthrough issue 9): the next payment names whom it is for and the total due in all, so it agrees with You's Due now", async () => {

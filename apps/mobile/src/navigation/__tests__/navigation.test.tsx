@@ -242,6 +242,18 @@ describe('agreeing to the privacy notice and terms (§4.14)', () => {
       : [],
   });
 
+  it('SPK-UX-003: a registration link opened before agreeing shows no route name as its title', async () => {
+    renderApp('/registration/start/0192f1a0-0000-7000-8000-00000000ab02', {
+      'GET /me/agreements': () => fakeResponse(200, agreements({ version: '2026-11-01' })),
+    });
+    expect(await screen.findByRole('header', { name: 'Before you start' })).toBeOnTheScreen();
+    // The native header takes its title as a prop.
+    const titles = screen.UNSAFE_root.findAll((node) => typeof node.props.title === 'string').map(
+      (node) => node.props.title as string,
+    );
+    expect(titles.filter((title) => title.includes('registration/start'))).toEqual([]);
+  });
+
   it('a new account reads both documents and agrees before anything about it opens; the version on screen is recorded', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     let agreed = false;

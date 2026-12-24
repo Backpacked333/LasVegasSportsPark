@@ -260,7 +260,7 @@ function Answer({
         required
         hint={
           how === 'complete'
-            ? 'They read this: how and when you gave them the copy.'
+            ? 'They read this in the app and in an email: how and when they get, or got, the copy.'
             : 'They read this: say plainly why, and what they can do.'
         }
         value={answer}

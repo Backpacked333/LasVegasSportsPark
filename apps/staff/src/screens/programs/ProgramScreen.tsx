@@ -27,7 +27,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { OfferingForm } from './OfferingForm';
 import { CapacityMeter } from '../../features/grow/Grow';
-import { capacityOf, poolsOf, sportOf } from './program-capacity';
+import { capacityOf, placesOf, sportOf } from './program-capacity';
 import { ProgramForm, ageBandText } from './ProgramsScreen';
 import './programs.css';
 
@@ -203,7 +203,7 @@ export function ProgramScreen() {
                 {(items) => (
                   <ul className="list offering-rows" aria-label="Offerings">
                     {items.map((offering) => {
-                      const cap = pools.data ? capacityOf(poolsOf(offering.id, pools.data)) : null;
+                      const cap = pools.data ? capacityOf(placesOf(offering, pools.data)) : null;
                       return (
                         <li key={offering.id}>
                           <div className="row-text">

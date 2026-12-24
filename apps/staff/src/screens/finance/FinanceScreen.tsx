@@ -610,12 +610,27 @@ export function FinanceScreen() {
   const unknownCount = (unknownPayments.data?.length ?? 0) + (unknownRefunds.data?.length ?? 0);
   const open = obligations.data ?? [];
   const late = pastDue(open, now);
-  const currency =
+  const waiting =
     open[0]?.totals.currency ??
     unknownPayments.data?.[0]?.currency ??
     requestedRefunds.data?.[0]?.currency ??
-    unknownRefunds.data?.[0]?.currency ??
-    null;
+    unknownRefunds.data?.[0]?.currency;
+  // Nothing waits when every balance is paid: the last payment then says the currency, at the desk
+  // or by card, so a park that has taken money is never told that none is recorded.
+  const settled = obligations.data !== undefined && waiting === undefined;
+  const mayReadTenders = usePermissions().isPermitted('finance.read_tenders') === true;
+  const lastTender = useApiQuery({
+    path: '/cash-tenders',
+    request: { query: { limit: 1 } },
+    enabled: settled && mayReadTenders,
+  });
+  const lastPayment = useApiQuery({
+    path: '/payments',
+    request: { query: { limit: 1 } },
+    enabled: settled,
+  });
+  const currency =
+    waiting ?? lastTender.data?.items[0]?.currency ?? lastPayment.data?.items[0]?.currency ?? null;
   const dash = (loaded: unknown) => loaded === undefined;
 
   return (

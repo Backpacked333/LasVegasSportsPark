@@ -175,6 +175,15 @@ function TakeBack({ makeup, onClose }: { makeup: Makeup; onClose: () => void }) 
   );
 }
 
+/** Staff choose a last day, which ends at the facility's midnight: read back as that day. */
+function endOfUse(iso: string, zone: string): string {
+  const end = Date.parse(iso);
+  const day = localDateOf(end - 1, zone);
+  return day !== localDateOf(end + 1, zone)
+    ? `the end of ${formatDate(day)}`
+    : formatInstant(iso, zone);
+}
+
 function MakeupRow({ makeup, zone, canGive }: { makeup: Makeup; zone: string; canGive: boolean }) {
   const [taking, setTaking] = useState(false);
   return (
@@ -182,7 +191,7 @@ function MakeupRow({ makeup, zone, canGive }: { makeup: Makeup; zone: string; ca
       <StatusBadge {...MAKEUP_STATUS[makeup.status]} />
       <span>
         {' '}
-        Can be used until {formatInstant(makeup.expiresAt, zone)}
+        Can be used until {endOfUse(makeup.expiresAt, zone)}
         {makeup.eligibleProgramIds.length > 0 ? ' in any activity of the same program' : ''}
         {makeup.eligibleProgramIds.length === 0 && makeup.eligibleOfferingIds.length > 0 ? (
           <>

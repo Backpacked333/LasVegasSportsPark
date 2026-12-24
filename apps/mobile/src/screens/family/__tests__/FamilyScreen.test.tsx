@@ -149,7 +149,7 @@ async function openInvite() {
 
 describe('SCR-C-31 FamilyScreen', () => {
   it('SPK-IAM-003: lists each permission separately as allowed or not, in words and glyphs', async () => {
-    const app = familyApp();
+    const app = familyApp({ 'GET /me/permissions': PICKUP_ON });
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const sam = await screen.findByTestId('person-access-0');
     expect(await within(sam).findByRole('header', { name: 'Sam Morgan' })).toBeOnTheScreen();
@@ -158,7 +158,7 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(within(sam).getByLabelText(/^Pay: not allowed\./)).toBeOnTheScreen();
     expect(within(sam).getByLabelText(/^Receive messages: not allowed\./)).toBeOnTheScreen();
     expect(within(sam).getByLabelText(/^Complete forms: not allowed\./)).toBeOnTheScreen();
-    expect(within(sam).getByLabelText(/^Collect: allowed\./)).toBeOnTheScreen();
+    expect(await within(sam).findByLabelText(/^Collect: allowed\./)).toBeOnTheScreen();
     expect(within(sam).getByText('Pay: Not allowed')).toBeOnTheScreen();
   });
 
@@ -183,6 +183,18 @@ describe('SCR-C-31 FamilyScreen', () => {
         '/me/permissions',
       ]),
     );
+  });
+
+  it('SPK-IAM-003, SPK-ENTRY-007: who may only collect a child sees whose permission it is, by the name on it', async () => {
+    const app = familyApp({
+      'GET /me/permissions': PICKUP_ON,
+      'GET /me/access-grants': grantsRoute([
+        grantView('collect', { subjectPersonId: CHILD_TWO, subjectDisplayName: 'Rio Morgan' }),
+      ]),
+    });
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    const second = await screen.findByTestId('person-access-1');
+    expect(await within(second).findByRole('header', { name: 'Rio Morgan' })).toBeOnTheScreen();
   });
 
   it('empty: says that no family members are recorded yet', async () => {
@@ -262,6 +274,10 @@ describe('SCR-C-31 FamilyScreen', () => {
     );
     await act(async () => undefined);
     expect(screen.queryByText(/pick ?up/i)).toBeNull();
+    // Nor is taking the child home listed among what a parent may do.
+    const sam = within(screen.getByTestId('person-access-0'));
+    expect(sam.getByLabelText(/^View: allowed\./)).toBeOnTheScreen();
+    expect(sam.queryByLabelText(/^Collect/)).toBeNull();
     unmount();
     const on = familyApp({ 'GET /me/permissions': PICKUP_ON });
     render(<FamilyScreen />, { wrapper: on.wrapper });
@@ -292,6 +308,8 @@ describe('SCR-C-31 FamilyScreen', () => {
       expect(screen.getByRole('button', { name: /^Give up a permission/ })).toBeOnTheScreen(),
     );
     expect(screen.queryByRole('button', { name: /^See who has access/ })).toBeNull();
+    // SPK-IAM-004: only a parent or guardian passes permissions on.
+    expect(screen.queryByRole('button', { name: /^Invite an adult/ })).toBeNull();
   });
 
   it('permission restriction: a permission the parent does not hold cannot be passed on', async () => {

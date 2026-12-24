@@ -3,15 +3,18 @@ import { providerSelection, type AppConfig } from '../../../kernel';
 
 /** The words finance's customer notices share (FIN-05, SPK-COMMS-002). */
 
-/** An instant as a facility-local date and time with the zone named (SPK-SCHED-008). */
+/** "Mar 1, 2027, 5:00 PM PST": facility-local, with the zone as people name it (SPK-SCHED-008). */
 export function localDateTime(instant: Date, timezone: string | null): string {
   if (!timezone) return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const text = new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
   }).format(instant);
-  return `${text} (${timezone})`;
 }
 
 export function amount(amountMinor: number, currency: string): string {
