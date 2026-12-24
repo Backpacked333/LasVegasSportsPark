@@ -37992,6 +37992,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "place": {
+            "type": "string"
+          },
           "basis": {
             "type": "object",
             "properties": {
@@ -37999,7 +38002,8 @@
                 "type": "string",
                 "enum": [
                   "enrollment",
-                  "session_booking"
+                  "session_booking",
+                  "roster_membership"
                 ]
               },
               "id": {

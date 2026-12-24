@@ -33,7 +33,8 @@ export function waiverActivities(activity: ResolvedActivity): WaiverActivityRef[
   if (activity.detail.type === 'session' && activity.detail.sessionId) {
     refs.push({ type: 'offering_session', id: activity.detail.sessionId });
   }
-  if (activity.offeringId) refs.push({ type: 'offering', id: activity.offeringId });
+  const offeringId = activity.offeringId ?? activity.formsOfferingId;
+  if (offeringId) refs.push({ type: 'offering', id: offeringId });
   if (activity.schedulingEventId) {
     refs.push({ type: 'scheduling_event', id: activity.schedulingEventId });
   }

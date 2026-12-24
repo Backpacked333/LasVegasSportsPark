@@ -466,6 +466,30 @@ export class PassesService {
           resolvedOf.set(activities[activities.length - 1] as ScanActivity, session);
         }
       }
+      // SPK-ENTRY-003, SPK-ENTRY-006: a league player arrives for a game, not for a session.
+      for (const { game, membership } of await this.resolver.gamesInWindow(
+        organizationId,
+        person.id,
+        facility.id,
+        window,
+      )) {
+        const listed: ScanActivity = {
+          activity: game.detail,
+          title: game.title,
+          scheduledStart: game.start.toISOString(),
+          scheduledEnd: game.end.toISOString(),
+          ...(game.place ? { place: game.place } : {}),
+          basis: {
+            kind: 'roster_membership',
+            id: membership.membershipId,
+            status: membership.status,
+          },
+          checkin: checkinOf(game.detail.id),
+          issues: [],
+        };
+        activities.push(listed);
+        resolvedOf.set(listed, game);
+      }
       activities.sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
       const visit = open.find((v) => v.person_id === person.id);
       const holderMayCollect =

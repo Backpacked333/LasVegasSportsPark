@@ -182,8 +182,11 @@ export const ScanActivitySchema = z
     title: z.string(),
     scheduledStart: Instant,
     scheduledEnd: Instant,
+    /** Where it is, by name (a game's field); absent when the activity names no space. */
+    place: z.string().optional(),
+    /** `roster_membership`: a league game of a team the person plays in (SPK-ENTRY-006). */
     basis: z.object({
-      kind: z.enum(['enrollment', 'session_booking']),
+      kind: z.enum(['enrollment', 'session_booking', 'roster_membership']),
       id: z.uuid(),
       status: z.string(),
     }),

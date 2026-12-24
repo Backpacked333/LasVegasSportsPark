@@ -9,6 +9,16 @@ import {
 import type { Db } from '@sportspark/db';
 import { currentTransaction, DATABASE, type Trx } from '../../../kernel';
 import { OfferingsService, SessionsService, WaiversService } from '../../catalog';
+import {
+  FIXTURE_PORT,
+  ROSTER_PORT,
+  SeasonsService,
+  TEAM_ENTRY_QUERY_PORT,
+  type EffectiveRosterMember,
+  type FixturePort,
+  type RosterPort,
+  type TeamEntryQueryPort,
+} from '../../competition';
 import { EventsService } from '../../scheduling';
 
 /** What entry needs to know about the activity a record concerns, read from its owning module. */
@@ -42,6 +52,13 @@ export interface ResolvedActivity {
   requiredWaiverKeys: string[];
   /** For an event that schedules a competition fixture: the fixture id (event source). */
   fixtureId: string | null;
+  /**
+   * For a league game: the season's registration offering, whose forms and waivers its players
+   * need (SPK-READY-001 judges the same ones). An override recorded for that offering counts here.
+   */
+  formsOfferingId?: string | null;
+  /** Where the activity is, by name (a game's field); absent for a session. */
+  place?: string | null;
   /** People committed to the event by scheduling (officials, named participants). */
   personCommitments: string[];
   /**
@@ -51,6 +68,14 @@ export interface ResolvedActivity {
    */
   offeringSessionStarts?: ReadonlyArray<{ sessionId: string; start: Date }>;
 }
+
+/** A league game somebody plays in, with the roster membership that places them there. */
+export interface GameOfPerson {
+  game: ResolvedActivity;
+  membership: EffectiveRosterMember;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface FacilityFacts {
   id: string;
@@ -93,6 +118,10 @@ export class ActivityResolver {
     private readonly sessions: SessionsService,
     private readonly events: EventsService,
     private readonly waivers: WaiversService,
+    private readonly seasons: SeasonsService,
+    @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
+    @Inject(ROSTER_PORT) private readonly rosters: RosterPort,
+    @Inject(TEAM_ENTRY_QUERY_PORT) private readonly teamEntries: TeamEntryQueryPort,
   ) {}
 
   async facility(organizationId: string, facilityId: string, trx?: Trx): Promise<FacilityFacts> {
@@ -195,6 +224,75 @@ export class ActivityResolver {
     }));
   }
 
+  /**
+   * The league games in the window at the facility that the person is on a roster for (SPK-ENTRY-003,
+   * SPK-ENTRY-006): what the desk checks a player in to on a game night. A coach or captain who is
+   * not on the roster plays in none of them, and a game that is called off is not listed.
+   */
+  async gamesInWindow(
+    organizationId: string,
+    personId: string,
+    facilityId: string,
+    window: { start: Date; end: Date },
+  ): Promise<GameOfPerson[]> {
+    if (currentTransaction()) {
+      throw errors.internal('activities must be resolved outside the command transaction');
+    }
+    const out: GameOfPerson[] = [];
+    const entries = await this.teamEntries.entriesOfPerson(organizationId, personId, window.end);
+    for (const entry of entries) {
+      if (entry.membershipStatus === null) continue;
+      const fixtures = await this.fixtures.fixturesOfEntry(organizationId, entry.teamEntryId, {
+        from: window.start,
+        to: window.end,
+      });
+      for (const fixture of fixtures) {
+        if (fixture.status !== 'scheduled' || !fixture.schedulingEventId) continue;
+        if (out.some((g) => g.game.fixtureId === fixture.id)) continue;
+        const game = await this.resolveEvent(organizationId, fixture.schedulingEventId);
+        if (game.facilityId !== facilityId || game.canceled) continue;
+        const roster = await this.rosters.effectiveRoster(
+          organizationId,
+          entry.teamEntryId,
+          game.start,
+        );
+        const membership = roster.find((m) => m.personId === personId);
+        if (membership) out.push({ game, membership });
+      }
+    }
+    return out;
+  }
+
+  /** The forms and waivers a game asks of its players: those of the season's registration offering. */
+  private async formsOfGame(
+    organizationId: string,
+    fixtureId: string,
+  ): Promise<
+    Pick<
+      ResolvedActivity,
+      'formsOfferingId' | 'offeringName' | 'requiredFormPolicyVersionIds' | 'requiredWaiverKeys'
+    >
+  > {
+    const none = { requiredFormPolicyVersionIds: [], requiredWaiverKeys: [] };
+    const fixture = await this.fixtures.findFixture(organizationId, fixtureId);
+    if (!fixture) return none;
+    const system = systemPrincipal(organizationId, 'entry.activities');
+    const ref = (await this.seasons.getSeason(system, fixture.seasonId)).registrationOfferingRef;
+    if (!ref || !UUID.test(ref)) return none;
+    const offering = await this.offerings.get(system, ref).catch((error: unknown) => {
+      // The game's readiness names an offering that cannot be found (SPK-READY-003).
+      if (DomainError.is(error) && error.code === 'NOT_FOUND') return null;
+      throw error;
+    });
+    if (!offering) return none;
+    return {
+      formsOfferingId: offering.id,
+      offeringName: offering.name,
+      requiredFormPolicyVersionIds: [...offering.requiredFormPolicyVersionIds],
+      requiredWaiverKeys: await this.waivers.requiredKeys(organizationId, offering.id),
+    };
+  }
+
   private async resolveSession(
     organizationId: string,
     offeringId: string,
@@ -250,6 +348,8 @@ export class ActivityResolver {
       throw error;
     });
     const facility = await this.facility(organizationId, event.facilityId);
+    const fixtureId = event.sourceType === 'fixture' && event.sourceId ? event.sourceId : null;
+    const spaces = await this.events.spacesOf(this.db, organizationId, [event.id]);
     return {
       detail: { type: 'event', id: event.id, offeringId: null, sessionId: null, eventId: event.id },
       facilityId: facility.id,
@@ -264,7 +364,9 @@ export class ActivityResolver {
       schedulingEventId: event.id,
       requiredFormPolicyVersionIds: [],
       requiredWaiverKeys: [],
-      fixtureId: event.sourceType === 'fixture' && event.sourceId ? event.sourceId : null,
+      ...(fixtureId ? await this.formsOfGame(organizationId, fixtureId) : {}),
+      fixtureId,
+      place: spaces.get(event.id)?.join(', ') || null,
       personCommitments: event.commitments
         .filter((c) => c.partyType === 'person')
         .map((c) => c.partyId),

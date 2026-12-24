@@ -81162,7 +81162,7 @@ export type components = {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                kind: "enrollment" | "session_booking";
+                kind: "enrollment" | "session_booking" | "roster_membership";
                 status: string;
             };
             checkin: {
@@ -81173,6 +81173,7 @@ export type components = {
                 status: "held" | "admitted";
             } | null;
             issues: components["schemas"]["ArrivalIssue"][];
+            place?: string;
             /** Format: date-time */
             scheduledEnd: string;
             /** Format: date-time */
