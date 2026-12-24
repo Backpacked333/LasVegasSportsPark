@@ -140,6 +140,11 @@ export const DEFAULT_RATE_LIMITS = {
    * limit leaves room for several hundred people browsing at once and still stops a scraper.
    */
   public_catalog: { limit: 1200, windowSeconds: 60 },
+  /**
+   * "Has my payment gone through?", asked by the payer after the payment provider's page
+   * (SPK-PAY-007). Each one is a question to the provider; the address is shared like above.
+   */
+  payment_checks: { limit: 300, windowSeconds: 60 },
   /** Private calendar feeds, whose address is the credential: against token guessing. */
   calendar_feeds: { limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitRule>;

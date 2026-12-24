@@ -42,7 +42,13 @@ export type OidcAlgorithm = (typeof OIDC_ALGORITHMS)[number];
  * exists; it runs only when chosen and its gate's decision is named in PROVIDER_DECISIONS.
  */
 export const PROVIDER_SELECTORS = {
-  PAYMENT_PROVIDER: { gate: 'payments', decisionRef: 'DEC-019', choices: ['fake', 'none'] },
+  // The real card adapter exists (finance/providers) and stays off until it is chosen here with
+  // every setting it needs (`checkPaymentSettings`) and `payments=DEC-019` in PROVIDER_DECISIONS.
+  PAYMENT_PROVIDER: {
+    gate: 'payments',
+    decisionRef: 'DEC-019',
+    choices: ['fake', 'none', 'stripe'],
+  },
   ACCOUNTING_PROVIDER: { gate: 'accounting', decisionRef: 'DEC-022', choices: ['fake', 'none'] },
   ACCESS_DEVICE_PROVIDER: { gate: 'hardware', decisionRef: 'DEC-023', choices: ['fake', 'none'] },
   // The two real messaging adapters exist (communications/providers) and stay off until chosen
@@ -154,7 +160,23 @@ export const ConfigSchema = z
       .string()
       .default('')
       .transform((value, ctx) => parseProviderDecisions(value, ctx)),
-    PAYMENT_PROVIDER: providerChoice,
+    PAYMENT_PROVIDER: z.enum(PROVIDER_SELECTORS.PAYMENT_PROVIDER.choices).optional(),
+    /** The payment service's secret (server) key. Test keys only outside production (secret). */
+    PAYMENT_SECRET_KEY: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** The signing secret of the payment service's webhook endpoint (secret). */
+    PAYMENT_WEBHOOK_SECRET: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** The payment service's publishable key: what an app may know of the account. */
+    PAYMENT_PUBLISHABLE_KEY: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** The payment service's address; tests point it at a stub of their own. */
+    PAYMENT_API_URL: z.url().default('https://api.stripe.com'),
+    /** Where the service's own card page lives; apps open no other address for a payment. */
+    PAYMENT_PAGE_ORIGIN: z.url().default('https://checkout.stripe.com'),
+    /**
+     * How long one call to the payment service may take before its outcome counts as unknown
+     * (SPK-PAY-007, technical value). Far below the time after which an unknown outcome is looked
+     * up, so a lookup never overtakes the call it asks about.
+     */
+    PAYMENT_CALL_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(20_000),
     ACCOUNTING_PROVIDER: providerChoice,
     ACCESS_DEVICE_PROVIDER: providerChoice,
     MESSAGING_PUSH_PROVIDER: z.enum(PROVIDER_SELECTORS.MESSAGING_PUSH_PROVIDER.choices).optional(),
@@ -488,6 +510,7 @@ export const ConfigSchema = z
       }
     }
     checkMessagingSettings(cfg, ctx);
+    checkPaymentSettings(cfg, ctx);
     if (cfg.NODE_ENV === 'production') {
       // §4.14 (security review M-3): the rate limits of the public and token routes key on the
       // client address Express reports. Unset behind a proxy, every visitor shares the proxy's
@@ -564,6 +587,85 @@ export const ConfigSchema = z
       });
     }
   });
+
+/** What the real card adapter cannot run without, and why (§5.2, DEC-019). */
+const PAYMENT_ADAPTER_NEEDS = {
+  PAYMENT_SECRET_KEY: "the payment service's secret key",
+  PAYMENT_WEBHOOK_SECRET:
+    'the signing secret of its webhook, so a payment is believed only when the service reported it',
+  PAYMENT_PUBLISHABLE_KEY: "the payment service's publishable key, which the apps are told",
+  PUBLIC_LINK_BASE_URL: 'the public address a payer comes back to after the card page',
+} as const;
+
+const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?(?:\/|$)/;
+
+/**
+ * The real card adapter runs only with every setting it needs (§5.2, DEC-019). Real money and test
+ * money never mix: production refuses a test key, everything else refuses a live one, and the two
+ * keys must belong to the same side. Its addresses are https everywhere; a stub on this machine is
+ * the one exception, outside production.
+ */
+function checkPaymentSettings(
+  cfg: Partial<Record<keyof typeof PAYMENT_ADAPTER_NEEDS, string | undefined>> & {
+    NODE_ENV: string;
+    PAYMENT_PROVIDER?: string | undefined;
+    PAYMENT_API_URL: string;
+    PAYMENT_PAGE_ORIGIN: string;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (cfg.PAYMENT_PROVIDER !== 'stripe') return;
+  const production = cfg.NODE_ENV === 'production';
+  const refuse = (key: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [key], message });
+  };
+  for (const key of Object.keys(PAYMENT_ADAPTER_NEEDS) as Array<
+    keyof typeof PAYMENT_ADAPTER_NEEDS
+  >) {
+    if (cfg[key] === undefined) {
+      refuse(
+        key,
+        `${key} is required when PAYMENT_PROVIDER=stripe (${PAYMENT_ADAPTER_NEEDS[key]})`,
+      );
+    }
+  }
+  // https://docs.stripe.com/keys: `sk_` or `rk_` on the server, `pk_` in an app, each `_test_` or
+  // `_live_`. The messages never repeat the value.
+  const kinds = { PAYMENT_SECRET_KEY: '(?:sk|rk)', PAYMENT_PUBLISHABLE_KEY: 'pk' } as const;
+  for (const [key, prefix] of Object.entries(kinds) as Array<[keyof typeof kinds, string]>) {
+    const value = cfg[key];
+    if (value === undefined) continue;
+    const mode = new RegExp(`^${prefix}_(test|live)_[A-Za-z0-9_]{8,}$`).exec(value)?.[1];
+    if (mode === undefined) {
+      refuse(
+        key,
+        `${key} is not ${key === 'PAYMENT_SECRET_KEY' ? 'a secret key (sk_... or rk_...)' : 'a publishable key (pk_...)'}`,
+      );
+    } else if (production && mode === 'test') {
+      refuse(key, `${key} is a test key; production takes real payments only with a live key`);
+    } else if (!production && mode === 'live') {
+      refuse(key, `${key} is a live key; only production may take real payments`);
+    }
+  }
+  if (
+    cfg.PAYMENT_WEBHOOK_SECRET !== undefined &&
+    !/^whsec_\S{10,}$/.test(cfg.PAYMENT_WEBHOOK_SECRET)
+  ) {
+    refuse(
+      'PAYMENT_WEBHOOK_SECRET',
+      'PAYMENT_WEBHOOK_SECRET must be the whole signing secret of the webhook endpoint, starting with whsec_',
+    );
+  }
+  for (const key of ['PAYMENT_API_URL', 'PAYMENT_PAGE_ORIGIN', 'PUBLIC_LINK_BASE_URL'] as const) {
+    const value = cfg[key];
+    if (value === undefined || value.startsWith('https://')) continue;
+    if (!production && LOOPBACK.test(value)) continue;
+    refuse(
+      key,
+      `${key} must be an https address${production ? ' in production' : ' (or one on this machine)'} (§4.14 encrypted transport)`,
+    );
+  }
+}
 
 /** What a real email adapter cannot run without, and why (§5.2, DEC-020). */
 const EMAIL_ADAPTER_NEEDS = {
@@ -848,6 +950,7 @@ export const RATE_LIMIT_NAMES = [
   'client_reports',
   'public_catalog',
   'calendar_feeds',
+  'payment_checks',
 ] as const;
 type RateLimitOverrides = Readonly<
   Partial<Record<(typeof RATE_LIMIT_NAMES)[number], { limit: number; windowSeconds: number }>>
