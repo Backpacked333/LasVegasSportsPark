@@ -96,6 +96,14 @@ export const CompetitionEvents = {
       reason: z.string().nullable(),
     }),
   ),
+  /**
+   * Timer: enqueued with availableAt = the end of the last game of a team that left the season;
+   * handled by `competition.settle_withdrawn_team_games_over` (SPK-UX-006).
+   */
+  withdrawnTeamGamesOverDue: defineEvent(
+    'competition.withdrawn_team_games_over_due',
+    z.object({ teamEntryId: z.uuid(), seasonId: z.uuid() }),
+  ),
   /** SPK-COMP-004: an approved entry got its division, or moved from another one. */
   teamEntryPlaced: defineEvent(
     'competition.team_entry_placed',

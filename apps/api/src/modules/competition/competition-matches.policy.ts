@@ -129,6 +129,16 @@ export const REPLAY_TO_SCHEDULE = {
   severity: 'warning',
 } as const;
 
+/**
+ * SPK-UX-006, SPK-COMP-004: a team left the season with games still ahead. What happens to each
+ * game is decided by a person; the item ends when none is ahead. One per team entry.
+ */
+export const WITHDRAWN_TEAM_GAMES = {
+  category: 'competition.withdrawn_team_games',
+  ownerQueue: 'league_manager',
+  severity: 'warning',
+} as const;
+
 /** CMP-12: the reason recorded when a correction overturns a proposed card suspension. */
 export const CARD_REMOVED_OVERTURN_REASON = 'card removed by correction';
 

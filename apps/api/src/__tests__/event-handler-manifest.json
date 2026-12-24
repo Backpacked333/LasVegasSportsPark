@@ -27,6 +27,7 @@
     "competition.dispute_submitted": ["communications.notify_dispute_submitted"],
     "competition.fixture_changed": [
       "communications.follow_season_first_game",
+      "competition.settle_withdrawn_team_games",
       "workforce.declare_fixture_officials",
       "workforce.follow_fixture"
     ],
@@ -34,18 +35,23 @@
     "competition.result_published": ["communications.notify_result_published"],
     "competition.result_reminder_requested": ["communications.notify_result_reminder"],
     "competition.season_created": ["communications.schedule_season_messages"],
-    "competition.season_updated": ["communications.follow_season_messages"],
+    "competition.season_updated": [
+      "communications.follow_season_messages",
+      "competition.settle_withdrawn_team_games_season"
+    ],
     "competition.suspension_changed": ["communications.notify_suspension"],
     "competition.team_entry_placed": ["communications.notify_team_placed"],
     "competition.team_entry_status_changed": [
       "communications.notify_team_entry_decision",
       "communications.notify_team_waiting_status",
+      "competition.flag_withdrawn_team_games",
       "finance.flag_withdrawn_team_money"
     ],
     "competition.team_invitation_created": ["communications.notify_team_invitation"],
     "competition.team_place_offer_expiry_due": ["competition.expire_team_place_offer"],
     "competition.team_place_offer_resolved": ["communications.notify_team_place_offer_resolved"],
     "competition.team_place_offered": ["communications.notify_team_place_offered"],
+    "competition.withdrawn_team_games_over_due": ["competition.settle_withdrawn_team_games_over"],
     "core.capability_changed": ["enrollment.resume_after_capability_enabled"],
     "enrollment.application_decided": ["enrollment.notify_registration_outcome"],
     "enrollment.assessment_published": ["enrollment.notify_assessment_published"],
