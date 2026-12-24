@@ -43,16 +43,18 @@ export function useUpcomingSessions(offeringId: string | null) {
 }
 
 /**
- * The background check of the chosen coach for a children's session, read before the proposal is
- * sent. Silent for other work and when the check is in order.
+ * The background check of the chosen person for a children's session, whatever they will do there,
+ * read before the proposal is sent. Silent for other work and when the check is in order.
  */
 export function SafeguardingNote({
   personId,
+  kind,
   targetType,
   targetId,
   offeringId,
 }: {
   personId: string;
+  kind: Schema<'Assignment'>['kind'];
   targetType: Schema<'Assignment'>['targetType'];
   targetId: string;
   offeringId: string | null;
@@ -62,13 +64,18 @@ export function SafeguardingNote({
     request: {
       query: {
         personId,
-        kind: 'coach',
+        kind,
         targetType,
         targetId,
         ...(offeringId ? { offeringId } : {}),
       },
     },
-    enabled: personId !== '' && targetId !== '' && (targetType !== 'session' || !!offeringId),
+    // A league game asks nobody for the check.
+    enabled:
+      personId !== '' &&
+      targetId !== '' &&
+      targetType !== 'fixture' &&
+      (targetType !== 'session' || !!offeringId),
   });
   const status = check.data?.status;
   const words = status ? SAFEGUARDING_WORDS[status] : null;
@@ -79,7 +86,7 @@ export function SafeguardingNote({
       <p className="caption">
         {check.data.message}{' '}
         {check.data.enforcement === 'block'
-          ? 'Your organization does not allow an unchecked coach to work with children, so this will be refused.'
+          ? 'Your organization does not allow anyone to work with children without this check, so this will be refused.'
           : 'This session is for children. Record and verify the check under Availability and qualifications.'}
       </p>
     </div>

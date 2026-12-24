@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   errors,
-  type AssignmentKind,
   type AssignmentTargetType,
   type AssignmentWarning,
   type Principal,
@@ -23,7 +22,6 @@ import { TargetResolver } from './target-resolver';
 
 /** An activity of an offering, as an assignment row or a resolved target names it. */
 export interface SafeguardedActivity {
-  kind: AssignmentKind;
   targetType: AssignmentTargetType;
   offeringId: string | null;
   schedulingEventId: string | null;
@@ -45,11 +43,12 @@ const WORDS: Record<'missing' | 'unverified' | 'expired', { code: string; messag
 };
 
 /**
- * SPK-STAFF-001, SPK-YOUTH-002: whether the coach of a children's session has a verified background
- * check that is valid on the day. It covers coaches of an offering's sessions (named directly, or
- * by the scheduling event that holds their space) unless the program admits adults only; officials
- * and team games are not asked about. The qualification kind and whether a missing check only
- * warns (the default) or refuses the assignment are settings (`workforce.settings.ts`).
+ * SPK-STAFF-001, SPK-YOUTH-002: whether a person assigned to a children's session has a verified
+ * background check that is valid on the day. It covers every kind of assignment (coach, supervisor,
+ * organizer, official) at an offering's sessions (named directly, or by the scheduling event that
+ * holds their space) unless the program admits adults only; team games are not asked about. The
+ * qualification kind and whether a missing check only warns (the default) or refuses the
+ * assignment are settings (`workforce.settings.ts`).
  */
 @Injectable()
 export class SafeguardingService {
@@ -65,13 +64,13 @@ export class SafeguardingService {
     return this.policy.safeguarding ?? DEFAULT_SAFEGUARDING;
   }
 
-  /** Whether the work puts the person in charge of children. */
+  /** Whether the work puts the person among the children of a session, whatever its kind. */
   private async applies(
     db: Db | Trx,
     organizationId: string,
     activity: SafeguardedActivity,
   ): Promise<boolean> {
-    if (activity.kind !== 'coach' || activity.targetType === 'fixture') return false;
+    if (activity.targetType === 'fixture') return false;
     return this.targets.admitsChildren(db, organizationId, activity);
   }
 
@@ -111,7 +110,7 @@ export class SafeguardingService {
   /**
    * Called by every assignment command after the person's party lock (AssignmentsService
    * .assertAssignable): the warnings to return and record, or ELIGIBILITY_FAILED when the
-   * organization chose to refuse unchecked coaches.
+   * organization chose to refuse unchecked people.
    */
   async warningsFor(
     trx: Trx,
@@ -152,7 +151,7 @@ export class SafeguardingService {
       this.db,
       organizationId,
       query.personId,
-      { ...target, kind: query.kind },
+      target,
       target.scheduledStart,
     );
     return {

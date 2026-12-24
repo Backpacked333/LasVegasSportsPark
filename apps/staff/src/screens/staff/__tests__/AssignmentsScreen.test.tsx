@@ -486,6 +486,27 @@ describe('SCR-S-33 AssignmentsScreen', () => {
       ).toBeNull();
     });
 
+    it.each(['supervisor', 'organizer', 'official'])(
+      'SPK-YOUTH-002: names a missing background check for a %s of the session too',
+      async (kind) => {
+        const user = userEvent.setup();
+        const app = createTestApp({ routes: coachRoutes() });
+        render(app.at(`/staff?offering=${OFFERING}`));
+        await user.selectOptions(await screen.findByLabelText('Kind'), kind);
+        const picker = screen.getByLabelText('Person');
+        await waitFor(() =>
+          expect(within(picker).getByRole('option', { name: /Casey Lee/ })).toBeInTheDocument(),
+        );
+        await user.selectOptions(picker, CANDIDATE);
+        expect(await screen.findByRole('status', { name: 'Background check' })).toHaveTextContent(
+          'No background check on file',
+        );
+        expect(
+          app.fake.requests.find((r) => r.route === '/assignment-safeguarding')?.query,
+        ).toMatchObject({ personId: CANDIDATE, kind, offeringId: OFFERING });
+      },
+    );
+
     it('says that the organization refuses an unchecked coach, and says nothing when the check is in order', async () => {
       const user = userEvent.setup();
       let status = 'expired';

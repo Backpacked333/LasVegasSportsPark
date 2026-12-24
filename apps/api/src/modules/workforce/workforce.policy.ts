@@ -49,7 +49,7 @@ export interface WorkforcePolicy {
    */
   candidateProfile?: { gradeKind: string | null; safeguardingKind: string | null };
   /**
-   * The background check of a coach of children (SPK-STAFF-001, SPK-YOUTH-002): the qualification
+   * The background check of whoever works at a children's session (SPK-STAFF-001, SPK-YOUTH-002): the qualification
    * kind that records it and whether its absence warns or refuses. Absent:
    * {@link DEFAULT_SAFEGUARDING}.
    */
@@ -61,7 +61,7 @@ export interface SafeguardingPolicy {
   enforcement: 'warn' | 'block';
 }
 
-/** Unconfigured, an unchecked coach is pointed out to staff and never silently accepted. */
+/** Unconfigured, an unchecked person is pointed out to staff and never silently accepted. */
 export const DEFAULT_SAFEGUARDING: SafeguardingPolicy = {
   kind: 'background_check',
   enforcement: 'warn',

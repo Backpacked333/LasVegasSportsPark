@@ -20,8 +20,9 @@
  *   (AssignmentTarget).
  * - A coach can be proposed for one session or for every upcoming session of its offering
  *   (SessionRun: one assignment and one idempotency key each); `?offering=<id>` opens the form for
- *   that offering ("Assign a coach" on its setup). A coach of children without a verified
- *   background check is named as such on the form and on the row (SPK-STAFF-001, SPK-YOUTH-002).
+ *   that offering ("Assign a coach" on its setup). Anyone at a children's session without a
+ *   verified background check is named as such on the form and on the row (SPK-STAFF-001,
+ *   SPK-YOUTH-002).
  * - Times are in the facility's zone (SPK-SCHED-008): the report's scope zone, and for each
  *   assignment the zone of its facility (`GET /v1/facilities/{id}`).
  * - The client never decides who may manage assignments: ACCESS_DENIED renders as not available.
@@ -843,6 +844,9 @@ export const roleKey = (typed: string): string =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
 
+const isAssignmentKind = (v: string): v is Assignment['kind'] =>
+  KIND_OPTIONS.some((o) => o.value === v);
+
 const isTargetType = (v: string | undefined): v is TargetType =>
   v === 'fixture' || v === 'event' || v === 'session';
 
@@ -1046,9 +1050,10 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
             ]}
           />
         ) : null}
-        {kind === 'coach' && isTargetType(targetType) ? (
+        {isAssignmentKind(kind) && isTargetType(targetType) ? (
           <SafeguardingNote
             personId={personId}
+            kind={kind}
             targetType={targetType}
             // For a run, the last session: a check that runs out before it is worth knowing now.
             targetId={running ? (upcoming.items?.at(-1)?.id ?? '') : targetId}
