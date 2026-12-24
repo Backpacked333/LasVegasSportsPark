@@ -728,6 +728,26 @@ describe('quote lines for tiers, add-ons and uniforms (SPK-PAY-014, SPK-REG-012;
       amountMinor: 10_000,
       explanation: 'The cancellation policy grants a refund of 50% of the price.',
     });
+    // SPK-COND-001: where staff decide each time, the family reads the rule it agreed to.
+    const text = 'We refund the sessions that have not been held yet.';
+    const decided = await createPolicyVersionFixture(t, {
+      kind: 'cancellation',
+      content: { text },
+    });
+    expect(
+      await port.cancellationConsequence(t.organizationId, {
+        enrollmentId: enrollmentOf(plain.body),
+        participantPersonId: plain.kid,
+        offeringId: plainTarget.offeringId,
+        cancellationPolicyVersionId: decided,
+        price: { amountMinor: 20_000, currency: 'USD' },
+        at,
+      }),
+    ).toMatchObject({
+      kind: 'review_required',
+      amountMinor: null,
+      explanation: `The park decides the amount under its cancellation rule: “${text}”`,
+    });
 
     // A free place whose uniform was charged: nothing to work out by share; finance reviews it.
     const free = await camp({ basePriceMinor: 0 });
