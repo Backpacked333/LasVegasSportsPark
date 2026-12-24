@@ -1,32 +1,19 @@
-// Staff dashboard entry: browser services, providers, router.
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
-import { AppRoutes } from './App';
-import { AppProviders } from './providers/AppProviders';
-import { consoleCrashReporter, installGlobalCrashHandlers } from './providers/crash-report';
-import { createBrowserServices } from './providers/services';
-import { RouteErrorBoundary } from './ui/ErrorBoundary';
-// Archivo with its width axis: condensed headings and scoreboard numbers (redesign type system).
-import '@fontsource-variable/archivo/wdth.css';
-import './ui/styles.css';
+/**
+ * The site's entry. Almost every address is the staff site; `/sign-in/provider` is the facility's
+ * own sign-in page for the customer app, which people open on a phone: it loads on its own, without
+ * the staff site's code (`account/AccountPage.tsx`).
+ */
+import { ACCOUNT_PAGE_PATH } from './session/paths';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');
 
-const services = createBrowserServices();
-const reporter = services.crashReporter ?? consoleCrashReporter;
-// Failures no screen caught (SPK-UX-006, §5.11): reported, never silently lost.
-installGlobalCrashHandlers(window, reporter, services.now);
-
-createRoot(root).render(
-  <StrictMode>
-    <AppProviders services={services}>
-      <BrowserRouter>
-        <RouteErrorBoundary reporter={reporter} now={services.now}>
-          <AppRoutes />
-        </RouteErrorBoundary>
-      </BrowserRouter>
-    </AppProviders>
-  </StrictMode>,
-);
+const page =
+  window.location.pathname.replace(/\/+$/, '') === ACCOUNT_PAGE_PATH
+    ? import('./account/main').then((loaded) => loaded.startAccountPage(root))
+    : import('./staff-site').then((loaded) => loaded.startStaffSite(root));
+page.catch((error: unknown) => {
+  // The rest of the page did not arrive: say so rather than show nothing.
+  root.textContent = 'This page could not be loaded. Check your connection, then load it again.';
+  throw error;
+});

@@ -4,9 +4,11 @@
  */
 import type { FetchLike, KeyGenerator, SessionStore } from '@sportspark/api-client';
 import { RefreshingSessionStore, defaultKeyGenerator } from '@sportspark/api-client';
+import { createGotrueAccountService } from '../account/gotrue-account-service';
 import { readConfig, type StaffConfig } from '../config/config';
 import { browserConnectivity, type ConnectivitySource } from '../connectivity/sources';
 import { BrowserSessionStore } from '../session/browser-session-store';
+import { createDirectSignIn, type DirectSignIn } from '../session/direct-sign-in';
 import {
   browserOidcPlatform,
   createManagedSignIn,
@@ -28,6 +30,8 @@ export interface StaffServices {
   preferences?: PreferenceStore;
   /** Managed sign-in at the identity provider; absent when the build names no provider (DEC-018). */
   managedSignIn?: ManagedSignIn | null;
+  /** Sign-in on this site's own page instead (`VITE_SIGN_IN_PAGE=own`); never both. */
+  directSignIn?: DirectSignIn | null;
 }
 
 /** How far the device clock may be from the API's before the dashboard follows the API's. */
@@ -65,11 +69,23 @@ export function createBrowserServices(): StaffServices {
       })
     : null;
   const stored = new BrowserSessionStore();
+  const directSignIn = config.ownSignIn
+    ? createDirectSignIn(
+        createGotrueAccountService({
+          url: config.ownSignIn.issuer,
+          key: config.ownSignIn.publicKey,
+          now: clock.now,
+        }),
+        stored,
+        clock.now,
+      )
+    : null;
+  const renewer = directSignIn ?? managedSignIn;
   return {
     config,
     // §4.13: with managed sign-in the bearer token is renewed shortly before it expires.
-    sessionStore: managedSignIn
-      ? new RefreshingSessionStore(stored, (token) => managedSignIn.renew(token), clock.now)
+    sessionStore: renewer
+      ? new RefreshingSessionStore(stored, (token) => renewer.renew(token), clock.now)
       : stored,
     connectivity: browserConnectivity,
     fetch: async (input, init) => {
@@ -83,5 +99,6 @@ export function createBrowserServices(): StaffServices {
     crashReporter: import.meta.env.PROD ? apiCrashReporter(config) : consoleCrashReporter,
     preferences: browserPreferences(),
     managedSignIn,
+    directSignIn,
   };
 }
