@@ -1273,6 +1273,7 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
   beforeEach(() => window.localStorage.clear());
 
   const NOTE = '0192f1a0-0000-7000-8000-0000000000n1';
+  const MERGED_RECORD = '0192f1a0-0000-7000-8000-0000000000d1';
   /** A session starting within the hour with Alex and Blake enrolled and nobody here yet. */
   const ALEX_AWAY = {
     personId: CHILD_1,
@@ -1283,7 +1284,13 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
     recordedAt: '2026-10-24T12:00:00.000Z',
   };
   function expectedRoutes(
-    options: { enabled?: boolean; alreadyAway?: boolean; blakeAbsent?: boolean } = {},
+    options: {
+      enabled?: boolean;
+      alreadyAway?: boolean;
+      blakeAbsent?: boolean;
+      /** Alex was registered under a duplicate merged since; the coach recorded Alex present. */
+      alexMergedAndHere?: boolean;
+    } = {},
   ) {
     let away: Array<Record<string, unknown>> = options.alreadyAway ? [ALEX_AWAY] : [];
     return routes({
@@ -1325,16 +1332,23 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
             // The coach recorded Blake absent (tour issue 8).
             people: options.blakeAbsent
               ? [{ personId: CHILD_2, effectiveState: 'absent', history: [] }]
-              : [],
+              : options.alexMergedAndHere
+                ? [{ personId: CHILD_1, effectiveState: 'present', history: [] }]
+                : [],
             notComing: away,
-            expected: null,
+            expected: options.alexMergedAndHere
+              ? [{ personId: CHILD_1 }, { personId: CHILD_2 }]
+              : null,
           }),
           { status: 200 },
         ),
       'GET /enrollments': {
         status: 200,
         body: {
-          items: [{ participantPersonId: CHILD_1 }, { participantPersonId: CHILD_2 }],
+          items: [
+            { participantPersonId: options.alexMergedAndHere ? MERGED_RECORD : CHILD_1 },
+            { participantPersonId: CHILD_2 },
+          ],
           nextCursor: null,
         },
       },
@@ -1442,6 +1456,20 @@ describe('S 2a still expected: "not coming" as told to the desk (PA-19, SPK-ENTR
     expect(await within(list).findByText('Alex Rivera')).toBeInTheDocument();
     expect(within(list).queryByText('Blake Rivera')).toBeNull();
     expect(screen.queryByRole('button', { name: 'More for Blake Rivera' })).toBeNull();
+  });
+
+  it('SPK-IAM-007: a child registered under a duplicate merged since is counted once and is not still expected once here', async () => {
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: expectedRoutes({ alexMergedAndHere: true }),
+    });
+    render(app.at('/arrival'));
+    const list = await screen.findByRole('list', { name: 'Still expected' });
+    expect(await within(list).findByText('Blake Rivera')).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect((await screen.findAllByText('present of expected'))[0]!.parentElement).toHaveTextContent(
+      '1/2 present of expected',
+    );
   });
 
   it('with the switch off "Mark not coming" is not offered', async () => {

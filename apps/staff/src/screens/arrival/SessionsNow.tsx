@@ -203,8 +203,11 @@ export function SessionsNow({
 
 /**
  * A session's observed fill (also the arrival desk's "Sessions now", staff S 2a): people recorded
- * present or late of the expected participants (confirmed enrollments and session bookings, plus
- * anyone with an observation), from the same reads (and cache entries) as the attendance screen.
+ * present or late of the expected participants, plus anyone with an observation, from the same read
+ * (and cache entry) as the attendance screen. Who is expected comes from that read, as everywhere
+ * else: it leaves out who is registered for other days, and it names somebody whose duplicate record
+ * was merged once, as the record that is checked in (SPK-IAM-007). The lists of registrations and
+ * bookings keep the old id, so they are read only when an answer comes without `expected`.
  * `expected` holds their person ids; `waiting` those not yet recorded present, late or absent and
  * not noted "not coming" by the desk (`notComing`, PA-19, SPK-ENTRY-009: an expectation the attendance
  * read carries; someone who turns up anyway counts as here).
@@ -215,18 +218,25 @@ export function useSessionFill(session: FacilitySession) {
     path: '/attendance',
     request: { query: attendanceQuery(activity) },
   });
+  const named = attendance.data?.expected ?? null;
+  const unnamed = attendance.data !== undefined && named === null;
   const enrollments = useApiQuery({
     path: '/enrollments',
     request: { query: { offeringId: session.offeringId, status: 'confirmed', limit: 200 } },
+    enabled: unnamed,
   });
   const bookings = useApiQuery({
     path: '/session-bookings',
     request: { query: { sessionId: session.sessionId, status: 'confirmed' } },
+    enabled: unnamed,
   });
   const expected = new Set<string>();
   for (const p of attendance.data?.people ?? []) expected.add(p.personId);
-  for (const e of enrollments.data?.items ?? []) expected.add(e.participantPersonId);
-  for (const b of bookings.data ?? []) if (b) expected.add(b.participantPersonId);
+  for (const p of named ?? []) expected.add(p.personId);
+  if (unnamed) {
+    for (const e of enrollments.data?.items ?? []) expected.add(e.participantPersonId);
+    for (const b of bookings.data ?? []) if (b) expected.add(b.participantPersonId);
+  }
   const here = new Set(
     (attendance.data?.people ?? [])
       .filter((p) => p.effectiveState === 'present' || p.effectiveState === 'late')
@@ -251,7 +261,7 @@ export function useSessionFill(session: FacilitySession) {
     waiting,
     notComing,
     pct,
-    more: Boolean(enrollments.data?.nextCursor),
+    more: unnamed && Boolean(enrollments.data?.nextCursor),
     known: attendance.data !== undefined,
     error: attendance.error,
   };
