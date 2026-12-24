@@ -150,11 +150,6 @@ function FixtureReadinessBadge({ fixtureId }: { fixtureId: string }) {
 }
 
 /**
- * One row's readiness from the season summary: unknown until the API answers, unknown when it
- * cannot, and never "Ready" with unknown evidence, offline, after a failed refresh or past the
- * stale threshold (SPK-READY-002).
- */
-/**
  * SPK-READY-001: why a game has nothing left to get ready for, or null while it is still to be
  * played. A missing referee of a played game is history, never a task.
  */
@@ -166,6 +161,11 @@ export function nothingToPrepare(status: Schema<'FixtureStatus'>): string | null
   return null;
 }
 
+/**
+ * One row's readiness from the season summary: unknown until the API answers, unknown when it
+ * cannot, and never "Ready" with unknown evidence, offline, after a failed refresh or past the
+ * stale threshold (SPK-READY-002).
+ */
 export function SummaryReadinessBadge({
   fixtureId,
   scheduled,
