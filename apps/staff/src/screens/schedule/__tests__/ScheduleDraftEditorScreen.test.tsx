@@ -23,7 +23,7 @@ import {
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const GAME = event({ id: 'e-game', title: 'U12 Red v Blue' });
 const MOVE = {
@@ -152,7 +152,7 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     expect(
       screen.getByText('Not published. Customers see nothing from this draft.'),
     ).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-050');
+    expectNothingUndecided();
   });
 
   it('autosaves a new event entered in facility local time, with expectedRevision and an idempotency key', async () => {
@@ -348,10 +348,9 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     expect(await screen.findByText(/All changes saved/)).toBeInTheDocument();
     expect(within(change).getByText('Rebase required')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', {
-        name: 'Review and publish (after the flagged changes are rebased)',
-      }),
-    ).toBeDisabled();
+      screen.getByText('Rebase the flagged changes to review and publish this draft.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Review and publish' })).toBeNull();
   });
 
   it('SPK-SCHED-005: "Rebase" saves without the event, then with it again, so the current revision is captured', async () => {
@@ -419,10 +418,9 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     );
     expect(within(screen.getByTestId('draft-change-1')).getByText('Rebase required')).toBeVisible();
     expect(
-      screen.getByRole('button', {
-        name: 'Review and publish (after the flagged changes are rebased)',
-      }),
-    ).toBeDisabled();
+      screen.getByText('Rebase the flagged changes to review and publish this draft.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Review and publish' })).toBeNull();
   });
 
   it('SPK-SCHED-005: a rebase interrupted after its first save resumes the second on retry; nothing reads as saved meanwhile', async () => {

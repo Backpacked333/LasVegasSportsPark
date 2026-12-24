@@ -39,12 +39,11 @@ import {
   CommandError,
   CommandSuccess,
   InsightQueryBoundary,
-  PendingNote,
   detailCodeOf,
 } from '../../features/insight-admin/feedback';
 import { RadioGroup, TextField } from '../../features/insight-admin/fields';
 import { formatInstant } from '../../features/insight-admin/format';
-import { DECISIONS, ENFORCEMENT_LABELS } from '../../features/insight-admin/labels';
+import { ENFORCEMENT_LABELS } from '../../features/insight-admin/labels';
 import { AdminNav } from '../../features/insight-admin/nav';
 import { personText, useDisplayNames, type DisplayNames } from '../../features/insight-admin/names';
 import { useApp } from '../../providers/AppProviders';
@@ -72,9 +71,7 @@ function decisionOf(ref: string, label: string): string {
 }
 
 function ownerOf(capability: string): string {
-  return isCapabilityId(capability)
-    ? CAPABILITY_PRESENTATION[capability].owner
-    : DECISIONS.capabilities.owner;
+  return isCapabilityId(capability) ? CAPABILITY_PRESENTATION[capability].owner : 'Product owner';
 }
 
 function sentence(text: string): string {
@@ -378,11 +375,10 @@ export function CapabilitiesScreen() {
         titleId="capabilities-title"
       />
       <AdminNav />
-      <PendingNote decisions={DECISIONS.capabilities.ids} owner={DECISIONS.capabilities.owner}>
-        Which conditional capabilities the complex uses, and when each is turned on, is not decided.
-        Every switch starts off; a system administrator turns one on only by naming the decision
-        that settled it.
-      </PendingNote>
+      <p className="caption">
+        Turn on only what the park uses. Every switch starts off; a system administrator turns one
+        on and names the decision behind it, which the history keeps.
+      </p>
       <InsightQueryBoundary
         query={capabilities}
         label="the capability switches"

@@ -803,20 +803,6 @@
 .slot-foot {
   margin: auto 0 0;
 }
-.schedule-calendar .proposed-tag,
-.new-booking .proposed-tag,
-.slot-panel .proposed-tag {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 11.5px;
-  font-weight: 600;
-}
 
 /* ---------- New booking (S 5a) ---------- */
 .nb-head {
@@ -828,16 +814,6 @@
   margin: 0;
   font-size: 24px;
   letter-spacing: -0.02em;
-}
-.nb-head .proposed-tag {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 11.5px;
-  font-weight: 600;
 }
 .nb-hold {
   display: flex;

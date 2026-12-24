@@ -24,7 +24,6 @@ import {
   PUBLICATION_STATE,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
@@ -168,8 +167,8 @@ export function ProgramForm({
       </div>
       <TextArea label="Description" value={description} onChange={setDescription} />
       <p className="caption">
-        Age bands are entered per program; the approved youth bands and staffing are pending a
-        decision (owner: {PENDING.youthStaffing.owner}).
+        Enter the age band you run this program with. Group sizes and staffing are set on each
+        offering.
       </p>
       <div className="rf-actions">
         <Button type="submit" busy={busy} disabled={disabled}>
@@ -490,8 +489,7 @@ function ReadinessRail({
           <p className="caption">
             Enrolled by age:{' '}
             {totals.ages.map((a) => `${ageLabel(a.ageYears)}: ${a.count}`).join(' · ')}. Ages are
-            counted in whole years on each offering&rsquo;s reference date; age bands are pending a
-            decision.
+            counted in whole years on each offering&rsquo;s reference date.
           </p>
         ) : null}
         {enrollmentUnavailable && !enrollment ? (

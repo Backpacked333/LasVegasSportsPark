@@ -12,11 +12,11 @@
  *   place or the bench; Escape lets go. Each move is announced.
  * - "Auto-fill fairly" keeps the goalkeeper and gives the other places to the Going players with
  *   the fewest minutes.
- * - Save (`POST /v1/fixtures/{id}/lineup`, with the revision) with Undo for 5 s; Share
- *   (`POST /v1/fixtures/{id}/lineup/share`) saves first when needed. Sharing is recorded and
- *   announced as `competition.lineup_shared`; the families' notice goes out once messaging
- *   delivers it (Pending decision 8, a messaging API), which the screen says.
- * - Offline the lineup can still be arranged; Save and Share are disabled with the reason.
+ * - Save (`POST /v1/fixtures/{id}/lineup`, with the revision) with Undo for 5 s; "Mark as shared"
+ *   (`POST /v1/fixtures/{id}/lineup/share`) saves first when needed. It records the share; nothing
+ *   delivers `competition.lineup_shared` to families, so the screen tells the coach to write to
+ *   the team.
+ * - Offline the lineup can still be arranged; saving and marking are disabled with the reason.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,7 +32,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl';
 import { Skeleton, SkeletonGroup } from '../../ui/Skeleton';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { useToast } from '../../ui/Toast';
-import { clockOf, CrewHero, dayLabelOf, ProposedTag } from './crew-ui';
+import { clockOf, CrewHero, dayLabelOf } from './crew-ui';
 import {
   autoFillFairly,
   belowAverage,
@@ -282,11 +282,11 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
       });
       toast.show({
         tone: 'success',
-        message: 'Lineup shared. The families’ notice goes out once messaging is set up.',
+        message: 'Lineup marked as shared. Send the team a message with who starts.',
       });
       void queryClient.invalidateQueries({ queryKey: ['api', '/me/fixtures'] });
     } catch {
-      toast.show({ tone: 'error', message: 'The lineup was not shared. Try again.' });
+      toast.show({ tone: 'error', message: 'The lineup was not marked as shared. Try again.' });
     }
   };
 
@@ -456,13 +456,13 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
           data-tone={saved.changedSinceShared || dirty ? 'warning' : 'success'}
         >
           {saved.changedSinceShared || dirty
-            ? 'Changed since you shared it. Share again so families see the new lineup.'
-            : `Shared ${clockOf(saved.sharedAt, sheet.timezone)}.`}
+            ? 'Changed since you marked it as shared. Tell the team about the new lineup.'
+            : `Marked as shared ${clockOf(saved.sharedAt, sheet.timezone)}.`}
         </p>
       ) : null}
       <p className="crew-note">
-        <ProposedTag label="Pending decision" /> Sharing is recorded now; the notice reaches
-        families once a messaging service is chosen.
+        Families do not see the lineup in the app. Send the team a message with who starts, then
+        mark it as shared.
       </p>
 
       <div className="crew-actions">
@@ -495,7 +495,7 @@ function Editor({ sheet }: { sheet: TeamSheet }) {
             disabled={!online || busy || filled === 0}
             aria-describedby={online ? undefined : offlineId}
           >
-            Share
+            Mark as shared
           </Button>
         ) : null}
       </div>

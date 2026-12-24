@@ -77,8 +77,8 @@ export function EvidenceEditor({
     <fieldset>
       <legend>Supporting evidence (references)</legend>
       <p className="caption">
-        Add a link, a storage reference or a note. Uploading files is not available yet: a storage
-        provider has not been selected.
+        Add a link, a reference or a note. Files cannot be uploaded here: keep the photo and write
+        where it is.
       </p>
       {value.map((d, i) => (
         <span className="field-row" key={i}>

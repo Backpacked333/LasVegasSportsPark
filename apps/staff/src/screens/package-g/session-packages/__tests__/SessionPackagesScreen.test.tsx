@@ -32,7 +32,7 @@ import {
   session,
   sessionBooking,
 } from '../../participation/__tests__/fixtures';
-import { expectDecisions } from '../../../../testing/decisions';
+import { expectDecisions, expectNothingUndecided } from '../../../../testing/decisions';
 import { findErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
@@ -67,7 +67,9 @@ describe('SCR-S-54 Session packages', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Session packages' }));
+    await user.click(
+      await within(nav).findByRole('link', { name: 'Session packages · turned off' }),
+    );
     const pageEl = await screen.findByTestId('package-g-session-packages');
     expect(pageEl).toHaveAccessibleName('Session packages');
     const off = await within(pageEl).findByTestId('state-turned-off');
@@ -95,7 +97,7 @@ describe('SCR-S-54 Session packages', () => {
     expect(within(item).getByText('Mon, Mar 1, 12:00 AM PST')).toBeInTheDocument();
     expect(await within(item).findByText('Friday pickup')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load more session packages' })).toBeInTheDocument();
-    expectDecisions(screen.getByTestId('state-pending-decision'), 'POL-039', 'POL-007');
+    expectNothingUndecided();
 
     await user.selectOptions(screen.getByLabelText('State'), 'expired');
     await waitFor(() =>
@@ -142,7 +144,7 @@ describe('SCR-S-54 Session packages', () => {
     const redemptions = within(item).getByRole('list', { name: 'Redemptions' });
     expect(
       await within(redemptions).findByText(
-        /booking canceled; credit kept: no approved policy returns it \(waiting on a policy decision\)/,
+        /booking canceled; credit kept; to give it back, reverse the redemption/,
       ),
     ).toBeInTheDocument();
     await user.click(

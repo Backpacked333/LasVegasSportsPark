@@ -9,6 +9,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   ENTRY_ID,
   OFFERING_ID,
@@ -92,7 +93,10 @@ describe('SCR-S-26 WaitlistScreen', () => {
     // Only a waiting entry can be offered the place; the offered one cannot be offered again.
     expect(within(second!).getByRole('button', { name: 'Offer the place…' })).toBeInTheDocument();
     expect(within(first!).queryByRole('button', { name: 'Offer the place…' })).toBeNull();
-    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expect(
+      screen.getByText(/Families are offered a free place in the order shown/),
+    ).toBeInTheDocument();
+    expectNothingUndecided();
     expect(app.fake.requests.find((r) => r.route === '/waitlist-entries')?.query).toEqual({
       offeringId: OFFERING_ID,
     });
@@ -171,7 +175,7 @@ describe('SCR-S-26 WaitlistScreen', () => {
     render(app.at(`/registrations/waitlists/${OFFERING_ID}`));
     await user.click(await screen.findByRole('button', { name: 'Offer the place…' }));
     const form = screen.getByRole('form', { name: 'Offer the place' });
-    expect(within(form).getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided(form);
     await user.click(within(form).getByRole('button', { name: 'Offer the place' }));
     expect(within(form).getByText(/A reason is required/)).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/waitlist-entries/{id}/offer')).toBe(false);

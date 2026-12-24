@@ -53,7 +53,7 @@ describe('SCR-S-47 ProviderEventsScreen', () => {
     expect(within(dead).getByText('signature not verified')).toBeInTheDocument();
     expect(within(dead).getByText('Last error: Handler timed out')).toBeInTheDocument();
     expect(within(dead).getByText(/Its retries are exhausted/)).toBeInTheDocument();
-    expect(screen.getByText(/Their payloads are never shown here/)).toBeInTheDocument();
+    expect(screen.getByText(/Their contents are never shown here/)).toBeInTheDocument();
   });
 
   it('filters by provider, status and event type on request and loads more with the cursor', async () => {

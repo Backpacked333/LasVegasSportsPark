@@ -34,7 +34,6 @@ import {
   type PublicationCommand,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -122,7 +121,6 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                   variant="turned-off"
                   subject={presentation?.label ?? 'This kind of offering'}
                   decisions={presentation?.decisions ?? ['DEC-016']}
-                  owner={presentation?.owner}
                   stillAvailable={turnedOff.map((p) => p.message).join(' ')}
                 />
               ) : null}
@@ -154,12 +152,6 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
           );
         }}
       </QueryBoundary>
-      <StateView
-        variant="pending-decision"
-        subject="Operator approval of the prices, taxes and fees entered here"
-        decisions={PENDING.pricesAndTaxes.ids}
-        owner={PENDING.pricesAndTaxes.owner}
-      />
     </section>
   );
 }

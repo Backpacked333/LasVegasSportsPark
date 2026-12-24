@@ -33,7 +33,6 @@ import {
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { OfferingPicker } from '../../features/registration-finance/OfferingPicker';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { REGISTRATION_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -128,8 +127,7 @@ function OfferPlace({
     >
       <p className="caption">
         The system offers a free place to the next waiting entry in priority order and holds it
-        until the offer expires. The expiry comes from the waitlist policy, pending a decision
-        (owner: {PENDING.waitlistOfferExpiry.owner}).
+        until the offer expires.
       </p>
       <TextArea
         label="Reason for offering the place"
@@ -461,8 +459,8 @@ function OfferingWaitlist({ offeringId }: { offeringId: string }) {
           <section className="card">
             <h4>Waitlist policy</h4>
             <p className="caption">
-              Priority basis and offer expiry come from the waitlist policy, pending a decision
-              (owner: {PENDING.waitlistPolicy.owner}). A late payment never displaces a valid offer.
+              Families are offered a free place in the order shown. A late payment never takes a
+              place that is on offer to someone else.
             </p>
           </section>
         </aside>

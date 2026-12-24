@@ -398,15 +398,9 @@ function ReportIssueForm({ facility }: { facility: FacilityContext }) {
       </fieldset>
       <LocalDateTimeField label="Due (optional)" value={due} onChange={setDue} timeZone={tz} />
       <p className="caption">
-        Leave the due date empty to use the proposed default for the severity; the confirmation
-        shows the due time the service chose.
+        Leave the due date empty and the system sets one from the severity. You see it once the task
+        is saved.
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="Default due times per severity"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
       <label>
         <input
           type="checkbox"
@@ -1157,18 +1151,11 @@ function PreventiveForm({ facility }: { facility: FacilityContext }) {
         onChange={(e) => setRestrictionKind(e.target.value === 'limited' ? 'limited' : 'closed')}
       >
         <option value="closed">closed</option>
-        <option value="limited">limited (currently closes the area like closed)</option>
+        <option value="limited">limited (closes the area like closed)</option>
       </select>
       <p className="caption">
-        How far ahead occurrences are generated uses the proposed default lead time; each schedule
-        shows the lead time the service recorded.
+        The next tasks are made ahead of time; each schedule shows how far ahead.
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="Preventive maintenance lead time"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
       {attempted && problems.length > 0 ? (
         <ul className="field-issues" aria-label="Problems to correct">
           {problems.map((p) => (

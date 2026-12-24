@@ -30,7 +30,7 @@ import {
   workspaceItem,
 } from '../../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
-import { expectDecisions } from '../../../../testing/decisions';
+import { expectNothingUndecided } from '../../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const TEMPLATE = '0192f1a0-0000-7000-8000-0000000008a1';
@@ -818,7 +818,7 @@ describe('SCR-W-07 progression recommendations (SPK-YOUTH-006)', () => {
     });
     render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
-    expectDecisions(document.body, 'DEC-055');
+    expectNothingUndecided();
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(
       within(form).getByRole('button', { name: 'Save the recommendation as a draft' }),
@@ -1039,8 +1039,8 @@ describe('SCR-W-07 templates for program managers (DEC-054)', () => {
       ),
     });
     render(app.at('/workspace/assessments/records'));
-    expectDecisions(await screen.findByTestId('state-pending-decision'), 'DEC-054');
-    await user.click(screen.getByRole('button', { name: 'Draft a template' }));
+    await user.click(await screen.findByRole('button', { name: 'Draft a template' }));
+    expectNothingUndecided();
     const form = screen.getByRole('form', { name: 'Draft an assessment template' });
     const program = within(form).getByLabelText('Program');
     await waitFor(() =>

@@ -816,8 +816,7 @@ function FacilityFacts({ facility }: { facility: FacilityContext }) {
         <StateView variant="loading" label="the facility" />
       )}
       <p className="caption">
-        Facility details cannot be changed here: the system has no facility settings command yet
-        (proposed), and the actual facilities and hours wait on an operations decision.
+        To change the facility&apos;s name, address or time zone, ask whoever runs the system.
       </p>
     </section>
   );
@@ -836,13 +835,6 @@ function Inventory({ facility }: { facility: FacilityContext }) {
   const unitNames = new Map((units.data ?? []).map((u) => [u.id, u.name]));
   return (
     <div className="inventory">
-      <StateView
-        variant="pending-decision"
-        subject="Confirmation of the actual facilities, spaces, subdivisions and hours"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
-      <p className="caption">What is shown here is what has been entered, not an assumed layout.</p>
       <div className="split">
         <div className="split-main">
           <div className="card">

@@ -4,8 +4,8 @@
  * permissions and answers how many people it reaches and how each channel would reach them
  * (opted out, off by the policy default, no provider). No name, id or contact detail comes back:
  * names appear only in the recipient preview of a composed message. The channel defaults are an
- * engineering placeholder until the operator approves channel use (DEC-012, DEC-062), and the rail
- * says so. The count is re-read shortly after the definition stops changing; nothing is counted
+ * engineering placeholder until the operator approves channel use (DEC-012, DEC-062); each channel's
+ * own line says whom it does not reach and why. The count is re-read shortly after the definition stops changing; nothing is counted
  * until the audience names someone and the message's category is known.
  *
  * Nobody counts as reached who has no way to receive it (SPK-COMMS-004): a person without an
@@ -119,8 +119,7 @@ export function AudienceCount({ request }: { request: Body | null }) {
         </p>
       ) : null}
       <p className="caption" data-decisions={count.pendingDecisions.join(' ')}>
-        Channel defaults are pending the operator&apos;s approval. Names appear in the preview,
-        never before.
+        Names appear in the preview, never before.
       </p>
     </div>
   );

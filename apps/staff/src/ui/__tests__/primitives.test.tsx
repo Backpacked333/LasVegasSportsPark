@@ -84,21 +84,20 @@ describe('StateView (SPK-UX-008)', () => {
     expect(text).not.toMatch(/permission|denied|exists/i);
   });
 
-  it('pending-decision names the decision and owner', () => {
+  it('SPK-UX-010: not-set-up says what is missing and what staff do today; the record stays on the element', () => {
     render(
       <StateView
-        variant="pending-decision"
-        subject="Staff sign-in"
-        decisions={['DEC-018']}
-        owner="Technical lead/account owners"
+        variant="not-set-up"
+        title="Card payments are not connected"
+        today="Take cash or a check."
+        decisions={['DEC-019']}
       />,
     );
-    expect(
-      screen.getByText(
-        'Staff sign-in is not available yet: it waits on a decision that has not been made (owner: Technical lead/account owners).',
-      ),
-    ).toBeInTheDocument();
-    expectDecisions(screen.getByTestId('state-pending-decision'), 'DEC-018');
+    const state = screen.getByTestId('state-not-set-up');
+    expect(within(state).getByText('Card payments are not connected')).toBeInTheDocument();
+    expect(within(state).getByText('Take cash or a check.')).toBeInTheDocument();
+    expect(state.textContent).not.toMatch(/decision|DEC-/u);
+    expectDecisions(state, 'DEC-019');
   });
 });
 

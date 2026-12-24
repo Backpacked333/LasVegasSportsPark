@@ -402,10 +402,10 @@ export function TenderForm({ sale, onReload }: { sale: Sale; onReload: () => voi
       />
       {!cardAvailable ? (
         <StateView
-          variant="pending-decision"
-          subject="Card tenders at the register"
+          variant="not-set-up"
+          title="Cards cannot be taken at this register"
+          today="Take cash, or record a check as External with its number."
           decisions={['DEC-019']}
-          owner="Technical lead/account owners"
         />
       ) : null}
       <MoneyField

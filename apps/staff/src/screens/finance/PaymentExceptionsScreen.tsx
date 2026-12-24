@@ -33,13 +33,11 @@ import {
   purposeLabel,
 } from '../../features/registration-finance/labels';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
@@ -460,12 +458,6 @@ export function PaymentExceptionsScreen() {
       {view === 'exceptions' ? <ExceptionsView /> : null}
       {view === 'attempts' ? <AttemptsView /> : null}
       {view === 'events' ? <EventsView initialProvider={params.get('provider') ?? ''} /> : null}
-      <StateView
-        variant="pending-decision"
-        subject="The classification target for unresolved payment events"
-        decisions={PENDING.eventClassification.ids}
-        owner={PENDING.eventClassification.owner}
-      />
     </section>
   );
 }

@@ -167,14 +167,13 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     expect(patch?.body).toEqual({ expectedRevision: 2, status: 'active' });
   });
 
-  it('lists seasons and keeps the season copy unavailable with the reason', async () => {
+  it('SPK-UX-009: lists seasons, and offers no copy of a season, which the system cannot make', async () => {
     const app = createTestApp({ routes });
     render(app.at(`/leagues/competitions/${ID.competition}`));
     const seasons = await screen.findByRole('list', { name: 'Seasons' });
     expect(within(seasons).getByRole('link', { name: 'Autumn 2026' })).toBeInTheDocument();
     expect(within(seasons).getByText('Season draft')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy a season as a draft' })).toBeDisabled();
-    expect(screen.getByText(/the system has no copy command/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copy a season/ })).toBeNull();
   });
 
   it('creates a season against the latest rule-set version of the competition’s format; its registration window names the time zone (SPK-SCHED-008)', async () => {

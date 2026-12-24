@@ -510,7 +510,7 @@ describe('SCR-S-45 ExportsScreen', () => {
     expect(within(section).getByText(/Exporting needs its own permission/)).toBeInTheDocument();
   });
 
-  it('REP-03: an unconfigured export lifetime is shown as waiting on DEC-060, not as a failure', async () => {
+  it('REP-03: an unconfigured export lifetime says exports are not set up and what to do, not that something failed', async () => {
     const user = userEvent.setup();
     render(
       app({
@@ -529,9 +529,9 @@ describe('SCR-S-45 ExportsScreen', () => {
       }).at('/reports/exports'),
     );
     await createExport(user);
-    const note = await screen.findByTestId('pending-note');
-    expect(note).toHaveTextContent('how long an export stays downloadable is not configured');
-    expect(note.querySelector('[data-setting="REPORTING_EXPORT_LIFETIME_MINUTES"]')).not.toBeNull();
+    const note = await screen.findByTestId('state-not-set-up');
+    expect(note).toHaveTextContent('Exports are not set up');
+    expect(note).toHaveTextContent('Read the figures on the report itself');
     expect(note).not.toHaveTextContent(/REPORTING_|DEC-/);
     expectDecisions(note, 'DEC-060');
     expect(screen.queryByText('Something went wrong')).toBeNull();

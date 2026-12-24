@@ -20,8 +20,7 @@
  *   order is found (`GET /v1/cash-tenders?orderId=`) and the money goes back the way it came:
  *   cash, a check from the complex, or the card on the terminal, recorded with its number
  *   (`POST /v1/cash-tenders/{id}/refunds`), which also settles the cancellation's follow-up.
- * - Family credit: cancels the place and issues a credit for the amount (`POST /v1/credits`). The
- *   "+10%" bonus has no policy behind it: shown as proposed and not added.
+ * - Family credit: cancels the place and issues a credit for the amount (`POST /v1/credits`).
  * - Change amount requires a note (the reason sent with the refund). Decline requires a note too.
  * - Who may: refunds and credits are finance commands (`finance.refund`, `finance.issue_credit`);
  *   a role without them sees the request with "Ask a manager". Amounts over $200 need a manager
@@ -48,8 +47,6 @@ type CaseDetail = Schema<'CaseDetail'>;
 
 /** Proposed: refunds above this many minor units need a manager (not an approved policy). */
 export const MANAGER_REFUND_THRESHOLD_MINOR = 20_000;
-/** Proposed: the bonus a family credit would carry (not applied; no policy decides it). */
-export const CREDIT_BONUS_BASIS_POINTS = 1_000;
 const MANAGER_ROLES = ['general_manager', 'system_administrator'];
 
 /** Where money taken at the desk goes back to: the way it came (until DEC-009 says otherwise). */
@@ -219,7 +216,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           : giveBack === 'credit' && !mayCredit
             ? 'Credits are a finance command: ask a manager.'
             : overThreshold && !isManager
-              ? 'Over $200 needs a manager (proposed rule).'
+              ? 'Over $200 needs a manager.'
               : giveBack === 'refund' && !paymentId && !desk
                 ? looking
                   ? null
@@ -340,7 +337,6 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     .map((k) => ({ key: k, error: commands.outcome(k).error }))
     .filter((e): e is { key: (typeof e)['key']; error: ApiError } => e.error !== undefined);
   const busy = commands.anyPending;
-  const bonus = worked !== null ? Math.round((worked * CREDIT_BONUS_BASIS_POINTS) / 10_000) : 0;
 
   return (
     <div
@@ -429,10 +425,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
             onClick={() => setGiveBack('credit')}
             disabled={busy || resolved}
           >
-            Family credit · {amount !== null ? formatMoney(amount, currency) : '—'}{' '}
-            <span className="rr-proposed" title="A credit bonus has no approved policy yet.">
-              ◷ +{formatMoney(bonus, currency)} bonus proposed
-            </span>
+            Family credit · {amount !== null ? formatMoney(amount, currency) : '—'}
           </button>
         </div>
         {giveBack === 'refund' && handBack && !resolved && !done ? (

@@ -25,7 +25,7 @@ import {
   visit,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 const RELEASE_ID = '0192f1a0-0000-7000-8000-0000000000ab';
@@ -233,14 +233,15 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     expect(getErrorCode(unavailable, 'ACCESS_DENIED')).toBeInTheDocument();
   });
 
-  it('§4.15: release is unavailable offline and the outage procedure is a pending decision', async () => {
+  it('§4.15: release is unavailable offline and the screen says what to do until the connection is back', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/arrival/release'));
     await screen.findByRole('radio', { name: 'Alex Rivera' });
     act(() => app.connectivity.set(false));
     const offline = await screen.findByTestId('release-offline');
     expect(within(offline).getByText('Release needs a connection')).toBeInTheDocument();
-    expectDecisions(offline, 'DEC-005', 'DEC-034');
+    expect(offline).toHaveTextContent('keep the child with staff and call the manager on duty');
+    expectNothingUndecided(offline);
     expect(screen.queryByRole('button', { name: 'Check authority and release' })).toBeNull();
   });
 

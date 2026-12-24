@@ -389,8 +389,8 @@ function ExpectedRow({
       </button>
       {open ? (
         <ul className="desk-menu" id={menuId} aria-label={`Actions for ${name}`}>
-          <li>
-            {canMark ? (
+          {canMark ? (
+            <li>
               <button
                 type="button"
                 onClick={() => {
@@ -400,20 +400,8 @@ function ExpectedRow({
               >
                 Mark not coming
               </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                aria-describedby={`${menuId}-proposed`}
-                title="Staff can't record that someone isn't coming yet (proposed)."
-              >
-                Mark not coming{' '}
-                <span className="desk-proposed" id={`${menuId}-proposed`}>
-                  ◷ Proposed
-                </span>
-              </button>
-            )}
-          </li>
+            </li>
+          ) : null}
           <li>
             <Link to={`/people/${personId}/household`}>Call parent</Link>
           </li>

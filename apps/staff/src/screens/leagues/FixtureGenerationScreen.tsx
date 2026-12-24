@@ -25,7 +25,7 @@ import { useApp } from '../../providers/AppProviders';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { useFacilityOptions } from '../../features/competition/facilities';
-import { keys, PendingNote, useRefetch } from '../../features/competition/feedback';
+import { keys, useRefetch } from '../../features/competition/feedback';
 import {
   CheckboxField,
   NumberField,
@@ -37,7 +37,6 @@ import {
 import { formatDateOnly } from '../../features/competition/format';
 import { FAIRNESS_PREFERENCE, WEEKDAYS } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
@@ -569,7 +568,6 @@ export function SpecificationForm({
           <StatusBadge tone="info" label="Fairness preferences" /> Each one is either a hard
           constraint or a weighted preference
         </h4>
-        <PendingNote decision={PENDING.fairness} />
         {preferences.map((pref, index) => (
           <fieldset key={index}>
             <legend>Preference {index + 1}</legend>

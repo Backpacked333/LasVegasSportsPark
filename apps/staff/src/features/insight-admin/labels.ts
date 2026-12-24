@@ -356,40 +356,6 @@ export const GRANT_PERMISSION_LABELS: Record<Schema<'GrantPermission'>, string> 
 };
 
 /**
- * Operator decisions these screens depend on, with the "Required owner" wording of
- * docs/package-a/decision-register.md. Every one has answer status "unknown".
- */
-export const DECISIONS = {
-  providers: { ids: ['DEC-013'], owner: 'Technical lead/account owners' },
-  identityProvider: { ids: ['DEC-018'], owner: 'Technical lead/account owners' },
-  migrationScope: { ids: ['DEC-014'], owner: 'Migration owner/operator' },
-  reconciliationSignOff: {
-    ids: ['DEC-067'],
-    owner:
-      'Migration owner/operator (coordination); Finance; Program manager; League manager; Operations',
-  },
-  cutoverOwner: { ids: ['DEC-068'], owner: 'Migration owner/operator' },
-  allocationMethod: { ids: ['DEC-085'], owner: 'Finance' },
-  benchmarkTargets: { ids: ['DEC-045'], owner: 'Sponsor (acceptance authority)' },
-  exportRetention: {
-    ids: ['DEC-060'],
-    owner: "Operator/privacy owner (with the responsible operator's advisers)",
-  },
-  capabilities: { ids: ['DEC-016'], owner: 'Product owner' },
-  facilityInventory: { ids: ['DEC-001'], owner: 'Operations' },
-  rentalApplicability: { ids: ['DEC-076', 'DEC-077'], owner: 'Product owner' },
-} as const;
-
-/** Owners of the decisions the integration register names per gate (decision register). */
-export function decisionOwner(decision: string): string {
-  return ['DEC-013', 'DEC-018', 'DEC-019', 'DEC-020', 'DEC-021', 'DEC-022', 'DEC-023'].includes(
-    decision,
-  )
-    ? DECISIONS.providers.owner
-    : 'see the decision register';
-}
-
-/**
  * Titles of the §5.2 provider-selection gates the integration register returns
  * (`GET /v1/admin/integrations`; each gate names its own pending decision, DEC-018 to DEC-023 and
  * DEC-013 for the assistant). A gate the client does not know is shown by its id.

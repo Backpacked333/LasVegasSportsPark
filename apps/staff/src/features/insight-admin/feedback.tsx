@@ -25,7 +25,6 @@ import { Button } from '../../ui/Button';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { DECISIONS } from './labels';
 import { ErrorReference } from '../../ui/ErrorReference';
 
 interface IssueDetail {
@@ -98,7 +97,8 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
   const providerOwner =
     error.code === 'INTEGRATION_UNAVAILABLE' && !refusedBeforeRunning(error) ? (
       <p className="caption">
-        A provider this depends on is unavailable. Owner: {DECISIONS.providers.owner}.
+        An outside service this needs is not answering. Try again later. If it stays down, tell your
+        system administrator.
       </p>
     ) : null;
   const shared = sharedCommandOutcome(error, { onRetry, onReload });
@@ -162,30 +162,6 @@ export function ApiGap({ title, children }: { title: string; children: ReactNode
       <h3>{title}</h3>
       <p>{children}</p>
     </section>
-  );
-}
-
-/**
- * A value or behaviour that waits on an operator decision: says so in words with its owner and
- * invents nothing. The decision codes stay on the element (`data-decisions`), never in the text
- * (PA-11 applied to staff screens, tour issue 4-4).
- */
-export function PendingNote({
-  decisions,
-  owner,
-  children,
-}: {
-  decisions: readonly string[];
-  owner: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="ia-pending" data-testid="pending-note" data-decisions={decisions.join(' ')}>
-      <StatusBadge tone="pending" label="Waiting on a decision" />
-      <p className="caption">
-        {children} Waiting on {decisions.length > 1 ? 'decisions' : 'a decision'} (owner: {owner}).
-      </p>
-    </div>
   );
 }
 

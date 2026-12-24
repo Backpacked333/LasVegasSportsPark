@@ -119,12 +119,6 @@ export function OfflineQueueScreen({
         <p>
           Device reference: <code>{state.deviceId.slice(0, 18)}</code>
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="Device approval and encrypted roster download"
-          decisions={['DEC-032']}
-          owner="Operations; Technical lead/operator"
-        />
         <p className="caption">
           Only identifiers, states and times are kept on this device; names are not stored.
           {maxAge === null

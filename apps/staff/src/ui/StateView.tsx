@@ -6,15 +6,17 @@
  * - loading, empty, error (code, safe message, correlation reference, recovery action),
  * - offline-stale (age of what is shown, actions unavailable offline),
  * - unavailable (protected NOT_FOUND or ACCESS_DENIED: "not available", never "exists but denied"),
- * - pending-decision (says in words that a decision is pending and who owns it; nothing invented),
- * - turned-off (a conditional capability the organization has switched off, K-12: says who
- *   decides whether it is used). An `error` that is the API's
+ * - not-set-up (a control that is really missing here: what it is, and what staff do today),
+ * - turned-off (a conditional capability the organization has switched off, K-12: says who turns
+ *   it on). An `error` that is the API's
  *   ACCESS_DENIED `CAPABILITY_DISABLED` answer renders this state too, so every screen shows a
  *   turned-off capability the same way, never as "not available to you" or a failure.
  *
- * Staff screens follow the customer app's copy rule (PA-11, SPK-UX-011 **Proposed**; tour issue
- * 4-4): a pending decision is named in words, never by its code. The decision and requirement
- * codes stay on the element (`data-decisions`) for support and tests, and in the documentation.
+ * Staff screens say what to do today, never what the park has not settled (SPK-UX-011): a feature
+ * that works with what staff entered shows no notice at all, and the open questions are listed on
+ * one page for administrators (`/admin/decisions`). `src/ui/__tests__/staff-words.test.ts` keeps
+ * it so: it names the files that may use `not-set-up`. Decision codes stay on the element
+ * (`data-decisions`) for support and tests, never in the words.
  */
 import { withoutCodes } from './codes';
 import {
@@ -31,25 +33,9 @@ import { Icon } from './Icon';
 import { StatusBadge } from './StatusBadge';
 import { ErrorReference } from './ErrorReference';
 
-/**
- * "Fee rules is not available yet: it waits on a decision that has not been made (owner:
- * Finance)." The decision is said in words; its code stays on the element (tour issue 4-4).
- */
-export function pendingDecisionWords(subject: string, count: number, owner?: string): string {
-  const which = count > 1 ? 'decisions that have' : 'a decision that has';
-  return `${subject} is not available yet: it waits on ${which} not been made${
-    owner ? ` (owner: ${owner})` : ''
-  }.`;
-}
-
-/** The turned-off state in words: who decides, and how it is turned on (K-12, tour issue 4-4). */
-export function turnedOffWords(owner = 'Product owner'): string {
-  return (
-    `This is turned off for this organization. Whether it is used is decided by the ` +
-    `${owner.toLowerCase()}; a system administrator turns it on in Capability switches ` +
-    `once it is decided. Everything else works without it.`
-  );
-}
+/** The turned-off state in words: who turns it on, and that nothing else needs it (K-12). */
+export const TURNED_OFF_WORDS =
+  'This is turned off for your park. A system administrator can turn it on in Capability switches. Everything else works without it.';
 
 interface ActionProps {
   actionLabel?: string;
@@ -69,14 +55,21 @@ export type StateViewProps =
       onRetry?: () => void;
     }
   | ({ variant: 'unavailable'; title?: string; description?: string } & ActionProps)
-  | { variant: 'pending-decision'; subject: string; decisions: string[]; owner?: string }
+  | {
+      variant: 'not-set-up';
+      /** What is missing, e.g. "Card payments are not connected". */
+      title: string;
+      /** What staff do today instead, e.g. "Take cash or a check." */
+      today: string;
+      /** The records behind it, kept on the element for support. */
+      decisions?: readonly string[];
+    }
   | {
       variant: 'turned-off';
       /** What is turned off, e.g. "Rentals" (CAPABILITY_PRESENTATION labels). */
       subject: string;
       /** The decisions that may turn it on (DEC-016 and the capability's own record). */
       decisions: readonly string[];
-      owner?: string;
       /** For a screen of existing records the API keeps available while the switch is off. */
       stillAvailable?: string;
       /** The refused command, when this state answers one (code and reference for support). */
@@ -92,13 +85,12 @@ export function StateView(props: StateViewProps) {
           variant: 'turned-off',
           subject: turnedOff.label,
           decisions: turnedOff.decisions,
-          owner: turnedOff.owner,
           error: props.error,
         }
       : props;
   const decisions =
-    shown.variant === 'pending-decision' || shown.variant === 'turned-off'
-      ? shown.decisions.join(' ')
+    shown.variant === 'not-set-up' || shown.variant === 'turned-off'
+      ? shown.decisions?.join(' ')
       : undefined;
   return (
     <section
@@ -195,18 +187,18 @@ function body(props: StateViewProps): ReactNode {
           ) : null}
         </>
       );
-    case 'pending-decision':
+    case 'not-set-up':
       return (
         <>
-          <StatusBadge tone="pending" label="Waiting on a decision" />
-          <p>{pendingDecisionWords(props.subject, props.decisions.length, props.owner)}</p>
+          <StatusBadge tone="neutral" label={props.title} />
+          <p>{props.today}</p>
         </>
       );
     case 'turned-off':
       return (
         <>
           <StatusBadge tone="neutral" label={turnedOffLabel(props.subject)} />
-          <p>{turnedOffWords(props.owner)}</p>
+          <p>{TURNED_OFF_WORDS}</p>
           {props.stillAvailable ? <p>{props.stillAvailable}</p> : null}
           {props.error ? <ErrorReference error={props.error} detail="CAPABILITY_DISABLED" /> : null}
         </>

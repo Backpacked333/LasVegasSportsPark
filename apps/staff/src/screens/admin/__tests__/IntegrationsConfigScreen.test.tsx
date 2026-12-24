@@ -67,7 +67,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(screen.queryByText('Settings without a value')).toBeNull();
   });
 
-  it('§5.2, K-09: shows every provider-selection gate from the register as waiting on its decision', async () => {
+  it('§5.2, K-09: shows every provider-selection gate from the register and what happens next', async () => {
     render(app().at('/admin/integrations'));
     const gates = await screen.findByRole('list', { name: 'Provider-selection gates' });
     const items = within(gates).getAllByRole('listitem', { name: /./ });
@@ -75,13 +75,10 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(items).toHaveLength(decisions.length);
     for (const [index, decision] of decisions.entries()) {
       const item = items[index] as HTMLElement;
-      expect(within(item).getByText('Waiting on a decision')).toBeInTheDocument();
-      const caption = within(item).getByText(
-        /^Provider not chosen yet: waiting on the decision on /,
-      );
+      expect(within(item).getByText('No provider chosen')).toBeInTheDocument();
+      const caption = within(item).getByText(/^Whoever runs the system connects one once/);
       // The decision stays on the element for whoever settles it, never in the words.
       expect(caption).toHaveAttribute('data-decisions', decision);
-      expect(caption).toHaveTextContent('(owner: Technical lead/account owners).');
       expect(item).not.toHaveTextContent(/DEC-/);
       expect(
         within(item).getByText(/Evidence \(documented → tested → accepted → live\): not recorded/),
@@ -149,10 +146,9 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
       screen.getByRole('link', { name: 'Provider events received by the inbox' }),
     ).toHaveAttribute('href', '/admin/provider-events');
     const nav = screen.getByRole('navigation', { name: 'Administration pages' });
-    expect(within(nav).getByRole('link', { name: 'Integrations and settings' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(
+      await within(nav).findByRole('link', { name: 'Integrations and settings' }),
+    ).toHaveAttribute('aria-current', 'page');
   });
 
   it('tests the API connection and shows versions and database status', async () => {
@@ -223,9 +219,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(first!).getByText('valid IANA time zone')).toBeInTheDocument();
     expect(within(first!).getByText(/Local date 2026-10-24/)).toBeInTheDocument();
     expect(within(first!).getByText('checkInOpensMinutesBefore')).toBeInTheDocument();
-    expect(
-      within(first!).getByText(/address not set \(waiting on a decision\)/),
-    ).toBeInTheDocument();
+    expect(within(first!).getByText(/address not set/)).toBeInTheDocument();
     expect(within(second!).getByText('not a recognised IANA time zone')).toBeInTheDocument();
     expect(within(second!).getByText(/revision 4/)).toBeInTheDocument();
     expect(
@@ -235,8 +229,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
       screen.getByRole('region', {
         name: 'Editing organization and facility settings: not available yet',
       }),
-    ).toHaveTextContent('waiting on the provider decision');
-    // Walkthrough issue 7 (adapted): the decision in words; no code in the text.
+    ).toHaveTextContent('such as an address or a time zone, are read-only here');
   });
 
   it('shows settings the API refuses as not available to the viewer', async () => {
@@ -294,7 +287,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     );
   });
 
-  it('recovery required: INTEGRATION_UNAVAILABLE names the owner and offers a retry', async () => {
+  it('recovery required: INTEGRATION_UNAVAILABLE says what to do and offers a retry', async () => {
     render(
       app({
         'GET /policy-versions': () =>
@@ -308,7 +301,9 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
       }).at('/admin/integrations'),
     );
     expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
-    expect(screen.getByText(/Owner: Technical lead\/account owners\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/If it stays down, tell your system administrator\./),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

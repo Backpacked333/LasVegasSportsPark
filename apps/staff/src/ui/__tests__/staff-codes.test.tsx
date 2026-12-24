@@ -329,27 +329,23 @@ describe('staff copy guard (tour issue 4-4, PA-11 applied to staff screens)', ()
     expect(scanStaffSource(source, 'A.tsx')).toEqual([]);
   });
 
-  it('SPK-UX-011: the shared pending and turned-off states say the decision in words; the codes stay on the element', () => {
+  it('SPK-UX-011: the shared not-set-up and turned-off states name no code; the codes stay on the element', () => {
     const { container, unmount } = render(
       <StateView
-        variant="pending-decision"
-        subject="Refunds by cash"
+        variant="not-set-up"
+        title="Card payments are not connected"
+        today="Take cash or a check."
         decisions={['DEC-039']}
-        owner="Finance"
       />,
     );
-    expect(
-      screen.getByText(
-        'Refunds by cash is not available yet: it waits on a decision that has not been made (owner: Finance).',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Take cash or a check.')).toBeInTheDocument();
     expect(container.querySelector('[data-decisions="DEC-039"]')).not.toBeNull();
     expect(container.textContent).not.toMatch(STAFF_CODE);
     unmount();
     const off = render(
       <StateView variant="turned-off" subject="Rentals" decisions={['DEC-016', 'DEC-076']} />,
     );
-    expect(off.container.textContent).toMatch(/turned off for this organization/);
+    expect(off.container.textContent).toMatch(/turned off for your park/);
     expect(off.container.textContent).not.toMatch(STAFF_CODE);
     expect(off.container.querySelector('[data-decisions="DEC-016 DEC-076"]')).not.toBeNull();
   });

@@ -12,6 +12,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   OBLIGATION_ID,
@@ -89,7 +90,7 @@ describe('SCR-S-35 ObligationsScreen', () => {
     expect(within(individual!).getByText('open')).toBeInTheDocument();
     expect(await within(team!).findByText('Riverside Rovers')).toBeInTheDocument();
     expect(within(team!).queryByText('Excess held per the overpayment policy')).toBeNull();
-    expect(screen.getByText(/pending a decision/)).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
+    expectNothingUndecided();
   });
 
   it("tour issue 5 (SPK-SCHED-008): a due date is the facility's day, the day the family's app shows, never the UTC day", async () => {

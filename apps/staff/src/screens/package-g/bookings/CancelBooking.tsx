@@ -94,9 +94,7 @@ export function ConsequenceView({ consequence }: { consequence: Consequence }) {
       >
         {consequence.policyVersionId
           ? 'Under the approved cancellation policy.'
-          : 'No cancellation policy stated.'}{' '}
-        Refund, credit and deposit rules wait on decisions (owner: Finance); the amount is the one
-        the system worked out.
+          : 'No cancellation policy is approved, so check the amount before you confirm.'}
       </span>
     </div>
   );
@@ -394,8 +392,8 @@ function CancelHeld({
         ) : (
           <>
             <p>
-              Whether a checkout is in progress cannot be checked until the basket is read, so
-              canceling is not offered yet.
+              Whether a checkout is in progress cannot be checked until the basket is read, so it
+              cannot be canceled here. Try again.
             </p>
             <StateView variant="error" error={basket.error} onRetry={() => void basket.refetch()} />
           </>

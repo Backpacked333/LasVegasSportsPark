@@ -17,7 +17,7 @@ import {
   personNames,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 function request(overrides: Record<string, unknown> = {}) {
@@ -106,7 +106,7 @@ describe('SCR-S-18 PlacementBoardScreen (SPK-PLACE-001 to SPK-PLACE-003)', () =>
       seasonId: ID.season,
       status: 'unassigned',
     });
-    expectDecisions(document.body, 'DEC-031', 'DEC-051');
+    expectNothingUndecided();
   });
 
   it('SPK-PLACE-001: pages through every placement request with the API cursor', async () => {

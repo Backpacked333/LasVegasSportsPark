@@ -16,6 +16,7 @@ import {
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const WAITING_ID = '00000000-0000-4000-8000-0000000000c1';
 const SECOND_ID = '00000000-0000-4000-8000-0000000000c2';
@@ -103,7 +104,7 @@ const routes = {
 };
 
 describe('SPK-COMP-006 team waiting list (staff screens)', () => {
-  it('SPK-COMP-006: the waiting list shows the order, the places and the pending rule; staff offer the free place to the team they choose', async () => {
+  it('SPK-COMP-006: the waiting list shows the order, the places and the rule in force; staff offer the free place to the team they choose', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
@@ -122,12 +123,8 @@ describe('SPK-COMP-006 team waiting list (staff screens)', () => {
     expect(within(rows[0]!).getByText('1. Red')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('2. Blue')).toBeInTheDocument();
     expect(within(panel).getByText('7 of 8 places used, 1 free.')).toBeInTheDocument();
-    // The undecided rule is said to wait on a decision, in words, never invented (tour issue 4-4).
-    expect(
-      within(panel).getByText(
-        /an offer stands for 48 hours\. Proposed rule, waiting on a decision about waiting lists\./,
-      ),
-    ).toBeInTheDocument();
+    expect(within(panel).getByText(/an offer stands for 48 hours\./)).toBeInTheDocument();
+    expectNothingUndecided(panel);
     // Staff choose the second team; the command names the entry's revision and the division.
     await user.click(within(rows[1]!).getByRole('button', { name: 'Offer a place to Blue' }));
     expect(await within(panel).findByText(/^Place offered until /)).toBeInTheDocument();

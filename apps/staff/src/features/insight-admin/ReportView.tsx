@@ -11,7 +11,7 @@
  * Rows are aggregates only; the API sends no person-level rows (rule G9, §4.14).
  */
 import type { Schema } from '@sportspark/api-client';
-import { decisionWords, decisionsWords, fieldLabel, withoutCodes } from '../../ui/codes';
+import { decisionWords, fieldLabel, withoutCodes } from '../../ui/codes';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatInstant, formatPeriod, formatQuantity, formatScalar } from './format';
 import { FRESHNESS_LABELS, POINT_IN_TIME_LABELS } from './labels';
@@ -137,10 +137,6 @@ export function MetricDefinitionDetails({
         <dd>{withoutCodes(definition.accessScope)}</dd>
         <dt>Unit</dt>
         <dd>{UNIT_LABELS[definition.unit] ?? plainWords(definition.unit)}</dd>
-        <dt>Pending decisions</dt>
-        <dd data-decisions={definition.pendingDecisions.join(' ')}>
-          {decisionsWords(definition.pendingDecisions)}
-        </dd>
       </dl>
     </details>
   );

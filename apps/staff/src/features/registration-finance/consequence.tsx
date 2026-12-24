@@ -12,7 +12,6 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { formatMoney } from './format';
 import { CONSEQUENCE_KIND } from './labels';
-import { PENDING } from './pending';
 import { ErrorReference } from '../../ui/ErrorReference';
 
 export type Consequence = NonNullable<Schema<'FinancialConsequence'>>;
@@ -117,8 +116,9 @@ export function ConsequenceView({ consequence }: { consequence: Consequence | nu
       </span>
       <span>{consequence.explanation}</span>
       <span className="caption" data-policy-version-id={consequence.policyVersionId ?? undefined}>
-        {consequence.policyVersionId ? 'Under the approved policy.' : 'No policy recorded.'} Rules
-        pending a decision (owner: {PENDING.refundsCreditsCash.owner}).
+        {consequence.policyVersionId
+          ? 'Under your approved refund policy.'
+          : 'No refund policy is approved, so check the amount before you confirm.'}
       </span>
     </div>
   );

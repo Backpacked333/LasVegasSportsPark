@@ -18,7 +18,7 @@ import {
   season,
 } from '../../../features/competition/__tests__/fixtures';
 import { describeCriteria } from '../SeasonScreen';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 const routes = {
@@ -40,7 +40,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
       within(list).getByRole('link', { name: 'Generate fixtures for Division A' }),
     ).toHaveAttribute('href', `/leagues/divisions/${ID.division}/fixture-generation`);
     // DEC-048 approved combinations are pending: named, not invented.
-    expectDecisions(document.body, 'DEC-048');
+    expectNothingUndecided();
     expect(screen.getByRole('navigation', { name: 'Season screens' })).toBeInTheDocument();
   });
 

@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ID, competition, fail, ok } from '../../../features/competition/__tests__/fixtures';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const ORG = 'desert-park';
 const CODE = 'a1b2c3d4e5f6a7b8c9d0e1f2';
@@ -521,11 +522,7 @@ describe('SPK-SCHED-010 staff controls', () => {
     const third = render(youth.at(`/leagues/competitions/${ID.competition}`));
     const blocked = await screen.findByRole('region', { name: 'Public pages' });
     expect(await within(blocked).findByText('Cannot be public')).toBeInTheDocument();
-    expect(
-      within(blocked).getByText(
-        /Proposed\s+rule, waiting on a decision about\s+public adult competitions/,
-      ),
-    ).toBeInTheDocument();
+    expectNothingUndecided(blocked);
     const reasons = within(blocked).getByRole('list', { name: 'Why it cannot be public' });
     expect(
       within(reasons).getByText(/Division "Under 12" \(Winter 2026\) admits/),
@@ -621,11 +618,9 @@ describe('SPK-SCHED-010 staff controls', () => {
     });
     render(app.at('/schedule/public'));
     expect(await screen.findByText('Public schedule not enabled')).toBeInTheDocument();
-    // The rules a visitor's page follows are stated, with the pending decision.
+    // The rules a visitor's page follows are stated.
     expect(screen.getByText(/reads "Reserved", without the renter's name/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Proposed rules, waiting on a decision \(what is public/),
-    ).toBeInTheDocument();
+    expectNothingUndecided();
     await user.click(screen.getByRole('button', { name: 'Enable the public schedule' }));
     expect(await screen.findByTestId('command-success')).toHaveTextContent(
       'Public schedule enabled',

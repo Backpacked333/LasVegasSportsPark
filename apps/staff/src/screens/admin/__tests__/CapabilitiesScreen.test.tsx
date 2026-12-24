@@ -21,7 +21,6 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
 const ADMIN = mePermissions({
@@ -86,9 +85,7 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
       within(installments).getByText(/Shaped by one other decision, which never turn it on/),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('0 of 2 switches turned on.');
-    const note = screen.getByTestId('pending-note');
-    expectDecisions(note, 'DEC-016');
-    expect(note).toHaveTextContent('Product owner');
+    expect(screen.getByText(/Turn on only what the park uses/)).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Administration pages' });
     expect(within(nav).getByRole('link', { name: 'Capability switches' })).toHaveAttribute(
       'aria-current',

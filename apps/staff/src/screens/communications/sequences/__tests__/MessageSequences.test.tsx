@@ -13,6 +13,7 @@ import { formatInstant } from '../../../../features/operations/format';
 import { oneFacilityMe } from '../../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
 import { MessageScheduleLink } from '../MessageScheduleLink';
+import { expectNothingUndecided } from '../../../../testing/decisions';
 
 const TEMPLATE = '0192f1a0-0000-7000-8000-000000000a01';
 const TEMPLATE_2 = '0192f1a0-0000-7000-8000-000000000a02';
@@ -293,7 +294,7 @@ describe('message templates (SPK-COMMS-009)', () => {
     });
     render(app.at('/communications/templates'));
     expect(await screen.findByRole('heading', { name: 'Message templates' })).toBeInTheDocument();
-    expect(screen.getByText('Proposed, waiting on a decision')).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): the words, no code, id or raw role.
+    expectNothingUndecided();
     const list = await screen.findByRole('list', { name: 'Message templates' });
     expect(within(list).getByRole('link', { name: 'Season welcome' })).toHaveAttribute(
       'href',
@@ -415,8 +416,7 @@ describe('message sequences (SPK-COMMS-009)', () => {
     render(app.at(`/communications/sequences/${SEQUENCE}`));
     expect(await screen.findByRole('heading', { name: 'Adult league season' })).toBeInTheDocument();
     expect(screen.getByText(/It produces nothing while it is switched off/)).toBeInTheDocument();
-    // the open values are named with their decision record, never invented
-    expect(screen.getByText(/Who sends and on which days/)).toBeInTheDocument();
+    expectNothingUndecided();
     const steps = await screen.findByRole('list', { name: 'Steps' });
     const first = within(steps).getByRole('listitem', {
       name: 'Season welcome: 7 days before the season starts, at 09:00',

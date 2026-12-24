@@ -243,7 +243,7 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     render(app().at('/reports'));
     expect(await screen.findByRole('form', { name: 'Report parameters' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Reports screens' });
-    expect(within(nav).getByRole('link', { name: 'Operating reports' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Operating reports' })).toHaveAttribute(
       'aria-current',
       'page',
     );

@@ -30,7 +30,7 @@ import { useNow } from '../../providers/AppProviders';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, ReasonList } from '../../features/competition/CommandError';
 import { useDivisionClock, type FacilityClock } from '../../features/competition/facilities';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
   CheckboxField,
   NumberField,
@@ -43,7 +43,6 @@ import {
 import { formatInstant, isoToZonedInput } from '../../features/competition/format';
 import { ROSTER_ELIGIBILITY, ROSTER_STATUS, humanizeCode } from '../../features/competition/labels';
 import { TeamsNav } from '../../features/competition/nav';
-import { PENDING } from '../../features/competition/pending';
 import { PersonSearchField } from '../../features/competition/PersonSearchField';
 import { readZonedInput, type ZonedInput } from '../../features/schedule-facilities/time';
 import { Button } from '../../ui/Button';
@@ -417,7 +416,6 @@ export function RosterScreen() {
         </p>
       ) : null}
       {workspace.data ? <RosterPolicy ruleSetId={workspace.data.ruleSet.id} /> : null}
-      <PendingNote decision={PENDING.eligibilityOverride} />
       <div className="actions">
         <TextField
           label="Roster as of"

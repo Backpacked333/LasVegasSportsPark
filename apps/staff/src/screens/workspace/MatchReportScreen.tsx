@@ -492,20 +492,13 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
           <ReportChips selected={chips} onToggle={toggleChip} />
           <TextAreaField label="Notes (optional)" value={notes} onChange={setNotes} rows={3} />
           <PayoutLine fee={item.fee} />
-          <StateView
-            variant="pending-decision"
-            subject="Who publishes results"
-            decisions={['DEC-065']}
-            owner="League manager"
-          />
           <div className="ops-actions ws-submit">
             <Button type="submit" busy={submit.isProcessing} disabled={!online}>
               Submit report
             </Button>
             {!online ? (
               <span className="caption">
-                Submitting needs a connection; your report stays here as entered (queued submission
-                waits on a decision).
+                Submitting needs a connection. Your report stays here as you entered it.
               </span>
             ) : null}
           </div>

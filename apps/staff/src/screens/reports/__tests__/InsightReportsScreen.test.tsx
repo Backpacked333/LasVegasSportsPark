@@ -17,7 +17,7 @@ import {
   uuid,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 const COST_INPUT = {
@@ -73,9 +73,9 @@ async function ready(facilityReport = true) {
 describe('SCR-S-44 InsightReportsScreen', () => {
   it('DEC-045: shows no invented improvement target', async () => {
     render(app().at('/reports/insight'));
-    const notes = await screen.findAllByTestId('pending-note');
-    expect(notes[0]).toHaveTextContent('No improvement target or benchmark is shown');
-    expectDecisions(notes[0]!, 'DEC-045');
+    await ready();
+    expect(screen.queryByText(/target|benchmark/i)).toBeNull();
+    expectNothingUndecided();
   });
 
   it('SPK-REPORT-003/006: the weekday and hour report shows a heatmap with the rate written in every cell', async () => {
@@ -192,7 +192,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     await ready();
     const group = screen.getByRole('radiogroup', { name: 'Allocation method (required)' });
     for (const radio of within(group).getAllByRole('radio')) expect(radio).not.toBeChecked();
-    expectDecisions(screen.getAllByTestId('pending-note')[1]!, 'DEC-085');
+    expect(screen.getByText(/Use the same allocation method every time/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show report' }));
     expect(await screen.findByTestId('allocation-withheld')).toHaveTextContent(
@@ -398,7 +398,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     });
   });
 
-  it('REP-02, SPK-REPORT-005: rental customers send their periods only; not offered is pending DEC-076/DEC-077', async () => {
+  it('REP-02, SPK-REPORT-005: rental customers send their periods only, and the screen says how they are counted', async () => {
     const user = userEvent.setup();
     const base = reportResponse('retention');
     const test = app({
@@ -425,11 +425,9 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     await user.selectOptions(screen.getByLabelText('Cohort (required)'), 'rental_customers');
     expect(screen.queryByLabelText('Program id')).toBeNull();
     expect(screen.queryByLabelText(/Leave out members who could not return/)).toBeNull();
-    const note = screen
-      .getAllByTestId('pending-note')
-      .find((n) => n.getAttribute('data-decisions')?.includes('DEC-076')) as HTMLElement;
-    expect(note).toHaveTextContent('counted whether or not rentals and parties are turned on');
-    expectDecisions(note, 'DEC-077');
+    expect(
+      screen.getByText(/counted whether or not rentals and parties are turned on/),
+    ).toBeInTheDocument();
     await user.type(screen.getByLabelText('Anchor period first date (required)'), '2025-09-01');
     await user.type(screen.getByLabelText('Anchor period last date (required)'), '2025-12-31');
     await user.type(screen.getByLabelText('Comparison period first date (required)'), '2026-09-01');

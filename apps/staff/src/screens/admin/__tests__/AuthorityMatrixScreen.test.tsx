@@ -14,7 +14,7 @@ import {
   uuid,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const MATRIX = ok({
   at: NOW_ISO,
@@ -75,7 +75,7 @@ describe('SCR-S-48 AuthorityMatrixScreen', () => {
     expect(within(schedules).getByText('two answers: writes refused')).toBeInTheDocument();
     expect(within(schedules).getByText('conflict')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'No authority assignments' })).toBeInTheDocument();
-    expectDecisions(screen.getByTestId('pending-note'), 'DEC-014');
+    expectNothingUndecided();
     await within(screen.getByLabelText('Scope')).findByRole('option', { name: 'North Park 1' });
     await user.selectOptions(screen.getByLabelText('Scope'), FACILITY_A);
     await waitFor(() =>

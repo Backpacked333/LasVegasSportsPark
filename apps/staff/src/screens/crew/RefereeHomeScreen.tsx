@@ -7,8 +7,8 @@
  *   and the manager's "no referee" issue clears on Today's next read; Undo for 5 s withdraws it
  *   again (`POST /v1/assignments/{id}/withdraw`). "Can't" asks for a one-tap reason and declines
  *   (`POST /v1/assignments/{id}/decline`): workforce raises the uncovered slot to the league
- *   manager, who offers it to the next candidate. Offering it to the next match by itself is a
- *   Pending decision (like open decision 4), and no reply-by time exists in the API (Proposed).
+ *   manager, who offers it to the next candidate. The API has no reply-by time, so the
+ *   request asks for an early answer.
  * - Confirmed games: accepted assignments ahead, with the fee once one is submitted (rates are
  *   DEC-011, pending; "Submitted", "Approved", "Exported", never "Paid").
  * - Availability: the referee's own windows for the next week (`GET/POST /v1/availability`,
@@ -33,7 +33,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Skeleton, SkeletonGroup } from '../../ui/Skeleton';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { useToast } from '../../ui/Toast';
-import { clockOf, countdownText, CrewHero, dayLabelOf, localDayOf, ProposedTag } from './crew-ui';
+import { clockOf, countdownText, CrewHero, dayLabelOf, localDayOf } from './crew-ui';
 import './crew.css';
 
 type WorkspaceAssignment = Schema<'WorkspaceAssignment'>;
@@ -151,7 +151,7 @@ function Request({ item }: { item: WorkspaceAssignment }) {
         {item.assignment.offeredAt
           ? `Offered ${dayLabelOf(item.assignment.offeredAt, zone)} ${clockOf(item.assignment.offeredAt, zone)}`
           : 'Offered'}{' '}
-        · Reply by <ProposedTag label="not set yet" />
+        · Please answer soon
       </p>
       {accepted ? null : (
         <div className="crew-actions">
@@ -197,10 +197,7 @@ function Request({ item }: { item: WorkspaceAssignment }) {
             </button>
           ))}
         </div>
-        <p className="crew-note">
-          <ProposedTag label="Pending decision" /> Passing a declined game to the next referee by
-          itself is not decided; your league manager offers it.
-        </p>
+        <p className="crew-note">Your league manager finds another referee when you decline.</p>
       </BottomSheet>
     </li>
   );

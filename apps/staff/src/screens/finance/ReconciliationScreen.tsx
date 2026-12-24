@@ -34,7 +34,6 @@ import {
   TENDER_KIND,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import {
@@ -44,12 +43,11 @@ import {
 } from '../../features/registration-finance/sameRequest';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 import { CountedKinds, DeskCount } from './DeskCount';
-import { decisionWords, providerLabel } from '../../ui/codes';
+import { providerLabel } from '../../ui/codes';
 type Report = Schema<'ReconciliationReport'>;
 
 /** True when the period has no movement in any category. */
@@ -183,7 +181,7 @@ function ReportView({ report }: { report: Report }) {
           {/* The API's note names its test adapter and a decision code; the person reads why in
               words (walkthrough wording, §5.2). */}
           <p className="caption" data-note={report.disputes.note} data-decisions="DEC-019">
-            Disputes (chargebacks) are not reported yet: they wait on {decisionWords('DEC-019')}.
+            Disputes (chargebacks) are not counted here. Look them up with the card processor.
           </p>
         </section>
         <section className="rf-panel" aria-label="Taken at the desk">
@@ -470,15 +468,9 @@ export function ReconciliationScreen() {
       )}
       <DeskCount />
       <RecordSettlement />
-      <StateView
-        variant="pending-decision"
-        subject={PENDING.accounting.subject}
-        decisions={PENDING.accounting.ids}
-        owner={PENDING.accounting.owner}
-      />
       <p className="caption">
-        Export batches to an accounting system are a conditional screen (in the Finance navigation),
-        used only when the organization turns that capability on.
+        For your books, copy the figures from this report. Export batches for an accounting system
+        are under Accounting export batches, once that is turned on.
       </p>
     </section>
   );

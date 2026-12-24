@@ -17,6 +17,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   ENROLLMENT_ID,
@@ -98,7 +99,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     expect(within(consequence).getByText('Credit')).toBeInTheDocument();
     expect(within(consequence).getByText(/\$50\.00/)).toBeInTheDocument();
     expect(within(consequence).getByText(/partial credit applies/)).toBeInTheDocument();
-    expect(within(consequence).getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided();
 
     // ENR-03: a credit needs the customer's acceptance before the command can be sent.
     const submit = c.getByRole('button', { name: 'Cancel the enrollment' });

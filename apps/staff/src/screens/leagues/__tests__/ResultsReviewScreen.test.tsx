@@ -25,7 +25,7 @@ import {
   standings,
   venue,
 } from '../../../features/competition/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const official = resultRevision({
@@ -78,7 +78,7 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     const list = await screen.findByRole('list', { name: 'Result revisions, newest first' });
     expect(within(list).getByText('Revision 1: Red 3 – 1 Blue')).toBeInTheDocument();
     expect(within(list).getByText('Result submitted')).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-065');
+    expectNothingUndecided();
     await user.click(within(list).getByRole('button', { name: 'Publish as official' }));
     const outcome = await screen.findByTestId('publish-outcome');
     expect(within(outcome).getByText('Result official')).toBeInTheDocument();

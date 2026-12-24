@@ -75,7 +75,8 @@ function renderDashboard(path: string, openAgain?: string) {
 async function tabs() {
   const nav = await screen.findByRole('navigation', { name: 'Facilities sections' });
   return {
-    maintenance: within(nav).getByRole('link', { name: 'Assets and maintenance tasks' }),
+    // The row waits for the viewer's permissions.
+    maintenance: await within(nav).findByRole('link', { name: 'Assets and maintenance tasks' }),
     restrictions: within(nav).getByRole('link', { name: 'Operating restrictions' }),
   };
 }

@@ -612,12 +612,6 @@ function DraftEditor({
           compatible formats, team, coach and official overlap, required rest. Staffing constraints
           are not part of this check.
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="Checking participant conflicts"
-          decisions={['DEC-050']}
-          owner="Operations (scheduling acceptance); Program manager"
-        />
         {!readOnly ? (
           <Button
             variant="secondary"
@@ -647,15 +641,13 @@ function DraftEditor({
               Review and publish
             </Link>
           ) : (
-            <Button disabled>
-              Review and publish (
+            <p className="caption">
               {!online
-                ? 'needs a connection'
+                ? 'Reconnect to review and publish this draft.'
                 : needsRebase.length > 0
-                  ? 'after the flagged changes are rebased'
-                  : 'after the draft is saved'}
-              )
-            </Button>
+                  ? 'Rebase the flagged changes to review and publish this draft.'
+                  : 'Save the draft to review and publish it.'}
+            </p>
           )}
           <section aria-labelledby="draft-add-title">
             <h4 id="draft-add-title">Add changes</h4>

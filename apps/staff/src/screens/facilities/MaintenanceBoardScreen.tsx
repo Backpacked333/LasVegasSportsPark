@@ -15,7 +15,7 @@
  *   cancelled together with the S 3b dialog (CancelGamesDialog: its 2-minute Undo and the
  *   families' message). Then `POST /v1/maintenance-restrictions` closes the pitch for the chosen
  *   time, linked to the task; booked events are left for staff to resolve, never moved silently.
- * - The photo upload is Proposed: evidence is kept by reference only (no upload in the API).
+ * No photo upload is offered: evidence is kept by reference only (no upload in the API).
  * Offline the board reads from cache and the commands are disabled with their reason.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -40,7 +40,7 @@ import { Skeleton, SkeletonGroup } from '../../ui/Skeleton';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { StatusBadge, type HandoffTone } from '../../ui/StatusBadge';
 import { useToast } from '../../ui/Toast';
-import { CrewHero, ProposedTag, clockOf } from '../crew/crew-ui';
+import { CrewHero, clockOf } from '../crew/crew-ui';
 import { CancelGamesDialog } from '../today/CancelGamesDialog';
 import { pitchOf } from '../today/field-readiness';
 import type { ResourceStatus, ScheduledEvent } from '../today/today-model';
@@ -501,11 +501,7 @@ export function MaintenanceBoardScreen() {
                   Report a problem
                 </Link>
               }
-            >
-              <p className="crew-kicker">
-                Photos come with tasks once uploads exist <ProposedTag />
-              </p>
-            </CrewHero>
+            ></CrewHero>
             <Board facility={facility} />
           </>
         )}

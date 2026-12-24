@@ -14,6 +14,7 @@ import {
   facilitiesRoute,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { FACILITY_A, createTestApp, mePermissions, todayFeed } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   NOW,
   OFFERING_B_ID,
@@ -337,8 +338,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     expect(
       within(versions).queryByText(/^Per-session pricing is turned off/),
     ).not.toBeInTheDocument();
-    // The proposed rule is named with its decision record, never invented.
-    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided();
     // Member pricing is still off: its inputs are absent.
     expect(f.queryByLabelText(/^Member price/)).not.toBeInTheDocument();
     await user.type(f.getByLabelText(/^Base price/), '24.00');
@@ -393,7 +393,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = screen.getByRole('form', { name: 'New price rule version' });
     const f = within(form);
     const memberPrice = await f.findByLabelText(/^Member price/);
-    expect(f.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expectNothingUndecided();
     expect(f.queryByLabelText(/^The base price is for/)).not.toBeInTheDocument();
     // Only membership entitlements are offered.
     const select = f.getByLabelText(/^Membership for the member price/);

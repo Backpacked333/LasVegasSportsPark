@@ -13,13 +13,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import {
-  ConfirmMove,
-  keys,
-  PendingNote,
-  SuccessNote,
-  useRefetch,
-} from '../../features/competition/feedback';
+import { ConfirmMove, keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import { NumberField, TextField, parseWholeNumber } from '../../features/competition/fields';
 import { useFacilityDirectory } from '../../features/competition/facilities';
 import { formatDateOnly, formatInstant } from '../../features/competition/format';
@@ -33,7 +27,6 @@ import {
 import { SeasonLinks } from '../../features/competition/nav';
 import { Chip, CompeteHeader, localDay, seasonProgress } from '../../features/competition/page';
 import { RuleSetLabel } from '../../features/competition/names';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
@@ -260,7 +253,6 @@ function Divisions({ season }: { season: Season }) {
         <h3 id="divisions-title">Divisions</h3>
       </CardHead>
       <div className="card-body">
-        <PendingNote decision={PENDING.divisionCombinations} />
         {creating ? <CreateDivisionForm season={season} /> : null}
         <QueryBoundary
           query={divisions}

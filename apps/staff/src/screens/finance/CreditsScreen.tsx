@@ -37,7 +37,6 @@ import {
 import { CREDIT_STATUS, REFUND_STATUS } from '../../features/registration-finance/labels';
 import { PersonName } from '../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { RefundList } from '../../features/registration-finance/RefundList';
 import {
   LockedNote,
@@ -262,8 +261,7 @@ function IssueCredit({ ownerId }: { ownerId: string }) {
     <details className="rf-panel">
       <summary>Issue a credit</summary>
       <p className="caption">
-        Credit expiry and permitted uses are pending a decision (owner:{' '}
-        {PENDING.refundsCreditsCash.owner}); enter what finance approved.
+        Enter what finance approved: the amount, what it may be used for and when it ends.
       </p>
       <form
         noValidate

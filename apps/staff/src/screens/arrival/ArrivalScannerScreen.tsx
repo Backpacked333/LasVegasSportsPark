@@ -435,14 +435,6 @@ function ArrivalSelection({
             description="This scan is older than the configured maximum roster age. Reconnect and scan the pass again."
           />
         ) : null}
-        {!online && maxAge === null ? (
-          <StateView
-            variant="pending-decision"
-            subject="A maximum roster age for offline queuing"
-            decisions={['DEC-033']}
-            owner="Operations"
-          />
-        ) : null}
         {scan.people.length === 0 ? (
           <StateView
             variant="empty"
@@ -563,7 +555,6 @@ function PersonSelection({
               onChange={onCategory}
               options={CATEGORY_OPTIONS}
               placeholder="Choose a category"
-              hint="Which categories this facility uses is pending."
               error={categoryMissing ? 'Choose a visitor category.' : undefined}
             />
           ) : null}

@@ -5,8 +5,7 @@
  * - a missing referee or coach shows who declined and the ranked candidates with Assign / Ask
  *   (`RefereeFix`); an offer unanswered for 15 minutes rises to the top and turns red;
  * - missing waivers of a class starting soon (from the strip's checks) offer "Flag at arrival"
- *   (this device: the arrival desk asks for the waiver at check-in) and "Send reminder", which
- *   waits on DEC-012 and is shown as proposed;
+ *   (this device: the arrival desk asks for the waiver at check-in);
  * - money and other exceptions keep their next permitted action, Open exception and, where the
  *   API lists it, Acknowledge with the expected revision (§4.9);
  * - Snooze hides an issue for 30 minutes, except a blocking one in the last 15 minutes before its
@@ -330,17 +329,6 @@ function WaiverCard({ issue, onFlag }: { issue: WaiverIssue; onFlag: () => void 
       <span className="issue-actions">
         <Button variant="secondary" className="button-sm" onClick={onFlag}>
           Flag at arrival
-        </Button>
-        <Button
-          variant="secondary"
-          className="button-sm"
-          disabled
-          aria-describedby={`dec-012-${issue.id}`}
-        >
-          Send reminder
-          <span className="proposed-tag" id={`dec-012-${issue.id}`}>
-            <span aria-hidden="true">◷</span> Decision pending
-          </span>
         </Button>
       </span>
     </>

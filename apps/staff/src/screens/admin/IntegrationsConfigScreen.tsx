@@ -23,12 +23,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
-import {
-  ApiGap,
-  CommandError,
-  InsightQueryBoundary,
-  PendingNote,
-} from '../../features/insight-admin/feedback';
+import { ApiGap, CommandError, InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField } from '../../features/insight-admin/fields';
 import {
   formatInstant,
@@ -39,8 +34,6 @@ import {
 import {
   ADAPTER_KIND_LABELS,
   badgeOptions,
-  decisionOwner,
-  DECISIONS,
   EVIDENCE_LEVELS,
   FACILITY_STATUS_BADGES,
   gateTitle,
@@ -162,15 +155,14 @@ function GateRow({ gate }: { gate: IntegrationGate }) {
           {title}
         </span>
         {gate.status === 'pending_decision' ? (
-          <StatusBadge tone="pending" label="Waiting on a decision" />
+          <StatusBadge tone="neutral" label="No provider chosen" />
         ) : (
-          <StatusBadge tone="info" label="Decision recorded" />
+          <StatusBadge tone="info" label="Provider chosen" />
         )}
         <span className="caption" data-decisions={gate.decisionRef}>
           {gate.status === 'pending_decision'
-            ? `Provider not chosen yet: waiting on ${decisionWords(gate.decisionRef)}`
-            : `Provider chosen by ${decisionWords(gate.decisionRef)}`}{' '}
-          (owner: {decisionOwner(gate.decisionRef)}).
+            ? 'Whoever runs the system connects one once the park has an account with it.'
+            : `Chosen by ${decisionWords(gate.decisionRef)}.`}
         </span>
         <span className="caption">
           Evidence ({EVIDENCE_LEVELS.join(' → ')}):{' '}
@@ -286,7 +278,7 @@ function FacilitySettingsRow({ facility }: { facility: Schema<'AdminFacilitySett
         </span>
         <span className="caption">
           {facility.slug} · revision {facility.revision} · address{' '}
-          {facility.address ? formatScalar(facility.address) : 'not set (waiting on a decision)'}
+          {facility.address ? formatScalar(facility.address) : 'not set'}
         </span>
         <SettingsValues settings={facility.settings} label={`settings of ${facility.name}`} />
       </div>
@@ -305,7 +297,7 @@ function UnsetSettings({ settings }: { settings: Schema<'AdminSettings'>['unsetS
     <>
       <h4 id="unset-settings-title">Settings without a value</h4>
       <p className="caption">
-        Each one waits on a decision of the park. Ask whoever runs the system to set it.
+        Tell whoever runs the system which value the park wants, and they set it.
       </p>
       <ul className="list" aria-labelledby="unset-settings-title">
         {settings.map((setting) => (
@@ -365,9 +357,8 @@ function OrganizationSettings() {
         }}
       </InsightQueryBoundary>
       <ApiGap title="Editing organization and facility settings">
-        Changing organization or facility settings, such as a facility time zone, is proposed and
-        cannot be changed here yet (waiting on the provider decision); addresses wait on the
-        facility inventory decision. They are read-only here.
+        Organization and facility settings, such as an address or a time zone, are read-only here.
+        Ask whoever runs the system to change them.
       </ApiGap>
       <p className="caption">
         <Link to="/admin/capabilities">Capability switches (conditional capabilities)</Link>
@@ -539,9 +530,6 @@ export function IntegrationsConfigScreen() {
         titleId="integrations-title"
       />
       <AdminNav />
-      <PendingNote decisions={DECISIONS.providers.ids} owner={DECISIONS.providers.owner}>
-        Every external provider and the ownership of every production account.
-      </PendingNote>
       <ProviderGates />
       <ApiConnection />
       <OrganizationSettings />

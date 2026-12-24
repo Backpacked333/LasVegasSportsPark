@@ -25,7 +25,7 @@ import {
 } from '../../../features/operations/testing';
 import { TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 import { formatHistoryStart, workspaceHistoryFrom } from '../MyAssignment';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
 const BASE = `/workspace/assignments/${ASSIGNMENT_1}`;
@@ -289,7 +289,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     );
     // No match sheet for this viewer: cards are not offered.
     expect(within(form).getByText('Cards are not available')).toBeInTheDocument();
-    expectDecisions(form, 'DEC-065');
+    expectNothingUndecided(form);
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
     expect(await within(form).findByTestId('command-success')).toHaveTextContent(
       'Submitted (provisional)',
@@ -363,7 +363,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     act(() => app.connectivity.set(false));
     expect(within(form).getByRole('button', { name: 'Submit report' })).toBeDisabled();
     expect(within(form).getByRole('radio', { name: 'Forfeit' })).toBeChecked();
-    expect(within(form).getByText(/queued submission\s+waits on a decision/)).toBeInTheDocument();
+    expect(within(form).getByText(/Submitting needs a connection\./)).toBeInTheDocument();
   });
 });
 
@@ -501,11 +501,13 @@ describe('SCR-W-04 / SCR-W-09 for a coach who may not read child records', () =>
 describe('SCR-W-06 not offered by the API', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('SCR-W-06: messaging from the workspace is shown as not available with the pending decision', async () => {
+  it('SCR-W-06: messaging from the workspace says who writes to participants instead', async () => {
     const app = createTestApp({ routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])]) });
     render(app.at(`${BASE}/message`));
-    expect(await screen.findByText('Messaging is not available here yet')).toBeInTheDocument();
-    expectDecisions(document.body, 'DEC-012', 'DEC-062');
+    expect(
+      await screen.findByText(/Ask the league or program manager to write to them/),
+    ).toBeInTheDocument();
+    expectNothingUndecided();
   });
 });
 
@@ -554,7 +556,9 @@ describe('SCR-W-08 MyFeesScreen', () => {
     await user.type(within(form).getByLabelText('Amount submitted'), '30.00');
     await user.click(within(form).getByRole('button', { name: 'Submit' }));
     expect(await screen.findByTestId('command-success')).toHaveTextContent('Submitted');
-    expect(app.fake.requests.find((r) => r.route === '/fee-submissions')?.body).toEqual({
+    expect(
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/fee-submissions')?.body,
+    ).toEqual({
       assignmentId: ASSIGNMENT_1,
       rateBasis: { kind: 'hourly', rateMinor: 2000, minutes: 90 },
       submittedAmountMinor: 3000,

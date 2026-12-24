@@ -472,15 +472,6 @@
   color: var(--muted);
   cursor: pointer;
 }
-.desk-proposed {
-  display: inline-flex;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 12px;
-  font-weight: 600;
-}
 
 /* Sessions now and still expected. */
 .desk-sessions,

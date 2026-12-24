@@ -9,16 +9,11 @@
 import { useState } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useFacilityChoices } from '../../features/insight-admin/facilities';
-import {
-  CursorPages,
-  InsightQueryBoundary,
-  PendingNote,
-} from '../../features/insight-admin/feedback';
+import { CursorPages, InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField } from '../../features/insight-admin/fields';
 import { formatInstant } from '../../features/insight-admin/format';
 import {
   AUTHORITY_BASIS_BADGES,
-  DECISIONS,
   ENTITY_TYPE_LABELS,
   systemLabel,
 } from '../../features/insight-admin/labels';
@@ -122,9 +117,9 @@ export function AuthorityMatrixScreen() {
         titleId="authority-title"
       />
       <MigrationNav />
-      <PendingNote decisions={DECISIONS.migrationScope.ids} owner={DECISIONS.migrationScope.owner}>
-        Which system writes each record category during transition.
-      </PendingNote>
+      <p className="caption">
+        Which system writes each kind of record while you move over from the old one.
+      </p>
       <SelectField
         label="Scope"
         value={facilityId}

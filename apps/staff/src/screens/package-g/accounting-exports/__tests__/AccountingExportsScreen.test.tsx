@@ -84,8 +84,11 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     expectDecisions(notice, ...CAPABILITY_PRESENTATION.accounting.decisions);
     expect(await screen.findByRole('list', { name: 'Export batches' })).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
-    // DEC-022: the connection itself stays a pending decision.
-    expectDecisions(within(pageEl).getByTestId('state-pending-decision'), 'DEC-022');
+    // DEC-022: no accounting system is connected, so the screen says what to do by hand.
+    const connection = within(pageEl).getByTestId('state-not-set-up');
+    expectDecisions(connection, 'DEC-022');
+    expect(connection).toHaveTextContent('No accounting system is connected');
+    expect(connection).toHaveTextContent('enter its totals in your accounting software by hand');
   });
 
   it('SPK-PAY-010: lists batches with their UTC period, status and per-currency totals', async () => {

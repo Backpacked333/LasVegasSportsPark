@@ -23,6 +23,7 @@ const LINK_ICON: Record<string, IconName> = {
   '/admin/integrations': 'link',
   '/admin/capabilities': 'tune',
   '/admin/provider-events': 'inbox',
+  '/admin/decisions': 'pending_actions',
   '/admin/migration': 'upload_file',
   '/support/cases': 'support_agent',
   '/admin/access-hardware': 'qr_code_scanner',

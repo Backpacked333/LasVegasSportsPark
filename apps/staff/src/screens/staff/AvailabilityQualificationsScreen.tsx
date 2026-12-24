@@ -44,7 +44,6 @@ import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { LoadMore } from '../../ui/LoadMore';
 import {
@@ -95,12 +94,6 @@ export function AvailabilityQualificationsScreen() {
       />
       <section className="ops-section" aria-labelledby="qualifications-title">
         <h3 id="qualifications-title">Qualification evidence</h3>
-        <StateView
-          variant="pending-decision"
-          subject="Which qualifications each official and coach role requires"
-          decisions={['DEC-011']}
-          owner="Operations/finance"
-        />
         <SelectField
           label="Show"
           value={status}

@@ -45,7 +45,6 @@ import { VERIFICATION_OUTCOME } from '../../features/operations/labels';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary, type QueryLike } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import './arrival.css';
 
@@ -74,12 +73,7 @@ export function ReleasePanel({ facilityId, timezone, activity }: ReleasePanelPro
           Supervised release needs an online check of current pickup authority. Authority cached on
           this device is never used.
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="A manual outage procedure for supervised release"
-          decisions={['DEC-005', 'DEC-034']}
-          owner="Operations"
-        />
+        <p>Until the connection is back, keep the child with staff and call the manager on duty.</p>
       </div>
     );
   }
@@ -628,7 +622,7 @@ function ReleaseForm({
         label="If the collector is not authorised, escalate under the pickup procedure"
         checked={escalate}
         onChange={setEscalate}
-        hint="The pickup procedure waits on a decision by Operations; without escalation a denial is recorded and raised for follow-up."
+        hint="Tick this to call a manager in now. Left clear, a refusal is recorded and raised for follow-up."
       />
       {escalate ? (
         <TextAreaField

@@ -41,7 +41,6 @@ import { FEE_STATUS } from '../../features/operations/labels';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 type FeeSubmission = Schema<'FeeSubmission'>;
@@ -126,12 +125,6 @@ export function FeeApprovalsScreen() {
         titleId="fees-title"
         intro="Fee and hours claims from completed assignments: approve, adjust with a reason, or reject, then export the approved fees."
         actions={<AreaTabs label="Staff and officials screens" tabs={STAFF_TABS} />}
-      />
-      <StateView
-        variant="pending-decision"
-        subject="Fee rates and the payroll boundary"
-        decisions={['DEC-011', 'DEC-052']}
-        owner="Operations/finance"
       />
       <p className="caption">
         Approved fees support payment administration; this system does not pay anyone or run
@@ -355,8 +348,8 @@ function ExportBatch({ currencies }: { currencies: string[] }) {
     <section className="ops-section" aria-labelledby="export-title">
       <h3 id="export-title">Export approved fees</h3>
       <p className="caption">
-        Every approved or adjusted submission in the currency not yet exported. The export target is
-        pending.
+        Every approved or adjusted submission in the currency not yet exported. The export marks
+        them as exported here; pay people in your own payroll.
       </p>
       <form
         className="ops-form"

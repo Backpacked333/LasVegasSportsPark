@@ -24,7 +24,7 @@ import {
   personSearchResult,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const actor = (label: string) => ({
   kind: 'staff',
@@ -114,7 +114,7 @@ describe('SCR-S-12 DisciplineScreen (SPK-DISC-001 to SPK-DISC-004)', () => {
       }),
     ).toHaveAttribute('href', `/leagues/discipline/incidents/${ID.incident}`);
     expect(screen.queryByText(NARRATIVE)).toBeNull();
-    expectDecisions(document.body, 'DEC-010', 'DEC-063');
+    expectNothingUndecided();
   });
 
   it('shows every SPK-DISC-002 suspension field and approves with the expected revision', async () => {

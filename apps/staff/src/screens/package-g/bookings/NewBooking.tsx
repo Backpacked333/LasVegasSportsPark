@@ -36,7 +36,6 @@ import { useApp, useNow } from '../../../providers/AppProviders';
 import { Button } from '../../../ui/Button';
 import { SelectField, TextField } from '../../../ui/FormFields';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
-import { StateView } from '../../../ui/StateView';
 import { CommandProblem, validationPath } from '../participation/CommandProblem';
 import { DateField } from '../participation/DateField';
 import { formatInstant, plural } from '../participation/format';
@@ -526,14 +525,6 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
           </form>
         )}
       </QueryBoundary>
-      {!offeringId && bookable.length === 0 && offerings.data ? (
-        <StateView
-          variant="pending-decision"
-          subject={`Booking terms for ${words.many}`}
-          decisions={['POL-040']}
-          owner="Product and operations; Finance approves the terms"
-        />
-      ) : null}
     </section>
   );
 }

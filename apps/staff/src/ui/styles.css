@@ -998,7 +998,7 @@ code {
   border-color: var(--tone-warning-line);
   background: var(--warning-wash);
 }
-.state[data-variant='pending-decision'] {
+.state[data-variant='not-set-up'] {
   border-color: var(--pending-dash);
   background: var(--pending-wash);
 }

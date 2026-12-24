@@ -21,6 +21,7 @@ import {
   salesReason,
   seriesOf,
 } from '../week-model';
+import { expectNothingUndecided } from '../../../../testing/decisions';
 
 function report(values: Array<Record<string, unknown>>, rows: Array<Record<string, unknown>> = []) {
   return {
@@ -209,7 +210,7 @@ afterEach(() => {
 });
 
 describe('S 4e manager week', () => {
-  it('SPK-REPORT-001: four numbers with a plain-words reason under each against last week', async () => {
+  it('SPK-REPORT-001: three numbers with a plain-words reason under each against last week', async () => {
     const app = createTestApp({ routes: routes() });
     await open(app);
     expect(await screen.findByRole('heading', { name: 'This week' })).toBeInTheDocument();
@@ -218,10 +219,9 @@ describe('S 4e manager week', () => {
     expect(within(kpis).getByText(/▲ 37% · camp sign-ups/)).toBeInTheDocument();
     expect(within(kpis).getByText('71%')).toBeInTheDocument();
     expect(within(kpis).getByText('10.0%')).toBeInTheDocument();
-    // Desk check-in time has no data in the API: proposed, never a made-up number.
-    expect(
-      within(kpis).getByText(/Proposed · check-in time is not recorded yet/),
-    ).toBeInTheDocument();
+    // Desk check-in time has no data in the API: no tile, never a made-up number.
+    expect(within(kpis).queryByText(/Check-in/)).toBeNull();
+    expectNothingUndecided();
   });
 
   it('SPK-UX-005: a role gets only the figures it may read, and nothing it may not read is asked for', async () => {

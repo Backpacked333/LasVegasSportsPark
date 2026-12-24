@@ -1,33 +1,20 @@
 /**
  * Small shared pieces of the competition screens: the success line that names the resulting
  * record state in the machine's words (SPK-UX-008 success), a reload helper for the stale-version
- * state, and a pending-decision note (SPK-UX-008 pending decision, §6.6).
+ * state.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { Button } from '../../ui/Button';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandButton } from './CommandButton';
 import { TextAreaField } from './fields';
-import type { PendingDecision } from './pending';
 
 export function SuccessNote({ children }: { children: string }) {
   return (
     <p role="status" data-testid="command-success">
       <StatusBadge tone="success" label={children} />
     </p>
-  );
-}
-
-export function PendingNote({ decision }: { decision: PendingDecision }) {
-  return (
-    <StateView
-      variant="pending-decision"
-      subject={decision.subject}
-      decisions={decision.decisions}
-      owner={decision.owner}
-    />
   );
 }
 

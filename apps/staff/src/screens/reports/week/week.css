@@ -320,12 +320,6 @@ li[data-tone='neutral'] > .mw-look-glyph {
   color: var(--faint);
   cursor: default;
 }
-.mw-proposed {
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--tone-pending);
-}
 
 @media print {
   .mw-export,

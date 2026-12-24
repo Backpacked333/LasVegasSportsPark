@@ -51,7 +51,6 @@ import {
   SESSION_STATUS,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
@@ -429,8 +428,8 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
       <h3 id="price-rules-title">Price and obligations</h3>
       <p className="caption">
         Prices are versioned: an effective rule is never edited, a change is a new version, and
-        historical purchases keep their price basis. Approved taxes, fees and rounding are pending a
-        decision (owner: {PENDING.pricesAndTaxes.owner}); only what finance enters here is applied.
+        historical purchases keep their price basis. Only the prices, taxes and fees entered here
+        are charged.
       </p>
       <QueryBoundary
         query={rules}
@@ -558,7 +557,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
           {perSessionOn ? (
             <SelectField
               label="The base price is for"
-              hint={`Per session: joining costs the price for each session still to come when the quote is made. Proposed rule, pending a decision: a session counts until it starts, with no minimum charge.`}
+              hint="Per session: joining costs the price for each session still to come. A session counts until it starts, and there is no minimum charge."
               value={basis}
               onChange={(v) => setBasis(v as PricingBasis)}
               options={[
@@ -573,7 +572,7 @@ function PriceRules({ offering, zone }: { offering: Offering; zone: string | nul
               <TextField
                 label="Member price"
                 inputMode="decimal"
-                hint={`Optional. Applies to a participant who holds the membership when the quote is made. Proposed rule, pending a decision.`}
+                hint="Optional. Applies to a participant who holds the membership when the quote is made."
                 value={memberPrice}
                 onChange={setMemberPrice}
                 error={local.memberPriceMinor ?? server.memberPriceMinor}

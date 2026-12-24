@@ -189,27 +189,6 @@
 .hh-log-time {
   color: var(--muted);
 }
-.hh-note {
-  margin-top: auto;
-  align-self: flex-start;
-  border: 0;
-  background: none;
-  padding: 6px 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--faint);
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  cursor: not-allowed;
-}
-.hh-proposed {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--tone-pending-bg);
-  color: var(--tone-pending);
-  font-size: 12px;
-}
 .hh-skeleton {
   background: var(--line-soft);
   border-radius: var(--radius-lg);

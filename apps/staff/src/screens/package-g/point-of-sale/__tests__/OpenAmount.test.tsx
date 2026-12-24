@@ -31,6 +31,7 @@ import {
   session,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { expectNothingUndecided } from '../../../../testing/decisions';
 import { getErrorCode } from '../../../../testing/error-code';
 
 const SALE_PATH = `/finance/point-of-sale/sales/${SALE_ID}`;
@@ -62,7 +63,7 @@ function waitingSale(enteredByPersonId?: string) {
 }
 
 describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
-  it('SPK-PAY-016: "Other amount" sends a description, an amount and a reason category, and says the values are proposed', async () => {
+  it('SPK-PAY-016: "Other amount" sends a description, an amount and a reason category', async () => {
     const user = userEvent.setup();
     let current = sale();
     const app = createTestApp({
@@ -91,9 +92,7 @@ describe('SCR-S-55 open-amount lines (SPK-PAY-016, proposed)', () => {
     render(app.at(SALE_PATH));
     const form = await screen.findByRole('form', { name: 'Other amount' });
     await within(form).findByRole('option', { name: 'Lost key' });
-    const proposed = within(form).getByTestId('open-amount-proposed');
-    expect(proposed).toHaveAttribute('data-decisions', 'DEC-102');
-    expect(proposed).not.toHaveTextContent('DEC-102');
+    expectNothingUndecided(form);
     // Nothing is sent before the three fields are filled.
     await user.click(within(form).getByRole('button', { name: 'Add the amount to the sale' }));
     expect(within(form).getByText('Describe what the amount is for.')).toBeInTheDocument();

@@ -18,7 +18,7 @@ import {
   ok,
   reconciliationReport,
 } from '../../../features/registration-finance/__tests__/fixtures';
-import { expectDecisions } from '../../../testing/decisions';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return { 'GET /finance/reconciliation-report': ok(reconciliationReport()), ...extra };
@@ -68,9 +68,10 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     expect(
       screen.getByRole('link', { name: 'Open the refunds with an unknown result' }),
     ).toHaveAttribute('href', '/finance/credits');
-    expectDecisions(document.body, 'DEC-022');
-    // No inventory screen id in the text (tour issue 4).
-    expect(screen.getByText(/a conditional screen \(in the Finance/)).toBeInTheDocument();
+    expectNothingUndecided();
+    expect(
+      screen.getByText(/For your books, copy the figures from this report/),
+    ).toBeInTheDocument();
     expect(
       app.fake.requests.find((r) => r.route === '/finance/reconciliation-report')?.query,
     ).toEqual({

@@ -74,7 +74,7 @@ export function BookingsArea({ kind, meta }: { kind: BookingKind; meta: PackageG
         <Routes>
           <Route index element={<BookingList kind={kind} />} />
           <Route path="new" element={<NewBooking kind={kind} />} />
-          <Route path="offerings" element={<BookingOfferings kind={kind} meta={meta} />} />
+          <Route path="offerings" element={<BookingOfferings kind={kind} />} />
           <Route path=":bookingId" element={<BookingDetail kind={kind} />} />
           <Route
             path="*"

@@ -27,7 +27,6 @@ import {
   localToInstant,
   parseMoneyInput,
 } from '../../features/registration-finance/format';
-import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -148,7 +147,7 @@ export function TierEditor({
       <p className="caption">
         Price tiers: a tier names what the participant attends and its price, and exactly one tier
         applies to a registration. With tiers, the base price is used only while tiers are turned
-        off. Proposed, pending a decision (owner: {PENDING.priceTiersAddons.owner}).
+        off.
       </p>
       <ul className="list" aria-label="Price tiers">
         {rows.map((row, i) => (
@@ -318,8 +317,7 @@ export function OfferingAddons({ offering }: { offering: Offering }) {
       <p className="caption">
         Optional extras with their own price, such as lunch or early drop-off: chosen once for the
         registration or for each day, with an optional capacity of their own. Each is its own line
-        on the quote and the receipt. A price is never edited: retire the add-on and add it again .
-        Proposed, pending a decision (owner: {PENDING.priceTiersAddons.owner}).
+        on the quote and the receipt. A price is never edited: retire the add-on and add it again.
       </p>
       <QueryBoundary
         query={addons}
@@ -506,8 +504,7 @@ export function OfferingUniform({ offering }: { offering: Offering }) {
       <h3 id="uniform-title">Uniform</h3>
       <p className="caption">
         The kit this offering requires or offers. The customer chooses a size when registering; a
-        priced uniform is its own line on the quote. Stock is not counted. Proposed, pending a
-        decision (owner: {PENDING.uniforms.owner}).
+        priced uniform is its own line on the quote. Stock is not counted.
       </p>
       <p>
         <Link to={`/programs/offerings/${offering.id}/uniforms`}>

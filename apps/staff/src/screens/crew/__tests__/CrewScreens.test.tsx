@@ -343,7 +343,7 @@ describe('Phase 8 item 2: Coach · Lineup', () => {
     expect(screen.getByRole('button', { name: 'Goalkeeper: Player B' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Defender 1: Player C' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Defender 2: Player A' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as shared' }));
     await waitFor(() =>
       expect(posts(app.fake.requests, '/fixtures/{id}/lineup/share')).toHaveLength(1),
     );
@@ -351,16 +351,19 @@ describe('Phase 8 item 2: Coach · Lineup', () => {
       teamEntryId: 'te-hawks',
       expectedRevision: 4,
     });
-    expect(await screen.findByText(/Lineup shared/)).toBeInTheDocument();
+    // Nothing tells families, so the coach is told to write to the team.
+    expect(
+      await screen.findByText('Lineup marked as shared. Send the team a message with who starts.'),
+    ).toBeInTheDocument();
   });
 
-  it('offline the lineup can be arranged but Save and Share are disabled with the reason', async () => {
+  it('offline the lineup can be arranged but Save and "Mark as shared" are disabled with the reason', async () => {
     const app = createTestApp({ routes: coachRoutes() });
     render(app.at('/workspace/fixtures/fx-next/lineup?team=te-hawks'));
     await screen.findByTestId('bench');
     act(() => app.connectivity.set(false));
     expect(await screen.findByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Share' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mark as shared' })).toBeDisabled();
     expect(screen.getByText(/you can still arrange the lineup/)).toBeInTheDocument();
   });
 });
@@ -541,7 +544,7 @@ describe('Phase 8 item 5: Referee home', () => {
     render(app.at('/workspace/referee'));
     const request = await screen.findByRole('heading', { name: 'Hawks U10 v Sun Devils U10' });
     const card = request.closest('li') as HTMLElement;
-    expect(within(card).getByText('not set yet')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Please answer soon');
     await userEvent.click(within(card).getByRole('button', { name: 'Accept' }));
     await waitFor(() =>
       expect(posts(app.fake.requests, '/assignments/{id}/accept')).toHaveLength(1),
@@ -713,13 +716,13 @@ describe('Phase 8 item 7: Field crew · Fields', () => {
     });
   });
 
-  it('"Report a problem" creates a task for the field; the photo is proposed', async () => {
+  it('"Report a problem" creates a task for the field; no photo is offered', async () => {
     const app = createTestApp({
       routes: crewRoutes({ 'POST /maintenance-tasks': { status: 201, body: task({ id: 't-9' }) } }),
     });
     render(app.at('/workspace/fields'));
     await userEvent.click(await screen.findByRole('button', { name: /Report a problem/ }));
-    expect(screen.getByRole('button', { name: /Add a photo/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /photo/i })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Net torn' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await waitFor(() => expect(posts(app.fake.requests, '/maintenance-tasks')).toHaveLength(1));

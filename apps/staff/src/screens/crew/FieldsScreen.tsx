@@ -11,8 +11,8 @@
  *   the command (`POST /v1/field-preparations/{id}/ready`) goes when the Undo window closes. It
  *   drives the "Field ✓" check of Today's starts (S 1a / S 3a); a pitch not ready 15 minutes before
  *   its first use is a red issue on the manager's Today (field-readiness.ts).
- * - "Report a problem" creates a maintenance task for the pitch (`POST /v1/maintenance-tasks`);
- *   the photo is Proposed: tasks keep evidence by reference only and the API takes no upload.
+ * - "Report a problem" creates a maintenance task for the pitch (`POST /v1/maintenance-tasks`).
+ *   No photo is offered: tasks keep evidence by reference only and the API takes no upload.
  * - Offline the list is read from cache and the checklist is disabled with its reason (it is not
  *   attendance, so it does not queue, §4.15). Viewers without facilities.prepare_field read only.
  * Reads: `GET /v1/facilities/{id}/operating-status`, `GET /v1/events` for the facility day and
@@ -46,7 +46,7 @@ import {
   type FieldPreparation,
   type FieldPreparationItem,
 } from '../today/field-readiness';
-import { clockOf, CrewHero, dayLabelOf, ProposedTag } from './crew-ui';
+import { clockOf, CrewHero, dayLabelOf } from './crew-ui';
 import './crew.css';
 
 const PREPARATIONS_KEY = ['api', '/field-preparations'] as const;
@@ -97,7 +97,6 @@ function ReportProblem({
   const toast = useToast();
   const titleId = useId();
   const noteId = useId();
-  const photoId = useId();
   const [problem, setProblem] = useState<(typeof FIELD_PROBLEMS)[number] | null>(null);
   const [note, setNote] = useState('');
   const report = useApiCommand('post', '/maintenance-tasks', {
@@ -157,12 +156,6 @@ function ReportProblem({
         maxLength={500}
         onChange={(e) => setNote(e.target.value)}
       />
-      <Button variant="secondary" disabled aria-describedby={photoId}>
-        <Icon name="photo_camera" size={18} /> Add a photo
-      </Button>
-      <p className="crew-meta" id={photoId}>
-        <ProposedTag /> Photos wait for file uploads; a task keeps evidence by reference only.
-      </p>
     </BottomSheet>
   );
 }

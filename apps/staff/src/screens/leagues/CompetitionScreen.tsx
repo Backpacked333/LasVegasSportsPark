@@ -250,14 +250,7 @@ function Seasons({ competition }: { competition: Competition }) {
         >
           {creating ? 'Close the new season form' : 'New season'}
         </Button>
-        <Button variant="secondary" disabled aria-describedby="copy-season-unavailable">
-          Copy a season as a draft
-        </Button>
       </div>
-      <p className="caption" id="copy-season-unavailable">
-        Copying a season is not available yet: the system has no copy command. A copy will carry no
-        payments, attendance, enrollments, results or permissions.
-      </p>
       {creating ? <CreateSeasonForm competition={competition} /> : null}
       <QueryBoundary
         query={seasons}

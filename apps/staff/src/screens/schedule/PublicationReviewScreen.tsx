@@ -1,8 +1,8 @@
 /**
  * SCR-S-05 Publication review (SPK-SCHED-006, SPK-FIX-002, SPK-AT-008, §4.7 invariant 4,
  * `POST /v1/schedule-drafts/{id}/publish`). Shows the preflight (the draft's latest validation, or
- * "run it now"), exactly which events the publication changes with old and new details, and that one
- * schedule notice per changed event follows publication. Publishing sends the draft's
+ * "run it now"), exactly which events the publication changes with old and new details, and that
+ * each person is told once about the events they are in. Publishing sends the draft's
  * `expectedRevision` and an idempotency key per intent; a retry after no answer reuses it.
  *
  * Failures are shown honestly: the API publishes the whole group or nothing, so a stale draft
@@ -57,7 +57,7 @@ const STEPS = [
   'Recheck all physical conflicts, including setup and cleanup buffers',
   'Verify fixture obligations',
   'Commit the approved revision',
-  'Record the follow-up: one schedule notice per changed event',
+  'Record the follow-up: one message for each person with their changed events',
   'Update customer and staff views',
 ];
 
@@ -401,16 +401,10 @@ function Review({ draft, facility }: { draft: ScheduleDraft; facility: FacilityC
           </ol>
         )}
         <p>
-          After publication, one schedule notice per changed event ({draft.changes.length}) is
-          queued with the old and new details. Who receives it, and on which channels, follows the
-          communication policy.
+          After publication, everyone who takes part gets one message in the app with the old and
+          new details of their events ({draft.changes.length}{' '}
+          {draft.changes.length === 1 ? 'change' : 'changes'} in this draft).
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="The communication policy and channels for schedule notices"
-          decisions={['DEC-012', 'DEC-062']}
-          owner="Operator/privacy owner"
-        />
         <p className="caption">
           Fixture obligations are checked during publication: a blocking one stops the whole
           publication; others are recorded with an owner and deadline.

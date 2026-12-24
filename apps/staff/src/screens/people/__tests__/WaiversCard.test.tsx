@@ -6,6 +6,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { PERSON_ID, person, timeline } from './fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const V3 = '0192f1a0-0000-7000-8000-0000000005a3';
 const V4 = '0192f1a0-0000-7000-8000-0000000005a4';
@@ -142,7 +143,7 @@ describe('SCR-S-20 waivers card', () => {
     expect(
       within(overrides).getByText('Override: Renewal form is in the post'),
     ).toBeInTheDocument();
-    expect(within(card).getByText('Proposed rule, decision pending')).toBeInTheDocument();
+    expectNothingUndecided(card);
   });
 
   it('SPK-REG-009: a paper acceptance reads as recorded from paper by staff with the paper date, never as a digital signature', async () => {

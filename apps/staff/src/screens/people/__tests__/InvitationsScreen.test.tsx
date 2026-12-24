@@ -207,7 +207,7 @@ describe('SCR-S-21 InvitationsScreen', () => {
     const app = createTestApp({ routes: { 'GET /me/permissions': READER } });
     render(app.at('/people/invitations'));
     const nav = await screen.findByRole('navigation', { name: 'People and families' });
-    expect(within(nav).getByRole('link', { name: 'Invitations' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Invitations' })).toHaveAttribute(
       'href',
       '/people/invitations',
     );

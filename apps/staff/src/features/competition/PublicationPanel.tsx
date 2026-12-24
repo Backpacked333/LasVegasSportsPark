@@ -108,8 +108,7 @@ function Controls({ publication }: { publication: Publication }) {
           <StatusBadge tone="warning" label="Cannot be public" />{' '}
           <span className="caption">
             A competition is shown publicly only when every division states a minimum age of 18 or
-            more and no name suggests players under 18. Proposed rule, waiting on a decision about
-            public adult competitions.
+            more and no name suggests players under 18.
           </span>
           <ul className="list" aria-label="Why it cannot be public">
             {publication.blockers.map((blocker, index) => (
