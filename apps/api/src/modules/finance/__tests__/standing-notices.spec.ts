@@ -341,7 +341,7 @@ describe('related standing, checkout operation and finance notices (FIN-03, FIN-
         protected: true,
         title: 'Team fee to pay',
         body: expect.stringMatching(
-          /^Bravo FC owes \$800\.00 for Spring team fee, due by Mar 1, 2027, 5:00.PM \(America\/Los_Angeles\)\. Pay it in the app or at the front desk\.$/,
+          /^Bravo FC owes \$800\.00 for Spring team fee, due by Mar 1, 2027, 5:00.PM PST\. Pay it in the app or at the front desk\.$/,
         ),
         audience: expect.objectContaining({
           subjectPersonIds: [captain.personId, payer.personId],

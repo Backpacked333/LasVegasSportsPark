@@ -38,15 +38,6 @@ export function spokenDateTime(instant: Date, timezone: string): string {
   }).format(instant);
 }
 
-/** A local date and time in the facility's zone, for notice copy (SPK-SCHED-008). */
-export function localDateTime(instant: Date, timezone: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(instant);
-}
-
 /**
  * Enrollment-owned customer notices (ENR-09, SPK-COMMS-002; IF-22): communications does not
  * import enrollment, so enrollment composes its own notices in the handler's transaction through
@@ -116,7 +107,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
     const expiresAt = new Date(event.payload.expiresAt);
     const until = offering?.timezone
-      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      ? spokenDateTime(expiresAt, offering.timezone)
       : expiresAt.toISOString();
     await this.compose(
       trx,
@@ -155,7 +146,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, entry?.offering_id ?? null);
     const expiresAt = new Date(event.payload.expiresAt);
     const until = offering?.timezone
-      ? `${localDateTime(expiresAt, offering.timezone)} (${offering.timezone})`
+      ? spokenDateTime(expiresAt, offering.timezone)
       : expiresAt.toISOString();
     await this.compose(
       trx,
@@ -296,7 +287,7 @@ export class EnrollmentNotices {
     const offering = await this.offeringFacts(trx, organizationId, booking.offering_id);
     const start = new Date(booking.scheduled_start);
     const when = offering?.timezone
-      ? `${localDateTime(start, offering.timezone)} (${offering.timezone})`
+      ? spokenDateTime(start, offering.timezone)
       : start.toISOString();
     const outcome = canceledBookingOutcome(
       booking.entitlement_basis,
