@@ -303,7 +303,8 @@ describe('M 1b Home "Today first"', () => {
     const sheet = await screen.findByTestId('pay-sheet');
     expect(within(sheet).getByLabelText('Amount due $120.00')).toBeOnTheScreen();
     expect(within(sheet).getByText('Or pay at the front desk.')).toBeOnTheScreen();
-    fireEvent.press(within(sheet).getByRole('button', { name: 'Pay $120.00' }));
+    // The sheet reads first which ways to pay are on (SPK-PAY-007, §4.14).
+    fireEvent.press(await within(sheet).findByRole('button', { name: 'Pay $120.00' }));
     expect(await screen.findByTestId('todo-done-pay:' + FEE)).toHaveTextContent('✓ Paid');
     const post = app.fake.requests.find((r) => r.route === '/obligations/{id}/payments');
     expect(post?.body).toEqual({ paymentMethodToken: 'pm_fake_visa' });
@@ -333,7 +334,7 @@ describe('M 1b Home "Today first"', () => {
     render(<HomeScreen />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByRole('button', { name: 'Pay $120, Spring Rec League' }));
     const sheet = await screen.findByTestId('pay-sheet');
-    fireEvent.press(within(sheet).getByRole('button', { name: 'Change payment method' }));
+    fireEvent.press(await within(sheet).findByRole('button', { name: 'Change payment method' }));
     fireEvent.press(within(sheet).getByRole('radio', { name: 'Declined' }));
     fireEvent.press(within(sheet).getByRole('button', { name: 'Pay $120.00' }));
     expect(await within(sheet).findByText("You weren't charged.")).toBeOnTheScreen();
