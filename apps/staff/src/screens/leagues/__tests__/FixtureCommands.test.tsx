@@ -461,7 +461,7 @@ describe('SCR-S-10 FixtureScreen: the officials of a game (SPK-STAFF-002, SPK-RE
     const field = await screen.findByRole('textbox', { name: /^Referees needed/ });
     expect(screen.getByText(/a missing referee is not flagged/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save the number' }));
-    expect(screen.getByText('Enter 1 to 10 referees.')).toBeInTheDocument();
+    expect(screen.getByText('Enter 0 to 10 referees.')).toBeInTheDocument();
     await user.type(field, '1');
     await user.click(screen.getByRole('button', { name: 'Save the number' }));
     await screen.findByRole('list', { name: 'Officials needed' });
@@ -488,6 +488,39 @@ describe('SCR-S-10 FixtureScreen: the officials of a game (SPK-STAFF-002, SPK-RE
         expectedRevision: 1,
       }),
     );
+  });
+
+  it('SPK-READY-001: a game that needs no referee is saved with 0 and says that none is needed', async () => {
+    const user = userEvent.setup();
+    let stored = requirement();
+    const app = createTestApp({
+      routes: {
+        ...routes(onField),
+        'GET /me/permissions': allowed,
+        'GET /assignment-requirements': () => Response.json([stored]),
+        'GET /assignments': ok(page([])),
+        'PATCH /assignment-requirements/{id}': () => {
+          stored = requirement({
+            requiredCount: 0,
+            revision: 2,
+            coverage: { accepted: 0, offered: 0, proposed: 0, uncoveredSlots: [] },
+          });
+          return Response.json(stored);
+        },
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    const field = await screen.findByRole('textbox', { name: /^Referees needed/ });
+    await user.clear(field);
+    await user.type(field, '0');
+    await user.click(screen.getByRole('button', { name: 'Save the number' }));
+    const needed = await screen.findByRole('list', { name: 'Officials needed' });
+    expect(await within(needed).findByText('None needed')).toBeInTheDocument();
+    expect(within(needed).queryByRole('button', { name: 'Find a referee' })).toBeNull();
+    expect(app.fake.requests.find((r) => r.method === 'PATCH')?.body).toEqual({
+      requiredCount: 0,
+      expectedRevision: 1,
+    });
   });
 
   it('SPK-UX-005: a role that may not read assignments sees no officials panel and sends no read', async () => {

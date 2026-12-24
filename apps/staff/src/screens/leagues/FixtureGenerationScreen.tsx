@@ -276,8 +276,8 @@ export function SpecificationForm({
     if (maxPerDay.trim() && (dailyCap === null || dailyCap < 1 || dailyCap > 20))
       next.maxGamesPerTeamPerDay = 'Enter 1 to 20 games, or leave empty for no daily cap.';
     const officialsCount = officials.trim() ? parseWholeNumber(officials) : null;
-    if (officials.trim() && (officialsCount === null || officialsCount < 1 || officialsCount > 10))
-      next.officialsPerGame = 'Enter 1 to 10 referees, or leave empty.';
+    if (officials.trim() && (officialsCount === null || officialsCount < 0 || officialsCount > 10))
+      next.officialsPerGame = 'Enter 0 to 10 referees, or leave empty.';
     const prefs: NonNullable<CreateSpecification['fairnessPreferences']> = [];
     preferences.forEach((p, index) => {
       const key = `fairnessPreferences.${index}`;
@@ -571,7 +571,7 @@ export function SpecificationForm({
           label="Referees each game needs"
           value={officials}
           onChange={setOfficials}
-          hint="Once the games are published, each one asks for this many referees and is not ready until they accept. Leave empty if you do not track referees."
+          hint="Once the games are published, each one asks for this many referees and is not ready until they accept; a game you add by hand asks for the same. Enter 0 if the games need none. Leave empty if you do not track referees."
           error={err('officialsPerGame')}
         />
       </fieldset>

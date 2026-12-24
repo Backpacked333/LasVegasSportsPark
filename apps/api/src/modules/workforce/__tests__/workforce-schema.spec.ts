@@ -444,6 +444,14 @@ describe('workforce schema invariants (migration 0700)', () => {
     await set({ offered_by_person_id: manager, offered_at: new Date() });
   });
 
+  it('SPK-READY-001 (migration 0782): a requirement can say that none is needed, and never fewer', async () => {
+    const requirement = (role: string, requiredCount: number) =>
+      createRequirementFixture(t, { ...fixtureTarget(later), role, requiredCount });
+    await requirement('physio', 0);
+    await expectPgError(requirement('stretcher', -1), '23514');
+    await expectPgError(requirement('stretcher', 51), '23514');
+  });
+
   it('§4.3 / §4.7 (migration 0702): an event target always carries its composite-keyed scheduling event', async () => {
     const other = await seedOrganization(t.db);
     const official = await person();

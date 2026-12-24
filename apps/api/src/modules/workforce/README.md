@@ -51,7 +51,9 @@ PGlite and PostgreSQL (`TEST_DATABASE_URL`). Statements below are **verified** u
   canceled/postponed/unscheduled → live assignments withdrawn),
   `workforce.declare_fixture_officials` (`competition.fixture_changed`: a scheduled game whose
   schedule plan names `officialsPerGame` gets one must-be-accepted `referee` requirement of that
-  count; one that exists, staff edits included, is never touched; a canceled game has the one this
+  count, 0 when the games need none (`required_count` 0: nothing to cover, so the game can be
+  ready); a game added by hand or a replay takes the number of its division's latest plan, else its
+  season's; one that exists, staff edits included, is never touched; a canceled game has the one this
   handler made retired, `fixture-staffing-follow-up.ts`,
   `__tests__/fixture-officials.spec.ts`), `workforce.follow_event`
   (`scheduling.event_changed` for event targets: the event's current state, read in the

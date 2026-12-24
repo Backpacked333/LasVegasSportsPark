@@ -215,7 +215,8 @@ state and never relink a canceled event (§4.12, §4.6; **Verified**,
 - Closure impact contributor `competition.rostered_players` (SPK-SCHED-009, SPK-AT-009): rostered
   players of committed teams, effective at the event start, are the preview's customers.
 - `FIXTURE_PORT` → `findFixture`, `listSeasonFixtures`, `fixturesOfEntry`, `officialsRequired`
-  (the schedule plan's officials per game; workforce declares the requirement), `recordOutcome`
+  (the schedule plan's officials per game, also for a game added by hand or a replay; workforce
+  declares the requirement), `recordOutcome`
   (results in part 2 move a fixture to played/forfeit/abandoned inside the caller's transaction).
 - `ELIGIBILITY_PORT` → `evaluatePlayer(organizationId, teamEntryId, personId, at, options)`
   (within the module, `EligibilityService.evaluateRoster` answers the same for a whole roster,

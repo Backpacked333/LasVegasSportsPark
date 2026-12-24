@@ -1255,7 +1255,8 @@ export class FixturesService implements FixturePort {
     fixtureId: string,
     trx?: Trx,
   ): Promise<number | null> {
-    const row = await (trx ?? executorFor(this.db))
+    const db = trx ?? executorFor(this.db);
+    const made = await db
       .selectFrom('solver_runs as r')
       .innerJoin('fixture_specifications as s', (j) =>
         j
@@ -1268,7 +1269,29 @@ export class FixturesService implements FixturePort {
       .where(sql<boolean>`${fixtureId}::uuid = any(r.fixture_ids)`)
       .orderBy('r.created_at', 'desc')
       .executeTakeFirst();
-    return row?.officials_per_game ?? null;
+    if (made) return made.officials_per_game;
+    const plan = await db
+      .selectFrom('fixtures as f')
+      .innerJoin('fixture_specifications as s', (j) =>
+        j
+          .onRef('s.organization_id', '=', 'f.organization_id')
+          .onRef('s.season_id', '=', 'f.season_id'),
+      )
+      .innerJoin('solver_runs as r', (j) =>
+        j
+          .onRef('r.organization_id', '=', 's.organization_id')
+          .onRef('r.specification_id', '=', 's.id'),
+      )
+      .select('s.officials_per_game')
+      .where('f.organization_id', '=', organizationId)
+      .where('f.id', '=', fixtureId)
+      .where('r.dry_run', '=', false)
+      .where(sql<boolean>`cardinality(r.fixture_ids) > 0`)
+      .orderBy(sql`(s.division_id is not distinct from f.division_id) desc`)
+      .orderBy('r.created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return plan?.officials_per_game ?? null;
   }
 
   async recordOutcome(
