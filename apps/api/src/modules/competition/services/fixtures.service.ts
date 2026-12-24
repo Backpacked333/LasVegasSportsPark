@@ -16,6 +16,7 @@ import {
   type FixtureResponse,
   type FixtureSchedule,
   type FixtureVenue,
+  type LinkedFixture,
   type ListSeasonFixturesQuery,
   type Page,
   type Principal,
@@ -41,6 +42,7 @@ import {
   CLOCK,
   DATABASE,
   FacilityDirectory,
+  OperationalExceptions,
   OperationsService,
   Outbox,
   UnitOfWork,
@@ -59,6 +61,7 @@ import {
 } from '../../scheduling';
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
+import { REPLAY_TO_SCHEDULE } from '../competition-matches.policy';
 import {
   effectiveRoles,
   fixtureFacilityId,
@@ -75,6 +78,7 @@ import {
   isOutdatedAnswer,
   summarizeAnswers,
   fixtureTitle,
+  isoOrNull,
   organizationOf,
   staffAuthority,
   toAvailabilityResponse,
@@ -84,6 +88,7 @@ import {
 } from '../competition.shared';
 import { FixtureMachine, type FixtureEvent } from '../competition.state-machines';
 import type { FixtureOutcome, FixturePort, FixtureSummary } from '../ports';
+import { BracketsService } from './brackets.service';
 import { readTarget } from './competitions.service';
 import { EligibilityService } from './eligibility.service';
 import { FixtureObligationsService } from './fixture-obligations.service';
@@ -129,6 +134,8 @@ export class FixturesService implements FixturePort {
     private readonly obligations: FixtureObligationsService,
     private readonly capabilities: CapabilityService,
     private readonly eligibility: EligibilityService,
+    private readonly exceptions: OperationalExceptions,
+    private readonly brackets: BracketsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -178,6 +185,9 @@ export class FixturesService implements FixturePort {
             }
           }
         }
+        const replayed = input.replayOfFixtureId
+          ? await this.gameToReplay(trx, organizationId, input, input.replayOfFixtureId)
+          : null;
         await trx
           .insertInto('fixtures')
           .values({
@@ -192,6 +202,7 @@ export class FixturesService implements FixturePort {
             scheduled_start: null,
             scheduled_end: null,
             notes: input.notes ?? null,
+            replay_of_fixture_id: replayed?.id ?? null,
             created_by: json(snapshotActor(principal)),
           })
           .execute();
@@ -218,6 +229,7 @@ export class FixturesService implements FixturePort {
             seasonId: input.seasonId,
             homeEntryId: input.homeEntryId,
             awayEntryId: input.awayEntryId ?? null,
+            ...(replayed ? { replayOfFixtureId: replayed.id } : {}),
           },
         });
         await this.outbox.enqueue(trx, CompetitionEvents.fixtureCreated, {
@@ -230,11 +242,22 @@ export class FixturesService implements FixturePort {
             divisionId: input.divisionId ?? null,
             homeEntryId: input.homeEntryId,
             awayEntryId: input.awayEntryId ?? null,
+            ...(replayed ? { replayOfFixtureId: replayed.id } : {}),
             operationId,
           },
           correlationId,
           operationId,
         });
+        if (replayed) {
+          await this.brackets.replayGame(trx, principal, {
+            organizationId,
+            fixtureId: replayed.id,
+            replayFixtureId: id,
+            correlationId,
+            operationId,
+          });
+          await this.replayAdded(trx, principal, organizationId, replayed.id, id);
+        }
         const fixture = await trx
           .selectFrom('fixtures')
           .selectAll()
@@ -276,6 +299,85 @@ export class FixturesService implements FixturePort {
     });
     if ('failure' in outcome) throw outcome.failure;
     return outcome.result;
+  }
+
+  /**
+   * SPK-RESULT-005: the game a new one replays, locked so that two people cannot add two replays.
+   * It was played or forfeited, belongs to the same season and division, and has the same two
+   * teams (either may be at home now). An abandoned game is not finished: it is replayed by giving
+   * it a new date, and its own next result counts.
+   */
+  private async gameToReplay(
+    trx: Trx,
+    organizationId: string,
+    input: CreateFixtureInput,
+    fixtureId: string,
+  ): Promise<FixtureRow> {
+    const game = await this.loadFixture(trx, organizationId, fixtureId, { forUpdate: true });
+    if (!game || game.season_id !== input.seasonId) throw errors.notFound('fixture', fixtureId);
+    const sides = (home: string, away: string | null | undefined) =>
+      [home, away ?? ''].sort().join('|');
+    if (
+      game.away_entry_id === null ||
+      sides(game.home_entry_id, game.away_entry_id) !==
+        sides(input.homeEntryId, input.awayEntryId) ||
+      game.division_id !== (input.divisionId ?? null)
+    ) {
+      throw errors.validation('A replay is between the same two teams, in the same division.', {
+        code: 'REPLAY_OF_ANOTHER_GAME',
+        fixtureId,
+      });
+    }
+    if (game.status !== 'played' && game.status !== 'forfeit') {
+      throw errors.validation(
+        game.status === 'abandoned'
+          ? 'An abandoned game is replayed by giving it a new date.'
+          : 'Only a game that was played or forfeited can be replayed.',
+        { code: 'NOTHING_TO_REPLAY', fixtureId, status: game.status },
+      );
+    }
+    const replay = await trx
+      .selectFrom('fixtures')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('replay_of_fixture_id', '=', fixtureId)
+      .where('status', '<>', 'canceled')
+      .executeTakeFirst();
+    if (replay) {
+      throw errors.resourceConflict('This game already has a replay.', {
+        code: 'REPLAY_EXISTS',
+        fixtureId,
+        replayFixtureId: replay.id,
+      });
+    }
+    return game;
+  }
+
+  /** SPK-UX-006: the replay a dispute ordered is there, so the league manager's task is done. */
+  private async replayAdded(
+    trx: Trx,
+    principal: Principal,
+    organizationId: string,
+    fixtureId: string,
+    replayFixtureId: string,
+  ): Promise<void> {
+    const open = await this.exceptions.list(
+      organizationId,
+      {
+        statuses: ['open', 'acknowledged'],
+        category: REPLAY_TO_SCHEDULE.category,
+        affectedType: 'fixture',
+        affectedId: fixtureId,
+      },
+      trx,
+    );
+    for (const task of open.items) {
+      await this.exceptions.transition(trx, principal, task.id, 'resolved', {
+        reason:
+          replayFixtureId === fixtureId ? 'The game has a new date.' : 'The replay was added.',
+        resolution: { fixtureId: replayFixtureId },
+      });
+    }
   }
 
   async update(
@@ -601,6 +703,19 @@ export class FixturesService implements FixturePort {
           lost: isUnplaced(updated.status) && !isUnplaced(before.status),
         });
       }
+      if (updated.status === 'canceled' && updated.replay_of_fixture_id) {
+        await this.brackets.replayCanceled(trx, principal, {
+          organizationId,
+          fixtureId: updated.replay_of_fixture_id,
+          replayFixtureId: updated.id,
+          correlationId,
+          operationId,
+        });
+      }
+      // SPK-RESULT-005: an abandoned game that has a new date is the replay that was ordered.
+      if (before.status === 'abandoned' && updated.status === 'scheduled') {
+        await this.replayAdded(trx, principal, organizationId, updated.id, updated.id);
+      }
       return { fixture: toFixture(updated), operationId, operationStatus: 'succeeded' };
     });
     return { result };
@@ -817,8 +932,23 @@ export class FixturesService implements FixturePort {
       organizationId,
       page.flatMap((r) => [r.home_entry_id, r.away_entry_id]),
     );
+    const replays = page.length
+      ? await executorFor(this.db)
+          .selectFrom('fixtures')
+          .select(['id', 'replay_of_fixture_id'])
+          .where('organization_id', '=', organizationId)
+          .where(
+            'replay_of_fixture_id',
+            'in',
+            page.map((row) => row.id),
+          )
+          .where('status', '<>', 'canceled')
+          .execute()
+      : [];
+    const replayedBy = new Map(replays.map((row) => [row.replay_of_fixture_id, row.id]));
     const items = page.map((row): SeasonFixture => ({
       ...toFixture(row),
+      ...(replayedBy.has(row.id) ? { replayedByFixtureId: replayedBy.get(row.id) } : {}),
       homeTeamName: names.get(row.home_entry_id) ?? 'Unknown team',
       awayTeamName: row.away_entry_id ? (names.get(row.away_entry_id) ?? 'Unknown team') : null,
     }));
@@ -1472,6 +1602,7 @@ export class FixturesService implements FixturePort {
     const away = fixture.away_entry_id ? await side(fixture.away_entry_id) : null;
     return {
       ...toFixture(fixture),
+      ...(await this.replayLinks(db, fixture)),
       home: home.side,
       away: away?.side ?? null,
       myResponse: home.mine ?? away?.mine ?? null,
@@ -1481,6 +1612,35 @@ export class FixturesService implements FixturePort {
         suspended.has(response.personId) ? { ...response, suspended: true } : response,
       ),
       playersNeeded: await this.playersNeeded(db, fixture),
+    };
+  }
+
+  /** SPK-RESULT-005: the game this one replays and the one that replays it, when there are any. */
+  private async replayLinks(
+    db: Reader,
+    fixture: FixtureRow,
+  ): Promise<Pick<FixtureDetail, 'replayOf' | 'replayedBy'>> {
+    const rows = await db
+      .selectFrom('fixtures')
+      .select(['id', 'status', 'scheduled_start', 'replay_of_fixture_id'])
+      .where('organization_id', '=', fixture.organization_id)
+      .where((eb) =>
+        eb.or([
+          ...(fixture.replay_of_fixture_id ? [eb('id', '=', fixture.replay_of_fixture_id)] : []),
+          eb.and([eb('replay_of_fixture_id', '=', fixture.id), eb('status', '<>', 'canceled')]),
+        ]),
+      )
+      .execute();
+    const link = (row: (typeof rows)[number]): LinkedFixture => ({
+      id: row.id,
+      status: row.status,
+      scheduledStart: isoOrNull(row.scheduled_start),
+    });
+    const first = rows.find((row) => row.id === fixture.replay_of_fixture_id);
+    const replay = rows.find((row) => row.replay_of_fixture_id === fixture.id);
+    return {
+      ...(first ? { replayOf: link(first) } : {}),
+      ...(replay ? { replayedBy: link(replay) } : {}),
     };
   }
 

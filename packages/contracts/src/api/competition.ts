@@ -1125,6 +1125,8 @@ export const FixtureSchema = z
     scheduledEnd: Instant.nullable(),
     status: FixtureStatusSchema,
     notes: z.string().nullable(),
+    /** SPK-RESULT-005: the game this one replays. Absent when it is no replay. */
+    replayOfFixtureId: z.uuid().optional(),
     revision: Revision,
     createdAt: Instant,
     updatedAt: Instant,
@@ -1167,6 +1169,12 @@ export const CreateFixtureBody = withCommandMeta({
   homeEntryId: z.uuid(),
   awayEntryId: z.uuid().optional(),
   notes: Note.optional(),
+  /**
+   * SPK-RESULT-005: this game replays that one: a played or forfeited game of the same season,
+   * division and teams. Standings then count the replay as soon as it has a result that counts,
+   * and the first game until then; never both.
+   */
+  replayOfFixtureId: z.uuid().optional(),
   schedule: FixtureScheduleSchema.optional(),
 })
   .refine((b) => b.awayEntryId === undefined || b.awayEntryId !== b.homeEntryId, {
@@ -1267,7 +1275,21 @@ export const FixtureResponseSchema = z
   .openapi('FixtureResponse');
 export type FixtureResponse = z.infer<typeof FixtureResponseSchema>;
 
+/** SPK-RESULT-005: the other game of a replayed pair, enough to name and open it. */
+export const LinkedFixtureSchema = z
+  .object({
+    id: z.uuid(),
+    status: FixtureStatusSchema,
+    scheduledStart: Instant.nullable(),
+  })
+  .openapi('LinkedFixture');
+export type LinkedFixture = z.infer<typeof LinkedFixtureSchema>;
+
 export const FixtureDetailSchema = FixtureSchema.extend({
+  /** SPK-RESULT-005: the game this one replays. Absent when it is no replay. */
+  replayOf: LinkedFixtureSchema.optional(),
+  /** SPK-RESULT-005: the game that replays this one (not canceled). Absent when there is none. */
+  replayedBy: LinkedFixtureSchema.optional(),
   home: FixtureSideSchema,
   away: FixtureSideSchema.nullable(),
   /** Deprecated (CMP-04): use `responses`. The acting person's own response when on a roster. */
@@ -1297,6 +1319,8 @@ export type FixtureDetail = z.infer<typeof FixtureDetailSchema>;
 export const SeasonFixtureSchema = FixtureSchema.extend({
   homeTeamName: z.string(),
   awayTeamName: z.string().nullable(),
+  /** SPK-RESULT-005: the game that replays this one (not canceled). Absent when there is none. */
+  replayedByFixtureId: z.uuid().optional(),
 }).openapi('SeasonFixture');
 export type SeasonFixture = z.infer<typeof SeasonFixtureSchema>;
 

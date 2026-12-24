@@ -209,6 +209,8 @@ export const CompetitionEvents = {
       divisionId: z.uuid().nullable(),
       homeEntryId: z.uuid(),
       awayEntryId: z.uuid().nullable(),
+      /** SPK-RESULT-005: the game this one replays; absent for a game that is no replay. */
+      replayOfFixtureId: z.uuid().optional(),
       operationId: z.uuid(),
     }),
   ),

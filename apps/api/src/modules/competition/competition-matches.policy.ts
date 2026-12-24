@@ -105,8 +105,8 @@ export const INJURY_REPORTED = {
 /**
  * SPK-RESULT-005, SPK-UX-006: a submitted dispute is work for the league manager until it is
  * decided or withdrawn; a decision that orders a replay leaves them the game to add. The first
- * closes with the dispute; the second is closed by hand once the game exists (nothing links a new
- * game to the one it replays yet). One of each per dispute.
+ * closes with the dispute, the second when the replay is added (`replayOfFixtureId`) or, for an
+ * abandoned game, when it gets a new date. One of each per dispute.
  */
 export const DISPUTE_OPEN = {
   category: 'competition.dispute_open',

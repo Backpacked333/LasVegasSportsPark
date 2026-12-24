@@ -55743,6 +55743,74 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/rule-sets/starting-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Values a new rule set of this format may start from; nothing is stored (SPK-COMP-002) */
+        get: {
+            parameters: {
+                query: {
+                    format: components["schemas"]["SportFormat"];
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RuleSetStartingValues"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/schedule-drafts": {
         parameters: {
             query?: never;
@@ -69537,6 +69605,8 @@ export type components = {
             notes?: string;
             policyReferences?: string[];
             reason?: string;
+            /** Format: uuid */
+            replayOfFixtureId?: string;
             round?: number;
             schedule?: components["schemas"]["FixtureSchedule"];
             /** Format: uuid */
@@ -71916,6 +71986,8 @@ export type components = {
             /** Format: uuid */
             id: string;
             notes: string | null;
+            /** Format: uuid */
+            replayOfFixtureId?: string;
             revision: number;
             round: number | null;
             /** Format: date-time */
@@ -71988,6 +72060,8 @@ export type components = {
             home: components["schemas"]["FixtureSide"];
             myResponse: components["schemas"]["AvailabilityState"] | null;
             playersNeeded: number | null;
+            replayedBy?: components["schemas"]["LinkedFixture"];
+            replayOf?: components["schemas"]["LinkedFixture"];
             responses: components["schemas"]["FixtureResponse"][];
             rosterStatus: components["schemas"]["RosterPlayingStatus"] | null;
             venue: components["schemas"]["FixtureVenue"] | null;
@@ -72933,6 +73007,13 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
             record?: components["schemas"]["RecordReference"];
+        };
+        LinkedFixture: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            scheduledStart: string | null;
+            status: components["schemas"]["FixtureStatus"];
         };
         LiveAttempt: {
             amountMinor: number;
@@ -77985,6 +78066,10 @@ export type components = {
             } | null;
             tiebreakers: ("points" | "head_to_head" | "goal_difference" | "goals_for" | "goals_against" | "wins" | "fair_play" | "draw_of_lots" | "play_off")[];
         };
+        RuleSetStartingValues: {
+            content: components["schemas"]["RuleSetContent"];
+            format: components["schemas"]["SportFormat"];
+        };
         SafeguardingCheck: {
             /** @enum {string} */
             enforcement: "warn" | "block";
@@ -78267,6 +78352,8 @@ export type components = {
         SeasonFixture: components["schemas"]["Fixture"] & {
             awayTeamName: string | null;
             homeTeamName: string;
+            /** Format: uuid */
+            replayedByFixtureId?: string;
         };
         SeasonPlayerProfiles: {
             /** Format: date-time */

@@ -163,6 +163,10 @@ export function DisputeActions({ dispute }: { dispute: Dispute }) {
       <Link to={`/leagues/fixtures/${dispute.fixtureId}/results?disputeId=${dispute.id}`}>
         Submit the correction
       </Link>
+    ) : dispute.publicationConsequence === 'replay_ordered' ? (
+      <Link to={`/leagues/fixtures/${dispute.fixtureId}`}>
+        Open the game to see or add the replay
+      </Link>
     ) : null;
   }
   return (

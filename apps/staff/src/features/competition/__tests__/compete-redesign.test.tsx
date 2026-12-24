@@ -59,6 +59,24 @@ describe('Compete redesign: derived values', () => {
     expect(form.get(ID.entryBlue)).toEqual(['D', 'L']);
   });
 
+  it('SPK-RESULT-005: a replayed game is in the form until its replay has an official result, then only the replay is', () => {
+    const first = fixture({ id: ID.fixture, scheduledStart: '2026-10-01T18:00:00.000Z' });
+    const replay = fixture({
+      id: ID.fixture2,
+      scheduledStart: '2026-10-08T18:00:00.000Z',
+      replayOfFixtureId: ID.fixture,
+    });
+    const firstResult = revision(ID.fixture, 3, 0);
+    const before = deriveForm([firstResult] as never, [first, replay] as never);
+    expect(before.get(ID.entryRed)).toEqual(['W']);
+    const after = deriveForm(
+      [revision(ID.fixture2, 1, 1), firstResult] as never,
+      [first, replay] as never,
+    );
+    expect(after.get(ID.entryRed)).toEqual(['D']);
+    expect(after.get(ID.entryBlue)).toEqual(['D']);
+  });
+
   it('derives season progress from the season dates only', () => {
     const s = { startsOn: '2026-11-01', endsOn: '2026-12-20' };
     expect(seasonProgress(s, '2026-10-30')?.label).toBe('Starts in 2 days');
