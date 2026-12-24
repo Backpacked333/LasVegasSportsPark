@@ -25,7 +25,7 @@ import {
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { setFileSaver, type DownloadedFile } from '../../../features/insight-admin/download';
 import { formatInstant } from '../../../features/insight-admin/format';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import { expectDecisions } from '../../../testing/decisions';
 import { findErrorCode } from '../../../testing/error-code';
 
@@ -549,6 +549,21 @@ describe('SCR-S-45 ReportRunScreen', () => {
     expect(screen.getByRole('link', { name: 'Export or reproduce this run' })).toHaveAttribute(
       'href',
       `/reports/exports?run=${RUN_1}`,
+    );
+  });
+
+  it('SPK-UX-005: a role that may not open the exports reads the run without a link there', async () => {
+    render(
+      app({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_operations_reports'] }),
+        'GET /reports/runs/{id}': ok(reportRun(RUN_1)),
+      }).at(`/reports/runs/${RUN_1}`),
+    );
+    expect(await screen.findByRole('article', { name: 'Daily schedule' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('link', { name: 'Export or reproduce this run' }),
+      ).not.toBeInTheDocument(),
     );
   });
 

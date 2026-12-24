@@ -16,6 +16,7 @@ import type { ApiError, Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -47,6 +48,7 @@ function StoreRun({
   report: Schema<'ReportResponse'>;
 }) {
   const { online } = useApp();
+  const mayOpen = useMayOpen();
   const store = useApiCommand('post', '/reports/runs', { invalidate: [RUNS_KEY] });
   const liveOnly = report.freshness.pointInTime === 'none';
   const parameters = liveOnly ? params : { ...params, asOf: report.asOf };
@@ -73,8 +75,13 @@ function StoreRun({
         <p role="status">
           <StatusBadge tone="success" label="Run stored" /> Stored as of{' '}
           {formatInstant(run.asOf, run.result.scope.timezone)}.{' '}
-          <Link to={`/reports/runs/${run.id}`}>Open the stored run</Link> ·{' '}
-          <Link to={`/reports/exports?run=${run.id}`}>Export it</Link>
+          <Link to={`/reports/runs/${run.id}`}>Open the stored run</Link>
+          {mayOpen('/reports/exports') ? (
+            <>
+              {' '}
+              · <Link to={`/reports/exports?run=${run.id}`}>Export it</Link>
+            </>
+          ) : null}
           {liveOnly
             ? ' Stored as a new live evaluation; its figures may differ from those shown above.'
             : ''}
