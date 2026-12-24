@@ -251,8 +251,9 @@ export class EmergencyContactsService {
 
   /**
    * The same people for a whole list at once, for the desk's paper list (§4.15): a child's first
-   * guardian with a phone and first emergency contact, an adult's own number. One audit record names
-   * every person whose numbers were read, by id only.
+   * guardian with a phone (one who may collect the child before any other) and first emergency
+   * contact, an adult's own number. One audit record names every person whose numbers were read, by
+   * id only.
    */
   async forPaperIn(
     trx: Trx,
@@ -276,7 +277,12 @@ export class EmergencyContactsService {
         'receive_messages',
         trx,
       );
-      guardiansOf.set(id, [...new Set([...collect, ...reached])].filter((a) => a !== id).sort());
+      // One number fits on paper: an adult who may collect the child comes before one who only
+      // gets messages, or whose pickup is on hold (SPK-IAM-005).
+      guardiansOf.set(
+        id,
+        [...new Set([...[...collect].sort(), ...[...reached].sort()])].filter((a) => a !== id),
+      );
       listOf.set(id, await this.load(trx, organizationId, id));
     }
     const everybody = [...new Set([...ids, ...[...guardiansOf.values()].flat()])];

@@ -155,6 +155,35 @@ describe('who to phone about a participant (SPK-ENTRY-004, §4.14)', () => {
         .where('target_id', '=', p.sessionId)
         .execute();
 
+    it('SPK-IAM-005, §4.15: the one guardian printed may collect the child, before an adult who only gets messages', async () => {
+      const child = await createPersonFixture(t, { kind: 'child', givenName: 'Cleo' });
+      // Known to the system before the parent, so any order by id names the neighbor.
+      const neighbor = await createPersonFixture(t, { kind: 'adult', givenName: 'Nadia' });
+      const parent = await createPersonFixture(t, { kind: 'adult', givenName: 'Paul' });
+      await createRelationshipFixture(t, {
+        actorPersonId: neighbor,
+        subjectPersonId: child,
+        permissions: ['view', 'receive_messages'],
+      });
+      await createRelationshipFixture(t, { actorPersonId: parent, subjectPersonId: child });
+      for (const [personId, value] of [
+        [neighbor, '+15550100021'],
+        [parent, '+15550100022'],
+      ] as const) {
+        await createContactPointFixture(t, { personId, kind: 'phone', value, verified: true });
+      }
+      const other = await program(t, await staffMember(t, ['program_manager']));
+      await enroll(t, other, child, parent);
+      const res = await t.http
+        .get('/v1/attendance/day-sheet')
+        .set(desk.header)
+        .query({ offeringId: other.offering.offeringId, sessionId: other.sessionId });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.people.map((r: { phones: unknown }) => r.phones)).toEqual([
+        [{ name: expect.stringMatching(/^Paul/), phone: '+15550100022', relation: 'guardian' }],
+      ]);
+    });
+
     it('§4.15: the desk prints every child the session expects with a guardian, an emergency contact and a care mark, in one audited read', async () => {
       const noted = await t.http
         .post(`/v1/people/${fam.childA}/care-notes`)
