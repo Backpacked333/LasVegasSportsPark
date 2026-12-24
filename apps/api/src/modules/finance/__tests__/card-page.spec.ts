@@ -423,6 +423,40 @@ describe('SPK-PAY-007: paying on the provider’s card page', () => {
     expect((await read(`/v1/payments/${paymentId}`)).status).toBe('canceled');
   });
 
+  it('SPK-PAY-009, §4.9: a credit that is refused, from a stale view or for too much, leaves the family’s page open', async () => {
+    const issued = await post(t, '/v1/credits', finance.header, {
+      ownerPersonId: parent.personId,
+      amountMinor: 3_000,
+      currency: 'USD',
+      sourceKind: 'goodwill',
+      permittedUses: ['obligation'],
+      reason: 'Made-up goodwill',
+    });
+    expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+    const obligationId = await fee(parent, 3_500);
+    const started = await post(t, `/v1/obligations/${obligationId}/payments`, parent.header, {
+      cardPage: true,
+    });
+    const paymentId = started.body.payment.id as string;
+    const redeem = (body: object) =>
+      post(t, `/v1/credits/${issued.body.id as string}/redeem`, desk.header, {
+        obligationId,
+        amountMinor: 2_500,
+        ...body,
+      });
+    for (const [wrong, code] of [
+      [{ expectedRevision: 99 }, 'STALE_REVISION'],
+      [{ amountMinor: 3_600 }, 'VALIDATION_FAILED'],
+      [{ amountMinor: 3_100 }, 'RESOURCE_CONFLICT'],
+    ] as const) {
+      const refused = await redeem(wrong);
+      expect(refused.body.code, JSON.stringify(refused.body)).toBe(code);
+      expect(await read(`/v1/payments/${paymentId}`)).toMatchObject({ status: 'action_required' });
+    }
+    expect((await redeem({ expectedRevision: issued.body.revision })).status).toBe(201);
+    expect((await read(`/v1/payments/${paymentId}`)).status).toBe('canceled');
+  });
+
   it('SPK-PAY-007: a payer who starts again has their own page closed, so only one can be paid', async () => {
     const obligationId = await fee(parent, 5_000);
     const pay = (body: object) =>
