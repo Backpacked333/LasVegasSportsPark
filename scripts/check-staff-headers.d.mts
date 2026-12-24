@@ -4,3 +4,4 @@ export declare function checkSite(
   address: string,
   options?: { api?: boolean; headers?: Array<{ key: string; value: string }> },
 ): Promise<string[]>;
+export declare function pageProblems(html: string): string[];

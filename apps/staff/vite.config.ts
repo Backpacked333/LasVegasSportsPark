@@ -6,6 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:f
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { connectPolicy } from './scripts/connect-policy.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -36,10 +37,35 @@ function keepSourceMapsPrivate(outDir: string, mapsDir: string): Plugin {
   };
 }
 
+/** Names in the page the only places it may send data to (scripts/connect-policy.mjs, §4.14). */
+function namePlacesToConnect(): Plugin {
+  let policy: string | null = null;
+  return {
+    name: 'name-places-to-connect',
+    apply: 'build',
+    configResolved(config) {
+      policy = connectPolicy(config.env as Record<string, string | undefined>);
+    },
+    transformIndexHtml: () =>
+      policy
+        ? [
+            {
+              tag: 'meta',
+              attrs: { 'http-equiv': 'Content-Security-Policy', content: policy },
+              injectTo: 'head-prepend',
+            },
+          ]
+        : [],
+  };
+}
+
 // `--mode demo` builds the demo mode (src/demo): role picker, sample-data banner, guided tours.
 // Every other mode is the real dashboard, and the demo code is dropped from its bundle.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'demo' ? [] : [keepSourceMapsPrivate('dist', 'dist-maps')])],
+  plugins: [
+    react(),
+    ...(mode === 'demo' ? [] : [keepSourceMapsPrivate('dist', 'dist-maps'), namePlacesToConnect()]),
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     // A literal at transform time, so a real build drops the demo imports before chunking.

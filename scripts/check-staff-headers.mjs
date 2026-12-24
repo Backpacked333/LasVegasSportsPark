@@ -9,7 +9,9 @@
  *
  * It fails when a security header listed in apps/staff/vercel.json is missing or different on the
  * page, a deep link or a script; when a source map or the page is served in place of a missing
- * file, or a browser may keep the answer that it is missing; and, unless --no-api is given, when /v1/ready is not answered by the API.
+ * file, or a browser may keep the answer that it is missing; when the page has a script inside it, or
+ * its own policy (a site with its own sign-in page names the only places it sends data to) allows
+ * any address; and, unless --no-api is given, when /v1/ready is not answered by the API.
  */
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -19,6 +21,26 @@ import { pathToFileURL } from 'node:url';
 export function requiredHeaders(file = new URL('../apps/staff/vercel.json', import.meta.url)) {
   const site = JSON.parse(readFileSync(file, 'utf8'));
   return site.headers.find((h) => h.source === '/(.*)').headers;
+}
+
+/**
+ * What is wrong with the page itself (§4.14). `apps/staff/scripts/connect-policy.mjs` puts the
+ * policy in when the site is built; here it is read back as a browser gets it.
+ */
+export function pageProblems(html) {
+  const wrong = [];
+  if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) wrong.push('/: the page has a script inside it');
+  for (const [tag] of html.matchAll(/<meta\s[^>]*http-equiv="Content-Security-Policy"[^>]*>/gi)) {
+    const policy = /\scontent="([^"]*)"/i.exec(tag)?.[1] ?? '';
+    const places = /(?:^|;)\s*connect-src\s+([^;]*)/.exec(policy)?.[1]?.trim().split(/\s+/) ?? [];
+    const wide = places.filter((place) => !/^('self'|https:\/\/[^/*\s]+\/\S*)$/.test(place));
+    if (places.length === 0 || wide.length > 0) {
+      wrong.push(
+        `/: the page's own policy must name the places it sends data to, and names ${wide.join(' ') || 'none'}`,
+      );
+    }
+  }
+  return wrong;
 }
 
 /** Every difference between the site and what it must be; empty when all is well. */
@@ -48,6 +70,7 @@ export async function checkSite(address, { api = true, headers = requiredHeaders
     return wrong;
   }
   compare('/', page.response);
+  wrong.push(...pageProblems(page.text));
 
   const deep = '/a-link-into-the-site';
   const link = await get(deep);

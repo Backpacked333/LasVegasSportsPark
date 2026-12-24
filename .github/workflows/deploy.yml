@@ -127,6 +127,10 @@ jobs:
             VITE_AUTH_AUDIENCE=${{ vars[format('{0}_VITE_AUTH_AUDIENCE', inputs.environment)] }}
             VITE_AUTH_SCOPE=${{ vars[format('{0}_VITE_AUTH_SCOPE', inputs.environment)] }}
             VITE_AUTH_BEARER=${{ vars[format('{0}_VITE_AUTH_BEARER', inputs.environment)] }}
+            VITE_SIGN_IN_PAGE=${{ vars[format('{0}_VITE_SIGN_IN_PAGE', inputs.environment)] }}
+            VITE_AUTH_PUBLIC_KEY=${{ vars[format('{0}_VITE_AUTH_PUBLIC_KEY', inputs.environment)] }}
+            VITE_AUTH_APP_CLIENT_IDS=${{ vars[format('{0}_VITE_AUTH_APP_CLIENT_IDS', inputs.environment)] }}
+            VITE_PARK_NAME=${{ vars[format('{0}_VITE_PARK_NAME', inputs.environment)] }}
             VITE_STAGING=${{ inputs.environment == 'staging' && vars.STAGING_PASSCODE_SIGN_IN || '' }}
             VITE_ORGANIZATION_SLUG=${{ vars[format('{0}_VITE_ORGANIZATION_SLUG', inputs.environment)] }}
           # The staff site is built for one environment, so its tag says which.

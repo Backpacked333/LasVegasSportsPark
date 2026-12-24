@@ -64,6 +64,9 @@ COPY packages/api-client packages/api-client
 COPY apps/staff apps/staff
 ARG VITE_API_BASE_URL= VITE_API_SAME_ORIGIN=true VITE_ORGANIZATION_SLUG=
 ARG VITE_AUTH_ISSUER= VITE_AUTH_CLIENT_ID= VITE_AUTH_SCOPE= VITE_AUTH_AUDIENCE= VITE_AUTH_BEARER=
+# Whose sign-in page: the identity provider's (provider), or this site's own (own), which needs the
+# provider's public key and the app's client id (docs/deploy/production.md section 3d).
+ARG VITE_SIGN_IN_PAGE= VITE_AUTH_PUBLIC_KEY= VITE_AUTH_APP_CLIENT_IDS= VITE_PARK_NAME=
 # A protected staging site with the passcode sign-in; or a build that nobody can sign in to (tests).
 ARG VITE_STAGING= VITE_ALLOW_NO_SIGN_IN=
 RUN pnpm exec tsc -b packages/contracts && pnpm --filter @sportspark/staff build
