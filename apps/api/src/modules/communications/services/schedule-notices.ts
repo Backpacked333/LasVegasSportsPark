@@ -111,6 +111,7 @@ export class ScheduleNotices {
       trx,
       event.organizationId,
       payload.eventId,
+      { canceled: payload.change === 'canceled' },
     );
     const subjectPersonIds = uniqueStrings([
       ...payload.commitments.filter((c) => c.partyType === 'person').map((c) => c.partyId),
@@ -234,6 +235,7 @@ export class ScheduleNotices {
         trx,
         organizationId,
         item.eventId,
+        { canceled: item.change === 'canceled' },
       )) {
         add('person', personId, item.eventId, true);
       }

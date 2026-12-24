@@ -381,7 +381,8 @@ Tests: `__tests__/session-scheduling-follow.spec.ts` (assembled application, PGl
   only possible for a session linked before the link was checked), `kept_shared` (another scheduled session still uses the event; the last one to
   be canceled releases it, and a per-event advisory lock makes concurrent cancels agree) or
   `kept_owned_elsewhere` (the event belongs to a fixture or a rental or party booking, whose module
-  decides).
+  decides). A session whose event is kept lets go of it (`scheduling_event_id` becomes null): what
+  happens to the event later is no longer about the session or its families.
 - **R2-JOURNEYS-03** (SPK-COMMS-005, SPK-YOUTH-007, SPK-ENTRY-003): on every `event_changed` other
   than 'canceled' ('moved' or 'resized' by a series edit, a schedule-draft publication or a closure
   resolved by rescheduling; 'published' when a draft event, moved while still a draft without any
@@ -411,8 +412,8 @@ Tests: `__tests__/session-scheduling-follow.spec.ts` (assembled application, PGl
   scheduling event was canceled with it after being published, so the schedule's "Canceled" notice
   reaches the families; otherwise (no event of its own, `kept_shared`, `kept_owned_elsewhere`, never
   published) the same enrollment handler tells the families registered for the session once, with
-  the customer-safe text (SPK-COMMS-002; `enrollment/__tests__/session-cancel-notice.spec.ts`). In
-  `kept_owned_elsewhere` (a fixture's or booking's event) they stay in that event's audience.
+  the customer-safe text (SPK-COMMS-002; `enrollment/__tests__/session-cancel-notice.spec.ts`), and
+  they are not told again when the event that was kept is moved or canceled later.
 - `SessionsService.canceledOverlapping` (the canceled sessions of offerings in a period, for the
   family calendar) and `SessionsService.nextScheduledStart` (an offering's next session, for the
   transfer notice) are reads for enrollment.

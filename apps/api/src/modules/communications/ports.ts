@@ -175,6 +175,14 @@ export interface SessionAudiencePort {
     trx: Trx,
     organizationId: string,
     eventId: string,
+    options?: {
+      /**
+       * SPK-COMMS-002: the notice says the event is canceled. Enrollment cancels the session's own
+       * bookings (a pickup, trial or makeup) with it and tells each booked family, with what
+       * happens to its credit, so those bookings are left out and nobody hears it twice.
+       */
+      canceled?: boolean;
+    },
   ): Promise<string[]>;
   /**
    * SPK-COMMS-009 (proposed amendment PA-05): the participants of the offering's live enrollments

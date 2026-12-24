@@ -844,7 +844,7 @@ export class SessionsService {
       const { current } = await this.lockSession(trx, principal, id);
       assertExpectedRevision(body.expectedRevision, current.revision);
       const next = OfferingSessionMachine.next(current.status, 'cancel');
-      const updated = await trx
+      let updated = await trx
         .updateTable('offering_sessions')
         .set({
           status: next,
@@ -867,6 +867,19 @@ export class SessionsService {
             correlationId,
           )
         : null;
+      // SPK-AT-009, SPK-COMMS-002: an event that goes on without this session is no longer the
+      // session's. Its families are told now that the session is off; whatever happens to the
+      // event later (a move, a cancellation) is not about them, so they hear nothing twice. The
+      // audit record below keeps which event it was.
+      if (release?.outcome === 'kept_shared' || release?.outcome === 'kept_owned_elsewhere') {
+        updated = await trx
+          .updateTable('offering_sessions')
+          .set({ scheduling_event_id: null })
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirstOrThrow();
+      }
       await this.audit.record(trx, {
         organizationId,
         actor: principal,

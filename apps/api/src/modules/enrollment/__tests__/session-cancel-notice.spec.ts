@@ -25,7 +25,10 @@ import {
   createRelationshipFixture,
 } from '../../identity';
 import { at, createScheduledEvent, EventsService, seedPitchWithHalves } from '../../scheduling';
-import { createEnrollmentFixture } from '../testing/enrollment-fixtures';
+import {
+  createEnrollmentFixture,
+  createSessionBookingFixture,
+} from '../testing/enrollment-fixtures';
 
 const DAY = '2027-01-16';
 const NEXT = '2027-01-23';
@@ -242,6 +245,101 @@ describe('a canceled session is announced to its families (SPK-AT-009, SPK-COMMS
       'Canceled: Shooting',
     ]);
     expect(await canceledNotices(untouched.header!)).toEqual([]);
+  });
+
+  it('SPK-AT-009 / SPK-COMMS-002: families told that their session is off hear nothing again when the shared event is canceled with its last session', async () => {
+    const pitch = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch shared to the end',
+    });
+    const [mine, other] = [await youthOffering('Dribbling'), await youthOffering('Finishing')];
+    const eventId = await publishedEvent(mine.offeringId, pitch.pitchId);
+    const first = await session(mine.offeringId, DAY, eventId);
+    const last = await session(other.offeringId, DAY, eventId);
+    const [early, late] = [await family(mine.offeringId), await family(other.offeringId)];
+    await drain(t);
+    await cancel(first, scheduler);
+    await cancel(last, scheduler);
+    expect(
+      (
+        await t.db
+          .selectFrom('events')
+          .select('status')
+          .where('id', '=', eventId)
+          .executeTakeFirstOrThrow()
+      ).status,
+    ).toBe('canceled');
+    expect((await canceledNotices(early.header!)).map((n) => n.title)).toEqual([
+      'Canceled: Dribbling',
+    ]);
+    expect((await canceledNotices(late.header!)).map((n) => n.subject)).toEqual([
+      { type: 'event', id: eventId },
+    ]);
+  });
+
+  it('SPK-AT-009 / SPK-COMMS-002: a session held in an event a game or a rental owns is announced once on its own; the event’s later move and cancellation are not about its families', async () => {
+    const pitch = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch owned elsewhere',
+    });
+    const { offeringId } = await youthOffering('Guest clinic');
+    const events = t.app.get(EventsService);
+    const owned = await createScheduledEvent(events, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      kind: 'game',
+      resourceIds: [pitch.pitchId],
+      start: at(DAY, '10:00'),
+      end: at(DAY, '11:00'),
+      sourceType: 'fixture',
+      sourceId: newId(),
+    });
+    const off = await session(offeringId, DAY, owned.id);
+    const f = await family(offeringId);
+    await drain(t);
+    await cancel(off);
+    expect((await canceledNotices(f.header!)).map((n) => n.title)).toEqual([
+      'Canceled: Guest clinic',
+    ]);
+    const inbox = async () =>
+      (await ok<{ items: InboxItem[] }>(get(t, '/v1/me/inbox', f.header!))).items.length;
+    const before = await inbox();
+    await events.cancelEvent(systemPrincipal(t.organizationId, 'test'), owned.id, {
+      reason: 'test',
+      correlationId: null,
+    });
+    await drain(t);
+    expect(await inbox()).toBe(before);
+  });
+
+  it('SPK-COMMS-002 / SPK-YOUTH-004: a family that booked one session is told once when the session and its event are canceled, with what happens to the booking', async () => {
+    const pitch = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch booked',
+    });
+    const { offeringId } = await youthOffering('Open play');
+    const eventId = await publishedEvent(offeringId, pitch.pitchId);
+    const off = await session(offeringId, DAY, eventId);
+    const registered = await family(offeringId);
+    const booker = await createPersonFixture(t, { kind: 'adult' });
+    await createAccountFixture(t, { personId: booker });
+    const bookerHeader = await authHeaderForPerson(t, booker);
+    await createSessionBookingFixture(t, {
+      offeringId,
+      sessionId: off,
+      participantPersonId: booker,
+      scheduledStart: new Date(at(DAY, '10:00')),
+      scheduledEnd: new Date(at(DAY, '11:00')),
+    });
+    await drain(t);
+    await cancel(off, scheduler);
+    expect((await canceledNotices(bookerHeader)).map((n) => n.title)).toEqual(['Session canceled']);
+    expect((await canceledNotices(registered.header!)).map((n) => n.subject)).toEqual([
+      { type: 'event', id: eventId },
+    ]);
   });
 
   it('SPK-PAY-014 / SPK-COMMS-002: a child registered for other days is not told about a day they do not attend', async () => {
