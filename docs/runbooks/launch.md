@@ -3,8 +3,9 @@
 **Status (§6.7).** **Verified** on one local machine with `deploy/rehearse.sh` (2026-12-23): the release, going
 back, the alert, the backup and the restore (steps 7, 9, 13 and 14), with a stand-in for the server, the
 provider and the web address. Everything else is **Proposed**: nobody has followed this list on a real server.
-The command of step 8 belongs to the first-run set-up and is not part of that rehearsal. The decisions in
-section 1 are **Pending decision**. Do every step on staging first
+The command of step 8 belongs to the first-run set-up and is not part of that rehearsal. The pilot answers in
+steps 9 and 10 (who counts the desk, which switches, which devices) are proposals until the owner agrees. The
+decisions in section 1 are **Pending decision**. Do every step on staging first
 ([../deploy/staging.md](../deploy/staging.md)), then again for production.
 
 Tick a box only when its check passed. Commands with `./` run on the server in `/opt/sportspark`; the others
@@ -20,6 +21,8 @@ run in a checkout of this repository.
 | Point-in-time recovery (about 100 dollars more a month)? Without it up to a day of registrations and payments can be lost | Yes, before any real money is taken                                                       | [ ]    |
 | Who is called when it breaks, who is the backup, at which hours? (DEC-015)                                                | Opening hours, seven days a week, for urgent problems; the next business day for the rest | [ ]    |
 | Who may say "go"? (DEC-017)                                                                                               | One named person                                                                          | [ ]    |
+| Who counts the desk at the end of each day? The front desk role cannot (step 9)                                           | The manager on duty, with the finance role                                                | [ ]    |
+| Which parts are on for the pilot? (DEC-016, DEC-046)                                                                      | Waivers and the scannable pass; everything else off (step 10)                             | [ ]    |
 
 ## 2. The steps
 
@@ -90,12 +93,33 @@ run in a checkout of this repository.
   ./stack.sh run --rm --no-deps api node dist/cli/bootstrap.js --help
   ```
 
-- **Check:** that person signs in to the staff site and sees Today.
+- **Check:** that person opens `https://<address>`, signs in with the account whose user id was given, and sees
+  Today with Administration at the end of the menu. "This account has no staff role yet" means that the user id
+  was wrong: `first-run-setup.md` section 3.
 
 ### Step 9. People and alerts
 
-- [ ] Staff site, Admin: an account and the right roles for everyone who works during the pilot. Nobody shares an
-      account.
+- [ ] Everyone who works during the pilot, each with an account of their own. The first administrator opens
+      Administration, Accounts and roles, Invite staff, and enters the person's email address and roles. The
+      person gets a link by email (without an email service the screen shows it once, to hand over), signs in
+      or signs up with that same address, and accepts. Only a system administrator can invite; a general
+      manager sees the list.
+- [ ] The smallest role that covers the work. Each person sees only the areas of their roles:
+
+  | Role                            | What they open the staff site for                                                                                                                                                                      |
+  | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | Front desk                      | Today, Arrival, People, Registrations, the schedule and the notices sent. Takes cash, checks and card terminal payments. **Cannot** count the desk, refund, or take back a payment recorded by mistake |
+  | Finance operator                | Finance: the daily count, refunds, mistakes at the desk, payments without an answer. Enters prices, approves the cancellation and refund terms                                                         |
+  | Program manager, league manager | Their programs or leagues, teams, registrations and waitlists. Approve who may register and the waiver                                                                                                 |
+  | Scheduler, facilities operator  | The schedule and its publication; the fields, their closures and maintenance                                                                                                                           |
+  | General manager                 | All of the above except approving policies, plus every report. Sees who has which role; cannot change roles or switches                                                                                |
+  | System administrator            | Administration: invitations, roles, switches, settings. Two people, so that one can be away                                                                                                            |
+  | Coach, official                 | The schedule, and the sessions and games they are assigned to                                                                                                                                          |
+
+- [ ] The daily desk count: [name], and [name] when the first is away, both with the role finance operator (or
+      general manager). At closing: Finance, Reconciliation, Count the desk: the cash in the drawer, the checks
+      and the card terminal's own total for the day, each on its own line. Someone else than the person who took
+      the money.
 - [ ] First person to call: [name, phone]. Backup: [name, phone]. Hours: [hours].
 - [ ] A test message: `./stack.sh run --rm watch node /app/scripts/watch.mjs --test`.
 - [ ] The look from outside ([alerts.md](alerts.md) section 3).
@@ -105,8 +129,29 @@ run in a checkout of this repository.
 ### Step 10. The facility
 
 - [ ] Spaces, halves and opening hours, compared with the real fields by someone standing on them (DEC-001).
-- [ ] Only the capabilities the pilot uses turned on (DEC-016, DEC-046).
-- **Check:** Operations signs the list.
+- [ ] Only the switches the pilot uses are on (DEC-016, DEC-046): Administration, Capability switches, by a system
+      administrator, naming the decision. All of them start off. Proposed:
+
+  | Switch                                                                                   | Pilot | Why                                                                                                                     |
+  | ---------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
+  | `liability_waivers`                                                                      | on    | Before step 11: without it no waiver can be written, asked for or checked at the desk                                   |
+  | `pass_symbol`                                                                            | on    | The pass in the app shows a code the desk can scan. Off, it shows only a reference to type                              |
+  | `per_session_pricing`, `price_tiers_addons`, `uniforms`                                  | off   | Turn one on only when the pilot's own price list needs it                                                               |
+  | `expected_absence`, `waitlist_offer_rules`, `contact_log`, `slot_holds`, `team_waitlist` | off   | Desk helpers. Later, one at a time, when the desk asks for one                                                          |
+  | `public_schedule`                                                                        | off   | Shows team names and results to anyone. First decide what may be public                                                 |
+  | `saved_payment_methods`, `pay_time_installments`                                         | off   | Useless without an online payment provider                                                                              |
+  | `supervised_pickup`, `installments`, `retention_tools`, `advanced_fairness`              | off   | Record a decision only; they switch nothing                                                                             |
+  | every other one                                                                          | off   | Not part of the pilot: rentals, parties, memberships, tournaments, point of sale, doors, messages to coaches, and so on |
+
+- [ ] The device at the desk, tried with a real pass:
+
+  | Device                                                                  | How a pass is read                                                                        |
+  | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+  | An Android tablet with Chrome                                           | Its camera, on the Arrival screen                                                         |
+  | Any computer or tablet with a 2D code reader that types like a keyboard | The reader types into "Pass reference". Set it to press Enter after each code             |
+  | Anything else: an iPad, a Windows computer without a reader             | No camera reading there. The desk searches by name, or types the reference below the code |
+
+- **Check:** Operations signs the list; a pass on a phone opens the right person on the desk's own device.
 
 ### Step 11. Policies and the waiver
 
@@ -118,7 +163,12 @@ run in a checkout of this repository.
 
 - [ ] The pilot's program, league, prices, places and sessions, published.
 - **Check:** someone who has never seen the app registers a made-up family from their own phone, signs the waiver
-  and sees the confirmation; the desk finds them and checks them in. Then remove the made-up family.
+  and sees the confirmation; the desk finds them and checks them in.
+- **Check:** a reminder goes out by itself. Give the made-up family a place in a session tomorrow. Within ten
+  minutes staff site, Communications, Delivery status shows its reminder; open it: "accepted" or "delivered" for
+  the email and for the phone, and it is on that phone. Nothing there:
+  `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` is not set, or the session is not published.
+  Then remove the made-up family.
 
 ### Step 13. Backup and restore
 
@@ -137,7 +187,13 @@ run in a checkout of this repository.
 ### Step 15. The people who will use it
 
 - [ ] The desk, a coach and the league manager each do their tasks of §6.3 on the devices they will use.
-- [ ] The customer app installed from its store or test link on a real iPhone and a real Android phone (§6.2).
+- [ ] The customer app, built and released with [app-release.md](app-release.md): sections 1 to 3 weeks before
+      (the stores check the business first), section 4 for this step, section 5 for the opening. Installed from
+      its test link or store on a real iPhone and a real Android phone (§6.2). Once it is in the stores:
+      `node scripts/check-staff-headers.mjs https://<address> --app-links`.
+- [ ] The desk knows where a disputed card payment is answered: in the card terminal's own portal, by the finance
+      person, before the date the portal names. The staff site does not know about disputes, and its
+      totals do not change by themselves when one is lost. Portal: [address]. Who can sign in: [name], [name].
 - **Check:** the results are in the evidence ledger, with who did them.
 
 ## 3. Go or no go
@@ -148,7 +204,8 @@ The person of section 1 decides, the day before, with this list. One "no" is a n
 - [ ] `GET /v1/ready` says `ready`, and there was no urgent alert in the last 24 hours.
 - [ ] The newest backup is less than a day old and its check passed.
 - [ ] No open critical exception in the staff site.
-- [ ] The people of step 9 are reachable tomorrow and know it.
+- [ ] The people of step 9 are reachable tomorrow and know it, and one of them counts the desk at closing.
+- [ ] A reminder was sent for a session tomorrow and arrived (step 12).
 - [ ] The desk has the paper way ready ([outage-and-offline.md](outage-and-offline.md)).
 - [ ] No payment provider is connected, or its own launch checks passed.
 

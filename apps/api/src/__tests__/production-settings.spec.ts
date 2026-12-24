@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { CAPABILITIES, type CapabilityId } from '@sportspark/contracts';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module';
 import {
+  actionRegistry,
   ConfigSchema,
   DEFAULT_RATE_LIMITS,
   loadConfig,
@@ -207,6 +209,43 @@ describe('the settings file of a production server (§4.14, SPK-READY-001)', () 
     for (const [name, { limit, windowSeconds }] of Object.entries(DEFAULT_RATE_LIMITS)) {
       const per = windowSeconds === 60 ? 'a minute' : `in ${windowSeconds / 60} minutes`;
       expect(production, name).toMatch(new RegExp(`\\| \`${name}\` +\\| ${limit} ${per} +\\|`));
+    }
+  });
+});
+
+describe('docs/runbooks/launch.md says what the software does (§6.7)', () => {
+  const launch = read('docs/runbooks/launch.md');
+
+  it('DEC-016: the switches proposed for the pilot exist, and those said to switch nothing do not', () => {
+    const rows = [...launch.matchAll(/^ {2}\| (`.*?`) +\| (on|off) +\| (.*)$/gm)].map((row) => ({
+      ids: [...(row[1] ?? '').matchAll(/`(\w+)`/g)].map((m) => m[1] as CapabilityId),
+      pilot: row[2],
+      why: row[3] ?? '',
+    }));
+    const ids = rows.flatMap((row) => row.ids);
+    expect(ids.filter((id) => !(id in CAPABILITIES))).toEqual([]);
+    expect(rows.filter((row) => row.pilot === 'on').flatMap((row) => row.ids)).toEqual([
+      'liability_waivers',
+      'pass_symbol',
+    ]);
+    const recordedOnly = Object.entries(CAPABILITIES)
+      .filter(([, definition]) => definition.enforcement === 'recorded_only')
+      .map(([id]) => id);
+    const switchNothing = rows.find((row) => row.why.includes('they switch nothing'))?.ids;
+    expect([...(switchNothing ?? [])].sort()).toEqual(recordedOnly.sort());
+  });
+
+  it('§2.1, SPK-PAY-011: who invites, who counts the desk and who changes a switch', () => {
+    const roles = (id: string) => actionRegistry.list().find((a) => a.id === id)?.staffRoles;
+    expect(roles('identity.manage_staff_invitation')).toEqual(['system_administrator']);
+    expect(roles('core.manage_capabilities')).toEqual(['system_administrator']);
+    expect(roles('finance.record_tender')).toContain('front_desk');
+    for (const id of ['finance.reconcile', 'finance.refund', 'finance.void_tender']) {
+      expect(roles(id), id).toEqual([
+        'finance_operator',
+        'general_manager',
+        'system_administrator',
+      ]);
     }
   });
 });
