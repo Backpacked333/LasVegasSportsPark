@@ -740,7 +740,9 @@ export class PeopleService implements PersonDirectoryPort {
    *
    * An address the record already holds is not written a second time: the held contact point is
    * answered, and what was asked is applied to it (staff who confirmed it with the customer mark it
-   * verified, `isPrimary` makes it the primary one).
+   * verified, `isPrimary` makes it the primary one). That holds for a caller who may read the
+   * record; for anyone else it is written as sent, because the held one would tell them that the
+   * address is there and verified.
    */
   async addContactPoint(
     principal: Principal,
@@ -773,16 +775,18 @@ export class PeopleService implements PersonDirectoryPort {
       ) {
         throw errors.accessDenied('Only staff may record a contact point as verified.');
       }
-      const held = await trx
-        .selectFrom('contact_points')
-        .select(['id', 'is_primary', 'verified_at'])
-        .where('organization_id', '=', organizationId)
-        .where('person_id', '=', personId)
-        .where('kind', '=', input.kind)
-        .where('value', '=', normalizeContactValue(input.kind, input.value))
-        .orderBy('verified_at')
-        .forUpdate()
-        .executeTakeFirst();
+      const held = (await this.mayViewPerson(principal, organizationId, personId))
+        ? await trx
+            .selectFrom('contact_points')
+            .select(['id', 'is_primary', 'verified_at'])
+            .where('organization_id', '=', organizationId)
+            .where('person_id', '=', personId)
+            .where('kind', '=', input.kind)
+            .where('value', '=', normalizeContactValue(input.kind, input.value))
+            .orderBy('verified_at')
+            .forUpdate()
+            .executeTakeFirst()
+        : undefined;
       const confirms = held !== undefined && input.verified && held.verified_at === null;
       const promotes = held !== undefined && input.isPrimary && !held.is_primary;
       const id = held

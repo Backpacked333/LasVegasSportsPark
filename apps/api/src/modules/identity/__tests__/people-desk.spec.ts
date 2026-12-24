@@ -9,8 +9,10 @@ import { createTestApp, type TestApp } from '../../../testing/test-app';
 import { IdentityModule } from '../identity.module';
 import {
   authHeaderForPerson,
+  createAccountFixture,
   createContactPointFixture,
   createPersonFixture,
+  createRelationshipFixture,
   createStaffMemberFixture,
 } from '../testing/identity-fixtures';
 
@@ -98,6 +100,42 @@ describe('people at the front desk (SPK-IAM-001, SPK-IAM-002, §4.14)', () => {
       reason: 'Confirmed with the customer in person',
       details: { operation: 'confirmed_by_staff' },
     });
+  });
+
+  it('SPK-IAM-003, §4.10: who may only register a person is not told that the address is on the record', async () => {
+    const personId = await createPersonFixture(t, { kind: 'adult' });
+    const email = `private.${newId()}@example.test`;
+    await createContactPointFixture(t, {
+      personId,
+      kind: 'email',
+      value: email,
+      verified: true,
+      isPrimary: true,
+    });
+    const [held] = await t.db
+      .selectFrom('contact_points')
+      .select('id')
+      .where('person_id', '=', personId)
+      .execute();
+    const helper = await createPersonFixture(t, { kind: 'adult' });
+    await createAccountFixture(t, { personId: helper });
+    await createRelationshipFixture(t, {
+      actorPersonId: helper,
+      subjectPersonId: personId,
+      permissions: ['register'],
+    });
+    const header = await authHeaderForPerson(t, helper);
+    expect((await t.http.get(`/v1/people/${personId}`).set(header)).status).toBe(404);
+    const add = (value: string) =>
+      post(`/v1/people/${personId}/contact-points`, header, { kind: 'email', value });
+    const same = await add(email);
+    const other = await add(`other.${newId()}@example.test`);
+    expect(same.status).toBe(other.status);
+    // The two answers differ only in what was sent.
+    const seen = { isPrimary: false, verifiedAt: null };
+    expect(same.body).toMatchObject({ ...seen, value: email });
+    expect(other.body).toMatchObject(seen);
+    expect(same.body.id).not.toBe(held?.id);
   });
 
   it('SPK-IAM-007: a contact that is another person’s verified one is not confirmed a second time', async () => {
