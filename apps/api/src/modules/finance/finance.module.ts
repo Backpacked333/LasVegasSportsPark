@@ -356,6 +356,7 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     private readonly periodicJobs: PeriodicJobRegistry,
     @Inject(INTEGRATION_REGISTRY) private readonly integrations: IntegrationRegistryPort,
     private readonly mergeFollowUp: PersonMergeMoneyFollowUp,
+    @Inject(PAYMENT_PROVIDER_PORT) private readonly payments: PaymentProviderPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -385,7 +386,9 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     });
     // §5.8, SPK-AT-028: after a restore, normal operation resumes only once payment and refund
     // facts are reconciled with the provider.
-    this.recoveryChecks.register('finance.provider_facts', financeRecoveryBlockers);
+    this.recoveryChecks.register('finance.provider_facts', (db, organizationId, since) =>
+      financeRecoveryBlockers(db, organizationId, since, this.payments.name),
+    );
     // §4.1, §4.12: the provider-facing poll loop belongs to the worker process (worker.ts starts
     // every registered background worker); request-serving API processes never run it. Tests
     // drive `runOnce()` directly.

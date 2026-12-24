@@ -491,6 +491,28 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       expect(within(panel).queryByRole('button', { name: 'Resume normal operation' })).toBeNull();
     });
 
+    it('names each card processor whose total is missing (SPK-PAY-010)', async () => {
+      const missing = (processor: string) => ({
+        check: 'finance.provider_facts',
+        code: 'processor_settlement_missing',
+        message: 'raw',
+        processor,
+      });
+      const app = createTestApp({
+        routes: {
+          ...routes(recovery),
+          'GET /me/permissions': manager,
+          'GET /recovery': status([missing('first-cards'), missing('second-cards')]),
+        },
+      });
+      render(app.at(PATH));
+      const left = await screen.findByRole('list', { name: 'Still to settle' });
+      expect(within(left).getAllByRole('listitem')).toHaveLength(2);
+      expect(left).toHaveTextContent(/with the processor "first-cards"/);
+      expect(left).toHaveTextContent(/with the processor "second-cards"/);
+      expect(within(left).getAllByRole('link', { name: 'Open reconciliation' })).toHaveLength(2);
+    });
+
     it('the general manager resumes with a reason once everything is settled', async () => {
       const user = userEvent.setup();
       const app = createTestApp({

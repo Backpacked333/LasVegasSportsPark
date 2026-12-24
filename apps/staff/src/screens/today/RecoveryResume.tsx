@@ -29,7 +29,9 @@ export const RESUME_ACTION = 'operations.resume_after_recovery';
 const RECOVERY_KEY = ['api', '/recovery'] as const;
 
 /** What each blocker asks for in words, and the screen where it is done. */
-const BLOCKERS: Readonly<Record<string, { text: string; to: string; link: string }>> = {
+const BLOCKERS: Readonly<
+  Record<string, { text: string; named?: (processor: string) => string; to: string; link: string }>
+> = {
   payment_outcomes_unresolved: {
     text: 'Payments whose outcome is not known yet.',
     to: '/finance/payments?view=attempts',
@@ -42,11 +44,15 @@ const BLOCKERS: Readonly<Record<string, { text: string; to: string; link: string
   },
   processor_settlement_missing: {
     text: 'Record the card processor’s total since the restore. Without online payments: processor "none", total 0.',
+    named: (processor) =>
+      `Record the card processor’s total since the restore, with the processor "${processor}". Nothing since then: total 0.`,
     to: '/finance/reconciliation',
     link: 'Open reconciliation',
   },
   processor_settlement_discrepancy: {
     text: 'The card processor’s total differs from what is recorded here. Settle the difference, then record it again.',
+    named: (processor) =>
+      `The total of the card processor "${processor}" differs from what is recorded here. Settle the difference, then record it again.`,
     to: '/finance/reconciliation',
     link: 'Open reconciliation',
   },
@@ -54,9 +60,10 @@ const BLOCKERS: Readonly<Record<string, { text: string; to: string; link: string
 
 function Blocker({ blocker }: { blocker: RecoveryBlocker }) {
   const known = BLOCKERS[blocker.code];
+  const named = blocker.processor ? known?.named?.(blocker.processor) : undefined;
   return (
     <li>
-      {known?.text ?? blocker.message}
+      {named ?? known?.text ?? blocker.message}
       {blocker.count === undefined ? null : ` (${blocker.count})`}{' '}
       {known ? <Link to={known.to}>{known.link}</Link> : null}
     </li>
@@ -113,7 +120,7 @@ export function RecoveryResume({ exception }: { exception: OperationalException 
               <p>Still to settle:</p>
               <ul className="list" aria-label="Still to settle">
                 {status.blockers.map((b) => (
-                  <Blocker key={b.code} blocker={b} />
+                  <Blocker key={`${b.code} ${b.processor ?? ''}`} blocker={b} />
                 ))}
               </ul>
             </>
