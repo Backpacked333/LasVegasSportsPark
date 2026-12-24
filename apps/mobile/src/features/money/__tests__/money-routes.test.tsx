@@ -22,7 +22,9 @@ import { createTestApp } from '../../../testing/test-app';
 function renderAt(initialUrl: string) {
   const app = createTestApp({
     routes: {
-      ...accountRoutes({ child: false }),
+      // The registration opened here is the child's; without the child nobody is offered to change
+      // it (SPK-IAM-003).
+      ...accountRoutes({ child: true }),
       'GET /me/inbox': { status: 200, body: { items: [], nextCursor: null } },
       'GET /enrollments': page([]),
       'GET /enrollments/{id}': { status: 200, body: enrollment() },
@@ -36,6 +38,7 @@ function renderAt(initialUrl: string) {
           : fakeResponse(404, apiErrorBody('NOT_FOUND')),
       'GET /credits': page([]),
       'GET /me/payments': page([]),
+      'GET /me/receipts': page([]),
       'GET /makeup-entitlements': { status: 200, body: [] },
       'GET /makeup-entitlements/{id}': { status: 200, body: makeup() },
     },
