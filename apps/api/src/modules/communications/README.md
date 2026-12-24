@@ -970,6 +970,12 @@ parallel branch adding another kind must merge both lists). Tested in
 `apps/api/src/modules/competition/__tests__/session-incidents.spec.ts` and
 `__tests__/result-and-injury-notices.spec.ts`.
 
+`GET /v1/incidents/{id}/family-notice` (`services/incident-family-notice.service.ts`) tells the
+reporter and the desk how far that notice got, counted by channel (waiting, arrived, opened, failed),
+without naming a recipient: a delivered message has not been read, and "none" means that nobody was
+reached and somebody must phone. Tested in
+`apps/api/src/modules/competition/__tests__/injury-family-contact.spec.ts`.
+
 ## A missing result, a suspension, a dispute (SPK-RESULT-001, SPK-AT-013, SPK-RESULT-005) — verified 2026-12-23
 
 - `communications.notify_result_reminder` composes two protected `result_reminder` notices from one

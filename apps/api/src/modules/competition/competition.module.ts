@@ -46,6 +46,7 @@ import { CompetitionFieldController } from './controllers/competition-field.cont
 import { LineupsController } from './controllers/lineups.controller';
 import { CompetitionsController } from './controllers/competitions.controller';
 import { DisciplineController } from './controllers/discipline.controller';
+import { InjuryNoticesController } from './controllers/injury-notices.controller';
 import { DisputesController } from './controllers/disputes.controller';
 import { FixtureGenerationController } from './controllers/fixture-generation.controller';
 import { FixturesController } from './controllers/fixtures.controller';
@@ -81,6 +82,7 @@ import { BracketsService } from './services/brackets.service';
 import { CompetitionImportService } from './services/competition-import.service';
 import { CompetitionsService } from './services/competitions.service';
 import { DisciplineService } from './services/discipline.service';
+import { InjuryNoticesService } from './services/injury-notices.service';
 import { DisputesService } from './services/disputes.service';
 import { EligibilityService } from './services/eligibility.service';
 import { FixtureGenerationService } from './services/fixture-generation.service';
@@ -227,6 +229,7 @@ const providers: Provider[] = [
   StandingsService,
   BracketsService,
   DisciplineService,
+  InjuryNoticesService,
   ResultsService,
   DisputesService,
   FixtureGenerationService,
@@ -281,6 +284,7 @@ const providers: Provider[] = [
     ReadinessController,
     DisputesController,
     DisciplineController,
+    InjuryNoticesController,
     TeamWorkspaceController,
     CompetitionOperationsController,
     CompetitionFieldController,
@@ -297,6 +301,7 @@ const providers: Provider[] = [
     StandingsService,
     BracketsService,
     DisciplineService,
+    InjuryNoticesService,
     ResultsService,
     DisputesService,
     FixtureGenerationService,

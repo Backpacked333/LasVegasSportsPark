@@ -121,6 +121,7 @@ describe('session incidents: a coach reports an injury (S 4d)', () => {
       .selectAll()
       .where('affected_type', '=', 'incident')
       .where('affected_id', '=', res.body.id)
+      .where('category', '=', 'competition.injury_incident')
       .executeTakeFirstOrThrow();
     expect(exception).toMatchObject({
       category: 'competition.injury_incident',

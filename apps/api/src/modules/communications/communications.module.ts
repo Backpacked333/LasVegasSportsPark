@@ -85,6 +85,8 @@ import { DeliveryRetryService } from './services/delivery-retry.service';
 import { DeliveryWorker } from './services/delivery-worker';
 import { InboxService } from './services/inbox.service';
 import { NotificationsService } from './services/notifications.service';
+import { IncidentFamilyNoticeController } from './controllers/incident-family-notice.controller';
+import { IncidentFamilyNoticeService } from './services/incident-family-notice.service';
 import { NotSeenService } from './services/not-seen.service';
 import { MergedPersons } from './services/merged-persons';
 import { MessageLinks } from './services/message-links';
@@ -152,6 +154,7 @@ const providers: Provider[] = [
   WaitingNotices,
   NotificationsService,
   NotSeenService,
+  IncidentFamilyNoticeService,
   DeliveryWorker,
   CodeMailSenderWorker,
   InboxService,
@@ -214,6 +217,7 @@ const providers: Provider[] = [
     PublicLinksController,
     MessageSequencesController,
     MessageThreadsController,
+    IncidentFamilyNoticeController,
   ],
   exports: [
     MessageThreadsService,

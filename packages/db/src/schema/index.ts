@@ -8,6 +8,7 @@ import type { CommunicationsSequencesTables } from './communications-sequences';
 import type { CommunicationsThreadsTables } from './communications-threads';
 import type { CommunicationsTables } from './communications';
 import type { CompetitionFieldTables } from './competition-field';
+import type { CompetitionInjuriesTables } from './competition-injuries';
 import type { CompetitionLineupsTables } from './competition-lineups';
 import type { CompetitionMatchesTables } from './competition-matches';
 import type { CompetitionTables } from './competition';
@@ -41,6 +42,7 @@ export * from './communications-sequences';
 export * from './communications-threads';
 export * from './communications';
 export * from './competition-field';
+export * from './competition-injuries';
 export * from './competition-lineups';
 export * from './competition-matches';
 export * from './competition';
@@ -68,4 +70,4 @@ export * from './workforce';
  * The complete database type. Each module contributes its own table interfaces from
  * `./<module>.ts`; run `node scripts/regenerate-registrations.mjs` after adding one.
  */
-export interface Database extends CoreTables, AutomationTables, CatalogExtrasTables, CatalogWaiversTables, CatalogTables, CommunicationsNotificationSettingsTables, CommunicationsSequencesTables, CommunicationsThreadsTables, CommunicationsTables, CompetitionFieldTables, CompetitionLineupsTables, CompetitionMatchesTables, CompetitionTables, EnrollmentExtrasTables, EnrollmentPackageGTables, EnrollmentRostersTables, EnrollmentTables, EntryTables, FacilitiesFieldPrepTables, FacilitiesWayfindingTables, FacilitiesTables, FinanceAccountingTables, FinanceMoneyDocumentsTables, FinancePaymentMethodsTables, FinancePosTables, FinanceTables, IdentityTables, MigrationTables, ReportingTables, SchedulingTables, SupportTables, WorkforceTables {}
+export interface Database extends CoreTables, AutomationTables, CatalogExtrasTables, CatalogWaiversTables, CatalogTables, CommunicationsNotificationSettingsTables, CommunicationsSequencesTables, CommunicationsThreadsTables, CommunicationsTables, CompetitionFieldTables, CompetitionInjuriesTables, CompetitionLineupsTables, CompetitionMatchesTables, CompetitionTables, EnrollmentExtrasTables, EnrollmentPackageGTables, EnrollmentRostersTables, EnrollmentTables, EntryTables, FacilitiesFieldPrepTables, FacilitiesWayfindingTables, FacilitiesTables, FinanceAccountingTables, FinanceMoneyDocumentsTables, FinancePaymentMethodsTables, FinancePosTables, FinanceTables, IdentityTables, MigrationTables, ReportingTables, SchedulingTables, SupportTables, WorkforceTables {}
