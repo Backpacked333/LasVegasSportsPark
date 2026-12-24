@@ -334,6 +334,16 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     const app = createTestApp({
       routes: {
         ...routes([]),
+        'GET /fixtures/{id}': ok(
+          fixtureDetail({
+            venue: {
+              facilityId: ID.facility,
+              facilityName: 'North Park',
+              timezone: 'America/Los_Angeles',
+              resources: [],
+            },
+          }),
+        ),
         'POST /fixtures/{id}/results': fail(409, 'INVALID_TRANSITION', 'reload_and_retry', {
           message: 'The fixture has not started yet.',
           details: {
@@ -355,7 +365,8 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     expect(await within(form).findByText('The game has not started yet')).toBeInTheDocument();
     expect(
       within(form).getByText(
-        /once the game has kicked off \(scheduled .*2026.*\)\. Before then only/,
+        // SPK-SCHED-008: the park's time, wherever the browser is
+        /once the game has kicked off \(scheduled .*2026.* 10:00 AM PST\)\. Before then only/,
       ),
     ).toBeInTheDocument();
     expect(getErrorCode(form, 'INVALID_TRANSITION (FIXTURE_NOT_STARTED)')).toBeInTheDocument();

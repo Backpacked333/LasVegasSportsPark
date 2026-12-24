@@ -668,7 +668,7 @@ function ResultForm({
           <p>
             A played result can be entered once the game has kicked off
             {notStarted.scheduledStart
-              ? ` (scheduled ${formatInstant(notStarted.scheduledStart)})`
+              ? ` (scheduled ${formatInstant(notStarted.scheduledStart, fixture.venue?.timezone)})`
               : ''}
             . Before then only a forfeit, a cancellation or a postponement can be recorded.
           </p>
