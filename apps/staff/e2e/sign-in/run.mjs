@@ -240,6 +240,7 @@ async function rehearse() {
       cwd: staff,
       env: buildSettings,
     });
+    await command([path.join(staff, 'scripts/build-link-site.mjs'), built]);
     await command([path.join(staff, 'scripts/check-release-bundle.mjs'), built], {
       env: buildSettings,
     });
@@ -895,7 +896,7 @@ async function rehearse() {
   );
 }
 
-/** The site as the web server serves it: the headers of vercel.json, /v1 for the API. */
+/** The site as the web server serves it (deploy/Caddyfile), with the headers of vercel.json. */
 function serveSite(server, { built, apiAddress, tls }) {
   server.setSecureContext({ key: tls.key, cert: tls.cert });
   const { headers } = JSON.parse(
@@ -921,12 +922,13 @@ function serveSite(server, { built, apiAddress, tls }) {
     for (const { key, value } of headers) response.setHeader(key, value);
     const file = path.join(built, path.normalize(pathname));
     const there = file.startsWith(built) && existsSync(file) && statSync(file).isFile();
-    if (!there && pathname.startsWith('/assets/')) {
+    if (!there && /^\/(assets|\.well-known)\//.test(pathname)) {
       response.writeHead(404);
       response.end();
       return;
     }
-    const send = there ? file : path.join(built, 'index.html');
+    const page = /^\/link(\/|$)/.test(pathname) ? 'link/index.html' : 'index.html';
+    const send = there ? file : path.join(built, page);
     response.setHeader('content-type', TYPES[path.extname(send)] ?? 'application/octet-stream');
     createReadStream(send).pipe(response);
   });
