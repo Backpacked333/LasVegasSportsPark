@@ -4,12 +4,13 @@
  * the end-to-end rehearsal's part (apps/staff/e2e/sign-in/run.mjs).
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPgliteDatabase, type Db } from './client';
 
-const FOLDER = new URL('../../../deploy/sign-in/', import.meta.url);
-const read = (name: string) => readFileSync(new URL(name, FOLDER), 'utf8');
+const FOLDER = path.resolve(__dirname, '../../../deploy/sign-in');
+const read = (name: string) => readFileSync(path.join(FOLDER, name), 'utf8');
 const FILE = read('access-token-hook.sql');
 const ADA = '01a1c000-0000-4000-8000-0000000000a1';
 
@@ -117,7 +118,7 @@ describe('deploy/sign-in: the emails of the identity service (§4.14, §6.7)', (
   });
 
   it('§6.7: the set-up guide gives the operator the texts as they are here', () => {
-    const guide = readFileSync(new URL('../../docs/deploy/production.md', FOLDER), 'utf8');
+    const guide = read('../../docs/deploy/production.md');
     for (const name of emails) expect(guide, name).toContain(read(name));
   });
 });

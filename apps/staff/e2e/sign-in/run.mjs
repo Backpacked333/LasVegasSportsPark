@@ -258,6 +258,17 @@ async function rehearse() {
   // The small shared memory of a container is not enough for a page.
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   stops.push(() => browser.close());
+  const pages = [];
+  stops.push(async () => {
+    if (!failed) return;
+    for (const page of pages) {
+      const said = await page
+        .locator('body')
+        .innerText({ timeout: 5_000 })
+        .catch(() => '(nothing)');
+      console.error(`A page showed, at ${page.url()}:\n${said.slice(0, 1500)}\n`);
+    }
+  });
   const addresses = [];
   const complaints = [];
   /** One person's browser. `phone`: 360 px wide, touch, dark. */
@@ -268,6 +279,7 @@ async function rehearse() {
       colorScheme: phone ? 'dark' : 'light',
     });
     const page = await context.newPage();
+    pages.push(page);
     page.on('request', (request) => addresses.push(request.url()));
     page.on('console', (message) => {
       if (/Content Security Policy|violates/.test(message.text())) complaints.push(message.text());
