@@ -4,7 +4,8 @@
 # yourself with Docker and nothing else:
 #
 #   docker build --target runtime    -t sportspark-api:rehearsal .
-#   docker build --target web        -t sportspark-web:rehearsal --build-arg VITE_ALLOW_NO_SIGN_IN=true .
+#   docker build --target web        -t sportspark-web:rehearsal --build-arg VITE_ALLOW_NO_SIGN_IN=true \
+#     --build-arg SPORTSPARK_IOS_BUNDLE_ID=org.example.app --build-arg SPORTSPARK_APPLE_TEAM_ID=ABCDE12345 .
 #   docker build --target operations -t sportspark-operations:rehearsal .
 #   ./deploy/rehearse.sh             (--keep leaves everything running to look at)
 #
@@ -124,7 +125,7 @@ docker run --detach --no-healthcheck --name $name-inbox --network $name "$API" n
 
 # --- The server's folder --------------------------------------------------------------------------
 cp "$here/docker-compose.production.yml" "$here/release.sh" "$here/stack.sh" "$work/"
-sed -E -e "s#^STACK_NAME=.*##" -e "s#^SITE_ADDRESS=.*#SITE_ADDRESS=park.internal#" \
+sed -E -e "s#^STACK_NAME=.*##" -e "s#^SITE_ADDRESS=.*#SITE_ADDRESS=park.internal, links.park.internal#" \
   -e "s#^ACME_EMAIL=.*#ACME_EMAIL=nobody@park.internal#" \
   -e "s#^AUTH_ISSUER=.*#AUTH_ISSUER=https://identity.example.test#" \
   -e "s#^AUTH_JWKS_URL=.*#AUTH_JWKS_URL=https://identity.example.test/jwks.json#" \
@@ -214,6 +215,22 @@ done
 curl --noproxy '*' --silent --output /dev/null --write-out '%{http_code} %{redirect_url}\n' \
   --resolve "park.internal:$HTTP_PORT:127.0.0.1" "http://park.internal:$HTTP_PORT/" | grep -q '^30[18] https://' ||
   fail 'http is not redirected to https'
+
+step 'the links of the customer app open their own page, and the phones get the file they ask for'
+# The release checked the page and the headers already. This image was built with the identifiers of
+# the iPhone app only, so one file is there and the other is not.
+visit() { # visit <host> <path>: the answer, then its status and type
+  curl --noproxy '*' --silent --show-error --cacert tls/ca.crt --resolve "$1:$HTTPS_PORT:127.0.0.1" \
+    --write-out '\n%{http_code} %{content_type}' "https://$1:$HTTPS_PORT$2"
+}
+for site in park.internal links.park.internal; do
+  page=$(visit $site '/link?to=inbox')
+  [[ $page == *'/link/link.js'*'200 text/html'* ]] || fail "$site/link is not the page behind the links"
+  [[ $(visit $site /.well-known/apple-app-site-association) == *'ABCDE12345.org.example.app'*'200 application/json' ]] ||
+    fail "$site does not answer the iPhones"
+  [[ $(visit $site /.well-known/assetlinks.json) == *'404 ' ]] || fail "$site answers Android with something else than 404"
+  [[ $(visit $site /v1/ready) == *'"version":"rehearsal-a"'* ]] || fail "$site does not serve the API"
+done
 
 step 'the first backup was taken by itself, encrypted'
 for _ in $(seq 60); do

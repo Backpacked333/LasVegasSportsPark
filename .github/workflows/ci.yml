@@ -195,7 +195,9 @@ jobs:
       - name: Build the three images
         run: |
           docker build --target runtime -t sportspark-api:rehearsal .
-          docker build --target web --build-arg VITE_ALLOW_NO_SIGN_IN=true -t sportspark-web:rehearsal .
+          docker build --target web --build-arg VITE_ALLOW_NO_SIGN_IN=true \
+            --build-arg SPORTSPARK_IOS_BUNDLE_ID=org.example.app --build-arg SPORTSPARK_APPLE_TEAM_ID=ABCDE12345 \
+            -t sportspark-web:rehearsal .
           docker build --target operations -t sportspark-operations:rehearsal .
       # From an empty database that refuses unencrypted connections, with a $ in its password.
       - name: Rehearse a server (spec §4.12, §5.8, §5.11, SPK-AT-028)

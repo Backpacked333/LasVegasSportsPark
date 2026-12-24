@@ -78,7 +78,7 @@ describe('§4.13 a release of the staff site is refused unless its settings are 
 describe('§4.14, SPK-UX-014 the server stack sends the security headers of the static host', () => {
   const site = JSON.parse(readFileSync(path.join(root, 'apps/staff/vercel.json'), 'utf8')) as {
     headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
-    rewrites: Array<{ source: string }>;
+    rewrites: Array<{ source: string; destination: string }>;
   };
   const caddyfile = readFileSync(path.join(root, 'deploy/Caddyfile'), 'utf8');
 
@@ -98,5 +98,34 @@ describe('§4.14, SPK-UX-014 the server stack sends the security headers of the 
     expect(rewritten.test('/')).toBe(true);
     expect(rewritten.test('/v1/ready')).toBe(false);
     expect(rewritten.test('/assets/gone.js')).toBe(false);
+  });
+
+  it('SCR-C-39: a link of the customer app opens its own page on both, never the dashboard', () => {
+    const links = site.rewrites.filter(({ source }) =>
+      new RegExp(`^${source}$`).test('/link/of-another-version'),
+    );
+    expect(links.map((rewrite) => rewrite.destination)).toEqual(['/link/index.html']);
+    expect(caddyfile).toMatch(/@link path \/link \/link\/\*/);
+    expect(caddyfile).toContain('try_files {path} /link/index.html');
+    expect(caddyfile).toContain('handle /.well-known/* {');
+  });
+
+  it('DEC-061: every setting of the page behind the links reaches the build in the image', () => {
+    const script = readFileSync(path.join(root, 'apps/staff/scripts/build-link-site.mjs'), 'utf8');
+    const settings = [...new Set(script.match(/\bSPORTSPARK_[A-Z_]*[A-Z]\b/gu))];
+    const browser = readFileSync(path.join(root, 'apps/staff/src/config/config.ts'), 'utf8');
+    const signIn = [
+      ...new Set(browser.match(/\bVITE_(?:AUTH|LINK|ORGANIZATION)_[A-Z_]*[A-Z]\b/gu)),
+    ];
+    expect(settings).toHaveLength(8);
+    expect(signIn).toContain('VITE_LINK_HOST');
+    const dockerfile = readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+    const deploy = readFileSync(path.join(root, '.github/workflows/deploy.yml'), 'utf8');
+    for (const name of [...settings, ...signIn]) {
+      expect(dockerfile, name).toMatch(new RegExp(`^ARG (?:\\S+ )*${name}=`, 'mu'));
+      expect(deploy, name).toContain(
+        `${name}=\${{ vars[format('{0}_${name}', inputs.environment)] }}`,
+      );
+    }
   });
 });

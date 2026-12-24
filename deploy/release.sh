@@ -87,6 +87,10 @@ fi
 if hidden=$(grep -nE '^[A-Z0-9_]+=([[:space:]]+.*|.*[[:space:]])$' "$ENV_FILE" | cut -d = -f 1 | paste -sd ' '); then
   [ -z "$hidden" ] || refuse "$ENV_FILE has a space or a Windows line ending before or after a value (line:name $hidden); values are taken exactly as written"
 fi
+# Two names need a space after the comma, or the proxy does not start.
+if [[ $(setting SITE_ADDRESS) =~ ,[^\ ] ]]; then
+  refuse "SITE_ADDRESS in $ENV_FILE needs a space after each comma: name.example.org, other.example.org"
+fi
 # The file holds the database password: only this user may read it.
 chmod 600 "$ENV_FILE"
 

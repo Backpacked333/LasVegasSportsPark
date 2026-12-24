@@ -310,8 +310,18 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
   // As built: a small script beside the page, which is not in the folder of built files.
   const page =
     '<script src="/theme.js"></script><div id="root"></div><script type="module" src="/assets/index-1.js"></script>';
+  const linkPage = '<title>A link</title><script src="/link/link.js" defer></script>';
   function site(
-    options: { drop?: string; map?: boolean; fallback?: boolean; keepMissing?: boolean } = {},
+    options: {
+      drop?: string;
+      map?: boolean;
+      fallback?: boolean;
+      keepMissing?: boolean;
+      /** The site answers the app's links itself, as it did before they had a page. */
+      linksUnknown?: boolean;
+      /** The two files for the phones: absent, there, or there with another type. */
+      association?: 'json' | 'text';
+    } = {},
   ) {
     return serve((request, response) => {
       const { pathname } = new URL(request.url ?? '/', 'http://site');
@@ -326,20 +336,61 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
       if (pathname.endsWith('.map') && options.map) return response.end('{"mappings":""}');
       if (pathname.startsWith('/assets/') && !options.fallback) response.statusCode = 404;
       if (options.keepMissing) response.setHeader('cache-control', 'max-age=31536000, immutable');
+      if (pathname.startsWith('/.well-known/') && !options.linksUnknown) {
+        if (options.association === undefined) {
+          response.statusCode = 404;
+          return response.end();
+        }
+        response.setHeader(
+          'content-type',
+          options.association === 'json' ? 'application/json' : 'text/plain',
+        );
+        return response.end('[]');
+      }
+      if (/^\/link(\/|$)/.test(pathname) && !options.linksUnknown) {
+        if (pathname === '/link/link.js') response.setHeader('content-type', 'text/javascript');
+        return response.end(linkPage);
+      }
       return response.end(page);
     });
   }
-  const check = async (options?: Parameters<typeof site>[0]) =>
+  const check = async (
+    options?: Parameters<typeof site>[0],
+    asked?: Parameters<typeof checkSite>[1],
+  ) =>
     // Plain http is itself refused; the rehearsal checks the real thing over TLS.
-    (await checkSite(`http://127.0.0.1:${await site(options)}`)).filter(
+    (await checkSite(`http://127.0.0.1:${await site(options)}`, asked)).filter(
       (w) => w !== 'the site must be served over https',
     );
 
   it('passes when every header is there, and names the one that is not', async () => {
     expect(await check()).toEqual([]);
     const wrong = await check({ drop: 'Content-Security-Policy' });
-    expect(wrong).toHaveLength(4);
+    // The page, a deep link, two scripts, and the page behind the app's links at three addresses.
+    expect(wrong).toHaveLength(7);
     expect(wrong[0]).toMatch(/^\/: Content-Security-Policy is missing/);
+  });
+
+  it('SCR-C-39: fails when a link of the customer app opens the staff site', async () => {
+    const wrong = await check({ linksUnknown: true });
+    expect(wrong).toEqual([
+      '/link: a link of the customer app must open its own page (the staff site answers)',
+      '/link/: a link of the customer app must open its own page (the staff site answers)',
+      expect.stringMatching(/^\/link\/of-another-version/),
+      "/link/link.js: the link page's own script is not served",
+      '/.well-known/apple-app-site-association: must be the file as application/json, or 404 (the staff site answers)',
+      '/.well-known/assetlinks.json: must be the file as application/json, or 404 (the staff site answers)',
+    ]);
+  });
+
+  it('DEC-061: the files that let the app open links are JSON, and may be asked for by name', async () => {
+    expect(await check({ association: 'json' }, { appLinks: true })).toEqual([]);
+    expect((await check({ association: 'text' })).join()).toMatch(
+      /assetlinks\.json: must be the file as application\/json, or 404/,
+    );
+    // Not there yet is right until the app is in the stores, and wrong from then on.
+    expect(await check()).toEqual([]);
+    expect(await check({}, { appLinks: true })).toHaveLength(2);
   });
 
   it('fails when a source map is served or a missing file answers with the page', async () => {

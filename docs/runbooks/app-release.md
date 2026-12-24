@@ -75,7 +75,9 @@ none of them.
 ### For the web page behind the links
 
 Set these where the staff site is built (`apps/staff/scripts/build-link-site.mjs`, run by its build),
-next to `VITE_LINK_HOST`, which makes the staff site show the same links as the app:
+next to `VITE_LINK_HOST`, which makes the staff site show the same links as the app. On the server of
+[the production page](../deploy/production.md) they are repository variables (its section 3a), and a
+release of the web image puts them live:
 
 | Setting                                                              | What to set                                                                                                                                                                                                                                                              |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -91,6 +93,8 @@ curl -i https://<link host>/.well-known/apple-app-site-association
 curl -i https://<link host>/.well-known/assetlinks.json
 curl -i https://<link host>/link
 ```
+
+`node scripts/check-staff-headers.mjs https://<link host> --app-links` asks the same and says what is wrong.
 
 ## 3. Once per project
 

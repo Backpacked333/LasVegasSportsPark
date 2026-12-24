@@ -21,17 +21,24 @@ Nothing has run in production. The order of a first launch, with a check for eve
 One Linux server with Docker runs everything except the database. Any provider's server will do: 2
 processors, 4 GB of memory, 40 GB of disk, a public address, ports 80 and 443 open.
 
-| Service (`deploy/docker-compose.production.yml`) | What it does                                                                                                          | Health check                                                    |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `web`                                            | Reverse proxy: gets and renews the certificate, serves the staff site with its security headers, sends `/v1` to `api` | its own port                                                    |
-| `api`                                            | `node dist/main.js`                                                                                                   | `GET /v1/ready` (`dist/cli/ready.js`)                           |
-| `worker`                                         | `node dist/worker.js`: notices, follow-ups, reports, periodic jobs                                                    | a background job succeeded lately (`dist/cli/worker-health.js`) |
-| `backup`                                         | An encrypted copy of the database every day, and one a month restored to prove it works                               | its heartbeat                                                   |
-| `watch`                                          | Looks at the site every minute and tells a person when something is wrong                                             | its heartbeat                                                   |
-| `migrate` (only during a release)                | `node /app/packages/db/dist/cli/migrate.js`                                                                           | exit code                                                       |
+| Service (`deploy/docker-compose.production.yml`) | What it does                                                                                                                                                          | Health check                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `web`                                            | Reverse proxy: gets and renews the certificate, serves the staff site and the page behind the app's links (`/link`) with their security headers, sends `/v1` to `api` | its own port                                                    |
+| `api`                                            | `node dist/main.js`                                                                                                                                                   | `GET /v1/ready` (`dist/cli/ready.js`)                           |
+| `worker`                                         | `node dist/worker.js`: notices, follow-ups, reports, periodic jobs                                                                                                    | a background job succeeded lately (`dist/cli/worker-health.js`) |
+| `backup`                                         | An encrypted copy of the database every day, and one a month restored to prove it works                                                                               | its heartbeat                                                   |
+| `watch`                                          | Looks at the site every minute and tells a person when something is wrong                                                                                             | its heartbeat                                                   |
+| `migrate` (only during a release)                | `node /app/packages/db/dist/cli/migrate.js`                                                                                                                           | exit code                                                       |
 
-The database is a managed PostgreSQL 16 or newer outside the server, reached over TLS. The site, the
-staff dashboard and the API share one address, so there is no cross-origin set-up.
+The database is a managed PostgreSQL 16 or newer outside the server, reached over TLS.
+
+**One web address serves everything**: the staff site, the API under `/v1`, the links in messages
+(`/v1/open`), and the links that open the customer app (`/link`, with the two files under `/.well-known/`
+that iPhones and Android phones read first). So one name in `SITE_ADDRESS`, one certificate and no
+cross-origin set-up. If the links should have a name of their own, write both names with a comma **and a
+space** between them (`SITE_ADDRESS=desk.example.org, links.example.org`): each name serves everything, the
+first is the one the watch looks at. Links already sent and apps already installed know the name, so choose
+it before the first app build; a name given up later must go on serving.
 
 A process that stops is started again (`restart: unless-stopped`), also after the server restarts. A
 database that restarts does not stop the API or the worker: they connect again by themselves.
@@ -79,16 +86,16 @@ restore ([recovery runbook](../runbooks/recovery.md) section 5).
 
 What a repository administrator sets once (**not done yet**):
 
-| Where                                                                     | Name                                                                                                                    | Value                                                                                                                                          |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Settings, Environments, `staging` and `production`: secrets               | `DEPLOY_HOST`                                                                                                           | the server's address                                                                                                                           |
-|                                                                           | `DEPLOY_USER`                                                                                                           | the user on the server that may run Docker                                                                                                     |
-|                                                                           | `DEPLOY_KEY`                                                                                                            | a private key made for this only (`ssh-keygen -t ed25519 -f deploy_key -N ''`); its public half goes into that user's `~/.ssh/authorized_keys` |
-|                                                                           | `DEPLOY_HOST_KEY`                                                                                                       | the line `ssh-keyscan -t ed25519 <server>` prints; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server            |
-| The same environments: variables                                          | `DEPLOY_PORT`, `DEPLOY_PATH`                                                                                            | only when not 22 and `/opt/sportspark`                                                                                                         |
-| The `production` environment                                              | Deployment branches: `main` only. Required reviewers                                                                    | without the branch rule a changed copy of the workflow on any branch could use the server's key; the person who may release (DEC-017)          |
-| Settings, Secrets and variables, Actions: variables (public, not secrets) | `PRODUCTION_VITE_AUTH_ISSUER`, `PRODUCTION_VITE_AUTH_CLIENT_ID`, and the optional ones below, each also with `STAGING_` | section 3a                                                                                                                                     |
-| Settings, Rules, a rule for `main`                                        | Require a pull request with one review, and the checks named in the workflow's `guard` job                              | keeps unchecked changes out of `main`; the workflow checks again by itself                                                                     |
+| Where                                                                     | Name                                                                                                                                                         | Value                                                                                                                                          |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings, Environments, `staging` and `production`: secrets               | `DEPLOY_HOST`                                                                                                                                                | the server's address                                                                                                                           |
+|                                                                           | `DEPLOY_USER`                                                                                                                                                | the user on the server that may run Docker                                                                                                     |
+|                                                                           | `DEPLOY_KEY`                                                                                                                                                 | a private key made for this only (`ssh-keygen -t ed25519 -f deploy_key -N ''`); its public half goes into that user's `~/.ssh/authorized_keys` |
+|                                                                           | `DEPLOY_HOST_KEY`                                                                                                                                            | the line `ssh-keyscan -t ed25519 <server>` prints; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server            |
+| The same environments: variables                                          | `DEPLOY_PORT`, `DEPLOY_PATH`                                                                                                                                 | only when not 22 and `/opt/sportspark`                                                                                                         |
+| The `production` environment                                              | Deployment branches: `main` only. Required reviewers                                                                                                         | without the branch rule a changed copy of the workflow on any branch could use the server's key; the person who may release (DEC-017)          |
+| Settings, Secrets and variables, Actions: variables (public, not secrets) | every name in section 3a with `PRODUCTION_` in front (`PRODUCTION_VITE_AUTH_ISSUER`, `PRODUCTION_SPORTSPARK_IOS_BUNDLE_ID`), and with `STAGING_` for staging | section 3a                                                                                                                                     |
+| Settings, Rules, a rule for `main`                                        | Require a pull request with one review, and the checks named in the workflow's `guard` job                                                                   | keeps unchecked changes out of `main`; the workflow checks again by itself                                                                     |
 
 Without the secrets the run stops with the name of what is missing and changes nothing.
 
@@ -165,19 +172,39 @@ Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DAT
 and the fake providers' `*_FAKE_WEBHOOK_SECRET` (no fake runs in production, so they would be ignored). Every
 option is documented in `apps/api/src/kernel/config.ts`.
 
-### 3a. Staff dashboard variables
+### 3a. What the web image is built with
 
-Fixed when the site is built, and public (a browser reads them). A release build stops when a required one
-is missing (`apps/staff/scripts/check-release-bundle.mjs`), because such a site opens and lets nobody in.
+Fixed when the image is built, and public (a browser reads them). The Deploy workflow takes them from
+repository variables with the environment's name in front; without GitHub they are `--build-arg`s of the
+`web` image. A release build stops when a required one is missing or half of a pair is
+(`apps/staff/scripts/check-release-bundle.mjs`, `build-link-site.mjs`), because such a site opens and lets
+nobody in.
 
-| Variable                                                    | Needed   | Value                                                                                |
-| ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `VITE_API_SAME_ORIGIN`                                      | one of   | `true`: the site's own address serves `/v1`, as the stack does (the image's default) |
-| `VITE_API_BASE_URL`                                         | these    | `https://<api>/v1`, for a site on another address than the API                       |
-| `VITE_AUTH_ISSUER`                                          | yes      | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`     |
-| `VITE_AUTH_CLIENT_ID`                                       | yes      | the client id of the staff site at the identity provider                             |
-| `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider | when the identity provider needs them                                                |
-| `VITE_ORGANIZATION_SLUG`                                    | provider | the organization a first sign-in registers its account in                            |
+**The staff site.**
+
+| Variable                                                    | Needed       | Value                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_SAME_ORIGIN`                                      | one of       | `true`: the site's own address serves `/v1`, as the stack does (the image's default)                                                                                                                                                                                  |
+| `VITE_API_BASE_URL`                                         | these        | `https://<api>/v1`, for a site on another address than the API                                                                                                                                                                                                        |
+| `VITE_AUTH_ISSUER`                                          | yes          | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`                                                                                                                                                                                      |
+| `VITE_AUTH_CLIENT_ID`                                       | yes          | the client id of the staff site at the identity provider                                                                                                                                                                                                              |
+| `VITE_ORGANIZATION_SLUG`                                    | yes          | the short name the organization got in the first-run setup (`--org-slug`). A person who signs in for the first time gets a login account in this organization; without it only people who already have an account can sign in, so no staff invitation can be accepted |
+| `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider     | when the identity provider needs them                                                                                                                                                                                                                                 |
+| `VITE_LINK_HOST`                                            | with the app | the host in the invitation links staff hand out, without `https://`; equal to `SPORTSPARK_LINK_HOST` of the app's build and to the API's `IDENTITY_APP_LINK_HOST`. Unset, staff hand out links that only an installed app opens                                       |
+
+**The page behind the app's links** (`/link`), and the files that let the app open them. The same values as
+the app's own build; [the app release runbook](../runbooks/app-release.md) says where each comes from.
+
+| Variable                                                             | Without it                                                                                           |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `SPORTSPARK_IOS_BUNDLE_ID`, `SPORTSPARK_APPLE_TEAM_ID`               | on iPhones a link opens the page and not the app; `/.well-known/apple-app-site-association` is a 404 |
+| `SPORTSPARK_ANDROID_PACKAGE`, `SPORTSPARK_ANDROID_CERT_FINGERPRINTS` | the same on Android phones, and `/.well-known/assetlinks.json`                                       |
+| `SPORTSPARK_IOS_STORE_URL`, `SPORTSPARK_ANDROID_STORE_URL`           | the page says to ask the front desk how to get the app                                               |
+| `SPORTSPARK_SUPPORT_PHONE`, `SPORTSPARK_SUPPORT_EMAIL`               | the page names no one to ask                                                                         |
+
+They change with a new build of the image, so a release of the same commit puts them live. Once the app is
+in the stores, `node scripts/check-staff-headers.mjs https://<site> --app-links` fails while either file is
+missing.
 
 The identity provider needs the return addresses registered: `<site>/sign-in/callback`, `<site>/sign-in`
 where it has a sign-out page, and `sportspark://sign-in` for the customer app. It must allow the site's
@@ -191,7 +218,9 @@ recorded unverified. The customer app's own variables are in
 The stack serves the site itself. If it is ever moved to a static host or a CDN, that host must send every
 header listed in `apps/staff/vercel.json` (content security policy, transport security, no framing, no
 sniffing, no referrer, permissions), answer a link into the site with the page, answer a missing file under
-`/assets/` with 404, and never the page for `/v1`. Check any address with:
+`/assets/` with 404, and never the page for `/v1`. The links behind the app come with the site: `/link` and
+every address under it answer with `/link/index.html`, and the two files under `/.well-known/` as
+`application/json` without a redirect, or 404, never with the staff site. Check any address with:
 
 ```bash
 node scripts/check-staff-headers.mjs https://<site>      # add --no-api when the API is elsewhere

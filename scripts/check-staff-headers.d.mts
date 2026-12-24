@@ -2,5 +2,9 @@
 export declare function requiredHeaders(file?: URL): Array<{ key: string; value: string }>;
 export declare function checkSite(
   address: string,
-  options?: { api?: boolean; headers?: Array<{ key: string; value: string }> },
+  options?: {
+    api?: boolean;
+    appLinks?: boolean;
+    headers?: Array<{ key: string; value: string }>;
+  },
 ): Promise<string[]>;
