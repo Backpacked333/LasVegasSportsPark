@@ -19,6 +19,7 @@ import {
   ineligible,
   inMinutes,
   line,
+  me,
   offering,
   optionsHandler,
   quote,
@@ -213,6 +214,27 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(screen.getByRole('button', { name: 'Continue with Ada' })).toBeEnabled();
     fireEvent.press(screen.getByRole('checkbox', { name: /^Ada/ }));
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  });
+
+  it('SPK-REG-002 (1e): a new account with nobody to choose adds its first child from here; with a family it stays "Someone else"', async () => {
+    const { routes: r } = routes();
+    const first = createRegistrationTestApp({
+      routes: {
+        ...r,
+        'GET /me': { status: 200, body: { ...me(), authorities: [] } },
+      },
+    });
+    const view = render(<RegisterFlowScreen offeringId={IDS.offering} />, {
+      wrapper: first.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Add your child' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/people/new');
+    view.unmount();
+    const family = createRegistrationTestApp({ routes: r });
+    render(<RegisterFlowScreen offeringId={IDS.offering} />, { wrapper: family.wrapper });
+    await screen.findByRole('checkbox', { name: /^Ada/ });
+    fireEvent.press(screen.getByRole('button', { name: 'Someone else' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/family');
   });
 
   it("SPK-REG-004, SPK-REG-005 (1f): Review builds the flow's own cart, holds it first and prices it; the hold timer leads", async () => {
