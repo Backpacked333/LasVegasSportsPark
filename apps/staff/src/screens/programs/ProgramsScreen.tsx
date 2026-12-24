@@ -242,9 +242,12 @@ function useProgramCapacity() {
     capacityShown: isPermitted('enrollment.read_capacity') !== false,
     /**
      * False for a role the list answers with published offerings only: a program without one may
-     * still have drafts, so its card never says that there are none.
+     * still have drafts, so its card never says that there are none. Who enters prices is listed
+     * the drafts too, because a draft waits for its price (SPK-PAY-002).
      */
-    draftsListed: isPermitted('catalog.manage_offerings') !== false,
+    draftsListed:
+      isPermitted('catalog.manage_offerings') !== false ||
+      isPermitted('catalog.manage_price_rules') !== false,
   };
 }
 
