@@ -263,15 +263,18 @@ nobody in.
 | `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider     | when the identity provider needs them                                                                                                                                                                                                                                 |
 | `VITE_LINK_HOST`                                            | with the app | the host in the invitation links staff hand out, without `https://`; equal to `SPORTSPARK_LINK_HOST` of the app's build and to the API's `IDENTITY_APP_LINK_HOST`. Unset, staff hand out links that only an installed app opens                                       |
 
-**The page behind the app's links** (`/link`), and the files that let the app open them. The same values as
+**The page behind the app's links** (`/link`), the page about deleting an account (`/delete-account/`), and
+the files that let the app open the links. The same values as
 the app's own build; [the app release runbook](../runbooks/app-release.md) says where each comes from.
 
-| Variable                                                             | Without it                                                                                           |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `SPORTSPARK_IOS_BUNDLE_ID`, `SPORTSPARK_APPLE_TEAM_ID`               | on iPhones a link opens the page and not the app; `/.well-known/apple-app-site-association` is a 404 |
-| `SPORTSPARK_ANDROID_PACKAGE`, `SPORTSPARK_ANDROID_CERT_FINGERPRINTS` | the same on Android phones, and `/.well-known/assetlinks.json`                                       |
-| `SPORTSPARK_IOS_STORE_URL`, `SPORTSPARK_ANDROID_STORE_URL`           | the page says to ask the front desk how to get the app                                               |
-| `SPORTSPARK_SUPPORT_PHONE`, `SPORTSPARK_SUPPORT_EMAIL`               | the page names no one to ask                                                                         |
+| Variable                                                                                                | Without it                                                                                           |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `SPORTSPARK_IOS_BUNDLE_ID`, `SPORTSPARK_APPLE_TEAM_ID`                                                  | on iPhones a link opens the page and not the app; `/.well-known/apple-app-site-association` is a 404 |
+| `SPORTSPARK_ANDROID_PACKAGE`, `SPORTSPARK_ANDROID_CERT_FINGERPRINTS`                                    | the same on Android phones, and `/.well-known/assetlinks.json`                                       |
+| `SPORTSPARK_IOS_STORE_URL`, `SPORTSPARK_ANDROID_STORE_URL`                                              | the page says to ask the front desk how to get the app                                               |
+| `SPORTSPARK_SUPPORT_PHONE`, `SPORTSPARK_SUPPORT_EMAIL`                                                  | the page names no one to ask                                                                         |
+| `SPORTSPARK_PRIVACY_URL`                                                                                | `/delete-account/` has no link to the privacy notice                                                 |
+| `IDENTITY_PRIVACY_REQUEST_DAYS`, `IDENTITY_PAYMENT_RECORDS_KEPT_YEARS`, `IDENTITY_FORMS_KEPT_UNTIL_AGE` | `/delete-account/` says 30 days, 7 years and 21. Set them here too when the API has other values     |
 
 They change with a new build of the image, so a release of the same commit puts them live. Once the app is
 in the stores, `node scripts/check-staff-headers.mjs https://<site> --app-links` fails while either file is

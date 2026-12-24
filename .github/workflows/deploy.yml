@@ -15,10 +15,11 @@ name: Deploy
 # nobody's first sign-in is registered), and when the identity provider needs them
 # ..._VITE_AUTH_AUDIENCE, ..._VITE_AUTH_SCOPE and ..._VITE_AUTH_BEARER. For the customer app's links:
 # ..._VITE_LINK_HOST and ..._SPORTSPARK_IOS_BUNDLE_ID, _APPLE_TEAM_ID, _ANDROID_PACKAGE,
-# _ANDROID_CERT_FINGERPRINTS, _IOS_STORE_URL, _ANDROID_STORE_URL, _SUPPORT_PHONE and
-# _SUPPORT_EMAIL (docs/deploy/production.md section 3a). STAGING_PASSCODE_SIGN_IN=true builds a
-# staging site that signs in with the staging passcode, for as long as no identity provider is
-# chosen.
+# _ANDROID_CERT_FINGERPRINTS, _IOS_STORE_URL, _ANDROID_STORE_URL, _SUPPORT_PHONE, _SUPPORT_EMAIL and
+# _PRIVACY_URL (docs/deploy/production.md section 3a), and, when the API is set to other values,
+# ..._IDENTITY_PRIVACY_REQUEST_DAYS, ..._IDENTITY_PAYMENT_RECORDS_KEPT_YEARS and
+# ..._IDENTITY_FORMS_KEPT_UNTIL_AGE. STAGING_PASSCODE_SIGN_IN=true builds a staging site that signs
+# in with the staging passcode, for as long as no identity provider is chosen.
 on:
   workflow_dispatch:
     inputs:
@@ -148,6 +149,10 @@ jobs:
             SPORTSPARK_ANDROID_STORE_URL=${{ vars[format('{0}_SPORTSPARK_ANDROID_STORE_URL', inputs.environment)] }}
             SPORTSPARK_SUPPORT_PHONE=${{ vars[format('{0}_SPORTSPARK_SUPPORT_PHONE', inputs.environment)] }}
             SPORTSPARK_SUPPORT_EMAIL=${{ vars[format('{0}_SPORTSPARK_SUPPORT_EMAIL', inputs.environment)] }}
+            SPORTSPARK_PRIVACY_URL=${{ vars[format('{0}_SPORTSPARK_PRIVACY_URL', inputs.environment)] }}
+            IDENTITY_PRIVACY_REQUEST_DAYS=${{ vars[format('{0}_IDENTITY_PRIVACY_REQUEST_DAYS', inputs.environment)] }}
+            IDENTITY_PAYMENT_RECORDS_KEPT_YEARS=${{ vars[format('{0}_IDENTITY_PAYMENT_RECORDS_KEPT_YEARS', inputs.environment)] }}
+            IDENTITY_FORMS_KEPT_UNTIL_AGE=${{ vars[format('{0}_IDENTITY_FORMS_KEPT_UNTIL_AGE', inputs.environment)] }}
           # The staff site is built for one environment, so its tag says which.
           tags: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ inputs.environment }}
       - name: Keep the exact digest

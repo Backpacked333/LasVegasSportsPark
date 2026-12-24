@@ -225,12 +225,12 @@ describe('§4.14, SPK-UX-014 the server stack sends the security headers of the 
 
   it('DEC-061: every setting of the page behind the links reaches the build in the image', () => {
     const script = readFileSync(path.join(root, 'apps/staff/scripts/build-link-site.mjs'), 'utf8');
-    const settings = [...new Set(script.match(/\bSPORTSPARK_[A-Z_]*[A-Z]\b/gu))];
+    const settings = [...new Set(script.match(/\b(?:SPORTSPARK|IDENTITY)_[A-Z_]*[A-Z]\b/gu))];
     const browser = readFileSync(path.join(root, 'apps/staff/src/config/config.ts'), 'utf8');
     const signIn = [
       ...new Set(browser.match(/\bVITE_(?:AUTH|LINK|ORGANIZATION)_[A-Z_]*[A-Z]\b/gu)),
     ];
-    expect(settings).toHaveLength(8);
+    expect(settings).toHaveLength(12);
     expect(signIn).toContain('VITE_LINK_HOST');
     const dockerfile = readFileSync(path.join(root, 'Dockerfile'), 'utf8');
     const deploy = readFileSync(path.join(root, '.github/workflows/deploy.yml'), 'utf8');

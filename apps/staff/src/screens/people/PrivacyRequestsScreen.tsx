@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { usePermissions } from '../../api/permissions';
+import { useMayList } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import {
@@ -88,7 +88,7 @@ function Requests({ state }: { state: 'open' | 'closed' }) {
 }
 
 export function PrivacyRequestsScreen() {
-  const permissions = usePermissions();
+  const mayList = useMayList(HANDLE_PRIVACY_ACTION);
   const [state, setState] = useState<'open' | 'closed'>('open');
   return (
     <section aria-labelledby="privacy-title" className="grow">
@@ -100,7 +100,9 @@ export function PrivacyRequestsScreen() {
         deleted by itself.
       </p>
       <section className="panel" aria-label="Requests">
-        {permissions.isPermitted(HANDLE_PRIVACY_ACTION) === false ? (
+        {mayList === undefined ? (
+          <StateView variant="loading" label="your permissions" />
+        ) : !mayList ? (
           <StateView
             variant="unavailable"
             title="Not available to you"
