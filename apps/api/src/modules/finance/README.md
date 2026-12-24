@@ -56,7 +56,7 @@ verified unless marked proposed or pending. Stage-3 work items FIN-01..FIN-07 ar
 | `credit_redemptions`            | Append-only `redeem` and `reversal` rows per consuming reference                                                                                                                                                                                                                                |
 | `journals` / `journal_entries`  | Append-only subledger: one journal per fact and purpose; entries debit or credit one of eight accounts (`customer_receivable`, `cash_processor`, `deferred_revenue`, `credits_payable`, `processor_fees`, `refunds`, `cash_on_hand`, `overpayment_liability`); reversals name what they reverse |
 | `payment_allocations`           | Append-only: receipts and credit redemptions → obligations                                                                                                                                                                                                                                      |
-| `cash_tenders`                  | Facility, tender kind, payer, amount, obligation or checkout, evidence (a reference at least), recorder, `recorded/reconciled` with its reconciliation                                                                                                                                          |
+| `cash_tenders`                  | Facility, tender kind, payer, amount, obligation or checkout, evidence (a reference at least), the team fee share it names (0692), recorder, `recorded/reconciled` with its reconciliation                                                                                                      |
 | `cash_tender_reversals` (0688)  | What put a desk payment right: `void`, `returned_check` or `refund`, amount, what was reopened, reason, evidence, actor, journal, its effect on the desk count — append-only                                                                                                                    |
 | `drawer_count_reversals` (0689) | Which money handed back a desk count already holds — append-only                                                                                                                                                                                                                                |
 | `settlement_reconciliations`    | Processor settlement or cash drawer: period, expected, reported, difference, breakdown, `balanced/discrepancy`, external reference — append-only                                                                                                                                                |
@@ -406,8 +406,9 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
   - `void` (entered by mistake) and `returned_check` reverse its journal; what it paid is owed again.
     A share it paid, wholly or in part, is asked for again unless other money still reaches it, and
     so are the shares that ended because it had settled the fee. The order stays `paid` and
-    `fulfilled` (the place is kept) and says what is owed again (`owedAgainMinor`). Only while nothing of it was handed back, and not when
-    the extra it left as a credit was already spent (`OVERPAYMENT_CREDIT_USED`).
+    `fulfilled` (the place is kept) and says what is owed again (`owedAgainMinor`). Only while
+    nothing of it was handed back, and not when the extra it left as a credit was already spent
+    (`OVERPAYMENT_CREDIT_USED`).
   - `refund` hands back part or all of it the way it came (cash from the drawer, the card on the
     terminal, a check the complex writes); the balance stays paid. `from: held_credit` hands back
     the extra kept as a credit, whole. `settlesEnrollmentId` resolves the open follow-up of a
