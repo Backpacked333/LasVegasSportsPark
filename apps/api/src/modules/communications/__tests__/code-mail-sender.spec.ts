@@ -235,19 +235,21 @@ describe('emailed invitation and claim codes (SPK-IAM-002, SPK-IAM-004, §4.11, 
   it('§4.12: stopping finishes the email in hand and leaves the rest waiting', async () => {
     const ids: string[] = [];
     for (let n = 0; n < 3; n += 1) ids.push((await invite()).id);
-    const reached = Promise.withResolvers<void>();
-    const answer = Promise.withResolvers<void>();
+    let reached!: () => void;
+    let answer!: () => void;
+    const inHand = new Promise<void>((resolve) => (reached = resolve));
+    const answered = new Promise<void>((resolve) => (answer = resolve));
     const send = vi.spyOn(fakes.email, 'send');
     try {
       send.mockImplementationOnce(async () => {
-        reached.resolve();
-        await answer.promise;
+        reached();
+        await answered;
         return { outcome: 'accepted', providerMessageId: 'in-hand' };
       });
       sender.start();
-      await reached.promise;
+      await inHand;
       const stopped = sender.stop();
-      answer.resolve();
+      answer();
       await stopped;
       expect(send).toHaveBeenCalledTimes(1);
       const states = await Promise.all(ids.map(async (id) => (await mailOf(id))[0]?.status));
