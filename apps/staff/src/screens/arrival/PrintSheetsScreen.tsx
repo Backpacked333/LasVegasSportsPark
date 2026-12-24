@@ -244,8 +244,9 @@ function Sheet({
       </div>
     );
   }
+  const { people, readAt } = sheet.data;
   // A game has two teams, each with a table of its own.
-  const teams = [...new Set(sheet.data.people.flatMap((p) => p.player?.teamName ?? []))];
+  const teams = [...new Set(people.flatMap((p) => p.player?.teamName ?? []))];
   return (
     <section className="paper-sheet" aria-label={`Sheet: ${title}`}>
       <h3>{title}</h3>
@@ -255,20 +256,20 @@ function Sheet({
         {place ? ` · ${place}` : ''}
       </p>
       {teams.length === 0 ? (
-        <SheetTable people={sheet.data.people} label={`Expected in ${title}`} />
+        <SheetTable people={people} label={`Expected in ${title}`} />
       ) : (
         teams.map((team) => (
           <div key={team}>
             <h4>{team}</h4>
             <SheetTable
-              people={sheet.data.people.filter((p) => p.player?.teamName === team)}
+              people={people.filter((p) => p.player?.teamName === team)}
               label={`Expected for ${team}`}
             />
           </div>
         ))
       )}
       <p>
-        Expected: {sheet.data.people.length} · Printed {formatInstant(sheet.data.readAt, timezone)}
+        Expected: {people.length} · Printed {formatInstant(readAt, timezone)}
       </p>
       <p className="paper-foot">
         Keep this sheet at the desk, out of sight of visitors. Destroy it at the end of the day.
