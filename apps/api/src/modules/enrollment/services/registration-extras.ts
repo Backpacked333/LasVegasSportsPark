@@ -834,10 +834,10 @@ export class RegistrationExtras {
    * pools of the sessions it still attends, under the offering's pool locks, so the seat is taken
    * beside everybody who comes that day (§4.7 invariant 3, SPK-REG-008). Two kinds of session
    * share their seats that way: those of an offering whose days can be chosen while
-   * `price_tiers_addons` is on (quality review M-3, SPK-PAY-014), and those without seats of
-   * their own, which use the offering's places (`CapacityService.ensureSessionPool`): a full
-   * class has no seat left for a makeup or a trial. A session with its own `session_seats` keeps
-   * them beside the offering's places, and nothing happens for it.
+   * `price_tiers_addons` is on (quality review M-3, SPK-PAY-014), and those of an offering
+   * without `session_seats`, which use its places (`CapacityService.ensureSessionPool`): a full
+   * class has no seat left for a makeup or a trial. An offering with `session_seats` keeps them
+   * beside its places, and nothing happens for it.
    */
   async reconcileSessionSeats(
     trx: Trx,
@@ -860,9 +860,7 @@ export class RegistrationExtras {
       trx,
       organizationId,
       snapshot.offering.id,
-      open
-        .filter((session) => daysAreSold || !hasSessionSeats(session.capacityOverride))
-        .map((session) => session.id),
+      open.map((session) => session.id),
       correlationId,
     );
   }
@@ -1078,9 +1076,9 @@ export function countsPerSession(rule: PriceRule | null): boolean {
   return !!rule && rule.tiers.some((tier) => tier.attendance === 'chosen_sessions');
 }
 
-/** Whether a session has seats of its own beside the offering's places. */
-const hasSessionSeats = (units: readonly { unit: string }[] | null): boolean =>
-  !!units?.some((u) => u.unit === 'session_seats');
+/** Whether the offering's sessions have seats of their own beside its places. */
+const hasSessionSeats = (units: readonly { unit: string }[]): boolean =>
+  units.some((u) => u.unit === 'session_seats');
 
 /** What to do about a missing tier, on the path that was refused (`details.nextAction`). */
 type TierNextAction = 'choose_price_tier' | 'remove_line_and_choose_tier' | 'name_tier';

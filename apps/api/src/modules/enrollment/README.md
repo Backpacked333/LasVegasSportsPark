@@ -1332,10 +1332,9 @@ not a participant's registration and is not checked. Free-agent placement create
 required a uniform…"; the transfer test).
 
 **Session seats count everyone who attends** (migration 0525). Where the price rule lets customers
-choose days, and where a session has no `session_seats` of its own and so uses the offering's
-places, a session's seats are shared by everyone who attends that day: a full class has no seat
-for a makeup, a trial or a pickup booking (`youth.spec.ts`: "nor on a class that is full"). A
-session with `session_seats` keeps those beside the places the offering sells. Nobody books a
+choose days, and where the offering has no `session_seats` and its sessions so use its places, a session's seats are shared by everyone who attends that day: a full class has no seat
+for a makeup, a trial or a pickup booking (`youth.spec.ts`: "nor on a class that is full"). An
+offering with `session_seats` keeps those beside the places it sells. Nobody books a
 session they are already registered for (`ALREADY_REGISTERED_FOR_SESSION`), so a makeup or a
 package credit is never spent on it. A registration for the whole class taken afterwards does not
 look at makeups already booked: the next booking counts everybody and raises
