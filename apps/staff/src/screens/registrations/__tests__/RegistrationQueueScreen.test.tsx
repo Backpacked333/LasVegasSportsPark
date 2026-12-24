@@ -17,7 +17,14 @@ import {
   offering,
   person,
 } from '../../../features/registration-finance/__tests__/fixtures';
-import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
+import { askedFor } from '../../../testing/asked';
+import {
+  FACILITY_A,
+  MENU_READS,
+  createTestApp,
+  mePermissions,
+  staffMe,
+} from '../../../testing/test-app';
 
 const KIDS = {
   noah: '0192f1a0-0000-7000-8000-00000000c001',
@@ -95,8 +102,11 @@ const IVY = application({
   },
 });
 
+/** A program manager: every menu read, and the waitlist offers across activities. */
+const MANAGER_ACTIONS = [...MENU_READS, 'enrollment.manage_waitlist'];
+
 const DECIDE = mePermissions({
-  actions: ['enrollment.review_application', 'enrollment.override_eligibility'],
+  actions: [...MANAGER_ACTIONS, 'enrollment.review_application', 'enrollment.override_eligibility'],
 });
 
 function queue(awaiting: unknown[], submitted: unknown[]): FakeHandler {
@@ -218,6 +228,28 @@ describe('Forms missing (walkthrough issue 13)', () => {
 });
 
 describe('S 1c registrations triage', () => {
+  it('SPK-UX-005: a role without the waitlist read gets no waitlist tab or link, and the queue is not asked for', async () => {
+    const { app } = await open({
+      'GET /me/permissions': mePermissions({
+        actions: ['enrollment.list_applications', 'enrollment.manage_basket'],
+      }),
+    });
+    const tabs = within(screen.getByRole('tablist', { name: 'Registrations' }));
+    expect(tabs.getAllByRole('tab').map((t) => t.textContent?.replace(/\s*\d+$/, ''))).toEqual([
+      'Needs a decision',
+      'All',
+    ]);
+    const more = screen.getByRole('navigation', { name: 'Registrations and waitlists' });
+    expect(
+      within(more).getByRole('link', { name: 'Register someone at the desk' }),
+    ).toBeInTheDocument();
+    expect(within(more).queryByRole('link', { name: 'Waitlists by activity' })).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/waitlist-queue');
+    expect(asked).not.toContain('/reports/enrollment-completeness');
+    expect(asked).not.toContain('/capacity-pools');
+  });
+
   it('SPK-REG-002: the tabs count, and each reason is a plain sentence with its glyph badge', async () => {
     await open();
     expect(screen.getByRole('tab', { name: /Needs a decision\s*4/ })).toHaveAttribute(
@@ -682,7 +714,10 @@ describe('S 2c waitlist offers', () => {
     const calls: unknown[] = [];
     const { user, app } = await open(
       {
-        'GET /me/permissions': mePermissions({ enabled: ['contact_log'] }),
+        'GET /me/permissions': mePermissions({
+          enabled: ['contact_log'],
+          actions: MANAGER_ACTIONS,
+        }),
         'GET /waitlist-queue': offersQueue(),
         'GET /contact-log': () => fakeResponse(200, { items: calls }),
         'POST /contact-log': (request) => {
@@ -756,23 +791,22 @@ describe('S 2c waitlist offers', () => {
     );
   });
 
-  it('the front desk is told the offers are managed by managers (enrollment.manage_waitlist)', async () => {
-    await open(
-      {
-        'GET /waitlist-queue': {
-          status: 403,
-          body: {
-            code: 'ACCESS_DENIED',
-            message: 'Not allowed',
-            correlationId: 'c',
-            nextAction: 'request_access',
-          },
-        },
-      },
-      '/registrations?tab=offers',
-    );
-    expect(
-      await screen.findByText(/Program, league and general managers manage offers/),
-    ).toBeInTheDocument();
+  it('SPK-UX-005: the front desk, which does not manage offers, is not sent to a queue it may not read', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: ['enrollment.list_applications', 'enrollment.read_waitlist'],
+        }),
+      }),
+    });
+    render(app.at('/registrations?tab=offers'));
+    // The address of a tab it does not have opens the first one.
+    expect(await screen.findByRole('button', { name: /^Noah Birch/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Waitlist offers/ })).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/waitlist-queue')).toBe(false);
+    // The waitlist of one activity stays readable on its page.
+    await user.click(screen.getByRole('link', { name: 'Waitlists by activity' }));
+    expect(app.fake.requests.some((r) => r.route === '/waitlist-queue')).toBe(false);
   });
 });

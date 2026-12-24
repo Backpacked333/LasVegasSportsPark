@@ -25,6 +25,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApi, useNow } from '../../providers/AppProviders';
 import type { StatusTone } from '../../ui/StatusBadge';
@@ -366,7 +367,17 @@ export function bookingChecks(
   hostName: string | null,
 ): StartCheck[] {
   const out: StartCheck[] = [];
-  if (!booking) return out;
+  if (!booking) {
+    return [
+      {
+        key: 'paid',
+        tone: 'pending',
+        label: 'Payment unknown',
+        heading: 'Payment',
+        value: 'Unknown',
+      },
+    ];
+  }
   const owes = booking.outstanding.includes('payment');
   out.push(
     owes
@@ -460,6 +471,7 @@ export function useStartChecks(
   },
 ): StartChecks {
   const api = useApi();
+  const permissions = usePermissions();
   const isGame = event.sourceType === 'fixture' && !!event.sourceId;
   const isSession = event.kind === 'session' && event.sourceType === 'offering' && !!event.sourceId;
   const isBooking = event.sourceType === 'enrollment.booking' && !!event.sourceId;
@@ -485,6 +497,10 @@ export function useStartChecks(
     () => new Set((required.data?.waivers ?? []).map((w) => w.policyKey)),
     [required.data],
   );
+  const asksWaivers =
+    !!session &&
+    requiredKeys.size > 0 &&
+    permissions.mayRead('entry.read_attendance', event.facilityId);
   const expected = useApiQuery({
     path: '/attendance',
     request: {
@@ -494,7 +510,7 @@ export function useStartChecks(
         offeringId: offeringId ?? undefined,
       },
     },
-    enabled: !!session && requiredKeys.size > 0,
+    enabled: asksWaivers,
   });
   const people = (expected.data?.expected ?? []).slice(0, WAIVER_READS);
   const waiverReads = useQueries({
@@ -506,15 +522,20 @@ export function useStartChecks(
       staleTime: 60_000,
     })),
   });
+  const readsBooking =
+    isBooking && permissions.mayRead('enrollment.read_booking', event.facilityId);
   const booking = useApiQuery({
     path: '/bookings/{id}',
     request: { path: { id: event.sourceId ?? '' } },
-    enabled: isBooking,
+    enabled: readsBooking,
   });
   const roster = useApiQuery({
     path: '/bookings/{id}/roster',
     request: { path: { id: event.sourceId ?? '' } },
-    enabled: isBooking && event.kind === 'rental',
+    enabled:
+      isBooking &&
+      event.kind === 'rental' &&
+      permissions.mayRead('enrollment.read_booking_roster', event.facilityId),
   });
 
   const now = useNow(60_000);
@@ -556,7 +577,8 @@ export function useStartChecks(
       {
         required: requiredKeys.size > 0,
         missing: missingWaivers,
-        loading: expected.isPending || !waiversDone,
+        loading:
+          permissions.query.isPending || (asksWaivers && (expected.isPending || !waiversDone)),
         known: expected.isSuccess && waiversDone,
       },
       context.uncoveredRoles.has('coach'),
@@ -577,7 +599,7 @@ export function useStartChecks(
   const loading =
     (isGame && readiness.isPending) ||
     ((isGame || isSession) && detail.isPending) ||
-    (isBooking && booking.isPending);
+    (isBooking && (permissions.query.isPending || (readsBooking && booking.isPending)));
   // A canceled activity has no staffing left to fix: the API no longer lists candidates for it
   // (SPK-STAFF-003), so no requirement is handed to the referee fix.
   const requirementId =

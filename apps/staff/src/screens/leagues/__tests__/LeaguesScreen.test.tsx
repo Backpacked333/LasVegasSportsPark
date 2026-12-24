@@ -6,7 +6,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ID,
   competition,
@@ -52,6 +52,23 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
     const read = app.fake.requests.find((r) => r.route === '/seasons/{id}/result-revisions');
     expect(read?.params['id']).toBe(ID.season);
     expect(read?.query).toMatchObject({ status: 'submitted' });
+  });
+
+  it('SPK-UX-005: the front desk sees the submitted results, and is not sent to the league managers’ review tasks', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ staffRoles: ['front_desk'] }),
+        'GET /competitions': ok([competition({ status: 'active' })]),
+        'GET /seasons': ok([season({ status: 'active' })]),
+        'GET /seasons/{id}/result-revisions': ok(page([resultRevision()])),
+      },
+    });
+    render(app.at('/leagues'));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    expect(await within(calls).findByText('Result submitted')).toBeInTheDocument();
+    expect(within(calls).queryByText(/not available/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: /result review tasks/i })).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/exceptions')).toBe(false);
   });
 
   it('shows the empty state with the way to create one', async () => {

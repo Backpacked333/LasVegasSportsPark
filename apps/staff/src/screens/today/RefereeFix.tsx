@@ -20,6 +20,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
 import { Avatar } from '../../ui/Avatar';
@@ -57,6 +58,9 @@ export function candidateMeta(candidate: Candidate): string {
   const text = parts.join(' · ');
   return text ? text[0]!.toUpperCase() + text.slice(1) : 'No availability declared';
 }
+
+/** Finding and asking someone for a slot; support staff read the issue without it. */
+export const REPLACE_ACTION = 'workforce.trigger_replacement';
 
 export function useTargetAssignments(target: RefereeTarget) {
   return useApiQuery({
@@ -104,15 +108,17 @@ export function RefereeFix({
   const { online } = useApp();
   const toast = useToast();
   const commands = useTodayCommands();
+  const permissions = usePermissions();
+  const mayAsk = permissions.mayRead(REPLACE_ACTION);
   const replacements = useApiQuery({
     path: '/assignments/{id}/replacements',
     request: { path: { id: target.assignmentId ?? '' } },
-    enabled: !!target.assignmentId,
+    enabled: mayAsk && !!target.assignmentId,
   });
   const openSlot = useApiQuery({
     path: '/assignment-requirements/{id}/candidates',
     request: { path: { id: target.requirementId ?? '' } },
-    enabled: !target.assignmentId && !!target.requirementId,
+    enabled: mayAsk && !target.assignmentId && !!target.requirementId,
   });
   const assignments = useTargetAssignments(target);
   const [optimistic, setOptimistic] = useState<Record<string, 'assigned' | 'asked'>>({});
@@ -192,6 +198,7 @@ export function RefereeFix({
     }
   };
 
+  if (permissions.isPermitted(REPLACE_ACTION) === false) return null;
   if (source.isPending && (target.assignmentId || target.requirementId)) {
     return (
       <SkeletonGroup label="best matches" className="candidates">

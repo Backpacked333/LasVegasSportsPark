@@ -9,17 +9,23 @@
  *
  * - the tabs send an account with no record to account setup;
  * - any other screen says what comes first, with the way there (and back to it afterwards);
- * - while the account is being read, or cannot be, nothing behind the gate is asked for, and
- *   signing out is always possible.
+ * - while an account nothing is known about is being read, or cannot be, nothing behind the gate is
+ *   asked for, and signing out is always possible;
+ * - an account that is known to have a record (`session/known-record-store`, remembered from the
+ *   last answer and forgotten on sign-out) opens every screen without waiting: with no connection,
+ *   or while the service is not answering, the facility pass kept on the phone and each screen's
+ *   own offline state are what the person needs (SCR-C-05, §4.15);
+ * - with no connection the facility pass opens for any signed-in account not known to have no
+ *   record: it is kept on the phone and shows itself, or says it needs a connection.
  *
  * It is closed by default: a new screen is behind it unless it is named in `OPEN_SCREENS`. A
  * signed-out visitor passes; each screen asks for the sign-in itself (`session/RequireSession`).
  */
 import { Redirect, useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useMe } from '../features/today/queries';
-import { useApp } from '../providers/AppProviders';
+import { useApp, useConnectivity } from '../providers/AppProviders';
 import { Button } from '../ui/Button';
 import { QueryBoundary } from '../ui/QueryBoundary';
 import { Screen } from '../ui/Screen';
@@ -28,6 +34,8 @@ import { layout, makeStyles, spacing } from '../ui/theme';
 
 /** The tabs' route in the root stack. */
 const TABS = '(tabs)';
+/** The facility pass, kept on the phone. */
+const PASS = 'pass';
 
 /** Root stack screens an account with no record may open. */
 export const OPEN_SCREENS: ReadonlySet<string> = new Set([
@@ -50,8 +58,13 @@ export const OPEN_SCREENS: ReadonlySet<string> = new Set([
 ]);
 
 export function AccountGate({ screen, children }: { screen: string; children: ReactNode }) {
-  const { session } = useApp();
+  const { session, recordKnown, rememberRecord } = useApp();
+  const { reachable } = useConnectivity();
   const me = useMe();
+  const hasRecord = me.data === undefined ? undefined : me.data.person !== null;
+  useEffect(() => {
+    if (hasRecord !== undefined) rememberRecord(hasRecord);
+  }, [hasRecord, rememberRecord]);
   if (!OPEN_SCREENS.has(screen)) {
     if (session.status === 'loading') {
       return (
@@ -61,8 +74,11 @@ export function AccountGate({ screen, children }: { screen: string; children: Re
       );
     }
     if (session.status === 'signed_in') {
-      if (me.data === undefined) return <AccountUnread me={me} />;
-      if (me.data.person === null) {
+      if (hasRecord === undefined) {
+        const opens = recordKnown || (screen === PASS && reachable === false);
+        if (!opens) return <AccountUnread me={me} />;
+      }
+      if (hasRecord === false) {
         return screen === TABS ? <Redirect href="/onboarding" /> : <SetUpFirst />;
       }
     }

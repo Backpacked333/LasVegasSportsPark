@@ -780,7 +780,11 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     });
     first.unmount();
 
-    const plain = createTestApp({ routes: detailRoutes() });
+    const plain = createTestApp({
+      routes: detailRoutes({
+        'GET /me/permissions': mePermissions({ actions: ['support.read_case'] }),
+      }),
+    });
     render(plain.at(`/admin/cases/${CASE_ID}`));
     await screen.findByRole('heading', { name: 'Charged but not registered' });
     expect(screen.queryByRole('region', { name: 'Audit history' })).toBeNull();

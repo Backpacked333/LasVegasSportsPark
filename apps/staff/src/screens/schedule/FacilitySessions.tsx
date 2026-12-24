@@ -12,6 +12,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -22,6 +23,8 @@ import { SESSION_BADGE } from '../../features/schedule-facilities/labels';
 import { formatRange } from '../../features/schedule-facilities/time';
 
 type FacilitySession = Schema<'FacilitySession'>;
+
+const SESSIONS_VIEW_ACTION = 'catalog.read_catalog';
 
 /** Sessions per page (`GET /v1/sessions` takes at most 200). */
 const SESSION_PAGE = 100;
@@ -37,13 +40,17 @@ export function FacilitySessions({
   range: { start: string; end: string };
   showCanceled: boolean;
 }) {
+  // An official reads the schedule, not the programs: the section is not theirs (SPK-UX-005).
+  const permissions = usePermissions();
   const sessions = useApiPages({
     path: '/sessions',
     request: {
       query: { facilityId: facility.id, from: range.start, to: range.end, limit: SESSION_PAGE },
     },
     keyOf: sessionKey,
+    enabled: permissions.mayRead(SESSIONS_VIEW_ACTION, facility.id),
   });
+  if (permissions.isPermitted(SESSIONS_VIEW_ACTION, facility.id) === false) return null;
   // ACCESS_DENIED or NOT_FOUND: name what is unavailable, without implying anything about it.
   const unavailable =
     sessions.error !== null &&

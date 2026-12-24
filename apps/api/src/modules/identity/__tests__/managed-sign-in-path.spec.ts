@@ -4,12 +4,8 @@
  * both apps ship (`packages/api-client/src/oidc.ts`), and this API verifying the resulting tokens
  * against the provider's published keys. Nothing between them is replaced by a double.
  */
-import { createHash, randomBytes } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import { newId } from '@sportspark/contracts';
-import { SignJWT, exportJWK, generateKeyPair, type CryptoKey } from 'jose';
+import { SignJWT, generateKeyPair, type CryptoKey } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IDENTITY_PROVIDER, loadConfig } from '../../../kernel';
 import { OidcJwksIdentityProvider } from '../../../kernel/auth/oidc-jwks.identity-provider';
@@ -25,179 +21,30 @@ import {
   createPersonFixture,
   createStaffMemberFixture,
 } from '../testing/identity-fixtures';
+import {
+  StandInProvider,
+  loadOidcClient,
+  oidcPlatform as platform,
+  signInThrough,
+  type OidcClient,
+  type OidcTokens,
+  type StandInPerson,
+} from '../testing/stand-in-provider';
 
 const key = () => `k-${newId()}`;
 const CLIENT_ID = 'customer-app';
 const REDIRECT_URI = 'sportspark://sign-in';
 const AUDIENCE = 'sportspark-api';
 
-/** What this test uses of the clients' module. The API package does not depend on the clients. */
-interface OidcTokens {
-  bearerToken: string;
-  expiresAt: string | null;
-  refreshToken: string | null;
-}
-interface OidcClient {
-  discoverOidc(config: object, platform: object): Promise<object>;
-  beginAuthorization(
-    config: object,
-    endpoints: object,
-    platform: object,
-  ): Promise<{ url: string; pending: object }>;
-  completeAuthorization(
-    config: object,
-    endpoints: object,
-    platform: object,
-    pending: object,
-    callbackUrl: string,
-  ): Promise<OidcTokens>;
-  refreshTokens(
-    config: object,
-    endpoints: object,
-    platform: object,
-    refreshToken: string,
-  ): Promise<OidcTokens>;
-}
-const CLIENT_MODULE = path.resolve(__dirname, '../../../../../../packages/api-client/src/oidc.ts');
-
-interface Person {
-  subject: string;
-  claims: Record<string, unknown>;
-}
-
-/** The least of an OpenID provider: discovery, authorization with PKCE, tokens, published keys. */
-class StandInProvider {
-  issuer = '';
-  /** Who is at the keyboard of the provider's own sign-in page. */
-  person: Person = { subject: 'nobody', claims: {} };
-  private readonly codes = new Map<
-    string,
-    { person: Person; challenge: string; redirectUri: string; nonce: string }
-  >();
-  private readonly refreshTokens = new Map<string, Person>();
-  private privateKey!: CryptoKey;
-  private jwk: Record<string, unknown> = {};
-  private server!: Server;
-
-  async start(): Promise<void> {
-    const pair = await generateKeyPair('RS256', { extractable: true });
-    this.privateKey = pair.privateKey;
-    this.jwk = { ...(await exportJWK(pair.publicKey)), kid: 'key-1', alg: 'RS256', use: 'sig' };
-    this.server = createServer((req, res) => {
-      void this.answer(req).then(({ status, body }) => {
-        res.writeHead(status, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(body));
-      });
-    });
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
-    this.issuer = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
-  }
-
-  async stop(): Promise<void> {
-    this.server.closeAllConnections();
-    await new Promise((resolve) => this.server.close(resolve));
-  }
-
-  /** The person signs in on the provider's page: the address the browser is then sent to. */
-  signInPage(authorizeUrl: string): string {
-    const url = new URL(authorizeUrl);
-    expect(`${url.origin}${url.pathname}`).toBe(`${this.issuer}/authorize`);
-    const ask = url.searchParams;
-    expect(ask.get('client_id')).toBe(CLIENT_ID);
-    expect(ask.get('code_challenge_method')).toBe('S256');
-    const code = randomBytes(16).toString('hex');
-    this.codes.set(code, {
-      person: this.person,
-      challenge: ask.get('code_challenge') ?? '',
-      redirectUri: ask.get('redirect_uri') ?? '',
-      nonce: ask.get('nonce') ?? '',
-    });
-    const back = new URL(ask.get('redirect_uri') ?? '');
-    back.searchParams.set('code', code);
-    back.searchParams.set('state', ask.get('state') ?? '');
-    return back.toString();
-  }
-
-  private async sign(claims: Record<string, unknown>, audience: string, subject: string) {
-    const now = Math.floor(Date.now() / 1000);
-    return new SignJWT(claims)
-      .setProtectedHeader({ alg: 'RS256', kid: 'key-1' })
-      .setIssuer(this.issuer)
-      .setAudience(audience)
-      .setSubject(subject)
-      .setIssuedAt(now)
-      .setExpirationTime(now + 600)
-      .sign(this.privateKey);
-  }
-
-  private async tokens(person: Person, nonce: string | null) {
-    const refresh = randomBytes(16).toString('hex');
-    this.refreshTokens.set(refresh, person);
-    return {
-      status: 200,
-      body: {
-        token_type: 'Bearer',
-        access_token: await this.sign({ ...person.claims, sid: newId() }, AUDIENCE, person.subject),
-        ...(nonce === null
-          ? {}
-          : { id_token: await this.sign({ nonce }, CLIENT_ID, person.subject) }),
-        refresh_token: refresh,
-        expires_in: 600,
-      },
-    };
-  }
-
-  private async answer(req: IncomingMessage): Promise<{ status: number; body: unknown }> {
-    if (req.url === '/.well-known/openid-configuration') {
-      return {
-        status: 200,
-        body: {
-          issuer: this.issuer,
-          authorization_endpoint: `${this.issuer}/authorize`,
-          token_endpoint: `${this.issuer}/token`,
-          jwks_uri: `${this.issuer}/jwks.json`,
-        },
-      };
-    }
-    if (req.url === '/jwks.json') return { status: 200, body: { keys: [this.jwk] } };
-    if (req.url !== '/token') return { status: 404, body: {} };
-    let text = '';
-    for await (const chunk of req) text += String(chunk);
-    const form = new URLSearchParams(text);
-    const refused = { status: 400, body: { error: 'invalid_grant' } };
-    if (form.get('grant_type') === 'refresh_token') {
-      const person = this.refreshTokens.get(form.get('refresh_token') ?? '');
-      this.refreshTokens.delete(form.get('refresh_token') ?? '');
-      return person ? this.tokens(person, null) : refused;
-    }
-    const code = form.get('code') ?? '';
-    const grant = this.codes.get(code);
-    this.codes.delete(code); // one code, one exchange
-    const proof = createHash('sha256')
-      .update(form.get('code_verifier') ?? '')
-      .digest('base64url');
-    if (!grant || grant.challenge !== proof || grant.redirectUri !== form.get('redirect_uri')) {
-      return refused;
-    }
-    return this.tokens(grant.person, grant.nonce);
-  }
-}
-
 describe('managed sign-in from the apps to the API, AUTH_MODE=oidc (SPK-IAM-001, SPK-IAM-002, §4.13, §4.14)', () => {
-  const provider = new StandInProvider();
-  const platform = {
-    fetch: (url: string, init?: RequestInit) => fetch(url, init),
-    randomBytes: (length: number) => new Uint8Array(randomBytes(length)),
-    sha256: async (data: Uint8Array) => new Uint8Array(createHash('sha256').update(data).digest()),
-    now: () => new Date(),
-  };
+  const provider = new StandInProvider({ clientIds: [CLIENT_ID], audience: AUDIENCE });
   let t: TestApp;
   let client: OidcClient;
   let slug: string;
 
   beforeAll(async () => {
     await provider.start();
-    client = (await import(/* @vite-ignore */ CLIENT_MODULE)) as OidcClient;
+    client = await loadOidcClient();
     const env = {
       ...OIDC_CONFIG_ENV,
       AUTH_ISSUER: provider.issuer,
@@ -232,12 +79,8 @@ describe('managed sign-in from the apps to the API, AUTH_MODE=oidc (SPK-IAM-001,
   });
 
   /** What the app does when the person presses "Continue to sign-in". */
-  async function signIn(person: Person): Promise<OidcTokens> {
-    provider.person = person;
-    const endpoints = await client.discoverOidc(config(), platform);
-    const { url, pending } = await client.beginAuthorization(config(), endpoints, platform);
-    const callback = provider.signInPage(url);
-    return client.completeAuthorization(config(), endpoints, platform, pending, callback);
+  async function signIn(person: StandInPerson): Promise<OidcTokens> {
+    return signInThrough(provider, config(), person);
   }
 
   const bearer = (tokens: OidcTokens) => ({ Authorization: `Bearer ${tokens.bearerToken}` });

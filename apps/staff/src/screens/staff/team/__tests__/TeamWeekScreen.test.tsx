@@ -7,7 +7,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { nameEntry, personNames } from '../../../../features/operations/testing';
-import { FACILITY_A, createTestApp } from '../../../../testing/test-app';
+import { askedFor } from '../../../../testing/asked';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
 import { hourRange, hoursOf, swapsOf, toneOf } from '../TeamWeekScreen';
 
 const MANAGER = '0192f1a0-0000-7000-8000-0000000e0001';
@@ -225,6 +226,24 @@ describe('S 5b staff shifts week', () => {
     expect(within(ana).getByText(/Coach/)).toBeInTheDocument();
     expect(within(ana).getByText(/swap/)).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Sat · today' })).toBeInTheDocument();
+  });
+
+  it('SPK-UX-005: support reads the week, and is offered neither the open shift nor the swap to settle', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['support_operator'],
+          actions: ['workforce.view_assignments', 'reporting.view_operations_reports'],
+        }),
+      }),
+    });
+    await open(app);
+    const row = await screen.findByRole('row', { name: /Open/ });
+    expect(within(row).getByText(/needed/)).toBeInTheDocument();
+    expect(within(row).queryByRole('button')).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/assignment-requirements/{id}/candidates');
+    expect(asked).not.toContain('/assignments/{id}/replacements');
   });
 
   it('SPK-AT-012: clicking the open shift lists who is free and qualified; Ask offers it', async () => {

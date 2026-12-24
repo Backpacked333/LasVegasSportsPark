@@ -4,57 +4,60 @@
  * both. Links carry only opaque ids, never personal data (§4.14).
  */
 import { NavLink } from 'react-router';
+import { usePermissions } from '../../api/permissions';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
-export function LeaguesNav() {
+type Screen = { to: string; label: string; end?: boolean };
+
+const LEAGUES: readonly Screen[] = [
+  { to: '/leagues', label: 'Competitions', end: true },
+  { to: '/leagues/rule-sets', label: 'Rule sets' },
+  { to: '/leagues/results-review', label: 'Result review tasks' },
+  { to: '/leagues/disputes', label: 'Disputes' },
+  { to: '/leagues/discipline', label: 'Discipline' },
+];
+
+const TEAMS: readonly Screen[] = [
+  { to: '/teams', label: 'Seasons', end: true },
+  { to: '/teams/youth-groups', label: 'Youth group placement' },
+];
+
+/** The area's tabs the viewer's role may open (SPK-UX-005). */
+function AreaScreens({ label, screens }: { label: string; screens: readonly Screen[] }) {
+  const mayOpen = useMayOpen();
   return (
-    <nav aria-label="Leagues and tournaments screens" className="subnav">
+    <nav aria-label={label} className="subnav">
       <TabTrack>
         <ul>
-          <li>
-            <NavLink to="/leagues" end>
-              Competitions
-            </NavLink>
-          </li>
-          <li>
-            <NavLink to="/leagues/rule-sets">Rule sets</NavLink>
-          </li>
-          <li>
-            <NavLink to="/leagues/results-review">Result review tasks</NavLink>
-          </li>
-          <li>
-            <NavLink to="/leagues/disputes">Disputes</NavLink>
-          </li>
-          <li>
-            <NavLink to="/leagues/discipline">Discipline</NavLink>
-          </li>
+          {screens
+            .filter((screen) => mayOpen(screen.to))
+            .map((screen) => (
+              <li key={screen.to}>
+                <NavLink to={screen.to} end={screen.end}>
+                  {screen.label}
+                </NavLink>
+              </li>
+            ))}
         </ul>
       </TabTrack>
     </nav>
   );
 }
 
+export function LeaguesNav() {
+  return <AreaScreens label="Leagues and tournaments screens" screens={LEAGUES} />;
+}
+
 export function TeamsNav() {
-  return (
-    <nav aria-label="Teams and placement screens" className="subnav">
-      <TabTrack>
-        <ul>
-          <li>
-            <NavLink to="/teams" end>
-              Seasons
-            </NavLink>
-          </li>
-          <li>
-            <NavLink to="/teams/youth-groups">Youth group placement</NavLink>
-          </li>
-        </ul>
-      </TabTrack>
-    </nav>
-  );
+  return <AreaScreens label="Teams and placement screens" screens={TEAMS} />;
 }
 
 /** Links from a season to its screens in both areas. */
 export function SeasonLinks({ seasonId }: { seasonId: string }) {
+  const permissions = usePermissions();
+  const mayListEntries = permissions.isPermitted('competition.list_team_entries') !== false;
+  const mayPlace = permissions.isPermitted('enrollment.read_placement') !== false;
   return (
     <nav aria-label="Season screens" className="compete-tabs">
       <ul>
@@ -72,12 +75,16 @@ export function SeasonLinks({ seasonId }: { seasonId: string }) {
         <li>
           <NavLink to={`/leagues/seasons/${seasonId}/standings`}>Standings and brackets</NavLink>
         </li>
-        <li>
-          <NavLink to={`/teams/seasons/${seasonId}/entries`}>Team entries</NavLink>
-        </li>
-        <li>
-          <NavLink to={`/teams/seasons/${seasonId}/placement`}>Placement board</NavLink>
-        </li>
+        {mayListEntries ? (
+          <li>
+            <NavLink to={`/teams/seasons/${seasonId}/entries`}>Team entries</NavLink>
+          </li>
+        ) : null}
+        {mayPlace ? (
+          <li>
+            <NavLink to={`/teams/seasons/${seasonId}/placement`}>Placement board</NavLink>
+          </li>
+        ) : null}
       </ul>
     </nav>
   );

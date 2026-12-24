@@ -11937,6 +11937,110 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/claims/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a pending claim a new code (again); the code of an earlier email stops working, the one handed over does not
+         * @description Implements SPK-IAM-002, §4.11, §4.14. Requires an Idempotency-Key header (§4.9).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SendCodeEmailRequest"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CodeEmail"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied or participant authority required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (stale revision, invalid transition, idempotency) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/claims/{id}/revoke": {
         parameters: {
             query?: never;
@@ -58944,6 +59048,110 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/staff-invitations/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a pending staff invitation a new link (again); the link of an earlier email stops working, the one handed over does not
+         * @description Implements §2.1, §4.11, §4.14, SPK-IAM-004. Requires an Idempotency-Key header (§4.9).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SendCodeEmailRequest"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CodeEmail"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (stale revision, invalid transition, idempotency) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/staff-invitations/{id}/revoke": {
         parameters: {
             query?: never;
@@ -65028,6 +65236,7 @@ export type components = {
             /** @default false */
             isPrimary?: boolean;
             kind: components["schemas"]["ContactPointKind"];
+            reason?: string;
             value: string;
             /** @default false */
             verified?: boolean;
@@ -66215,6 +66424,8 @@ export type components = {
             member: components["schemas"]["BookingRosterMember"];
         };
         BookingRosterInvitationIssued: components["schemas"]["BookingRosterInvitation"] & {
+            emailDelivery: components["schemas"]["EmailDelivery"];
+            emailedTo: string | null;
             token: string;
         };
         /** @enum {string} */
@@ -66819,6 +67030,8 @@ export type components = {
             relationship: components["schemas"]["Relationship"] | null;
         };
         ClaimIssued: components["schemas"]["Claim"] & {
+            emailDelivery: components["schemas"]["EmailDelivery"];
+            emailedTo: string | null;
             token: string;
         };
         /** @enum {string} */
@@ -66829,12 +67042,21 @@ export type components = {
             /** Format: date-time */
             createdAt: string;
             effectiveStatus: components["schemas"]["ClaimStatus"];
+            emailDelivery: components["schemas"]["EmailDelivery"];
+            emailedTo: string | null;
             /** Format: date-time */
             expiresAt: string;
             /** Format: uuid */
             id: string;
+            issuedBy: {
+                displayName: string;
+                /** Format: uuid */
+                personId: string;
+            } | null;
             kind: components["schemas"]["ClaimKind"];
             recipientHint: string | null;
+            requestedPermissions: components["schemas"]["GrantPermission"][];
+            revision: number;
             status: components["schemas"]["ClaimStatus"];
         };
         CloseRegisterSessionRequest: {
@@ -66958,6 +67180,10 @@ export type components = {
                 staff?: number | null;
                 teams: number;
             };
+        };
+        CodeEmail: {
+            emailDelivery: components["schemas"]["EmailDelivery"];
+            emailedTo: string | null;
         };
         CollectInstallmentRequest: {
             expectedRevision?: number;
@@ -68155,6 +68381,7 @@ export type components = {
             familyName: string;
             givenName: string;
             kind: components["schemas"]["PersonKind"];
+            reason?: string;
         };
         CreatePlacementRequestRequest: {
             /** Format: uuid */
@@ -69399,6 +69626,8 @@ export type components = {
         };
         /** @enum {string} */
         EligibilitySeverity: "blocking" | "warning" | "info" | "unknown";
+        /** @enum {string} */
+        EmailDelivery: "not_sent" | "queued" | "sent" | "failed" | "unknown";
         EnableFacilityPublicViewRequest: {
             expectedRevision?: number;
             newCode?: boolean;
@@ -70960,6 +71189,8 @@ export type components = {
             relationships: components["schemas"]["Relationship"][];
         };
         InvitationIssued: components["schemas"]["Invitation"] & {
+            emailDelivery: components["schemas"]["EmailDelivery"];
+            emailedTo: string | null;
             token: string;
         };
         InvitationParty: {
@@ -70979,6 +71210,7 @@ export type components = {
             nextCursor: string | null;
         };
         IssueClaimRequest: {
+            emailCode?: boolean;
             expectedRevision?: number;
             /** @default 168 */
             expiresInHours?: number;
@@ -76409,6 +76641,11 @@ export type components = {
             reason?: string;
             sources: components["schemas"]["StandingsSeedSource"][];
         };
+        SendCodeEmailRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         SendNotificationRequest: {
             expectedRevision?: number;
             policyReferences?: string[];
@@ -76841,6 +77078,7 @@ export type components = {
             acceptedByPersonId: string | null;
             /** Format: date-time */
             createdAt: string;
+            emailDelivery: components["schemas"]["EmailDelivery"];
             /** Format: date-time */
             expiresAt: string;
             facilityIds: string[];
@@ -77279,6 +77517,8 @@ export type components = {
         };
         TeamInvitationIssued: components["schemas"]["TeamInvitation"] & {
             eligibilityPreview: components["schemas"]["RosterEligibilityIndicator"] | null;
+            emailDelivery: components["schemas"]["EmailDelivery"];
+            emailedTo: string | null;
             token: string;
         };
         /** @enum {string} */

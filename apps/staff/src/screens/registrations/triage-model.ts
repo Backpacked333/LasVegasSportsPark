@@ -152,7 +152,7 @@ export function reasonChip(
         tone: 'pending',
         text: 'Date of birth needed',
         title: 'No date of birth on record',
-        sentence: `${name}'s age can't be checked without a date of birth. Add it to the record, then decide.`,
+        sentence: `${name}'s age can't be checked without a date of birth. Add it to their record, then decide.`,
       };
     case 'acknowledgment_missing':
       return {

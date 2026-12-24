@@ -153,6 +153,13 @@ export function toErrorResponse(
   };
 }
 
+/** §4.10, §4.14: every RATE_LIMITED answer says when to try again, whoever raised it. */
+function retryAfterOf(body: ErrorResponseBody): string | null {
+  if (body.code !== 'RATE_LIMITED') return null;
+  const seconds = (body.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+  return typeof seconds === 'number' ? String(seconds) : null;
+}
+
 /** The operation reference an INTERNAL_ERROR may carry (`details.operationId`), or null. */
 function operationIdOf(details: unknown): string | null {
   if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
@@ -208,6 +215,8 @@ export class DomainExceptionFilter implements ExceptionFilter {
       this.logger.error(`[${correlationId}] unhandled: ${err.message}`, err.stack);
     }
 
+    const retryAfter = retryAfterOf(body);
+    if (retryAfter !== null) response.setHeader('Retry-After', retryAfter);
     response.status(status).json(body);
   }
 }

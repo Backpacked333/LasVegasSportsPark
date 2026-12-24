@@ -9,6 +9,7 @@
 import { Link } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import type { StaffArea } from '../../navigation/areas';
+import { mayOpen } from '../../navigation/screen-reads';
 import { Icon, type IconName } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 import { Placeholder } from '../../ui/Placeholder';
@@ -36,9 +37,8 @@ const ADMIN_INTRO =
 
 export function AreaScreen({ area }: { area: StaffArea }) {
   const permissions = usePermissions();
-  const links = (area.links ?? []).filter(
-    (link) => !link.actionId || permissions.isPermitted(link.actionId) === true,
-  );
+  const links = (area.links ?? []).filter((link) => mayOpen(permissions, link.path) === true);
+  const mayAssign = permissions.isPermitted('identity.manage_staff_membership') === true;
   return (
     <section aria-labelledby={`area-${area.id}`} className="area">
       <PageHeader
@@ -47,7 +47,7 @@ export function AreaScreen({ area }: { area: StaffArea }) {
         titleId={`area-${area.id}`}
         intro={area.id === 'admin' ? ADMIN_INTRO : area.purpose}
         actions={
-          area.id === 'admin' ? (
+          area.id === 'admin' && mayAssign ? (
             <Link className="button button-primary" to="/admin/accounts">
               <Icon name="person_add" size={18} />
               Assign staff roles

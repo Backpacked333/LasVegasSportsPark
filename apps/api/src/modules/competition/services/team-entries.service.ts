@@ -87,6 +87,7 @@ import {
   staffAuthority,
   toFixture,
   toJoinRequest,
+  nameForOthers,
   toRosterMember,
   toTeam,
   toTeamEntry,
@@ -1136,7 +1137,7 @@ export class TeamEntriesService implements TeamEntryQueryPort {
         version: context.ruleSet.version,
       },
       roles: roleRows.map(toTeamRole),
-      roster: viewer.canManage ? roster : roster.map((m) => teammateView(m, principal.personId)),
+      roster: viewer.canManage ? roster : await this.asTeammateSees(db, principal, roster),
       readiness: {
         approval: context.entry.status,
         financialStatusRef: context.entry.financial_status_ref,
@@ -1306,6 +1307,37 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       if (guardian.allowed) return { canManage: false };
     }
     throw errors.protectedNotFound('team_entry');
+  }
+
+  /**
+   * The roster as an ordinary member or a family sees it (`teammateView`). The other children on
+   * the team are named by `nameForOthers`; a guardian reads their own child's full name (§4.14).
+   */
+  async asTeammateSees(
+    db: Reader,
+    principal: Principal,
+    members: readonly RosterMember[],
+  ): Promise<RosterMember[]> {
+    const organizationId = organizationOf(principal);
+    const out: RosterMember[] = [];
+    for (const member of members) {
+      const seen = teammateView(member, principal.personId);
+      if (member.personKind === 'child') {
+        const own = await this.authorization.decide(principal, CompetitionActions.readTeamEntry, {
+          type: 'person',
+          id: member.personId,
+          organizationId,
+          subjectPersonIds: [member.personId],
+          protected: true,
+        });
+        const person = own.allowed
+          ? null
+          : await this.people.loadPerson(db, organizationId, member.personId);
+        if (person) seen.displayName = nameForOthers(person);
+      }
+      out.push(seen);
+    }
+    return out;
   }
 
   /** Roster rows as members with readiness indicators (codes only, no private details). */
@@ -1768,7 +1800,7 @@ export function rosterFactsOf(count: number, rules: RuleSetContent): RosterFacts
  * such as `suspended` appear only on the viewer's own membership; staff and captains, who manage
  * the roster, keep the full member.
  */
-export function teammateView(member: RosterMember, viewerPersonId: string | null): RosterMember {
+function teammateView(member: RosterMember, viewerPersonId: string | null): RosterMember {
   return {
     ...member,
     removalReason: null,

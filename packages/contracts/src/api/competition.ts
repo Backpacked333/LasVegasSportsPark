@@ -4,7 +4,7 @@ import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { StaffRole } from '../principal';
 import { Instant } from '../time';
-import { ContactPointKindSchema, DateOnly, PersonKindSchema } from './identity';
+import { CodeEmailSchema, ContactPointKindSchema, DateOnly, PersonKindSchema } from './identity';
 
 /**
  * Competition API contract, part 1 (specification §3.4 SPK-COMP-001..005, §3.5 SPK-CAP-001..005,
@@ -952,8 +952,9 @@ export const CreateTeamInvitationBody = withCommandMeta({
 export type CreateTeamInvitationInput = z.infer<typeof CreateTeamInvitationBody>;
 
 export const TeamInvitationIssuedSchema = TeamInvitationSchema.extend({
-  /** Returned once to the inviter (no messaging provider is selected, §5.2). */
+  /** Returned once to the inviter, to pass on; the email, when one goes out, needs no token. */
   token: z.string(),
+  ...CodeEmailSchema.shape,
   eligibilityPreview: RosterEligibilityIndicatorSchema.nullable(),
 }).openapi('TeamInvitationIssued');
 export type TeamInvitationIssued = z.infer<typeof TeamInvitationIssuedSchema>;

@@ -400,8 +400,9 @@ function IssuedInvitation({
       ) : (
         <>
           <Text variant="body">
-            Share the link now: it cannot be shown again later, and the app does not send
-            invitations by email or text yet.
+            {invitation.emailDelivery === 'not_sent'
+              ? 'Not sent: share the link yourself. It cannot be shown again later.'
+              : `An email is on its way to ${invitation.emailedTo ?? contact}. You can share the link too: it cannot be shown again later.`}
           </Text>
           <View style={styles.actions}>
             <Button

@@ -21,6 +21,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useActionAllowed } from '../../features/schedule-facilities/permission';
 import { Avatar } from '../../ui/Avatar';
@@ -30,7 +31,7 @@ import { Icon } from '../../ui/Icon';
 import { SkeletonGroup, SkeletonLines } from '../../ui/Skeleton';
 import { STATUS_GLYPHS } from '../../ui/StatusBadge';
 import { DirectChange } from '../schedule/EventDetailExtras';
-import { RefereeFix, type RefereeTarget } from './RefereeFix';
+import { REPLACE_ACTION, RefereeFix, type RefereeTarget } from './RefereeFix';
 import { isFailed, kindLine, useStartChecks, type FixKind, type StartCheck } from './start-checks';
 import { shortTime, startsIn, type ResourceStatus, type ScheduledEvent } from './today-model';
 
@@ -217,6 +218,7 @@ export function SessionDrawer({
   onClose: () => void;
   onCancel: (event: ScheduledEvent) => void;
 }) {
+  const mayAsk = usePermissions().isPermitted(REPLACE_ACTION) !== false;
   const result = useStartChecks(event, {
     resources: context.resources,
     sessions: context.sessions,
@@ -334,8 +336,8 @@ export function SessionDrawer({
           data-focus={focus === 'referee' || undefined}
         >
           <b>
-            <span aria-hidden="true">✕</span> No {target.role.replaceAll('_', ' ')} assigned. Best
-            matches:
+            <span aria-hidden="true">✕</span> No {target.role.replaceAll('_', ' ')} assigned.
+            {mayAsk ? ' Best matches:' : ''}
           </b>
           <RefereeFix target={target} timeZone={context.timeZone} />
         </div>

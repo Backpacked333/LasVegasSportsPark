@@ -33,6 +33,8 @@ const PATH = `/people/${PERSON_ID}/relationships`;
 
 function baseRoutes(extra: Record<string, unknown> = {}) {
   return {
+    // No extra read unless a test names it (the default harness holds every menu read).
+    'GET /me/permissions': mePermissions({ actions: [] }),
     'GET /people/{id}': (req: { params: Record<string, string> }) =>
       fakeResponse(200, person(req.params['id'])),
     'GET /people/{id}/authority': { status: 200, body: authority() },
@@ -260,6 +262,8 @@ describe('SCR-S-21 RelationshipsScreen', () => {
             revision: 1,
             createdAt: '2026-10-24T12:00:00.000Z',
             token: 'one-time-token-0123456789',
+            emailDelivery: 'queued',
+            emailedTo: 'g***@example.test',
           },
         },
       },
@@ -281,6 +285,9 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     expect(within(record).getByText('email: grandma@example.test')).toBeInTheDocument();
     expect(within(record).getByText('None until accepted')).toBeInTheDocument();
     expect(within(record).getByText('one-time-token-0123456789')).toBeInTheDocument();
+    expect(
+      within(section).getByText('Also on its way to g***@example.test by email.'),
+    ).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/invitations');
     expect(post?.body).not.toHaveProperty('expiresInHours');
     expect(post?.body).toMatchObject({

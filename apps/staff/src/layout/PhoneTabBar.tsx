@@ -3,13 +3,14 @@
  * rail becomes a floating glass tab bar like the workspace's, with Today, Scan (the arrival desk),
  * Schedule and Report (report a problem on a field), so a manager on the field has them under the
  * thumb. Everything else stays in the Menu drawer. A tab shows only when the API lists its area
- * for the viewer (Report: the workspace's problem report, which every staff member may file).
+ * for the viewer and they may read its screen (Report: the workspace's problem report, which every staff member may file).
  * Hidden on workspace pages, which have their own tab bar.
  */
 import type { NavigationAreaId } from '@sportspark/api-client';
 import { NavLink, useLocation } from 'react-router';
 import { usePermissions } from '../api/permissions';
 import { WORKSPACE_PATH } from '../navigation/areas';
+import { landingOf } from '../navigation/screen-reads';
 import { Glass } from '../ui/glass/Glass';
 import { Icon, type IconName } from '../ui/Icon';
 import { useRailBadges } from './RailBadges';
@@ -34,7 +35,7 @@ export function PhoneTabBar() {
   const phone = useMediaQuery(PHONE_QUERY);
   if (!phone) return null;
   if (pathname === WORKSPACE_PATH || pathname.startsWith(`${WORKSPACE_PATH}/`)) return null;
-  const tabs = TABS.filter((t) => t.area === null || permissions.isAreaVisible(t.area) === true);
+  const tabs = TABS.filter((t) => t.area === null || landingOf(permissions, t.area) === t.to);
   if (tabs.length === 0) return null;
   return (
     <nav className="staff-tabbar" aria-label="Quick tabs">

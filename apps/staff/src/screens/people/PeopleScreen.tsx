@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
+import { CREATE_PERSON_ACTION } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { displayName } from '../../features/people/people';
 import { Button } from '../../ui/Button';
@@ -76,7 +77,7 @@ function SearchResults({ search }: { search: Search }) {
         empty={{
           title: 'No person matches',
           description:
-            'Only people of this organization are searched. Try another spelling, the family name, or the full email address or phone number.',
+            'Only people of this organization are searched. Try another spelling, the family name, or the full email address or phone number. If they are new, add them with “New person or family”.',
         }}
       >
         {(items) => (
@@ -114,6 +115,7 @@ export function PeopleScreen() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState<Search | null>(null);
   const permitted = permissions.isPermitted(LOOKUP_ACTION);
+  const mayCreate = permissions.isPermitted(CREATE_PERSON_ACTION) === true;
   const submit = () => {
     const problem = searchError(input);
     setError(problem);
@@ -122,6 +124,18 @@ export function PeopleScreen() {
   return (
     <section aria-labelledby="people-title" className="grow">
       <PageHeader
+        actions={
+          mayCreate ? (
+            <Link
+              className="button button-primary"
+              to="/people/new"
+              state={input.trim() ? { search: input.trim() } : undefined}
+            >
+              <Icon name="person_add" size={18} />
+              New person or family
+            </Link>
+          ) : undefined
+        }
         eyebrow="Grow · Households, pickup authority and history"
         title="People and families"
         titleId="people-title"

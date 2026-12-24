@@ -8,6 +8,8 @@
 import type { Schema } from '@sportspark/api-client';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { usePermissions } from '../../api/permissions';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -223,9 +225,11 @@ function useProgramCapacity() {
     path: '/offerings',
     request: { query: { view: 'staff', limit: 200 } },
   });
+  const { mayRead, isPermitted } = usePermissions();
   const pools = useApiQuery({
     path: '/capacity-pools',
     request: { query: { scopeType: 'offering' } },
+    enabled: mayRead('enrollment.read_capacity'),
   });
   return {
     offerings: offerings.data ?? null,
@@ -233,6 +237,8 @@ function useProgramCapacity() {
     pools: pools.data ?? null,
     // A failed supplementary read never hides the programs: the cards say capacity is unknown.
     capacityKnown: offerings.data !== undefined && pools.data !== undefined,
+    /** False for a role that does not read capacity: its cards say nothing about it. */
+    capacityShown: isPermitted('enrollment.read_capacity') !== false,
   };
 }
 
@@ -241,6 +247,7 @@ function ProgramCard({
   summary,
   enrollment,
   capacityKnown,
+  capacityShown,
   selected,
   onSelect,
 }: {
@@ -248,6 +255,7 @@ function ProgramCard({
   summary: ProgramSummary | null;
   enrollment: Map<string, EnrollmentSummary> | null;
   capacityKnown: boolean;
+  capacityShown: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -281,7 +289,7 @@ function ProgramCard({
             {where}
           </span>
         ) : null}
-        {!capacityKnown ? (
+        {!capacityShown ? null : !capacityKnown ? (
           <span className="caption">Capacity not shown: offerings or pools are not available.</span>
         ) : summary?.capacity ? (
           <CapacityMeter
@@ -334,13 +342,17 @@ function ReadinessRail({
   pools,
   enrollment,
   enrollmentUnavailable,
+  capacityKnown,
 }: {
   program: Program;
   summary: ProgramSummary;
   pools: readonly Pool[];
+  /** Without it, nothing is said of capacity or staff ratios: "no pool" would be a guess. */
+  capacityKnown: boolean;
   enrollment: Map<string, EnrollmentSummary> | null;
   enrollmentUnavailable: boolean;
 }) {
+  const mayOpen = useMayOpen();
   const { offerings } = summary;
   const first = offerings[0];
   const last = offerings[offerings.length - 1];
@@ -392,19 +404,21 @@ function ReadinessRail({
                       committed={capacity.committed}
                       held={capacity.held}
                     />
-                  ) : (
+                  ) : capacityKnown ? (
                     <span className="caption">No capacity pool.</span>
-                  )}
+                  ) : null}
                   {enrollment?.get(o.id) ? <AgeSplit summary={enrollment.get(o.id)!} /> : null}
-                  <span className="caption readiness-waitlist">
-                    <Link to={`/registrations/waitlists/${o.id}`}>Waitlist of {o.name}</Link>
-                    {enrollment?.get(o.id)
-                      ? ` · ${waitlistText(
-                          enrollment.get(o.id)!.waitlist.waiting,
-                          enrollment.get(o.id)!.waitlist.offered,
-                        )}`
-                      : null}
-                  </span>
+                  {mayOpen('/registrations/waitlists') ? (
+                    <span className="caption readiness-waitlist">
+                      <Link to={`/registrations/waitlists/${o.id}`}>Waitlist of {o.name}</Link>
+                      {enrollment?.get(o.id)
+                        ? ` · ${waitlistText(
+                            enrollment.get(o.id)!.waitlist.waiting,
+                            enrollment.get(o.id)!.waitlist.offered,
+                          )}`
+                        : null}
+                    </span>
+                  ) : null}
                 </li>
               );
             })}
@@ -424,17 +438,19 @@ function ReadinessRail({
             label="Prices set"
             value={unpriced > 0 ? `${unpriced} without a price` : live.length === 0 ? '–' : 'Set'}
           />
-          <CheckRow
-            tone={
-              staff === null ? 'neutral' : staff.planned >= staff.needed ? 'success' : 'warning'
-            }
-            label={
-              staff === null
-                ? 'Staff ratio: not set on any pool'
-                : `Staff planned (1:${staff.ratios.join(', 1:')} ratio)`
-            }
-            value={staff === null ? undefined : `${staff.planned} / ${staff.needed}`}
-          />
+          {capacityKnown ? (
+            <CheckRow
+              tone={
+                staff === null ? 'neutral' : staff.planned >= staff.needed ? 'success' : 'warning'
+              }
+              label={
+                staff === null
+                  ? 'Staff ratio: not set on any pool'
+                  : `Staff planned (1:${staff.ratios.join(', 1:')} ratio)`
+              }
+              value={staff === null ? undefined : `${staff.planned} / ${staff.needed}`}
+            />
+          ) : null}
           <CheckRow
             tone="info"
             label="Required forms"
@@ -584,6 +600,7 @@ export function ProgramsScreen() {
                     summary={summaries.get(program.id) ?? null}
                     enrollment={enrollment.byOffering}
                     capacityKnown={capacity.capacityKnown}
+                    capacityShown={capacity.capacityShown}
                     selected={selected?.id === program.id}
                     onSelect={() => setSelectedId(program.id)}
                   />
@@ -607,6 +624,7 @@ export function ProgramsScreen() {
               pools={capacity.pools ?? []}
               enrollment={enrollment.byOffering}
               enrollmentUnavailable={enrollment.unavailable}
+              capacityKnown={capacity.capacityKnown}
             />
           ) : null}
           <CreateProgram />

@@ -33,6 +33,7 @@ import {
   FacilityGate,
   type FacilityContext,
 } from '../../../features/schedule-facilities/facility-scope';
+import { usePermissions } from '../../../api/permissions';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { useIntentSend } from '../../../api/useIntentSend';
 import { useApi, useApp } from '../../../providers/AppProviders';
@@ -43,6 +44,7 @@ import { Skeleton } from '../../../ui/Skeleton';
 import { StateView } from '../../../ui/StateView';
 import { useToast } from '../../../ui/Toast';
 import { addDays, mondayOf, rangeLabel } from '../../reports/week/week-model';
+import { REPLACE_ACTION } from '../../today/RefereeFix';
 import './team.css';
 
 type StaffAssignment = Schema<'StaffAssignment'>;
@@ -168,8 +170,13 @@ function TeamWeek({ facility }: { facility: FacilityContext }) {
   const openRows = (uncovered.data?.rows ?? []).filter(
     (r) => typeof r['requirementId'] === 'string' && Number(r['uncovered'] ?? 0) > 0,
   );
+  // Finding someone for a slot, and approving a swap, is not a support operator's (SPK-UX-005).
+  const permissions = usePermissions();
+  const mayAsk = permissions.isPermitted(REPLACE_ACTION, facility.id) !== false;
+  const asksCandidates = permissions.mayRead(REPLACE_ACTION, facility.id);
   const candidates = useQueries({
     queries: openRows.map((r) => ({
+      enabled: asksCandidates,
       queryKey: [
         'api',
         '/assignment-requirements/{id}/candidates',
@@ -340,22 +347,37 @@ function TeamWeek({ facility }: { facility: FacilityContext }) {
                       <td key={d}>
                         {open
                           .filter((o) => localDateIn(o.start, tz) === d)
-                          .map((o) => (
-                            <button
-                              key={o.requirementId}
-                              type="button"
-                              className="team-chip team-open-chip"
-                              onClick={() => setOpenShift(o)}
-                              aria-label={`Open shift: ${o.title}, ${o.role}, needed. Who is free and qualified`}
-                            >
-                              <b>
-                                {o.end
-                                  ? hourRange(o.start, o.end, tz)
-                                  : hourRange(o.start, o.start, tz).split('–')[0]}
-                              </b>{' '}
-                              {ROLE_WORD[toneOf(o.kind)]} · needed
-                            </button>
-                          ))}
+                          .map((o) => {
+                            const words = (
+                              <>
+                                <b>
+                                  {o.end
+                                    ? hourRange(o.start, o.end, tz)
+                                    : hourRange(o.start, o.start, tz).split('–')[0]}
+                                </b>{' '}
+                                {ROLE_WORD[toneOf(o.kind)]} · needed
+                              </>
+                            );
+                            return mayAsk ? (
+                              <button
+                                key={o.requirementId}
+                                type="button"
+                                className="team-chip team-open-chip"
+                                onClick={() => setOpenShift(o)}
+                                aria-label={`Open shift: ${o.title}, ${o.role}, needed. Who is free and qualified`}
+                              >
+                                {words}
+                              </button>
+                            ) : (
+                              <span
+                                key={o.requirementId}
+                                className="team-chip team-open-chip"
+                                title={o.title}
+                              >
+                                {words}
+                              </span>
+                            );
+                          })}
                       </td>
                     ))}
                   </tr>
@@ -371,7 +393,7 @@ function TeamWeek({ facility }: { facility: FacilityContext }) {
             />
           ) : null}
         </section>
-        {swap ? (
+        {swap && mayAsk ? (
           <SwapCard
             swap={swap}
             items={items}

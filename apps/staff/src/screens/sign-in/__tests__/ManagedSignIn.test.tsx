@@ -151,7 +151,7 @@ describe('managed staff sign-in screens (§4.13, §4.14, DEC-018, SPK-UX-008)', 
     expect(app.fake.requests.some((r) => r.path === '/accounts/register')).toBe(false);
   });
 
-  it('SPK-IAM-004 §4.14: a verified account with no staff role opens nothing, keeps nothing in this browser, and can sign in as someone else', async () => {
+  it('SPK-IAM-004 §4.14: a verified account with no staff role opens no dashboard page and continues to its invitation, where another account can be used', async () => {
     const service = managed();
     const app = createTestApp({
       session: null,
@@ -163,32 +163,18 @@ describe('managed staff sign-in screens (§4.13, §4.14, DEC-018, SPK-UX-008)', 
       },
     });
     render(app.at('/sign-in/callback?code=abc&state=xyz'));
-    expect(await screen.findByText('No staff access yet')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Not signed in' })).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'You signed in, but this account has no staff role. Ask an administrator to give you one, then sign in again.',
-      ),
+      await screen.findByRole('heading', { level: 1, name: 'No staff access yet' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Your details' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    expect(await app.sessionStore.load()).toBeNull();
-    // The provider still remembers this person, so its session ends first.
+    expect(app.fake.requests.some((r) => r.route === '/today')).toBe(false);
+    // The provider still remembers this person, so its session ends with this one.
     await userEvent
       .setup()
       .click(screen.getByRole('button', { name: 'Sign in with another account' }));
-    expect(service.signOut).toHaveBeenCalledTimes(1);
-  });
-
-  it('a provider with no sign-out page returns the person to the sign-in page', async () => {
-    const app = createTestApp({
-      session: null,
-      managedSignIn: managed({ signOut: vi.fn(async () => false) }),
-      routes: { 'GET /me': meOf('customer') },
-    });
-    render(app.at('/sign-in/callback?code=abc&state=xyz'));
-    await userEvent
-      .setup()
-      .click(await screen.findByRole('button', { name: 'Sign in with another account' }));
+    await waitFor(() => expect(service.signOut).toHaveBeenCalledTimes(1));
+    expect(await app.sessionStore.load()).toBeNull();
     expect(await screen.findByRole('button', { name: 'Continue to sign-in' })).toBeInTheDocument();
   });
 

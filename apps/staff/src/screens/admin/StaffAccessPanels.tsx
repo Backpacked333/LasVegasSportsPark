@@ -10,9 +10,8 @@
  *   chooses: no review interval is an approved policy), and the organization summary
  *   (`GET /v1/staff-access-summary`);
  * - staff invitations: invite an email address to take roles at facilities you administer
- *   (`POST /v1/staff-invitations`). The one-time token comes back once and is shown once with the
- *   acceptance link to hand over: no messaging channel is approved (DEC-012, DEC-062), so the API
- *   only records the invitation for delivery. The list (`GET /v1/staff-invitations`) shows each
+ *   (`POST /v1/staff-invitations`). The one-time token comes back once and is shown once, inside
+ *   the link the person opens to accept (`session/pending-invitation.ts`, `/accept-invitation`). The list (`GET /v1/staff-invitations`) shows each
  *   invitation's effective status; a pending one is revoked with a reason.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -32,8 +31,11 @@ import { CheckboxGroup, SelectField, TextField } from '../../features/insight-ad
 import { formatInstant, shortId } from '../../features/insight-admin/format';
 import { STAFF_ROLES, roleLabel, type StaffRole } from '../../features/insight-admin/labels';
 import { useApp, useNow } from '../../providers/AppProviders';
+import { staffInvitationLink } from '../../session/pending-invitation';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
+import { EmailAgain, EmailOutcome, emailWords } from '../../features/people/CodeEmail';
+import { OneTimeCode } from '../../ui/OneTimeCode';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import './admin.css';
 
@@ -215,42 +217,22 @@ const INVITATION_BADGE: Record<StaffInvitation['status'], { tone: StatusTone; la
 };
 const ROLE_OPTIONS = STAFF_ROLES.map((role) => ({ value: role, label: roleLabel(role) }));
 
-function IssuedToken({ issued }: { issued: StaffInvitationIssued }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  // The invitation's reference is what acceptance looks it up by, not words for the screen
-  // (walkthrough wording): it stays on the element and goes with the code when it is copied.
-  const copy = () => {
-    const text = `Invitation ${issued.id}\nOne-time code ${issued.token}`;
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (!clipboard) {
-      setCopied('Copying is not available in this browser; read the code out instead.');
-      return;
-    }
-    void clipboard.writeText(text).then(
-      () => setCopied('Copied: the invitation and its code are ready to paste for them.'),
-      () => setCopied('Could not copy; read the code out instead.'),
-    );
-  };
+/** The new invitation's link, shown once, to hand to the person (SPK-IAM-004, §4.14). */
+function IssuedInvitation({ issued }: { issued: StaffInvitationIssued }) {
   return (
     <div className="ia-issued" role="status" data-invitation-id={issued.id}>
       <StatusBadge tone="pending" label={`Invitation pending for ${issued.recipientEmail}`} />
-      <p className="caption" data-decisions="DEC-012 DEC-062">
-        No messaging channel is approved yet, so nothing is sent automatically. Copy the invitation
-        and hand it to {issued.recipientEmail}; the code is shown only now. They accept signed in
-        with that verified email address, until {formatInstant(issued.expiresAt)}.
+      <EmailOutcome delivery={issued.emailDelivery} to={issued.recipientEmail} what="link" />
+      <p className="caption">
+        It is shown only now. {issued.recipientEmail} opens it, signs in with that address and
+        accepts, until {formatInstant(issued.expiresAt)}.
       </p>
-      <dl className="ia-dl">
-        <dt>One-time code</dt>
-        <dd>
-          <code className="ia-token" data-testid="invitation-token">
-            {issued.token}
-          </code>
-        </dd>
-      </dl>
-      <Button variant="secondary" onClick={copy}>
-        Copy the invitation for them
-      </Button>
-      {copied ? <p className="caption">{copied}</p> : null}
+      <OneTimeCode
+        label="Invitation link"
+        value={staffInvitationLink(issued, window.location.origin)}
+        copyLabel="Copy the link"
+        copied="Copied. Paste it in a message to them."
+      />
     </div>
   );
 }
@@ -301,7 +283,7 @@ export function InviteStaff({ adminScope }: { adminScope: string[] | null }) {
         value={email}
         onChange={setEmail}
         required
-        hint="The person accepts signed in with this address verified on their account."
+        hint="They accept signed in with this address."
         error={errors.email ?? apiFields.email}
       />
       <CheckboxGroup
@@ -328,7 +310,7 @@ export function InviteStaff({ adminScope }: { adminScope: string[] | null }) {
           Send invitation
         </Button>
       </div>
-      {issued ? <IssuedToken issued={issued} /> : null}
+      {issued ? <IssuedInvitation issued={issued} /> : null}
       <CommandError error={invite.error} onRetry={() => void invite.resend()} />
     </form>
   );
@@ -383,7 +365,7 @@ export function StaffInvitationsList({ canManage }: { canManage: boolean }) {
   const pages = useApiPages({
     path: '/staff-invitations',
     request: { query: { limit: 25 } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_INVITATIONS_ACTION),
   });
   const { choices } = useFacilityChoices();
   const facility = (id: string) => choices.find((c) => c.id === id)?.label ?? 'a facility';
@@ -412,9 +394,21 @@ export function StaffInvitationsList({ canManage }: { canManage: boolean }) {
                         : i.facilityIds.map(facility).join(', ')}{' '}
                       · invited by {i.invitedByDisplayName ?? 'an administrator'} · expires{' '}
                       {formatInstant(i.expiresAt)}
+                      {i.status === 'pending'
+                        ? ` · ${emailWords(i.emailDelivery, i.recipientEmail)}`
+                        : ''}
                     </span>
                   </span>
                   <StatusBadge tone={badge.tone} label={badge.label} />
+                  {canManage && i.status === 'pending' && i.emailDelivery !== 'not_sent' ? (
+                    <EmailAgain
+                      path="/staff-invitations/{id}/email"
+                      id={i.id}
+                      revision={i.revision}
+                      to={i.recipientEmail}
+                      invalidate={[INVITATIONS_KEY]}
+                    />
+                  ) : null}
                   {canManage && i.status === 'pending' ? <RevokeInvitation invitation={i} /> : null}
                 </li>
               );

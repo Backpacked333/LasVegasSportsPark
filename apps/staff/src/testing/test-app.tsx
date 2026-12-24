@@ -26,6 +26,7 @@ import { createManualConnectivity } from '../connectivity/sources';
 import { AppProviders, MUTATION_DEFAULTS } from '../providers/AppProviders';
 import { memoryPreferences } from '../providers/preferences';
 import type { StaffServices } from '../providers/services';
+import { SCREEN_READS } from '../navigation/screen-reads';
 import type { ManagedSignIn } from '../session/managed-sign-in';
 
 export const TEST_NOW = new Date('2026-10-24T12:00:00.000Z');
@@ -100,13 +101,35 @@ export function facilityDirectoryOf(
   };
 }
 
+/** The reads that put every screen in the menu (`navigation/screen-reads.ts`), as a manager holds. */
+export const MENU_READS: readonly string[] = [...new Set([...SCREEN_READS.values()].flat())];
+
+/** The reads of the parts of Today that not every role on it holds. */
+export const TODAY_READS: readonly string[] = [
+  'entry.read_occupancy',
+  'scheduling.read_event_detail',
+];
+
+/** Every read a part of a menu screen needs beside the one that opens the screen. */
+const PART_READS: readonly string[] = [
+  ...TODAY_READS,
+  'enrollment.read_enrollment_summary',
+  'enrollment.manage_waitlist',
+  'finance.read_quote',
+  'workforce.trigger_replacement',
+];
+
 /**
- * `GET /v1/me/permissions` (K-05, K-12): by default every navigation area is visible and every
- * capability switch is off, as the API starts (DEC-016). Override per test, e.g.
+ * `GET /v1/me/permissions` (K-05, K-12): by default every navigation area is visible with every
+ * screen in it, and every capability switch is off, as the API starts (DEC-016). `actions` replaces
+ * the default reads. Override per test, e.g.
  * `routes: { 'GET /me/permissions': mePermissions({ enabled: ['rentals'] }) }`.
  */
 export function mePermissions(options: FakePermissionsOptions = {}) {
-  return { status: 200, body: fakePermissions(options) };
+  return {
+    status: 200,
+    body: fakePermissions({ actions: [...MENU_READS, ...PART_READS], ...options }),
+  };
 }
 
 export interface TestAppOptions {
@@ -127,6 +150,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     'GET /me/permissions': mePermissions(),
     'GET /facilities': facilityDirectoryOf(),
     'GET /today': todayFeed(),
+    'GET /me/inbox/unread-count': { status: 200, body: { unread: 0, capped: false, cap: 99 } },
     ...options.routes,
   });
   onlineManager.setOnline(options.online !== false);

@@ -4,7 +4,7 @@
  * finance screens built elsewhere stay marked as not built, and every form control and button on
  * the busiest screens has an accessible name. Status is text, not colour (badges carry a label).
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../testing/test-app';
 import {
@@ -42,11 +42,14 @@ describe('registration and finance areas', () => {
     const app = createTestApp();
     render(app.at('/registrations'));
     const tabs = await screen.findByRole('tablist', { name: 'Registrations' });
-    expect(
-      within(tabs)
-        .getAllByRole('tab')
-        .map((t) => t.textContent?.replace(/\d+\+?$/, '')),
-    ).toEqual(['Needs a decision', 'Waitlist offers', 'Forms missing', 'All']);
+    // Two of them follow the viewer's reads, so they come with GET /v1/me/permissions.
+    await waitFor(() =>
+      expect(
+        within(tabs)
+          .getAllByRole('tab')
+          .map((t) => t.textContent?.replace(/\d+\+?$/, '')),
+      ).toEqual(['Needs a decision', 'Waitlist offers', 'Forms missing', 'All']),
+    );
     const nav = screen.getByRole('navigation', { name: 'Registrations and waitlists' });
     expect(
       within(nav)

@@ -14,9 +14,12 @@
  *   for confirmation; the API refuses removing the only verified contact of a person with an
  *   account (VALIDATION_FAILED `LAST_VERIFIED_CONTACT`), shown with that reason; STALE_REVISION
  *   offers "Reload". A child's contacts are kept, not shown, so none is offered.
+ * - Corrections (PersonEditing): "Edit details", "Add phone or email" and "Confirmed with the
+ *   customer", each for the roles holding its action.
  * - Account and claims (`GET /v1/people/{id}/authority`, `identity.read_authority`): whether an
  *   active login account represents the person, and each claim with its effective status, expiry
  *   and masked recipient, so a staff-entered person shows as claimable or claimed (SPK-IAM-002).
+ *   "Give a claim code" makes one, shown once; an open code can be withdrawn (ClaimCode).
  * - Times are facility-local where the entry names a facility (`GET /v1/facilities`).
  * - Audit history of the person (`GET /v1/audit-records`) for roles that may read the audit log.
  * - Waivers (`WaiversCard`, SPK-REG-011 proposed): only while liability waivers are turned on.
@@ -24,10 +27,13 @@
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { EmailClaimAgain, GiveClaimCode, WithdrawClaim } from '../../features/people/ClaimCode';
+import { emailWords } from '../../features/people/CodeEmail';
+import { CREATE_PERSON_ACTION, GUARDIAN_PERMISSIONS } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { displayName, formatMoney, KEPT_NOT_SHOWN } from '../../features/people/people';
 import { useApp } from '../../providers/AppProviders';
@@ -45,6 +51,7 @@ import type { GrantPermission } from '../../features/people/people';
 import './people.css';
 import { AuditHistory } from '../today/AuditHistory';
 import { CareNotesCard } from './CareNotesCard';
+import { AddContact, ConfirmContact, EditDetails } from './PersonEditing';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
 import { useFacilityDirectory } from '../today/useFacilityDirectory';
@@ -58,6 +65,8 @@ export const PERSON_KEY = ['api', '/people/{id}'] as const;
 export const AUTHORITY_KEY = ['api', '/people/{id}/authority'] as const;
 export const CONTACT_POINT_ACTION = 'identity.add_contact_point';
 export const READ_AUTHORITY_ACTION = 'identity.read_authority';
+
+const RELATE_ACTION = 'identity.create_relationship';
 
 export const TIMELINE_PAGE_SIZE = 50;
 
@@ -183,6 +192,9 @@ function PersonFacts({ person }: { person: PersonDetail }) {
   const permissions = usePermissions();
   const child = person.kind === 'child';
   const [contactOutcome, setContactOutcome] = useState<string | null>(null);
+  const [detailsOutcome, setDetailsOutcome] = useState<string | null>(null);
+  // Opened from a screen that needs a detail corrected (a registration waiting for a date of birth).
+  const location = useLocation();
   const canChangeContacts =
     online && person.status !== 'merged' && permissions.isPermitted(CONTACT_POINT_ACTION) === true;
   return (
@@ -213,6 +225,12 @@ function PersonFacts({ person }: { person: PersonDetail }) {
               ]
         }
       />
+      <CommandSuccess message={detailsOutcome} />
+      <EditDetails
+        person={person}
+        startOpen={(location.state as { edit?: unknown } | null)?.edit === 'details'}
+        onSaved={setDetailsOutcome}
+      />
       <section aria-labelledby="contacts-title">
         <h4 id="contacts-title">Contact points</h4>
         <CommandSuccess message={contactOutcome} />
@@ -232,7 +250,10 @@ function PersonFacts({ person }: { person: PersonDetail }) {
                     {c.kind}: {c.value}
                   </span>
                   {canChangeContacts ? (
-                    <ContactPointActions person={person} contact={c} onDone={setContactOutcome} />
+                    <>
+                      <ConfirmContact person={person} contact={c} onSaved={setContactOutcome} />
+                      <ContactPointActions person={person} contact={c} onDone={setContactOutcome} />
+                    </>
                   ) : null}
                 </div>
                 <span className="actions-row">
@@ -246,6 +267,7 @@ function PersonFacts({ person }: { person: PersonDetail }) {
             ))}
           </ul>
         )}
+        {child ? null : <AddContact person={person} onSaved={setContactOutcome} />}
       </section>
     </>
   );
@@ -258,7 +280,27 @@ const CLAIM_TONE = {
   expired: 'neutral',
 } as const;
 
-function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
+const permissionWords = (list: readonly GrantPermission[]) =>
+  GUARDIAN_PERMISSIONS.filter((p) => list.includes(p.value))
+    .map((p) => p.label.charAt(0).toLowerCase() + p.label.slice(1))
+    .join(', ');
+
+/** The address a self claim's code can also go to: this person's own, confirmed, primary first. */
+function confirmedEmailOf(person: PersonDetail): string | null {
+  const own = person.contactPoints.filter((c) => c.kind === 'email' && c.verifiedAt);
+  return (own.find((c) => c.isPrimary) ?? own[0])?.value ?? null;
+}
+
+function AccountAndClaims({
+  authority,
+  person,
+}: {
+  authority: PersonAuthority;
+  person: PersonDetail;
+}) {
+  // An adult whose account is linked has nothing left to claim; a child has no account of its own.
+  const claimable =
+    person.status === 'active' && (person.kind === 'child' || !authority.accountLinked);
   return (
     <>
       <p>
@@ -268,8 +310,20 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
         />{' '}
         {authority.accountLinked
           ? 'An active login account represents this person.'
-          : 'No login account represents this person; a staff-entered record can be claimed.'}
+          : person.kind === 'child'
+            ? 'A child has no account of their own: a parent or guardian sees them in theirs.'
+            : 'No login account represents this person. Give them a claim code to link theirs.'}
       </p>
+      {claimable ? (
+        <GiveClaimCode
+          person={{
+            id: person.id,
+            name: displayName(person),
+            kind: person.kind,
+            confirmedEmail: confirmedEmailOf(person),
+          }}
+        />
+      ) : null}
       {authority.claims.length === 0 ? (
         <p className="caption">No claim has been issued for this person.</p>
       ) : (
@@ -280,8 +334,21 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
                 <span className="row-title">Claim: {c.kind}</span>
                 <span className="caption">
                   issued {formatDateTime(c.createdAt)} · open until {formatDateTime(c.expiresAt)}
-                  {c.recipientHint ? ` · sent to ${c.recipientHint}` : ''}
+                  {c.issuedBy ? ` · by ${c.issuedBy.displayName}` : ''}
+                  {c.recipientHint ? ` · works for ${c.recipientHint}` : ''}
                 </span>
+                {c.requestedPermissions.length > 0 ? (
+                  <span className="caption">Gives: {permissionWords(c.requestedPermissions)}</span>
+                ) : null}
+                {c.effectiveStatus === 'pending' ? (
+                  <>
+                    <span className="caption">
+                      Email: {emailWords(c.emailDelivery, c.emailedTo)}
+                    </span>
+                    <EmailClaimAgain claim={c} />
+                    <WithdrawClaim claim={c} />
+                  </>
+                ) : null}
               </div>
               <StatusBadge
                 tone={CLAIM_TONE[c.effectiveStatus]}
@@ -295,13 +362,14 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
   );
 }
 
-function AccountSection({ personId }: { personId: string }) {
+function AccountSection({ person }: { person: PersonDetail }) {
+  const personId = person.id;
   const permissions = usePermissions();
   const permitted = permissions.isPermitted(READ_AUTHORITY_ACTION);
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_AUTHORITY_ACTION),
   });
   return (
     <section className="card" aria-labelledby="account-title">
@@ -314,7 +382,7 @@ function AccountSection({ personId }: { personId: string }) {
           label="the account and claims"
           empty={{ title: '', description: '' }}
         >
-          {(data) => <AccountAndClaims authority={data} />}
+          {(data) => <AccountAndClaims authority={data} person={person} />}
         </QueryBoundary>
       )}
     </section>
@@ -549,7 +617,7 @@ function HouseholdCard({ personId }: { personId: string }) {
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_AUTHORITY_ACTION),
   });
   let body;
   if (permitted === false) {
@@ -624,7 +692,7 @@ function MoneySummary({ personId }: { personId: string }) {
   const summary = useApiQuery({
     path: '/people/{id}/money-summary',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_PERSON_MONEY),
   });
   if (permitted === false) {
     return <p className="caption">The account balance is not available to you.</p>;
@@ -717,6 +785,10 @@ function MoneyCard({ personId }: { personId: string }) {
 }
 
 function PersonRecord({ personId }: { personId: string }) {
+  const permissions = usePermissions();
+  const mayAddChildren =
+    permissions.isPermitted(CREATE_PERSON_ACTION) === true &&
+    permissions.isPermitted(RELATE_ACTION) === true;
   const person = useApiQuery({ path: '/people/{id}', request: { path: { id: personId } } });
   return (
     <QueryBoundary
@@ -757,6 +829,16 @@ function PersonRecord({ personId }: { personId: string }) {
                   Household, relationships and grants
                 </Link>
               </li>
+              {mayAddChildren && data.kind === 'adult' && data.status === 'active' ? (
+                <li>
+                  <Link
+                    to="/people/new"
+                    state={{ adult: { id: data.id, name: displayName(data) } }}
+                  >
+                    Add a child
+                  </Link>
+                </li>
+              ) : null}
               <li>
                 <Link to={`/people/access-reviews/new?subject=${personId}`}>
                   Open an access review
@@ -779,7 +861,7 @@ function PersonRecord({ personId }: { personId: string }) {
             </section>
             <CareNotesCard personId={personId} merged={data.status === 'merged'} />
             <WaiversCard personId={personId} merged={data.status === 'merged'} />
-            <AccountSection personId={personId} />
+            <AccountSection person={data} />
           </div>
           <CustomerTimelineSection personId={personId} />
           <AuditHistory targetType="person" targetId={personId} />

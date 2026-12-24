@@ -131,6 +131,8 @@ export const CreatePersonBody = z
     contactPoints: z.array(ContactPointInput).max(10).default([]),
     /** SPK-IAM-008 (Proposed): refused while the organization has not turned person colours on. */
     colour: PersonColourSchema.optional(),
+    /** Kept with the audit record, e.g. how staff confirmed a contact point marked `verified`. */
+    reason: Reason.optional(),
   })
   .openapi('CreatePersonRequest');
 export type CreatePersonInput = z.infer<typeof CreatePersonBody>;
@@ -150,7 +152,10 @@ export const UpdatePersonBody = withCommandMeta({
   .openapi('UpdatePersonRequest');
 export type UpdatePersonInput = z.infer<typeof UpdatePersonBody>;
 
-export const AddContactPointBody = ContactPointInput.openapi('AddContactPointRequest');
+export const AddContactPointBody = ContactPointInput.extend({
+  /** Kept with the audit record, e.g. how staff confirmed a contact point marked `verified`. */
+  reason: Reason.optional(),
+}).openapi('AddContactPointRequest');
 export type AddContactPointInput = z.infer<typeof AddContactPointBody>;
 
 export const PersonDetailSchema = PersonSchema.extend({
@@ -371,6 +376,30 @@ export const RevokeAccessGrantBody = withCommandMeta({})
 export type RevokeAccessGrantInput = z.infer<typeof RevokeAccessGrantBody>;
 
 // ---------------------------------------------------------------------------------------------
+// Emailed codes
+// ---------------------------------------------------------------------------------------------
+/**
+ * What became of the email that carries a code (§4.11): `not_sent` (none was queued: hand the code
+ * over), `queued`, `sent` (the email service took it, which is not proof it arrived), `failed`, or
+ * `unknown` (no trustworthy answer; it is never sent again on its own).
+ */
+export const EmailDeliverySchema = z
+  .enum(['not_sent', 'queued', 'sent', 'failed', 'unknown'])
+  .openapi('EmailDelivery');
+export type EmailDeliveryValue = z.infer<typeof EmailDeliverySchema>;
+
+export const SendCodeEmailBody = withCommandMeta({}).openapi('SendCodeEmailRequest');
+export type SendCodeEmailInput = z.infer<typeof SendCodeEmailBody>;
+export const CodeEmailSchema = z
+  .object({
+    emailDelivery: EmailDeliverySchema,
+    /** The address the email goes to, masked; null when none was queued. */
+    emailedTo: z.string().nullable(),
+  })
+  .openapi('CodeEmail');
+export type CodeEmail = z.infer<typeof CodeEmailSchema>;
+
+// ---------------------------------------------------------------------------------------------
 // Invitations
 // ---------------------------------------------------------------------------------------------
 export const InvitationScopeSchema = z.discriminatedUnion('type', [
@@ -422,9 +451,10 @@ export const CreateInvitationBody = withCommandMeta({
 export type CreateInvitationInput = z.infer<typeof CreateInvitationBody>;
 
 /** The one-time token is returned only on creation so the inviter (or messaging) can deliver it. */
-export const InvitationIssuedResponse = InvitationSchema.extend({ token: z.string() }).openapi(
-  'InvitationIssued',
-);
+export const InvitationIssuedResponse = InvitationSchema.extend({
+  token: z.string(),
+  ...CodeEmailSchema.shape,
+}).openapi('InvitationIssued');
 
 export const AcceptInvitationBody = z.object({ token: Token }).openapi('AcceptInvitationRequest');
 export const InvitationAcceptedResponse = z
@@ -467,6 +497,12 @@ export const IssueClaimBody = withCommandMeta({
   kind: ClaimKindSchema,
   requestedPermissions: z.array(GrantPermissionSchema).max(6).default([]),
   recipientContact: z.object({ kind: ContactPointKindSchema, value: ContactValue }).optional(),
+  /**
+   * Whether the code is also emailed. Left out, a claim addressed to an email address is emailed
+   * there. A self claim is emailed only when asked, and only to the person's own confirmed address
+   * (whoever holds its code can use it).
+   */
+  emailCode: z.boolean().optional(),
   expiresInHours: z
     .number()
     .int()
@@ -495,7 +531,10 @@ export const IssueClaimBody = withCommandMeta({
   .openapi('IssueClaimRequest');
 export type IssueClaimInput = z.infer<typeof IssueClaimBody>;
 
-export const ClaimIssuedResponse = ClaimSchema.extend({ token: z.string() }).openapi('ClaimIssued');
+export const ClaimIssuedResponse = ClaimSchema.extend({
+  token: z.string(),
+  ...CodeEmailSchema.shape,
+}).openapi('ClaimIssued');
 /** The claim token travels in the body, never in the URL path (§4.14). */
 export const AcceptClaimBody = z.object({ token: Token }).openapi('AcceptClaimRequest');
 export const RevokeClaimBody = withCommandMeta({})
@@ -865,6 +904,12 @@ export const ClaimSummarySchema = z
     expiresAt: Instant,
     createdAt: Instant,
     recipientHint: z.string().nullable(),
+    /** What a guardian claim gives whoever accepts it; empty for a person's own record. */
+    requestedPermissions: z.array(GrantPermissionSchema),
+    /** The staff member who issued it; null when the record names none. */
+    issuedBy: z.object({ personId: z.uuid(), displayName: z.string() }).nullable(),
+    ...CodeEmailSchema.shape,
+    revision: Revision,
   })
   .openapi('ClaimSummary');
 export const HouseholdSummarySchema = z
@@ -1178,6 +1223,18 @@ register({
   status: 200,
   idempotent: true,
   deprecated: true,
+});
+register({
+  method: 'post',
+  path: '/claims/{id}/email',
+  summary:
+    'Email a pending claim a new code (again); the code of an earlier email stops working, the one handed over does not',
+  requirements: 'SPK-IAM-002, §4.11, §4.14',
+  params: IdParams,
+  body: SendCodeEmailBody,
+  response: CodeEmailSchema,
+  status: 200,
+  idempotent: true,
 });
 register({
   method: 'post',

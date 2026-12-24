@@ -21,6 +21,7 @@ import { useQueries } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { usePersonName } from '../../api/person-names';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApi, useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -30,6 +31,7 @@ import { useToast } from '../../ui/Toast';
 import { facilityLabel } from '../../layout/FacilitySwitcher';
 import { NextActionLink } from './NextActionLink';
 import {
+  REPLACE_ACTION,
   RefereeFix,
   assignmentHistory,
   isEscalated,
@@ -195,12 +197,14 @@ function StaffingCard({
   onUndone: () => void;
   phone: boolean;
 }) {
+  const permissions = usePermissions();
   const event = card.eventId ? context.events.get(card.eventId) : undefined;
   const target = staffingTarget(card, event);
   const assignments = useTargetAssignments(
     target ?? { targetType: 'event', targetId: '', kind: 'official', role: 'referee', title: '' },
   );
   if (!target) return <GenericBody card={card} context={context} />;
+  const mayAsk = permissions.isPermitted(REPLACE_ACTION) !== false;
   const { declined } = assignmentHistory(assignments.data?.items ?? [], target.role);
   return (
     <>
@@ -210,8 +214,10 @@ function StaffingCard({
       <span className="issue-text">
         {declined ? (
           <DeclinedLine assignment={declined} timeZone={context.timeZone} />
-        ) : (
+        ) : mayAsk ? (
           'Best matches below.'
+        ) : (
+          'Someone who assigns staff needs to fill this.'
         )}
       </span>
       <RefereeFix

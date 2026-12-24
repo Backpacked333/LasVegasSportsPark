@@ -633,7 +633,9 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
 
   it('shows no audit history without the role, and an ACCESS_DENIED audit read as not available', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: routes() });
+    const app = createTestApp({
+      routes: { ...routes(), 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at(PATH));
     await screen.findByRole('button', { name: 'Acknowledge' });
     expect(screen.queryByRole('region', { name: 'Audit history' })).toBeNull();

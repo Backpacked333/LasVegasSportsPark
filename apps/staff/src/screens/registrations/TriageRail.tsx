@@ -15,6 +15,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { PersonName } from '../../features/registration-finance/names';
 import { Avatar } from '../../ui/Avatar';
@@ -28,9 +29,11 @@ type Person = Schema<'PersonDetail'>;
 type Offering = Schema<'Offering'>;
 
 function Places({ offering }: { offering: Offering }) {
+  const { mayRead } = usePermissions();
   const pools = useApiQuery({
     path: '/capacity-pools',
     request: { query: { offeringId: offering.id } },
+    enabled: mayRead('enrollment.read_capacity'),
   });
   const waiting = useApiQuery({
     path: '/waitlist-entries',
@@ -117,6 +120,7 @@ export function TriageRail({
 }) {
   const name = person ? `${person.givenName} ${person.familyName}` : 'Participant';
   const reason = chips[0];
+  const mayCorrect = usePermissions().isPermitted('identity.update_person') === true;
   const parent = application.submittedByPersonId;
   const exception = needsOverride(application);
   const disabled = !mayDecide || !online;
@@ -146,6 +150,11 @@ export function TriageRail({
             <span aria-hidden="true">{STATUS_GLYPHS[reason.tone]}</span> {reason.title}
           </b>
           <span>{reason.sentence}</span>
+          {reason.code === 'date_of_birth_unknown' && mayCorrect ? (
+            <Link to={`/people/${application.participantPersonId}`} state={{ edit: 'details' }}>
+              Add the date of birth
+            </Link>
+          ) : null}
           {chips.slice(1).map((c) => (
             <span key={c.code} className="caption">
               <span aria-hidden="true">{STATUS_GLYPHS[c.tone]}</span> {c.text}

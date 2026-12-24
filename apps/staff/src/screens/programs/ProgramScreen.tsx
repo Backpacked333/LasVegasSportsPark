@@ -8,6 +8,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -139,10 +140,11 @@ export function ProgramScreen() {
     enabled: program.data !== undefined,
   });
   // Capacity beside each offering; shared with the programs list, silent when not available.
+  const { mayRead } = usePermissions();
   const pools = useApiQuery({
     path: '/capacity-pools',
     request: { query: { scopeType: 'offering' } },
-    enabled: program.data !== undefined,
+    enabled: program.data !== undefined && mayRead('enrollment.read_capacity'),
   });
   return (
     <section aria-labelledby="program-title" className="grow">

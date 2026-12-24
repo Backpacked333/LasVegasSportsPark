@@ -297,6 +297,27 @@ describe('S 3e drag a booking (INTERACTIONS 1b row 4, 1a row 4)', () => {
 });
 
 describe('S 1b day timeline', () => {
+  it('SPK-UX-005: under the calendar, a role finds only the schedule screens it may read', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: [
+            'scheduling.read_schedule',
+            'scheduling.read_inventory',
+            'enrollment.read_booking',
+          ],
+        }),
+      }),
+    });
+    render(app.at('/schedule/calendar'));
+    const more = await screen.findByRole('navigation', { name: 'Schedule sections' });
+    expect(within(more).getByRole('link', { name: 'Rentals' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(more).queryByRole('link', { name: 'Drafts and publication' })).toBeNull(),
+    );
+  });
+
   it('INTERACTIONS 1b row 2: a free gap opens New booking with the space and the whole gap', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

@@ -54,6 +54,8 @@ function issued(overrides: Record<string, unknown> = {}) {
     revision: 1,
     createdAt: '2026-10-24T12:00:00.000Z',
     token: TOKEN,
+    emailDelivery: 'not_sent',
+    emailedTo: null,
     ...overrides,
   };
 }
@@ -327,6 +329,41 @@ describe('SCR-C-31 FamilyScreen', () => {
     );
     expect(message.message).not.toContain('Sam'); // no names leave the app in the link (§4.14)
     share.mockRestore();
+  });
+
+  it('SPK-IAM-004: an emailed invitation says where the email went and still shares the link', async () => {
+    const app = familyApp({
+      'POST /invitations': {
+        status: 201,
+        body: issued({ emailDelivery: 'queued', emailedTo: 'j***@example.test' }),
+      },
+    });
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    const form = await openInvite();
+    fireEvent.changeText(within(form).getByLabelText('Their email address'), 'jo@example.test');
+    fireEvent.press(within(form).getByRole('checkbox', { name: 'View' }));
+    fireEvent.press(within(form).getByRole('button', { name: 'Create invitation' }));
+    const result = await screen.findByTestId('invitation-issued');
+    expect(
+      within(result).getByText(/An email is on its way to j\*\*\*@example\.test/),
+    ).toBeOnTheScreen();
+    expect(within(result).getByRole('button', { name: 'Share invitation link' })).toBeEnabled();
+  });
+
+  it('SPK-IAM-004: an invitation link pasted as a claim code opens the invitation', async () => {
+    const app = familyApp();
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    fireEvent.changeText(
+      await screen.findByLabelText('Claim code'),
+      ` sportspark://link?to=invitation&id=${INVITATION}&token=${TOKEN} `,
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Claim record' }));
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/link?to=invitation&id=${INVITATION}&token=${TOKEN}`),
+    );
+    expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+    // The link and its code do not stay on the screen.
+    expect(screen.getByLabelText('Claim code')).toHaveProp('value', '');
   });
 
   it('pending DEC-075 and POL-044: pickup and the invitation expiry are shown as waiting on a decision, not as decided', async () => {
@@ -613,7 +650,7 @@ describe('SCR-C-31 FamilyScreen', () => {
         'GET /me/access-grants': grantsRoute([]),
         'GET /me/households': ok({ items: [] }),
         'GET /me/invitations': page([]),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           claimed = true;
           return fakeResponse(200, {
             claim: {

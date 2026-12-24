@@ -10,10 +10,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draft, resource } from '../../../features/schedule-facilities/test-fixtures';
+import { askedFor } from '../../../testing/asked';
 import {
   FACILITY_A,
   FACILITY_B,
   TEST_NOW,
+  TODAY_READS,
   createTestApp,
   facilityDirectoryOf,
   mePermissions,
@@ -353,10 +355,17 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(kpis.getByText(/blocks a 5:15 AM start/)).toBeInTheDocument();
   });
 
-  it('tour issue 15 (§4.10, SPK-REPORT-004): a role without the financial reports (the front desk) never asks for sales; the tile says it is not available', async () => {
+  it('tour issue 15 (§4.10, SPK-REPORT-004): a role without the financial reports (the front desk) never asks for sales, and has no tile for them', async () => {
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ staffRoles: ['front_desk'], actions: [] }),
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: [
+            ...TODAY_READS,
+            'facilities.view_maintenance',
+            'reporting.view_operations_reports',
+          ],
+        }),
         'GET /reports/sales-by-product-line': {
           status: 403,
           body: apiErrorBody('ACCESS_DENIED'),
@@ -366,9 +375,50 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     render(app.at('/today'));
     const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
     expect(await kpis.findByText('142')).toBeInTheDocument();
-    const taken = kpis.getByText('Taken today').closest('.kpi') as HTMLElement;
-    expect(within(taken).getByText('Not available to you')).toBeInTheDocument();
+    expect(await kpis.findByText(/of 4 · 1 closed/)).toBeInTheDocument();
+    expect(kpis.queryByText('Taken today')).toBeNull();
+    expect(kpis.queryByText('Not available to you')).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/reports/sales-by-product-line')).toBe(false);
+  });
+
+  it('SPK-UX-005: finance finds its issues and the sales on Today, and nothing it may not read is asked for', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['finance_operator'],
+          actions: [
+            'support.read_today',
+            'scheduling.read_schedule',
+            'reporting.view_financial_reports',
+          ],
+        }),
+        'GET /reports/sales-by-product-line': {
+          status: 200,
+          body: { rows: [], columns: [], values: [] },
+        },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const kpis = within(await screen.findByRole('group', { name: 'Today at a glance' }));
+    expect(await kpis.findByText('Taken today')).toBeInTheDocument();
+    expect(kpis.getByText('Open issues')).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Needs action' })).toBeInTheDocument();
+    await waitFor(() => expect(kpis.queryByText('Checked in')).toBeNull());
+    expect(kpis.queryByText('Spaces in use')).toBeNull();
+    expect(await kpis.findByText('$0')).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
+    expect(kpis.queryByText('Not available to you')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open arrival desk' })).toBeNull();
+    const asked = new Set(askedFor(app.fake));
+    for (const route of [
+      '/facilities/{id}/occupancy',
+      '/facilities/{id}/operating-status',
+      '/reports/expected-arrivals',
+      '/field-preparations',
+      '/events/{id}/detail',
+    ]) {
+      expect(asked.has(route), route).toBe(false);
+    }
   });
 
   it('SPK-PAY-001: with the financial reports, Taken today shows the sales in money with POS and online apart', async () => {
@@ -467,6 +517,112 @@ describe('S 1a Needs action, resolved in place', () => {
       .getAllByText(/No referee for|Payment outcome unknown/)
       .map((n) => n.textContent);
     expect(titles[0]).toMatch(/No referee/);
+  });
+
+  it('SPK-UX-005, SPK-READY-002: a role that may not read bookings is not sent to one, and its payment is unknown, never "no checks needed"', async () => {
+    const rental = {
+      ...party(),
+      sourceType: 'enrollment.booking',
+      sourceId: '0192f1a0-0000-7000-8000-0000000000b9',
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': { status: 200, body: { items: [rental], nextCursor: null } },
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['facilities_operator'],
+          actions: [
+            ...TODAY_READS,
+            'support.read_today',
+            'scheduling.read_schedule',
+            'facilities.view_maintenance',
+          ],
+        }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const checks = within(
+      await screen.findByRole('list', { name: "Checks for Sofia's 9th birthday" }),
+    );
+    expect(await checks.findByText('Payment unknown')).toBeInTheDocument();
+    expect(checks.queryByText('No checks needed')).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/bookings/{id}');
+    expect(asked).not.toContain('/bookings/{id}/roster');
+  });
+
+  it('SPK-UX-005, SPK-READY-002: a role that may not read attendance is not sent to it, and the waivers are unknown', async () => {
+    const OFFERING = '0192f1a0-0000-7000-8000-0000000000c1';
+    const clinic = {
+      ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
+      kind: 'session',
+      title: 'Goalkeeper clinic',
+      sourceType: 'offering',
+      sourceId: OFFERING,
+      resourceIds: ['res-3'],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': { status: 200, body: { items: [clinic], nextCursor: null } },
+        'GET /sessions': {
+          status: 200,
+          body: {
+            items: [
+              {
+                sessionId: '0192f1a0-0000-7000-8000-0000000000c2',
+                schedulingEventId: PARTY,
+                offeringId: OFFERING,
+                capacity: { units: [] },
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        'GET /offerings/{id}/required-waivers': {
+          status: 200,
+          body: { offeringId: OFFERING, waivers: [{ policyKey: 'liability' }] },
+        },
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['facilities_operator'],
+          actions: [
+            ...TODAY_READS,
+            'support.read_today',
+            'scheduling.read_schedule',
+            'facilities.view_maintenance',
+          ],
+        }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const checks = within(
+      await screen.findByRole('list', { name: 'Checks for Goalkeeper clinic' }),
+    );
+    expect(await checks.findByText('Waivers unknown')).toBeInTheDocument();
+    expect(askedFor(app.fake)).not.toContain('/attendance');
+  });
+
+  it('SPK-UX-005: support sees that a referee is missing, without candidates it may not ask', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['support_operator'],
+          actions: [
+            ...TODAY_READS,
+            'support.read_today',
+            'scheduling.read_schedule',
+            'facilities.view_maintenance',
+            'workforce.view_assignments',
+          ],
+        }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const list = await needsAction();
+    expect(await list.findByText('No referee for Desert Foxes vs Lions')).toBeInTheDocument();
+    await waitFor(() => expect(list.queryByRole('button', { name: /^(Assign|Ask)/ })).toBeNull());
+    expect(list.queryByText(/could not be loaded/)).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/assignments/{id}/replacements');
+    expect(asked).not.toContain('/assignment-requirements/{id}/candidates');
   });
 
   it('Assign is optimistic: ✓ at once, the offer is sent, the issue leaves after 2 s and Undo withdraws it', async () => {
@@ -1076,14 +1232,19 @@ describe('INTERACTIONS 1a row 4: dragging a booking on the field board (S 3e rul
     });
 
   const MOVE_DRAFT = draft({ id: 'd-move', name: 'Move: Desert Foxes vs Lions', revision: 1 });
+  /** What the board and the strip read, as every scheduling role holds it. */
+  const BOARD_READS = [
+    'scheduling.read_schedule',
+    'scheduling.read_event_detail',
+    'facilities.view_maintenance',
+  ];
   const moveRoutes = (extra: Record<string, unknown> = {}) =>
     routes({
       // A scheduler who publishes: the two actions a move needs (`useMoveAbility`).
       'GET /me/permissions': mePermissions({
-        actions: ['scheduling.manage_drafts', 'scheduling.publish_schedule'].map((id) => ({
-          id,
-          facilityIds: [FACILITY_A],
-        })),
+        actions: [...BOARD_READS, 'scheduling.manage_drafts', 'scheduling.publish_schedule'].map(
+          (id) => ({ id, facilityIds: [FACILITY_A] }),
+        ),
       }),
       'GET /resources': {
         status: 200,
@@ -1267,7 +1428,7 @@ describe('INTERACTIONS 1a row 4: dragging a booking on the field board (S 3e rul
     const app = createTestApp({
       routes: moveRoutes({
         'GET /me/permissions': mePermissions({
-          actions: [{ id: 'scheduling.read_schedule', facilityIds: [FACILITY_A] }],
+          actions: BOARD_READS.map((id) => ({ id, facilityIds: [FACILITY_A] })),
         }),
       }) as never,
     });

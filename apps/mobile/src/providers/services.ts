@@ -17,6 +17,7 @@ import {
   openDeviceAuthSession,
   type ManagedSignIn,
 } from '../session/managed-sign-in';
+import { SecureKnownRecordStore, type KnownRecordStore } from '../session/known-record-store';
 import { SecureSessionStore } from '../session/secure-session-store';
 import { SecurePersonFilterStore, type PersonFilterStore } from '../ui/person-filter-store';
 import { SecureThemeStore } from '../ui/secure-theme-store';
@@ -33,6 +34,8 @@ import {
 export interface AppServices {
   config: AppConfig;
   sessionStore: SessionStore;
+  /** Which account is known to have a record (absent: nothing is remembered). */
+  knownRecordStore?: KnownRecordStore;
   connectivity: ConnectivitySource;
   appState: AppStateSource;
   /** Defaults to the platform fetch. */
@@ -68,6 +71,7 @@ export function createDeviceServices(): AppServices {
     sessionStore: managedSignIn
       ? new RefreshingSessionStore(stored, (token) => managedSignIn.renew(token), now)
       : stored,
+    knownRecordStore: new SecureKnownRecordStore(),
     connectivity: expoNetworkSource,
     appState: reactNativeAppStateSource,
     generateKey: randomUUID,

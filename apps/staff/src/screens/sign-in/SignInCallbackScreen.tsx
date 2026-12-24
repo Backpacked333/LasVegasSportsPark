@@ -2,20 +2,23 @@
  * Where the identity provider returns the person (§4.13, §4.14; DEC-018; SPK-IAM-002). The code in
  * the address is exchanged once for a bearer token, the login account is found (or, where the build
  * names an organization, registered: `POST /v1/accounts/register`, which gives no access), and a
- * person with a staff role continues to the page they first asked for.
+ * person with a staff role continues to the page they first asked for. Somebody whose account has no
+ * staff role continues to `/accept-invitation`, where they say who they are and accept the
+ * invitation that gives them one (SPK-IAM-004): signing in never ends in a page that only says no.
  *
  * The code and state are removed from the address bar before anything else, so they are not left
  * in the browser history of a shared desk device.
  *
  * States (SPK-UX-008): processing; recovery required (the answer did not belong to a sign-in
  * started here, was refused, or the provider was unreachable: start again); permission restriction
- * (the identity is verified but has no account here, or its account has no staff role: said
- * plainly, nothing is kept in this browser, and the person can sign in as someone else).
+ * (the identity is verified but has no account here, in a build that registers none: said plainly,
+ * nothing is kept in this browser, and the person can sign in as someone else).
  */
 import { ApiError, OidcError, type Session } from '@sportspark/api-client';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useApp } from '../../providers/AppProviders';
+import { ACCEPT_INVITATION_PATH } from '../../session/pending-invitation';
 import { Button } from '../../ui/Button';
 import { StateView } from '../../ui/StateView';
 import { SignInFrame } from './SignInFrame';
@@ -27,14 +30,6 @@ type Outcome =
   | { kind: 'error'; error: ApiError };
 
 const START_AGAIN = 'Start again from the sign-in page. Nothing was changed.';
-
-const NO_STAFF_ACCESS: Outcome = {
-  kind: 'failed',
-  title: 'No staff access yet',
-  description:
-    'You signed in, but this account has no staff role. Ask an administrator to give you one, then sign in again.',
-  verified: true,
-};
 
 function describe(error: unknown): Outcome {
   if (error instanceof ApiError) {
@@ -116,13 +111,8 @@ export function SignInCallbackScreen() {
           await services.sessionStore.clear();
           throw error;
         }
-        if (!isStaff) {
-          await services.sessionStore.clear();
-          setOutcome(NO_STAFF_ACCESS);
-          return;
-        }
         await signIn(session);
-        navigate(returnTo, { replace: true });
+        navigate(isStaff ? returnTo : ACCEPT_INVITATION_PATH, { replace: true });
       } catch (error) {
         setOutcome(describe(error));
       }

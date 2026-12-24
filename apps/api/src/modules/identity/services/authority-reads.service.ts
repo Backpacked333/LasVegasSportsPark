@@ -33,6 +33,7 @@ import {
   maskContactValue,
   toRelationship,
 } from '../identity.shared';
+import { CodeMailsService, NO_CODE_EMAIL } from './code-mails.service';
 import { InvitationsService } from './invitations.service';
 import { RelationshipAuthority } from './relationship-authority.service';
 
@@ -49,6 +50,11 @@ type GrantRow = Selectable<AccessGrantsTable> & {
 };
 
 const ms = (value: Date | string) => new Date(value).getTime();
+
+const issuedByOf = (personId: string | null, names: ReadonlyMap<string, string>) => {
+  const displayName = personId === null ? undefined : names.get(personId);
+  return personId === null || displayName === undefined ? null : { personId, displayName };
+};
 
 /**
  * A grant's state at `now` (ID-04, SPK-IAM-003/005/006). `effective` is exactly the rule
@@ -82,6 +88,7 @@ export class AuthorityReadsService {
     private readonly authorization: AuthorizationService,
     private readonly invitations: InvitationsService,
     private readonly authority: RelationshipAuthority,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   /**
@@ -227,6 +234,9 @@ export class AuthorityReadsService {
         'created_at',
         'recipient_contact_kind',
         'recipient_contact_value',
+        'requested_permissions',
+        'issued_by',
+        'revision',
       ])
       .where('organization_id', '=', organizationId)
       .where('subject_person_id', '=', personId)
@@ -234,6 +244,21 @@ export class AuthorityReadsService {
       .orderBy('id', 'desc')
       .limit(AUTHORITY_ROWS)
       .execute();
+    const issuerOf = (issuedBy: unknown): string | null => {
+      const id = (issuedBy as { personId?: unknown } | null)?.personId;
+      return typeof id === 'string' ? id : null;
+    };
+    const issuers = await displayNamesOf(
+      this.db,
+      organizationId,
+      claims.map((c) => issuerOf(c.issued_by)).filter((id) => id !== null),
+    );
+    const emails = await this.codeMails.deliveries(
+      this.db,
+      organizationId,
+      'claim',
+      claims.map((c) => c.id),
+    );
     return {
       personId,
       relationships: relationships.map(toRelationship),
@@ -261,6 +286,10 @@ export class AuthorityReadsService {
           c.recipient_contact_kind && c.recipient_contact_value
             ? maskContactValue(c.recipient_contact_kind, c.recipient_contact_value)
             : null,
+        requestedPermissions: [...c.requested_permissions],
+        issuedBy: issuedByOf(issuerOf(c.issued_by), issuers),
+        ...(emails.get(c.id) ?? NO_CODE_EMAIL),
+        revision: c.revision,
       })),
     };
   }

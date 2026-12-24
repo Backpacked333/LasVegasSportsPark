@@ -24,6 +24,7 @@ import { AccessReviewsScreen } from './screens/people/AccessReviewsScreen';
 import { DuplicateCandidateScreen } from './screens/people/DuplicateCandidateScreen';
 import { DuplicateReviewScreen } from './screens/people/DuplicateReviewScreen';
 import { InvitationsScreen } from './screens/people/InvitationsScreen';
+import { NewPersonScreen } from './screens/people/NewPersonScreen';
 import { OpenAccessReviewScreen } from './screens/people/OpenAccessReviewScreen';
 import { PeopleScreen } from './screens/people/PeopleScreen';
 import {
@@ -34,6 +35,7 @@ import { PersonRecordScreen } from './screens/people/PersonRecordScreen';
 import { publicRoutes } from './screens/public/routes';
 import { RelationshipsScreen } from './screens/people/RelationshipsScreen';
 import { ScheduleArea } from './screens/schedule/ScheduleArea';
+import { AcceptInvitationScreen } from './screens/sign-in/AcceptInvitationScreen';
 import { SignInCallbackScreen } from './screens/sign-in/SignInCallbackScreen';
 import { SignInScreen } from './screens/sign-in/SignInScreen';
 import { OpenCaseScreen } from './screens/support/OpenCaseScreen';
@@ -41,6 +43,7 @@ import { SupportCaseScreen } from './screens/support/SupportCaseScreen';
 import { SupportCasesScreen } from './screens/support/SupportCasesScreen';
 import { ExceptionDetailScreen } from './screens/today/ExceptionDetailScreen';
 import { TodayScreen } from './screens/today/TodayScreen';
+import { ACCEPT_INVITATION_PATH } from './session/pending-invitation';
 import { RequireSession } from './session/RequireSession';
 
 export function AppRoutes() {
@@ -50,6 +53,8 @@ export function AppRoutes() {
       {/* SPK-SCHED-010: the lobby display and the public pages need no sign-in. */}
       {publicRoutes()}
       <Route path="/sign-in/callback" element={<SignInCallbackScreen />} />
+      {/* SPK-IAM-004: open to a signed-in account that has no staff role yet. */}
+      <Route path={ACCEPT_INVITATION_PATH} element={<AcceptInvitationScreen />} />
       <Route
         element={
           <RequireSession>
@@ -81,6 +86,7 @@ export function AppRoutes() {
         ) : null}
         <Route path="/today/exceptions/:exceptionId" element={<ExceptionDetailScreen />} />
         <Route path="/people" element={<PeopleScreen />} />
+        <Route path="/people/new" element={<NewPersonScreen />} />
         <Route path="/people/access-reviews" element={<AccessReviewsScreen />} />
         <Route path="/people/access-reviews/new" element={<OpenAccessReviewScreen />} />
         <Route path="/people/access-reviews/:reviewId" element={<AccessReviewScreen />} />

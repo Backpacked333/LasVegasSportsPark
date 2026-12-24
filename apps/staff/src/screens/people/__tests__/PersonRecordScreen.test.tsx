@@ -10,6 +10,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CHILD_ID,
@@ -124,7 +125,9 @@ describe('SCR-S-20 PeopleScreen', () => {
   });
 
   it('shows search as not available to roles without lookup, and ACCESS_DENIED likewise', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at('/people'));
     expect(
       await screen.findByText(/Person search is not available to your role/),
@@ -699,11 +702,11 @@ describe('SCR-S-20 account and claims', () => {
     render(app.at(`/people/${PERSON_ID}`));
     const section = await screen.findByRole('region', { name: 'Account and claims' });
     expect(await within(section).findByText('Account: none')).toBeInTheDocument();
-    expect(within(section).getByText(/a staff-entered record can be claimed/)).toBeInTheDocument();
+    expect(within(section).getByText(/Give them a claim code to link theirs/)).toBeInTheDocument();
     const claims = within(section).getByRole('list', { name: 'Claims' });
     // The API's effective status (past expiry) is shown, not the stored one.
     expect(within(claims).getByText('Claim status: expired')).toBeInTheDocument();
-    expect(within(claims).getByText(/sent to a\*\*\*@example\.test/)).toBeInTheDocument();
+    expect(within(claims).getByText(/works for a\*\*\*@example\.test/)).toBeInTheDocument();
   });
 
   it('says the account is not available to roles without the read, without asking', async () => {
@@ -717,6 +720,6 @@ describe('SCR-S-20 account and claims', () => {
     expect(
       await screen.findByText('The account and claims of a person are not available to you.'),
     ).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/people/{id}/authority');
   });
 });

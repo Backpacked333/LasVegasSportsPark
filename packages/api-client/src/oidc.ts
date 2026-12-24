@@ -61,6 +61,26 @@ export interface PendingAuthorization {
   redirectUri: string;
 }
 
+/**
+ * Whether a value read back from storage is a sign-in request this module created (§4.14): every
+ * part present, with the state, the verifier and the nonce as long as `beginAuthorization` makes
+ * them (RFC 7636 §4.1 asks for a verifier of at least 43 characters). Anything else is not a
+ * request an answer can belong to.
+ */
+export function isPendingAuthorization(value: unknown): value is PendingAuthorization {
+  if (!value || typeof value !== 'object') return false;
+  const { state, codeVerifier, nonce, redirectUri } = value as Record<string, unknown>;
+  const secret = (part: unknown, length: number) =>
+    typeof part === 'string' && part.length >= length && /^[A-Za-z0-9_-]+$/.test(part);
+  return (
+    secret(state, 32) &&
+    secret(codeVerifier, 43) &&
+    secret(nonce, 32) &&
+    typeof redirectUri === 'string' &&
+    redirectUri.length > 0
+  );
+}
+
 export interface OidcTokens {
   bearerToken: string;
   /** ISO instant the bearer token stops being accepted, when the provider states it. */
@@ -297,6 +317,14 @@ export async function completeAuthorization(
   pending: PendingAuthorization,
   callbackUrl: string,
 ): Promise<OidcTokens> {
+  // §4.14: without a request this application really started there is nothing an answer can belong
+  // to. An empty state, verifier or nonce would also be matched by an answer somebody else made.
+  if (!isPendingAuthorization(pending)) {
+    throw new OidcError(
+      'response_mismatch',
+      'The sign-in answer does not belong to a sign-in started here. Start again.',
+    );
+  }
   let params: URLSearchParams;
   try {
     params = new URL(callbackUrl).searchParams;

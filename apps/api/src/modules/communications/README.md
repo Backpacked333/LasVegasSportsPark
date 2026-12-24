@@ -650,7 +650,8 @@ channel approval and the essential/promotional split (DEC-012, DEC-062), the rem
   team-audience recipient while the role is effective, re-checked at dispatch when it ends;
   `competition.team_invitation_created` with a known recipient queues one protected
   `team_invitation` notice (the invitee if an adult, a child invitee's guardian through
-  `receive_messages`), a contact-only invitation queues none; `competition.result_published` queues
+  `receive_messages`); one addressed to a contact queues it for the adults who proved that contact
+  and none when nobody did; `competition.result_published` queues
   one `result_published` notice to both entries' team audiences.
 - **COM-04 preference import — verified** (`__tests__/preference-import.spec.ts`):
   `importPreferences` is refused for any principal but the batch's import principal; importing twice
@@ -755,8 +756,9 @@ Verified by `__tests__/composer-counts.spec.ts`:
 - Triggers other than schedule publication/change/cancellation, team invitations, results and
   availability requests (registration outcome, placement, waitlist offer, payment attention,
   assignment offer, renewal, approved youth feedback) are composed by their owning modules through
-  `NotificationsService.composeAndQueueIn` (IF-22); invitations addressed only to a contact detail
-  are not messaged by the platform (DEC-012).
+  `NotificationsService.composeAndQueueIn` (IF-22). Invitation and claim codes for an email address
+  are not notifications: identity queues them and `services/code-mail-sender.ts` hands them to the
+  email provider (`__tests__/code-mail-sender.spec.ts`); a phone number is not messaged.
 - Push, account recovery (SPK-AT-025, COM-01): the relink revocation orders the event's
   `occurredAt` against `last_seen_at`, two wall-clock stamps from different processes, so it holds
   only while the API processes' clocks agree. That is an operating assumption no deployment

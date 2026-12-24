@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { errors } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
-import type { Request, Response } from 'express';
+import type { Request } from 'express';
 import { sql } from 'kysely';
 import type { Clock } from '../clock';
 import type { AppConfig } from '../config';
@@ -99,10 +99,19 @@ export class PostgresRateLimiter implements RateLimiterPort {
 export const DEFAULT_RATE_LIMITS = {
   /** Development token minting on a protected staging host (passcode guessing). */
   dev_tokens: { limit: 10, windowSeconds: 60 },
-  /** Claim token acceptance (token guessing, SPK-IAM-002). */
-  claims: { limit: 20, windowSeconds: 600 },
-  /** Invitation acceptance by token: account, staff, team and rental-roster invitations (SPK-IAM-004, SPK-CAP-001, SPK-COND-005). */
-  invitations: { limit: 30, windowSeconds: 600 },
+  /**
+   * Claim token acceptance (token guessing, SPK-IAM-002). The count is per network address and
+   * successful requests count too, and everyone on the facility's network (and many phones behind
+   * one carrier) shares an address. A code is 32 random bytes, so no reachable number of guesses
+   * finds one; the ceiling only stops a flood, and is set well above a registration evening.
+   */
+  claims: { limit: 300, windowSeconds: 600 },
+  /**
+   * Invitation acceptance by token: account, staff, team and rental-roster invitations share this
+   * bucket (SPK-IAM-004, SPK-CAP-001, SPK-COND-005). Same tokens and same shared address as
+   * `claims`, and whole teams accept on one evening.
+   */
+  invitations: { limit: 600, windowSeconds: 600 },
   /** Account relink, the staff-assisted recovery path (§4.14 rate-limited recovery). */
   account_recovery: { limit: 10, windowSeconds: 600 },
   /**
@@ -113,11 +122,13 @@ export const DEFAULT_RATE_LIMITS = {
    */
   public_views: { limit: 120, windowSeconds: 60 },
   /**
-   * Self-registration of a login account (SPK-IAM-002, §4.14). Each request already carries a
-   * token the identity provider signed; the limit is per address and leaves room for several
-   * families registering from one facility network (Proposed value).
+   * Self-registration of a login account (SPK-IAM-002, §4.14). Only requests that would create an
+   * account count (`RateLimits.enforce`, called by the command): both apps send the request at
+   * every sign-in, and a person who already has an account signs in whatever the count is. Each
+   * request already carries a token the identity provider signed; the limit is per address and
+   * leaves room for a registration evening on the facility network (Proposed value).
    */
-  account_registration: { limit: 60, windowSeconds: 600 },
+  account_registration: { limit: 300, windowSeconds: 600 },
 } as const satisfies Record<string, RateLimitRule>;
 export type RateLimitName = keyof typeof DEFAULT_RATE_LIMITS;
 
@@ -125,6 +136,32 @@ const RATE_LIMIT_KEY = 'sportspark:rate-limit';
 
 /** Limits a route per client address under the named rule (§4.14). */
 export const RateLimited = (name: RateLimitName) => SetMetadata(RATE_LIMIT_KEY, name);
+
+/**
+ * Counts one request under a named rule per client address, and refuses it past the limit with 429
+ * RATE_LIMITED (`Retry-After` is written by the exception filter). For a command that counts only
+ * some of its requests; a route that counts every one uses `@RateLimited`.
+ */
+@Injectable()
+export class RateLimits {
+  constructor(
+    @Inject(RATE_LIMITER) private readonly limiter: RateLimiterPort,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  /** Never inside a transaction: the count is kept whatever becomes of the command. */
+  async enforce(name: RateLimitName, address: string): Promise<void> {
+    const rule = this.config.RATE_LIMITS[name] ?? DEFAULT_RATE_LIMITS[name];
+    const decision = await this.limiter.consume(`${name}:${address}`, rule, this.clock.now());
+    if (!decision.allowed) throw errors.rateLimited(decision.retryAfterSeconds);
+  }
+}
+
+/** The client address the limits key on: the one Express reports, which follows `TRUST_PROXY`. */
+export function clientAddress(request: Request): string {
+  return request.ip ?? request.socket?.remoteAddress ?? 'unknown';
+}
 
 /**
  * Applies `@RateLimited` before authentication (§4.14), so an anonymous caller cannot guess
@@ -139,9 +176,7 @@ export const RateLimited = (name: RateLimitName) => SetMetadata(RATE_LIMIT_KEY, 
 export class RateLimitGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    @Inject(RATE_LIMITER) private readonly limiter: RateLimiterPort,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly limits: RateLimits,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -151,17 +186,7 @@ export class RateLimitGuard implements CanActivate {
       context.getClass(),
     ]);
     if (!name) return true;
-    const rule = this.config.RATE_LIMITS[name] ?? DEFAULT_RATE_LIMITS[name];
-    const request = context.switchToHttp().getRequest<Request>();
-    const address = request.ip ?? request.socket?.remoteAddress ?? 'unknown';
-    const decision = await this.limiter.consume(`${name}:${address}`, rule, this.clock.now());
-    if (!decision.allowed) {
-      context
-        .switchToHttp()
-        .getResponse<Response>()
-        .setHeader('Retry-After', String(decision.retryAfterSeconds));
-      throw errors.rateLimited(decision.retryAfterSeconds);
-    }
+    await this.limits.enforce(name, clientAddress(context.switchToHttp().getRequest<Request>()));
     return true;
   }
 }

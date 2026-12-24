@@ -413,6 +413,18 @@ export interface RosterPerson {
   kind: 'adult' | 'child';
 }
 
+/**
+ * How a player is named to somebody who neither runs the team nor is their guardian: another
+ * family, or the opposing captain. A child is "Ben S." (§4.14, child information is minimized; the
+ * default until DEC-012 is decided), an adult keeps the full name.
+ */
+export function nameForOthers(person: RosterPerson): string {
+  const initial = [...person.family_name.trim()][0];
+  return person.kind === 'child' && initial
+    ? `${person.given_name.trim()} ${initial.toUpperCase()}.`
+    : `${person.given_name} ${person.family_name}`.trim();
+}
+
 export function toRosterMember(
   row: Selectable<RosterMembershipsTable>,
   person: RosterPerson,

@@ -30,6 +30,7 @@ import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { asApiError, useIntentSend } from '../../api/useIntentSend';
 import { usePermissions } from '../../api/permissions';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
@@ -392,8 +393,8 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
   // Open drafts put their changes on the grid. Only a role with drafts (scheduling.manage_drafts)
   // reads them: for the front desk the read is never made, so the screen causes no refusal
   // (tour issue 2-9), and it sees the published schedule only.
-  const mayReadDrafts =
-    usePermissions().isPermitted('scheduling.manage_drafts', facility.id) === true;
+  const { isPermitted, mayRead } = usePermissions();
+  const mayReadDrafts = isPermitted('scheduling.manage_drafts', facility.id) === true;
   const drafts = useApiQuery({
     path: '/schedule-drafts',
     request: { query: { facilityId: facility.id } },
@@ -402,6 +403,8 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
   const operating = useApiQuery({
     path: '/facilities/{id}/operating-status',
     request: { path: { id: facility.id } },
+    // Which spaces are out of service comes from maintenance, which not every role reads.
+    enabled: mayRead('facilities.view_maintenance', facility.id),
   });
   const latest = useMemo<ShownEvents | undefined>(
     () => (eventPages.data ? { items: eventPages.data, more: eventPages.hasNextPage } : undefined),
@@ -980,6 +983,7 @@ function CalendarBody({ facility }: { facility: FacilityContext }) {
 }
 
 export function ScheduleCalendarScreen() {
+  const mayOpen = useMayOpen();
   return (
     <section aria-label="Calendar and resources" className="schedule-screen">
       <FacilityGate purpose="see its schedule">
@@ -987,7 +991,7 @@ export function ScheduleCalendarScreen() {
       </FacilityGate>
       <nav className="sched-more" aria-label="Schedule sections">
         <span className="caption">More:</span>
-        {MORE.map((m) => (
+        {MORE.filter((m) => mayOpen(m.to)).map((m) => (
           <Link key={m.to} to={m.to}>
             {m.label}
           </Link>

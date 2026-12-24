@@ -146,7 +146,7 @@ export function CareNotesCard({ personId, merged }: { personId: string; merged: 
   const notes = useApiQuery({
     path: '/people/{id}/care-notes',
     request: { path: { id: personId } },
-    enabled: readable !== false,
+    enabled: permissions.mayRead(READ_CARE_NOTES_ACTION),
   });
   const canChange = online && manageable && !merged;
 

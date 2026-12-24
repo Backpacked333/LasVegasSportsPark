@@ -8,6 +8,7 @@ import {
   loadMigrationFiles,
   migrateToLatest,
   migrationStatus,
+  openRelationsOfOtherRoles,
   tablesWithoutRowLevelSecurity,
   viewsWithOwnerRights,
 } from './migrate';
@@ -142,6 +143,57 @@ describe('migration runner', () => {
       expect(await tablesWithoutRowLevelSecurity(fresh.db)).toEqual(['rls_by_hand']);
       await migrateToLatest(fresh.db, { dir });
       expect(await tablesWithoutRowLevelSecurity(fresh.db)).toEqual([]);
+    } finally {
+      await fresh.close();
+    }
+  });
+
+  it('§4.14, §4.1: a view or table another role put in the schema is named, not altered, and the run succeeds; an extension brings its own', async () => {
+    const fresh = await createPgliteDatabase();
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'spk-mig-'));
+    await writeFile(path.join(dir, '0001_a.sql'), 'create table rls_mine (id int);');
+    const asMigrationRole = <T>(run: (db: typeof fresh.db) => Promise<T>) =>
+      fresh.db.connection().execute(async (conn) => {
+        await sql.raw('set role rls_migrator').execute(conn);
+        try {
+          return await run(conn as typeof fresh.db);
+        } finally {
+          await sql.raw('reset role').execute(conn);
+        }
+      });
+    try {
+      await sql.raw('create role rls_migrator').execute(fresh.db);
+      await sql.raw('grant all on schema public to rls_migrator').execute(fresh.db);
+      // As a hosting provider leaves them: a statistics view, one from an extension, and a table.
+      await sql.raw('create view provider_stats as select 1 as calls').execute(fresh.db);
+      await sql.raw('create table provider_table (id int)').execute(fresh.db);
+      await sql.raw('create view from_extension as select 1 as calls').execute(fresh.db);
+      await sql.raw('create extension if not exists btree_gist').execute(fresh.db);
+      await sql.raw('alter extension btree_gist add view from_extension').execute(fresh.db);
+
+      const messages: string[] = [];
+      const result = await asMigrationRole((db) =>
+        migrateToLatest(db, { dir, log: (message) => messages.push(message) }),
+      );
+      expect(result.applied).toHaveLength(1);
+      const left = messages.filter((message) => message.includes('was left as it is'));
+      expect(left).toHaveLength(2);
+      expect(left.join(' ')).toMatch(/view "provider_stats".*table "provider_table"/);
+      expect(left.join(' ')).not.toContain('from_extension');
+      await asMigrationRole(async (db) => {
+        // What this role answers for is closed, so `--status` passes; the rest is named.
+        expect(await tablesWithoutRowLevelSecurity(db)).toEqual([]);
+        expect(await viewsWithOwnerRights(db)).toEqual([]);
+        expect(await openRelationsOfOtherRoles(db)).toMatchObject([
+          { name: 'provider_stats', kind: 'view' },
+          { name: 'provider_table', kind: 'table' },
+        ]);
+      });
+      // Its own table is closed to others all the same.
+      const mine = await sql<{ rls: boolean }>`
+        select relrowsecurity as rls from pg_class where relname = 'rls_mine'
+      `.execute(fresh.db);
+      expect(mine.rows).toEqual([{ rls: true }]);
     } finally {
       await fresh.close();
     }

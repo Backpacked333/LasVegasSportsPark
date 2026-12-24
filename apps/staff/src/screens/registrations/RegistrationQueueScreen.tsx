@@ -18,11 +18,13 @@
  * pending DEC-066 (the API decides; ACCESS_DENIED names the missing permission).
  */
 import { useSearchParams, Link } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { APPLICATION_STATUS } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { useOperatingFacility } from '../../features/operations/context';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { useNow } from '../../providers/AppProviders';
 import { Icon } from '../../ui/Icon';
 import { LoadMore } from '../../ui/LoadMore';
@@ -50,11 +52,15 @@ function count(n: number | undefined, more: boolean): string | null {
   return `${n}${more ? '+' : ''}`;
 }
 
+/** The report counts forms per enrollment; a role without the demand reports is not offered it. */
+const FORMS_READ = 'reporting.view_demand_reports';
+
 function useFormsMissing(facilityId: string | null) {
+  const { mayRead } = usePermissions();
   return useApiQuery({
     path: '/reports/enrollment-completeness',
     request: { query: { facilityId: facilityId ?? '' } },
-    enabled: !!facilityId,
+    enabled: !!facilityId && mayRead(FORMS_READ, facilityId),
   });
 }
 
@@ -172,12 +178,22 @@ export function RegistrationQueueScreen() {
   // scope, so a single-facility park is never asked to choose (walkthrough issue 13).
   const { facilityId } = useOperatingFacility();
   const [params, setParams] = useSearchParams();
+  // A tab whose read the viewer's role does not hold is not offered (SPK-UX-005).
+  const { mayRead } = usePermissions();
+  const mayOpen = useMayOpen();
+  // The queue across activities belongs to those who manage offers.
+  const mayReadOffers = mayRead('enrollment.manage_waitlist', facilityId);
+  const tabs = TABS.filter(
+    (t) =>
+      (t.id !== 'offers' || mayReadOffers) && (t.id !== 'forms' || mayRead(FORMS_READ, facilityId)),
+  );
   const raw = params.get('tab');
-  const tab: Tab = TABS.some((t) => t.id === raw) ? (raw as Tab) : 'decide';
+  const tab: Tab = tabs.some((t) => t.id === raw) ? (raw as Tab) : 'decide';
   const { submitted, awaiting } = useDecisionPages();
   const offers = useApiPages({
     path: '/waitlist-queue',
     request: { query: { status: 'offered', limit: 100 } },
+    enabled: mayReadOffers,
   });
   const forms = useFormsMissing(facilityId);
   const decideCount =
@@ -212,7 +228,7 @@ export function RegistrationQueueScreen() {
         titleId="queue-title"
         actions={
           <div className="tri-tabs" role="tablist" aria-label="Registrations">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -248,11 +264,17 @@ export function RegistrationQueueScreen() {
       </div>
       <nav className="sched-more tri-more" aria-label="Registrations and waitlists">
         <span className="caption">More:</span>
-        <Link to="/registrations/assisted">
-          <Icon name="person_add" size={16} /> Register someone at the desk
-        </Link>
-        <Link to="/registrations/waitlists">Waitlists by activity</Link>
-        <Link to="/registrations/enrollments">Cancellation and transfer</Link>
+        {mayOpen('/registrations/assisted') ? (
+          <Link to="/registrations/assisted">
+            <Icon name="person_add" size={16} /> Register someone at the desk
+          </Link>
+        ) : null}
+        {mayOpen('/registrations/waitlists') ? (
+          <Link to="/registrations/waitlists">Waitlists by activity</Link>
+        ) : null}
+        {mayOpen('/registrations/enrollments') ? (
+          <Link to="/registrations/enrollments">Cancellation and transfer</Link>
+        ) : null}
       </nav>
     </section>
   );

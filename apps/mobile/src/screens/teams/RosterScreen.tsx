@@ -241,7 +241,7 @@ function InviteForm({ workspace }: { workspace: Workspace }) {
         value={message}
         onChangeText={setMessage}
         multiline
-        hint="Sent with every invitation in this batch."
+        hint="Shown with every invitation in this batch."
       />
       {offline ? <OfflineNotice what="Inviting players" /> : null}
       <View style={buttonRowStyles.row}>
@@ -257,7 +257,7 @@ function InviteForm({ workspace }: { workspace: Workspace }) {
           }}
         />
         <Button
-          label={pendingCount > 1 ? `Send ${pendingCount} invitations` : 'Send invitation'}
+          label={pendingCount > 1 ? `Create ${pendingCount} invitations` : 'Create invitation'}
           onPress={() => void sendAll()}
           disabled={offline || pendingCount === 0}
           busy={sending}

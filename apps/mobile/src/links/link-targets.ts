@@ -156,6 +156,23 @@ export interface SafeSystemPathOptions {
 const UNSUPPORTED = `${LINK_LANDING_PATH}?problem=unsupported`;
 
 /**
+ * The landing for a pasted invitation link, or `null` for any other text. An invitation is emailed
+ * as a link; where the email app does not open it, the person pastes it where a code is asked for,
+ * and it goes the way a tapped link goes: shown first, answered only on its own screen.
+ */
+export function pastedInvitationPath(input: string): string | null {
+  const text = input.trim();
+  if (!text.toLowerCase().startsWith(`${APP_SCHEME}:`)) return null;
+  const path = safeSystemPath(text, { development: false });
+  const params = Object.fromEntries(new URLSearchParams(path.split('?', 2)[1] ?? ''));
+  const resolved = resolveLinkParams(params);
+  if (resolved.kind !== 'target') return null;
+  return resolved.target.to === 'invitation' || resolved.target.to === 'team-invitation'
+    ? path
+    : null;
+}
+
+/**
  * `+native-intent` `redirectSystemPath` (§4.13 "Safe deep-link destinations"): every URL the
  * operating system hands the app is rewritten to Home or to the link landing, which validates it.
  * No other route opens from outside the app, whatever the URL's form: any scheme (with or without

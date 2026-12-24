@@ -11,7 +11,8 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { askedFor } from '../../../testing/asked';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
   CHECKOUT_ID,
@@ -310,6 +311,26 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(await within(list).findByText('Signature not verified')).toBeInTheDocument();
     expect(within(list).getByText('Event failed')).toBeInTheDocument();
     expect(within(list).getByText('Last error: No matching attempt')).toBeInTheDocument();
+  });
+
+  it('SPK-UX-005: the front desk is offered the payment attempts only, and no other request is sent', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: ['finance.read_checkout'],
+        }),
+        'GET /payments': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(app.at('/finance/payments'));
+    expect(await screen.findByRole('form', { name: 'Open a payment attempt' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Provider events' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unknown outcomes and exceptions' })).toBeNull();
+    expect(screen.queryByText('Not available')).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/exceptions');
+    expect(asked).not.toContain('/provider-events');
   });
 
   it('shows provider events the viewer may not read as not available', async () => {

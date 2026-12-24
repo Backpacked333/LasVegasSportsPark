@@ -4,7 +4,12 @@ import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { StaffRole } from '../principal';
 import { Instant } from '../time';
-import { StaffAccessReviewOutcomeSchema } from './identity';
+import {
+  CodeEmailSchema,
+  EmailDeliverySchema,
+  SendCodeEmailBody,
+  StaffAccessReviewOutcomeSchema,
+} from './identity';
 
 /**
  * Identity: operational care notes, staff access reviews and staff invitations (migration 0181).
@@ -19,8 +24,8 @@ import { StaffAccessReviewOutcomeSchema } from './identity';
  * - Staff invitations (§2.1, SPK-IAM-004 applied to staff roles): an administrator invites an email
  *   address to take staff roles at a facility scope. The one-time token is returned on creation
  *   only; the person who holds that email as a verified contact point accepts, which creates one
- *   staff membership. No messaging channel is selected (DEC-012, DEC-062): the invitation is
- *   recorded as an `identity.staff_invitation_created` event for delivery.
+ *   staff membership. Where this deployment sends email and knows the staff site's address, the
+ *   link is also emailed (`emailDelivery`); otherwise the administrator hands it over.
  */
 
 const Reason = z.string().trim().min(1).max(2000);
@@ -163,6 +168,8 @@ export const StaffInvitationSchema = z
     status: StaffInvitationStatusSchema,
     invitedByPersonId: z.uuid(),
     invitedByDisplayName: z.string().nullable(),
+    /** What became of the email that carries the link. */
+    emailDelivery: EmailDeliverySchema,
     expiresAt: Instant,
     acceptedAt: Instant.nullable(),
     acceptedByPersonId: z.uuid().nullable(),
@@ -360,6 +367,18 @@ register({
   params: IdParams,
   body: AcceptStaffInvitationBody,
   response: StaffInvitationAcceptedSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'post',
+  path: '/staff-invitations/{id}/email',
+  summary:
+    'Email a pending staff invitation a new link (again); the link of an earlier email stops working, the one handed over does not',
+  requirements: '§2.1, §4.11, §4.14, SPK-IAM-004',
+  params: IdParams,
+  body: SendCodeEmailBody,
+  response: CodeEmailSchema,
   status: 200,
   idempotent: true,
 });

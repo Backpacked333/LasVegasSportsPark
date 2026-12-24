@@ -10,6 +10,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CHILD_ID,
@@ -26,6 +27,8 @@ import {
 import { findErrorCode } from '../../../testing/error-code';
 
 const READER = mePermissions({ actions: ['identity.read_access_review'] });
+/** Support, which also works the cases that reviews are escalated to. */
+const SUPPORT = mePermissions({ actions: ['identity.read_access_review', 'support.read_case'] });
 /** A person GET /person-names does not name for this viewer (omitted, ID-02). */
 const UNKNOWN_ID = '0192f1a0-0000-7000-8000-0000000001ff';
 
@@ -192,23 +195,26 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
   it('says when no review is open', async () => {
     const app = createTestApp({
       routes: {
-        'GET /me/permissions': READER,
+        'GET /me/permissions': SUPPORT,
         'GET /access-reviews': { status: 200, body: { items: [], nextCursor: null } },
         'GET /cases': { status: 200, body: { items: [], nextCursor: null } },
       },
     });
     render(app.at('/people/access-reviews'));
     expect(await screen.findByText('No reviews')).toBeInTheDocument();
-    expect(screen.getByText('None escalated')).toBeInTheDocument();
+    expect(await screen.findByText('None escalated')).toBeInTheDocument();
   });
 
   it('shows the queue as not available to roles that do not decide reviews, without asking', async () => {
     const app = createTestApp({
-      routes: { 'GET /cases': { status: 200, body: { items: [], nextCursor: null } } },
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['support.read_case'] }),
+        'GET /cases': { status: 200, body: { items: [], nextCursor: null } },
+      },
     });
     render(app.at('/people/access-reviews'));
     expect(await screen.findByText(/The review queue is for review owners/)).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/access-reviews')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/access-reviews');
     // A review started elsewhere still opens by its reference.
     expect(screen.getByRole('form', { name: 'Open a review by reference' })).toBeInTheDocument();
   });
@@ -216,7 +222,7 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
   it('lists escalated reviews from support cases filtered by origin, each linking to its review', async () => {
     const app = createTestApp({
       routes: {
-        'GET /me/permissions': READER,
+        'GET /me/permissions': SUPPORT,
         'GET /access-reviews': { status: 200, body: { items: [], nextCursor: null } },
         'GET /cases': {
           status: 200,
@@ -243,6 +249,22 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
       origin: 'access_review',
       limit: '25',
     });
+  });
+
+  it('SPK-UX-005: a role that reads the reviews but not the support cases has no escalated list, and none is asked for', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': READER,
+        'GET /access-reviews': { status: 200, body: { items: [], nextCursor: null } },
+      },
+    });
+    render(app.at('/people/access-reviews'));
+    expect(await screen.findByRole('region', { name: 'Reviews' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/access-reviews')).toBe(true),
+    );
+    expect(screen.queryByRole('region', { name: 'Escalated to support' })).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/cases')).toBe(false);
   });
 
   it('shows escalated reviews outside the viewer’s scope as not available', async () => {

@@ -118,6 +118,15 @@ describe('rate-limited recovery (§4.14)', () => {
     ).toEqual({ public_views: { limit: 30, windowSeconds: 60 } });
   });
 
+  it('§4.14: the limits of token routes leave room for a registration evening behind one address; guessing limits stay tight', () => {
+    // 32-byte tokens: the ceiling stops a flood, not a guess. Codes and recovery stay tight.
+    expect(DEFAULT_RATE_LIMITS.invitations).toEqual({ limit: 600, windowSeconds: 600 });
+    expect(DEFAULT_RATE_LIMITS.claims).toEqual({ limit: 300, windowSeconds: 600 });
+    expect(DEFAULT_RATE_LIMITS.account_registration).toEqual({ limit: 300, windowSeconds: 600 });
+    expect(DEFAULT_RATE_LIMITS.dev_tokens).toEqual({ limit: 10, windowSeconds: 60 });
+    expect(DEFAULT_RATE_LIMITS.account_recovery).toEqual({ limit: 10, windowSeconds: 600 });
+  });
+
   it('§4.14: counts are per key and per window', async () => {
     const limiter = new MemoryRateLimiter();
     const rule = { limit: 1, windowSeconds: 10 };

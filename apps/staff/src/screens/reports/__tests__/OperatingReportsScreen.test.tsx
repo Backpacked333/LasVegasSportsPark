@@ -16,7 +16,7 @@ import {
   reportResponse,
   reportRun,
 } from '../../../features/insight-admin/__tests__/fixtures';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import { findErrorCode } from '../../../testing/error-code';
 
 const DEFINITIONS = ok({
@@ -38,6 +38,21 @@ function app(routes: Record<string, FakeHandler> = {}) {
 }
 
 describe('SCR-S-43 OperatingReportsScreen', () => {
+  it('SPK-UX-005: offers a role only the reports it may open', async () => {
+    render(
+      app({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_financial_reports'] }),
+      }).at('/reports'),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByLabelText('Report (required)'))
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Outstanding obligations', 'Payment and refund reconciliation']),
+    );
+  });
+
   it('SPK-REPORT-002: offers the twelve required operating reports', async () => {
     render(app().at('/reports'));
     const select = await screen.findByLabelText('Report (required)');

@@ -45,6 +45,7 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CostInputsPanel } from './CostInputsPanel';
 
+import { useReportCatalog } from '../../features/insight-admin/use-report-catalog';
 import { PageHeader } from '../../ui/Page';
 interface Extras {
   includeBuffers: '' | 'true' | 'false';
@@ -396,8 +397,9 @@ function ExtraFields({
 export function InsightReportsScreen() {
   const [search, setSearch] = useSearchParams();
   const requested = search.get('report');
+  const reports = useReportCatalog(INSIGHT_REPORTS);
   const entry: ReportCatalogEntry =
-    INSIGHT_REPORTS.find((e) => e.key === requested) ?? (INSIGHT_REPORTS[0] as ReportCatalogEntry);
+    reports.find((e) => e.key === requested) ?? (reports[0] as ReportCatalogEntry);
   const { choices, loading, error: facilitiesError, refetch } = useFacilityChoices();
   const initial = useInitialBaseParams(choices);
   const [edited, setEdited] = useState<BaseParamsState | null>(null);
@@ -454,7 +456,7 @@ export function InsightReportsScreen() {
           required
           value={entry.key}
           onChange={chooseReport}
-          options={INSIGHT_REPORTS.map((e) => ({
+          options={reports.map((e) => ({
             value: e.key,
             label: e.title,
           }))}

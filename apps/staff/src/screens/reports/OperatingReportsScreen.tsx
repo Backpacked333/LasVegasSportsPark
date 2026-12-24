@@ -25,6 +25,7 @@ import {
   type BaseParamsState,
   type FieldErrors,
 } from '../../features/insight-admin/ReportParameters';
+import { useReportCatalog } from '../../features/insight-admin/use-report-catalog';
 import { useApiQuery } from '../../api/useApiQuery';
 import { formatInstant } from '../../features/insight-admin/format';
 import { Button } from '../../ui/Button';
@@ -35,9 +36,9 @@ import { PageHeader } from '../../ui/Page';
 export function OperatingReportsScreen() {
   const [search, setSearch] = useSearchParams();
   const requested = search.get('report');
+  const reports = useReportCatalog(OPERATING_REPORTS);
   const entry: ReportCatalogEntry =
-    OPERATING_REPORTS.find((e) => e.key === requested) ??
-    (OPERATING_REPORTS[0] as ReportCatalogEntry);
+    reports.find((e) => e.key === requested) ?? (reports[0] as ReportCatalogEntry);
   const { choices, loading, error: facilitiesError, refetch } = useFacilityChoices();
   const initial = useInitialBaseParams(choices);
   const [edited, setEdited] = useState<BaseParamsState | null>(null);
@@ -80,7 +81,7 @@ export function OperatingReportsScreen() {
               required
               value={entry.key}
               onChange={chooseReport}
-              options={OPERATING_REPORTS.map((e) => ({ value: e.key, label: e.title }))}
+              options={reports.map((e) => ({ value: e.key, label: e.title }))}
               hint="The operating reports. Each lists its metric definitions below."
             />
             <BaseParameterFields
@@ -108,7 +109,7 @@ export function OperatingReportsScreen() {
           <section className="card ia-catalog" aria-labelledby="report-catalog-title">
             <h3 id="report-catalog-title">Report catalog</h3>
             <ul>
-              {OPERATING_REPORTS.map((e) => (
+              {reports.map((e) => (
                 <li key={e.key}>
                   <button
                     type="button"

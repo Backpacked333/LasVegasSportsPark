@@ -3,6 +3,7 @@ import { createPgDatabase, type PgDatabaseOptions } from '../client';
 import {
   migrateToLatest,
   migrationStatus,
+  openRelationsOfOtherRoles,
   tablesWithoutRowLevelSecurity,
   viewsWithOwnerRights,
 } from '../migrate';
@@ -13,7 +14,9 @@ import {
  *   pnpm db:migrate              apply pending migrations (holds the migration lock)
  *   pnpm db:migrate --status     report applied, pending, changed and missing, and the tables
  *                                without row level security and the views that read around it
- *                                (§4.14); exit 1 unless the schema is current and there are none
+ *                                (§4.14); exit 1 unless the schema is current and there are none.
+ *                                `ownedByAnotherRole` names relations another role put in this
+ *                                schema, which this role cannot change; they do not fail the check
  *   pnpm db:migrate --dry-run    list what would be applied; apply nothing
  *
  * DATABASE_SSL (disable | require | verify-full) and DATABASE_SSL_CA_PATH configure transport
@@ -53,6 +56,7 @@ async function main(): Promise<void> {
             current: status.current,
             withoutRowLevelSecurity,
             viewsWithOwnerRights: withOwnerRights,
+            ownedByAnotherRole: await openRelationsOfOtherRoles(db),
           },
           null,
           2,

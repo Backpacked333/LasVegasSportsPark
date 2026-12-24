@@ -9,8 +9,10 @@ import {
   RetireCareNoteBody,
   SetCareNoteCheckInFlagBody,
   RevokeStaffInvitationBody,
+  SendCodeEmailBody,
   z,
   type CareNote,
+  type CodeEmail,
   type Page,
   type PersonCareNotes,
   type Principal,
@@ -22,12 +24,14 @@ import {
 } from '@sportspark/contracts';
 import {
   CurrentPrincipal,
+  CurrentVerifiedIdentity,
   Idempotent,
   NoRecordAuthority,
   RateLimited,
   ZodBody,
   ZodParams,
   ZodQuery,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { CorrelationId } from '../identity.shared';
 import { CareNotesService } from '../services/care-notes.service';
@@ -149,8 +153,23 @@ export class StaffAccessController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(AcceptStaffInvitationBody) body: z.infer<typeof AcceptStaffInvitationBody>,
     @CorrelationId() correlationId: string | null,
+    @CurrentVerifiedIdentity() identity: VerifiedIdentity | null,
   ): Promise<StaffInvitationAccepted> {
-    return this.access.acceptInvitation(principal, params.id, body, correlationId);
+    return this.access.acceptInvitation(principal, params.id, body, correlationId, identity);
+  }
+
+  /** "Send again": the link of an earlier email stops working. The new one is never returned. */
+  @Post('staff-invitations/:id/email')
+  @NoRecordAuthority('Staff access administration, not a §5.3 record category')
+  @HttpCode(200)
+  @Idempotent()
+  emailInvitation(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(SendCodeEmailBody) body: z.infer<typeof SendCodeEmailBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CodeEmail> {
+    return this.access.emailInvitation(principal, params.id, body, correlationId);
   }
 
   @Post('staff-invitations/:id/revoke')

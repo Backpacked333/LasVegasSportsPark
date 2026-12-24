@@ -74,6 +74,8 @@ export const SCHEDULE_FACILITY_ACTIONS = [
   'facilities.release_to_service',
   'facilities.schedule_preventive_maintenance',
   'facilities.view_maintenance',
+  // Every role that reads the schedule but the official's also reads the programs.
+  'catalog.read_catalog',
 ] as const;
 
 /** `GET /me/permissions` allowing the listed actions at facility A (default: all of them). */

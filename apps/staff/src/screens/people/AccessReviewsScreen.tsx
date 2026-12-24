@@ -105,8 +105,10 @@ function ReviewRows({ items }: { items: readonly ReviewSummary[] }) {
 }
 
 function ReviewQueue({ status, ownerRole }: { status: string; ownerRole: string }) {
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/access-reviews',
+    enabled: mayRead(READ_REVIEW_ACTION),
     request: {
       query: {
         limit: REVIEWS_PAGE_SIZE,
@@ -217,6 +219,8 @@ function EscalatedReviews() {
 
 export function AccessReviewsScreen() {
   const navigate = useNavigate();
+  // A system administrator reads the reviews, not the support cases (SPK-UX-005).
+  const mayReadCases = usePermissions().mayRead('support.read_case');
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string | null>(null);
   const open = () => {
@@ -261,10 +265,12 @@ export function AccessReviewsScreen() {
           <Button type="submit">Open review</Button>
         </form>
       </section>
-      <section className="panel" aria-labelledby="escalated-title">
-        <h3 id="escalated-title">Escalated to support</h3>
-        <EscalatedReviews />
-      </section>
+      {mayReadCases ? (
+        <section className="panel" aria-labelledby="escalated-title">
+          <h3 id="escalated-title">Escalated to support</h3>
+          <EscalatedReviews />
+        </section>
+      ) : null}
     </section>
   );
 }

@@ -10,7 +10,7 @@ invitations, claims, staff memberships, disputed-access reviews, duplicate candi
 `0101_identity_invitation_subjects`, `0102_identity_suspension_window`,
 `0103_identity_grant_suspensions`, `0104_identity_invitation_decline`,
 `0105_identity_expiry_indexes`, `0180_identity_org_scoped_kernel_fks`,
-`0181_identity_care_notes_and_staff_access`)
+`0181_identity_care_notes_and_staff_access`, `0116_identity_code_mails`)
 
 **Status: implemented** (verified by `apps/api/src/modules/identity/__tests__` and the unit specs
 next to the code). Statements below are verified unless marked proposed or pending.
@@ -297,7 +297,8 @@ ids in history; they read through `personIdsResolvingTo`, IF-21).
   the creator invited, while the creator holds effective authority; contested guardianship goes
   to an access review.
 - Invitation tokens default to 72 hours, claim tokens to 7 days; raw tokens are returned once to
-  the issuer because no messaging provider is selected (§5.2). Expiry durations stay POL-044
+  the issuer to hand over, and an email carries a code of its own (see "Emailed codes"). Expiry
+  durations stay POL-044
   (pending); the background sweep only records expiry that has already happened.
 - Invitation lifecycle with `declined` (DEC-093, Proposed): pending → accepted | declined | revoked
   | expired, all terminal. Claims keep pending → accepted | revoked | expired.
@@ -400,9 +401,10 @@ represent reads as the first page, never a server fault (`__tests__/keyset-pagin
   `StaffMembershipsService.createFromInvitationIn`), `POST /v1/staff-invitations/{id}/revoke`.
   One pending invitation per address (partial unique index); acceptance is refused when the
   inviter no longer administers the scope. Expiry is applied on read and recorded on an acceptance
-  attempt or a re-invitation (no sweep job yet). **Pending**: delivery. No messaging channel is
-  approved (DEC-012, DEC-062) and communications addresses people, not bare email addresses, so
-  issuing records `identity.staff_invitation_created` without the address or token.
+  attempt or a re-invitation (no sweep job yet). Issuing records
+  `identity.staff_invitation_created` without the address or token, returns the link once to hand
+  over, and emails a link with a code of its own when `IDENTITY_STAFF_SITE_URL` names the staff site
+  (see "Emailed codes").
 
 ## A person's colour, and which care notes flag at check-in (proposed amendment PA-21, migration 0182)
 
@@ -436,6 +438,30 @@ official roles only with `identity.read_workforce_directory`); an unknown id is 
 staff dashboard names maintenance task owners with it instead of paging the facility's directory.
 Test: `staff-reads.spec.ts` ("… a lookup by person id (ID-10)"), 2026-11-09.
 
+## Emailed codes (SPK-IAM-002, SPK-IAM-004, §4.11, §4.14; migration 0116) — verified
+
+**Verified** by `__tests__/people-desk.spec.ts`, communications'
+`__tests__/code-mail-sender.spec.ts` and `apps/api/src/__tests__/journeys/facility-access.spec.ts`,
+with the deterministic email service. No real email service has been used (DEC-012, DEC-062):
+
+- `identity_code_mails` holds the message a command queues in its own transaction: staff
+  invitations, guardian claims, person, team and booking-roster invitations addressed to an email
+  address, and a self claim when staff ask for it (only to a confirmed address of that person).
+  The text has a placeholder for the code. `CodeMailsService.take` makes the code immediately
+  before the hand-off and stores its hash first, so no table, event, log or audit record holds a
+  code that works. The code shown to staff and the emailed one both open the invitation; the first
+  acceptance spends both.
+- Communications' `CodeMailSenderWorker` sends outside any transaction and records what the
+  provider said: `sent`, `failed` or `unknown`; `postponed` waits and is handed over again.
+  Reads show it as `emailDelivery` (`queued`, `sent`, `failed`, `unknown`, `not_sent`) with the
+  masked address.
+- Sending again (`POST /v1/staff-invitations/{id}/email`, `POST /v1/claims/{id}/email`) stops the
+  earlier emailed code, not the one handed over; withdrawing the invitation stops both. At most one
+  email a minute and five per invitation; a customer's own invitations send at most 60 a day
+  (**Proposed** technical values in `services/code-mails.service.ts`).
+- A child is never named in an email. A team invitation carries no code: whoever proves the address
+  by signing in finds it in the app. Phone numbers are not messaged.
+
 ## Self-registration (SPK-IAM-001, SPK-IAM-002, SPK-UX-001) — verified
 
 **Verified** by `__tests__/self-registration.spec.ts`:
@@ -458,8 +484,11 @@ Test: `staff-reads.spec.ts` ("… a lookup by person id (ID-10)"), 2026-11-09.
 - A child's claim needs an adult to record as guardian: an account with no person is answered
   ACCESS_DENIED `code: OWN_RECORD_REQUIRED`, and the claim stays open for it to accept afterwards.
 - The whole path (discovery, authorization with PKCE, tokens, the published keys, registration,
-  one's own record or a claim, renewal) runs with `AUTH_MODE=oidc` against a stand-in provider in
-  `__tests__/managed-sign-in-path.spec.ts`. No real provider has been used (DEC-018).
+  one's own record or a claim, renewal) runs with `AUTH_MODE=oidc` against a stand-in provider
+  (`testing/stand-in-provider.ts`) in `__tests__/managed-sign-in-path.spec.ts`. A facility running
+  its own access, from the first staff invitation to a parent who sees the child the desk added, runs
+  the same way in `apps/api/src/__tests__/journeys/facility-access.spec.ts`. No real provider has
+  been used (DEC-018).
 - **Proposed**, pending DEC-004 (Operator/privacy owner): anyone the identity provider verifies
   may register, and an adult may create their own record. Matching a provider-verified contact to
   a desk-made record automatically is not done; the person claims that record with a code.

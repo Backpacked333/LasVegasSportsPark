@@ -6,6 +6,7 @@ import {
   ListInvitationsQuery,
   RevokeInvitationBody,
   z,
+  type CodeEmail,
   type Invitation,
   type InvitationView,
   type Page,
@@ -13,12 +14,14 @@ import {
 } from '@sportspark/contracts';
 import {
   CurrentPrincipal,
+  CurrentVerifiedIdentity,
   Idempotent,
   RateLimited,
   RecordAuthority,
   ZodBody,
   ZodParams,
   ZodQuery,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { CorrelationId } from '../identity.shared';
 import { InvitationsService, type InvitationAccepted } from '../services/invitations.service';
@@ -36,7 +39,7 @@ export class InvitationsController {
     @CurrentPrincipal() principal: Principal,
     @ZodBody(CreateInvitationBody) body: z.infer<typeof CreateInvitationBody>,
     @CorrelationId() correlationId: string | null,
-  ): Promise<Invitation & { token: string }> {
+  ): Promise<Invitation & CodeEmail & { token: string }> {
     return this.invitations.create(principal, body, correlationId);
   }
 
@@ -49,8 +52,9 @@ export class InvitationsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(AcceptInvitationBody) body: z.infer<typeof AcceptInvitationBody>,
     @CorrelationId() correlationId: string | null,
+    @CurrentVerifiedIdentity() identity: VerifiedIdentity | null,
   ): Promise<InvitationAccepted> {
-    return this.invitations.accept(principal, params.id, body.token, correlationId);
+    return this.invitations.accept(principal, params.id, body.token, correlationId, identity);
   }
 
   /** ID-03: classified for §5.6 like accept and revoke (relationship evidence, unproven). */

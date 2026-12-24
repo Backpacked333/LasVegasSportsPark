@@ -16,7 +16,12 @@ import {
   requireWaiverFixture,
   type PolicyPort,
 } from '../../catalog';
-import { authHeaderForPerson, createAccountFixture, createPersonFixture } from '../../identity';
+import {
+  CodeMailsService,
+  authHeaderForPerson,
+  createAccountFixture,
+  createPersonFixture,
+} from '../../identity';
 import { seedResource } from '../../scheduling';
 import { ENROLLMENT_PORT, type EnrollmentPort } from '../enrollment.ports';
 import { definitionWithScope } from './package-g-support';
@@ -206,6 +211,35 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
   });
   afterAll(async () => {
     await t.close();
+  });
+
+  it('SPK-COND-005, §4.11: an invitation to an email address is emailed with a code of its own, until the renter withdraws it', async () => {
+    const { renter, bookingId } = await rental();
+    const stranger = await adult(t);
+    const emailed = await invite(renter, bookingId, {
+      recipientContact: { kind: 'email', value: 'mailed@example.test' },
+    });
+    expect(emailed.body).toMatchObject({
+      emailDelivery: 'queued',
+      emailedTo: 'm***@example.test',
+    });
+    const mails = t.app.get(CodeMailsService);
+    let mail = (await mails.take(1, 60, []))[0];
+    while (mail && mail.recipientEmail !== 'mailed@example.test') {
+      mail = (await mails.take(1, 60, []))[0];
+    }
+    const code = new RegExp(`${emailed.body.id}\\.([A-Za-z0-9_-]+)`).exec(mail?.body ?? '')?.[1];
+    expect(code).toBeDefined();
+    expect(code).not.toBe(emailed.body.token);
+    expect((await open(stranger, emailed.body.id, code as string)).status).toBe(200);
+    const withdrawn = await post(
+      t,
+      `/v1/booking-roster-invitations/${emailed.body.id}/revoke`,
+      renter.header,
+      { reason: 'Wrong address' },
+    );
+    expect(withdrawn.status).toBe(200);
+    expect((await open(stranger, emailed.body.id, code as string)).status).toBe(404);
   });
 
   it('SPK-COND-005: the renter and staff add and invite people, each invited person joins for themselves or their child, staff and the renter see the roster, and being on it grants nothing else', async () => {

@@ -7,29 +7,34 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { formatDate } from '../../features/registration-finance/format';
 
 export type EnrollmentSummary = Schema<'OfferingEnrollmentSummary'>;
 
 const CHUNK = 100;
+/** The facilities operator reads the programs without their enrollment (SPK-UX-005). */
+const SUMMARY_VIEW_ACTION = 'enrollment.read_enrollment_summary';
 
 export function useEnrollmentSummaries(offeringIds: readonly string[]): {
   /** Null while loading or when the summaries are not available to the viewer. */
   byOffering: Map<string, EnrollmentSummary> | null;
   unavailable: boolean;
 } {
+  const { mayRead, isPermitted } = usePermissions();
+  const readable = mayRead(SUMMARY_VIEW_ACTION);
   const first = offeringIds.slice(0, CHUNK);
   const second = offeringIds.slice(CHUNK, 2 * CHUNK);
   const a = useApiQuery({
     path: '/offering-enrollment-summaries',
     request: { query: { offeringIds: first.join(',') } },
-    enabled: first.length > 0,
+    enabled: readable && first.length > 0,
   });
   const b = useApiQuery({
     path: '/offering-enrollment-summaries',
     request: { query: { offeringIds: second.join(',') } },
-    enabled: second.length > 0,
+    enabled: readable && second.length > 0,
   });
   const aData = a.data;
   const bData = b.data;
@@ -42,7 +47,10 @@ export function useEnrollmentSummaries(offeringIds: readonly string[]): {
     }
     return map;
   }, [aData, bData, first.length, second.length]);
-  return { byOffering, unavailable: a.error !== null || b.error !== null };
+  return {
+    byOffering,
+    unavailable: a.error !== null || b.error !== null || isPermitted(SUMMARY_VIEW_ACTION) === false,
+  };
 }
 
 export interface SummaryTotals {

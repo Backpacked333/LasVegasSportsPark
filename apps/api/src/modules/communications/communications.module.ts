@@ -67,6 +67,7 @@ import { ActivityReminders } from './services/activity-reminders';
 import { AudienceResolver } from './services/audience-resolver';
 import { CalendarEntriesService } from './services/calendar-entries.service';
 import { CalendarFeedsService } from './services/calendar-feeds.service';
+import { CodeMailSenderWorker } from './services/code-mail-sender';
 import { CompetitionTeamMembership } from './services/competition-team-membership';
 import { ChangeNoticeCheck } from './services/change-notice-check';
 import { CompetitionNotices } from './services/competition-notices';
@@ -139,6 +140,7 @@ const providers: Provider[] = [
   NotificationSettingsService,
   NotificationsService,
   DeliveryWorker,
+  CodeMailSenderWorker,
   InboxService,
   CalendarEntriesService,
   CalendarFeedsService,

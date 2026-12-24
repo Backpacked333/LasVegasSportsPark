@@ -25,6 +25,7 @@ export const ACTIONS = {
   readSessionBooking: 'enrollment.read_session_booking',
   viewAssignments: 'workforce.view_assignments',
   requestBooking: 'enrollment.request_booking',
+  readPrice: 'finance.read_quote',
   decideBooking: 'enrollment.decide_booking',
   readPackage: 'enrollment.read_package_entitlement',
   reverseRedemption: 'enrollment.reverse_package_redemption',

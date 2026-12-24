@@ -11,18 +11,12 @@ import {
   page,
   staffMembershipView,
 } from '../../../features/insight-admin/__tests__/fixtures';
-import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { createTestApp } from '../../../testing/test-app';
 
 describe('Administration and Reports areas', () => {
   it('links SCR-S-46 (with audit records), SCR-S-47 (with capability switches and provider events), SCR-S-48 and the conditional SCR-S-56', async () => {
-    // Walkthrough issue 8: the access hardware tile needs the device read (a general manager's).
-    render(
-      createTestApp({
-        routes: {
-          'GET /me/permissions': mePermissions({ actions: ['entry.read_access_devices'] }),
-        },
-      }).at('/admin'),
-    );
+    // For a viewer who holds each screen's read; a tile without it is not offered (SPK-UX-005).
+    render(createTestApp().at('/admin'));
     const nav = await screen.findByRole('navigation', { name: 'Administration screens' });
     expect(
       within(nav).getByRole('link', { name: 'Accounts, roles and permissions' }),

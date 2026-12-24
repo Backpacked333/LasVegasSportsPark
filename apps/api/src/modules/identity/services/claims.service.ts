@@ -4,9 +4,11 @@ import {
   newId,
   type AccessGrant,
   type Claim,
+  type CodeEmail,
   type IssueClaimInput,
   type Principal,
   type Relationship,
+  type SendCodeEmailInput,
 } from '@sportspark/contracts';
 import { isUniqueViolation, json, type Db } from '@sportspark/db';
 import type { ClaimsTable } from '@sportspark/db';
@@ -23,6 +25,7 @@ import {
   snapshotActor,
   type Clock,
   type Trx,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -44,7 +47,13 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { claimText, validFor } from './code-mail-drafts';
+import { CodeMailsService, NO_CODE_EMAIL, type CodeMailDraft } from './code-mails.service';
+import { PeopleService } from './people.service';
 import { RelationshipsService } from './relationships.service';
+
+const NO_EMAIL_FOR_CLAIM =
+  'There is no confirmed email address to send this code to. Hand the code over instead.';
 
 export interface ClaimAccepted {
   claim: Claim;
@@ -70,6 +79,8 @@ export class ClaimsService {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly relationships: RelationshipsService,
+    private readonly people: PeopleService,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   async issue(
@@ -77,7 +88,7 @@ export class ClaimsService {
     subjectPersonId: string,
     input: IssueClaimInput,
     correlationId: string | null,
-  ): Promise<Claim & { token: string }> {
+  ): Promise<Claim & CodeEmail & { token: string }> {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
     return runInTransaction(this.uow, async ({ trx }) => {
@@ -178,14 +189,144 @@ export class ClaimsService {
         .selectAll()
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
-      return { ...toClaim(row), token };
+      const email = await this.emailOnIssue(trx, principal, row, input.emailCode, correlationId);
+      return { ...toClaim(row), ...email, token };
     });
   }
 
+  /**
+   * SPK-IAM-002, §4.14: whether the code is also emailed. A guardian claim goes to the address it
+   * is bound to; whoever accepts it must have proved that address. A self claim opens the person's
+   * record to whoever holds its code, so it is emailed only when asked and only to an address
+   * already confirmed as that person's.
+   */
+  private async emailOnIssue(
+    trx: Trx,
+    principal: Principal,
+    claim: Selectable<ClaimsTable>,
+    asked: boolean | undefined,
+    correlationId: string | null,
+  ): Promise<CodeEmail> {
+    if (asked === false || (asked === undefined && claim.kind === 'self')) return NO_CODE_EMAIL;
+    const mail = await this.mailFor(trx, claim);
+    if (!mail) {
+      if (asked === undefined) return NO_CODE_EMAIL;
+      throw errors.validation(NO_EMAIL_FOR_CLAIM, { path: 'emailCode' });
+    }
+    return this.codeMails.queue(trx, principal, mail, correlationId);
+  }
+
+  private async mailFor(trx: Trx, claim: Selectable<ClaimsTable>): Promise<CodeMailDraft | null> {
+    let recipientEmail: string | null = null;
+    if (claim.kind === 'guardian') {
+      if (claim.recipient_contact_kind === 'email') recipientEmail = claim.recipient_contact_value;
+    } else {
+      const own = await trx
+        .selectFrom('contact_points')
+        .select('value')
+        .where('organization_id', '=', claim.organization_id)
+        .where('person_id', '=', claim.subject_person_id)
+        .where('kind', '=', 'email')
+        .where('verified_at', 'is not', null)
+        .orderBy('is_primary', 'desc')
+        .orderBy('id')
+        .executeTakeFirst();
+      recipientEmail = own?.value ?? null;
+    }
+    if (recipientEmail === null) return null;
+    const { organizationName } = await this.codeMails.namesFor(trx, claim.organization_id, null);
+    const expiresAt = new Date(claim.expires_at);
+    return {
+      organizationId: claim.organization_id,
+      purpose: 'claim',
+      referenceId: claim.id,
+      recipientEmail,
+      ...claimText({
+        organizationName,
+        kind: claim.kind,
+        recipientEmail,
+        validFor: validFor(this.clock.now(), expiresAt),
+      }),
+      expiresAt,
+    };
+  }
+
+  /**
+   * POST /v1/claims/{id}/email ("Send again"): emails a pending claim a new code. The code of an
+   * earlier email stops working; the one that was handed over does not.
+   */
+  async email(
+    principal: Principal,
+    id: string,
+    input: SendCodeEmailInput,
+    correlationId: string | null,
+  ): Promise<CodeEmail> {
+    const organizationId = principal.organizationId;
+    if (!organizationId) throw errors.authenticationRequired();
+    return runInTransaction(this.uow, async ({ trx }) => {
+      const claim = await trx
+        .selectFrom('claims')
+        .selectAll()
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!claim) throw errors.protectedNotFound('claim');
+      await this.authorization.require(principal, IdentityActions.issueClaim, {
+        type: 'claim',
+        id,
+        organizationId,
+        subjectPersonIds: [claim.subject_person_id],
+        protected: true,
+      });
+      assertExpectedRevision(input.expectedRevision, claim.revision);
+      const expired = new Date(claim.expires_at).getTime() <= this.clock.now().getTime();
+      if (claim.status !== 'pending' || expired) {
+        throw errors.invalidTransition(
+          'Claim',
+          claim.status === 'pending' ? 'expired' : claim.status,
+          'email',
+        );
+      }
+      if (claim.kind === 'self') {
+        // §4.14: the person may have become staff since the claim was issued.
+        await requireStaffLoginAuthority(
+          this.authorization,
+          trx,
+          principal,
+          organizationId,
+          claim.subject_person_id,
+        );
+      }
+      const mail = await this.mailFor(trx, claim);
+      if (!mail) {
+        throw errors.resourceConflict(NO_EMAIL_FOR_CLAIM, { code: 'NO_EMAIL_ADDRESS' });
+      }
+      const sent = await this.codeMails.resend(trx, principal, mail, correlationId);
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.issueClaim.id,
+        targetType: 'claim',
+        targetId: id,
+        reason: input.reason ?? null,
+        correlationId,
+        details: { operation: 'email_again', subjectPersonId: claim.subject_person_id },
+      });
+      return sent;
+    });
+  }
+
+  /**
+   * `identity` is what the caller's own sign-in proved: its verified email address or phone number
+   * is recorded on the person the login represents (`PeopleService.adoptSignInContactsIn`), before
+   * a guardian claim checks that the claimant holds the address it was issued to.
+   */
   async accept(
     principal: Principal,
     token: string,
     correlationId: string | null,
+    identity: VerifiedIdentity | null = null,
   ): Promise<ClaimAccepted> {
     const organizationId = principal.organizationId;
     const accountId = principal.accountId;
@@ -193,14 +334,26 @@ export class ClaimsService {
     const outcome = await runInTransaction(this.uow, async ({ trx }) => {
       // §4.9, SPK-IAM-002: locked, so a second concurrent claimant waits and then finds the claim
       // already accepted (one token, one acceptance).
+      const emailedFor = await this.codeMails.referenceOf(trx, organizationId, 'claim', token);
       const claim = await trx
         .selectFrom('claims')
         .selectAll()
         .where('organization_id', '=', organizationId)
-        .where('token_hash', '=', hashToken(token))
+        // The code that was handed over, or the one that was emailed.
+        .where((eb) =>
+          eb.or([
+            eb('token_hash', '=', hashToken(token)),
+            ...(emailedFor ? [eb('id', '=', emailedFor)] : []),
+          ]),
+        )
         .forUpdate()
         .executeTakeFirst();
-      if (!claim) throw errors.protectedNotFound('claim');
+      // Read again under the lock: "Send again" or a revocation may have withdrawn the emailed code.
+      const opens =
+        claim !== undefined &&
+        (claim.token_hash === hashToken(token) ||
+          (await this.codeMails.matches(trx, organizationId, 'claim', claim.id, token)));
+      if (!opens) throw errors.protectedNotFound('claim');
       const now = this.clock.now();
       if (claim.status === 'pending' && new Date(claim.expires_at).getTime() <= now.getTime()) {
         await this.expire(trx, principal, claim, correlationId, 'acceptance_attempt');
@@ -296,6 +449,7 @@ export class ClaimsService {
             },
           };
         }
+        await this.people.adoptSignInContactsIn(trx, principal, identity, personId, correlationId);
       } else {
         if (!account.person_id) {
           throw errors.accessDenied('Link your account to a person before claiming guardianship.', {
@@ -309,6 +463,13 @@ export class ClaimsService {
         if (claimant.id === claim.subject_person_id) {
           throw errors.validation('A person cannot claim guardianship over themselves.');
         }
+        await this.people.adoptSignInContactsIn(
+          trx,
+          principal,
+          identity,
+          claimant.id,
+          correlationId,
+        );
         if (claim.recipient_contact_kind && claim.recipient_contact_value) {
           const verified = await trx
             .selectFrom('contact_points')
@@ -322,6 +483,7 @@ export class ClaimsService {
           if (!verified) {
             throw errors.accessDenied(
               'This claim was issued to a contact point your account has not verified.',
+              { reason: 'contact_not_verified', kind: claim.recipient_contact_kind },
             );
           }
         }
@@ -353,6 +515,7 @@ export class ClaimsService {
       ensureUpdated(accepted.numUpdatedRows, () =>
         errors.staleRevision(claim.revision, claim.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'claim', claim.id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -445,6 +608,7 @@ export class ClaimsService {
       ensureUpdated(revoked.numUpdatedRows, () =>
         errors.staleRevision(claim.revision, claim.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'claim', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,

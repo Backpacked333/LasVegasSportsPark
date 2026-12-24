@@ -12,6 +12,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CANDIDATE_ID,
@@ -116,12 +117,14 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
   });
 
   it('shows the queue as not available to roles without the read, and still allows flagging', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at('/people/duplicates'));
     expect(
       await screen.findByText(/The candidate list is not available to your role/),
     ).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/duplicate-candidates')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/duplicate-candidates');
     expect(screen.getByRole('form', { name: 'Flag a possible duplicate' })).toBeInTheDocument();
   });
 

@@ -129,6 +129,21 @@ function compareMigrations(
 }
 
 /**
+ * The relations of the current schema the row level security step answers for (`c` is `pg_class`):
+ * not the ones an extension brought (`pg_stat_statements` and the like, which a provider may put
+ * in this schema and own), and only those this role may alter. A relation of another role is
+ * reported by `openRelationsOfOtherRoles` instead of making the run fail on "must be owner".
+ */
+const NOT_FROM_AN_EXTENSION = `not exists (
+  select 1 from pg_depend d
+  where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e'
+)`;
+const MAY_ALTER = `pg_has_role(current_user, c.relowner, 'USAGE')`;
+const TABLE_IS_OPEN = `(c.relkind in ('r', 'p') and not c.relrowsecurity)`;
+const VIEW_IS_OPEN = `(c.relkind = 'v'
+  and not coalesce(c.reloptions @> array['security_invoker=true'], false))`;
+
+/**
  * Turns row level security on for every table of the current schema that does not have it (§4.14
  * least privilege). No policy is created, so a table answers only its owner, which is the role the
  * API, the worker and this runner connect as; any other role that reaches the database (a hosted
@@ -150,7 +165,8 @@ const ENABLE_ROW_LEVEL_SECURITY = `
       select c.oid::regclass
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = current_schema() and c.relkind in ('r', 'p') and not c.relrowsecurity
+      where n.nspname = current_schema() and ${TABLE_IS_OPEN}
+        and ${NOT_FROM_AN_EXTENSION} and ${MAY_ALTER}
     loop
       execute format('alter table %s enable row level security', target);
     end loop;
@@ -158,8 +174,8 @@ const ENABLE_ROW_LEVEL_SECURITY = `
       select c.oid::regclass
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = current_schema() and c.relkind = 'v'
-        and not coalesce(c.reloptions @> array['security_invoker=true'], false)
+      where n.nspname = current_schema() and ${VIEW_IS_OPEN}
+        and ${NOT_FROM_AN_EXTENSION} and ${MAY_ALTER}
     loop
       execute format('alter view %s set (security_invoker = true)', target);
     end loop;
@@ -167,19 +183,28 @@ const ENABLE_ROW_LEVEL_SECURITY = `
   $$
 `;
 
+async function openRelations<DB>(
+  db: Kysely<DB>,
+  condition: string,
+): Promise<{ name: string; kind: 'table' | 'view'; owner: string }[]> {
+  const result = await sql<{ name: string; kind: 'table' | 'view'; owner: string }>`
+    select c.relname as name, case c.relkind when 'v' then 'view' else 'table' end as kind,
+      pg_get_userbyid(c.relowner) as owner
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = current_schema() and ${sql.raw(NOT_FROM_AN_EXTENSION)}
+      and ${sql.raw(condition)}
+    order by c.relname
+  `.execute(db);
+  return result.rows;
+}
+
 /**
  * The tables of the current schema without row level security, by name (§4.14). Empty after
  * `migrateToLatest`; a name here means a table was created outside the runner.
  */
 export async function tablesWithoutRowLevelSecurity<DB>(db: Kysely<DB>): Promise<string[]> {
-  const result = await sql<{ name: string }>`
-    select c.relname as name
-    from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = current_schema() and c.relkind in ('r', 'p') and not c.relrowsecurity
-    order by c.relname
-  `.execute(db);
-  return result.rows.map((row) => row.name);
+  return (await openRelations(db, `${TABLE_IS_OPEN} and ${MAY_ALTER}`)).map((row) => row.name);
 }
 
 /**
@@ -187,15 +212,22 @@ export async function tablesWithoutRowLevelSecurity<DB>(db: Kysely<DB>): Promise
  * around row level security (§4.14). Empty after `migrateToLatest`.
  */
 export async function viewsWithOwnerRights<DB>(db: Kysely<DB>): Promise<string[]> {
-  const result = await sql<{ name: string }>`
-    select c.relname as name
-    from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = current_schema() and c.relkind = 'v'
-      and not coalesce(c.reloptions @> array['security_invoker=true'], false)
-    order by c.relname
-  `.execute(db);
-  return result.rows.map((row) => row.name);
+  return (await openRelations(db, `${VIEW_IS_OPEN} and ${MAY_ALTER}`)).map((row) => row.name);
+}
+
+export interface OtherRolesRelation {
+  name: string;
+  kind: 'table' | 'view';
+  owner: string;
+}
+
+/**
+ * Tables without row level security, and views that read with their owner's rights, which another
+ * role put in this schema (§4.14). The runner cannot change them, so it names them: their owner
+ * closes them or moves them to a schema of their own.
+ */
+export function openRelationsOfOtherRoles<DB>(db: Kysely<DB>): Promise<OtherRolesRelation[]> {
+  return openRelations(db, `(${TABLE_IS_OPEN} or ${VIEW_IS_OPEN}) and not ${MAY_ALTER}`);
 }
 
 /**
@@ -249,7 +281,17 @@ export async function migrateToLatest<DB>(
         });
         result.applied.push(file);
       }
-      if (!options.dryRun) await sql.raw(ENABLE_ROW_LEVEL_SECURITY).execute(conn);
+      if (!options.dryRun) {
+        await sql.raw(ENABLE_ROW_LEVEL_SECURITY).execute(conn);
+        for (const { kind, name, owner } of await openRelationsOfOtherRoles(conn)) {
+          log(
+            `${kind} "${name}" was left as it is: it belongs to the role "${owner}", not to the role that runs the migrations. ` +
+              (kind === 'table'
+                ? 'Its owner should turn row level security on for it, or move it to another schema.'
+                : "Its owner should set security_invoker on it, or move it to another schema, so that it cannot read this application's tables for others."),
+          );
+        }
+      }
       return result;
     } finally {
       await sql`select pg_advisory_unlock(${MIGRATION_LOCK_KEY}, hashtext(current_schema()))`.execute(

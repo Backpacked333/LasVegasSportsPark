@@ -13,7 +13,14 @@ import { useApp } from '../../providers/AppProviders';
 import type { ManagedSignIn } from '../../session/managed-sign-in';
 import { Button } from '../../ui/Button';
 
-export function ManagedSignInPanel({ managedSignIn }: { managedSignIn: ManagedSignIn }) {
+export function ManagedSignInPanel({
+  managedSignIn,
+  returnTo,
+}: {
+  managedSignIn: ManagedSignIn;
+  /** Where to continue afterwards; the page that sent the person here when left out. */
+  returnTo?: string;
+}) {
   const { online } = useApp();
   const location = useLocation();
   const [leaving, setLeaving] = useState(false);
@@ -24,7 +31,7 @@ export function ManagedSignInPanel({ managedSignIn }: { managedSignIn: ManagedSi
     setLeaving(true);
     setProblem(null);
     try {
-      await managedSignIn.start(from ?? '/today');
+      await managedSignIn.start(returnTo ?? from ?? '/');
     } catch (error) {
       setLeaving(false);
       setProblem(

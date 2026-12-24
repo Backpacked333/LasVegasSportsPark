@@ -20,6 +20,12 @@ export {
   type ExpiryPath,
 } from './services/invitations.service';
 export { ClaimsService } from './services/claims.service';
+export {
+  CodeMailsService,
+  type CodeMailHandOff,
+  type CodeMailOutcome,
+  type CodeMailSender,
+} from './services/code-mails.service';
 export { StaffMembershipsService } from './services/staff-memberships.service';
 export { CareNotesService, type CareNoteReadContext } from './services/care-notes.service';
 export {

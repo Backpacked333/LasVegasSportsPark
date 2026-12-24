@@ -24,6 +24,17 @@ import { useApiQuery, type ApiQueryResult } from './useApiQuery';
 
 export type { ActionPermission, MePermissions, NavigationAreaId };
 
+type StaffRole = MePermissions['staffRoles'][number];
+/** The queues a screen reads by name: finance and league exceptions. */
+export type ExceptionQueueRole = Extract<StaffRole, 'league_manager' | 'finance_operator'>;
+
+/** The roles the API lets see every exception queue. */
+export const OVERSIGHT_ROLES: readonly StaffRole[] = [
+  'general_manager',
+  'system_administrator',
+  'support_operator',
+];
+
 export interface PermissionsState {
   /** The read itself, for `QueryBoundary` or the SPK-UX-008 states. */
   query: ApiQueryResult<'/me/permissions'>;
@@ -35,6 +46,19 @@ export interface PermissionsState {
   ): ActionPermission | null | undefined;
   /** Allowed outright by a held staff role (in `facilityId`, when given). */
   isPermitted(actionId: string, facilityId?: string | null): boolean | undefined;
+  /**
+   * For a part of a page that needs a read of its own: false while the answer is not known, so the
+   * request is not sent before it is known to be allowed; true when the role view itself could not
+   * be read, so that the part still shows what the API answers.
+   */
+  mayRead(actionId: string, facilityId?: string | null): boolean;
+  /**
+   * Whether the viewer sees the exceptions of a queue (SPK-UX-006 "within the viewer's scope"): the
+   * queue is a staff role's, and is read by that role and by the roles that oversee every queue.
+   */
+  readsQueue(queue: ExceptionQueueRole): boolean | undefined;
+  /** `mayRead` for a queue: whether to send the request now. */
+  mayReadQueue(queue: ExceptionQueueRole): boolean;
   isAreaVisible(area: NavigationAreaId): boolean | undefined;
   visibleAreas: readonly NavigationAreaId[] | undefined;
   /** Whether the organization's switch is on (DEC-016); undefined until the read answers. */
@@ -51,11 +75,17 @@ export function usePermissions(): PermissionsState {
   });
   const data = query.data;
   const view = useMemo(() => (data ? permissionsView(data) : null), [data]);
+  const readsQueue = (queue: ExceptionQueueRole) =>
+    data?.staffRoles.some((role) => role === queue || OVERSIGHT_ROLES.includes(role));
   return {
     query,
     data,
     actionPermission: (actionId, options) => view?.actionPermission(actionId, options),
     isPermitted: (actionId, facilityId) => view?.isPermitted(actionId, facilityId),
+    mayRead: (actionId, facilityId) =>
+      view?.isPermitted(actionId, facilityId) ?? query.error !== null,
+    readsQueue,
+    mayReadQueue: (queue) => readsQueue(queue) ?? query.error !== null,
     isAreaVisible: (area) => view?.isAreaVisible(area),
     visibleAreas: view?.visibleAreas,
     isCapabilityEnabled: (capability) => view?.isCapabilityEnabled(capability),

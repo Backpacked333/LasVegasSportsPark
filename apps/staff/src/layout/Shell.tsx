@@ -9,7 +9,8 @@
  *   scrim or a route change closes it and focus returns to Menu (SPK-UX-009);
  * - the header groups, over the content scrolling beneath: the facility switcher, quick
  *   navigation ("Jump to", Ctrl+K or Command+K, or "/"; `CommandPalette`), the live or offline
- *   indicator and the Legends mode switch (`theme/`). While quick navigation is open the rest of
+ *   indicator, the staff member's own notices (`StaffInbox`) and the Legends mode switch
+ *   (`theme/`). While quick navigation is open the rest of
  *   the page is inert: it is a modal dialog.
  *
  * A skip link and visible focus serve keyboard users (SPK-UX-009). Feedback for speed (SPK-UX-008
@@ -39,6 +40,7 @@ import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
 import { DemoBar, TourPanel } from '../demo';
 import { OfflineQueueProvider } from '../features/operations/offline/OfflineQueueProvider';
 import { WORKSPACE_PATH } from '../navigation/areas';
+import { landingOf } from '../navigation/screen-reads';
 import { destinationFor } from '../navigation/destinations';
 import { useApp, useNow } from '../providers/AppProviders';
 import { WorkspaceTabBar } from '../screens/workspace/WorkspaceTabBar';
@@ -57,6 +59,7 @@ import { RailBadgeProvider } from './RailBadges';
 import { QueuedCheckinRailBadge } from '../features/operations/offline/deskCheckins';
 import { useGoShortcuts } from './useGoShortcuts';
 import { PHONE_QUERY, TABLET_QUERY, useMediaQuery } from './useMediaQuery';
+import { StaffInbox } from './StaffInbox';
 import { UserMenu } from './UserMenu';
 import './shell.css';
 import '../ui/primitives.css';
@@ -147,6 +150,7 @@ export function Shell() {
 }
 
 function ShellFrame() {
+  const timeZone = useFacilityZone();
   const { preferences } = useApp();
   const permissions = usePermissions();
   const lock = useLock();
@@ -188,7 +192,7 @@ function ShellFrame() {
 
   // G then T / S / R / A (not while typing, not while locked or in a dialog).
   useGoShortcuts(
-    (area) => permissions.isAreaVisible(area as never) === true,
+    (area) => landingOf(permissions, area as never) !== null,
     !locked && !paletteOpen && !menuOpen,
   );
 
@@ -426,6 +430,7 @@ function ShellFrame() {
             <Glass className="header-group" radius={23} blur={5}>
               <LiveIndicator />
               <span className="header-separator" aria-hidden="true" />
+              <StaffInbox timeZone={timeZone} />
               <LegendsToggle />
             </Glass>
           </header>
