@@ -23,6 +23,8 @@ const KNOWN_UNDOCUMENTED: Record<string, string> = {};
 const HEADER_FREE = [
   // Read-only: reads a roster invitation with its token in the body, never in the address (§4.14).
   'POST /booking-roster-invitations/{id}/open',
+  // Sent by an app that may have nobody signed in: one log line and a count, no record (§5.11).
+  'POST /client-reports',
   'POST /discounts/evaluate',
   // Read-only: counts the recipients an audience resolves to (communications composer).
   'POST /notification-audience-counts',
