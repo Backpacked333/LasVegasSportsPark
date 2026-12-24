@@ -94,7 +94,9 @@ export function SeasonRegistrationCard({ season }: { season: Season }) {
       })
       .catch(() => undefined);
   };
-  const archived = season.status === 'archived';
+  const mayChange =
+    usePermissions().isPermitted('competition.manage_competitions') === true &&
+    season.status !== 'archived';
   return (
     <section className="card" aria-labelledby="season-registration-title">
       <h3 id="season-registration-title">Registration and waivers</h3>
@@ -120,7 +122,7 @@ export function SeasonRegistrationCard({ season }: { season: Season }) {
       ) : (
         <p className="caption">Loading the registration offering…</p>
       )}
-      {archived ? null : choosing ? (
+      {!mayChange ? null : choosing ? (
         <form
           className="form"
           noValidate
