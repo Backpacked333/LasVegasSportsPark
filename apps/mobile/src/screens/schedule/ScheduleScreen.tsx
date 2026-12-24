@@ -74,6 +74,7 @@ import {
 import { sessionHref } from '../../features/today/session-activity';
 import { calendarItemStatus, fixtureStatus } from '../../features/today/status';
 import { useWayfindings, walkMinutesBetween } from '../../features/today/wayfinding';
+import { waiverIsDue } from '../../features/waivers/waivers';
 import {
   displayZone,
   formatTime,
@@ -515,7 +516,7 @@ function CalendarContent() {
   const waiverReads = useApiReads('/people/{id}/waivers', waiverRequests, signedIn);
   const waiverNeeded = new Set(
     waiverReads.flatMap((r) =>
-      r.data && (r.data as PersonWaivers).waivers.some((w) => w.status !== 'current')
+      r.data && (r.data as PersonWaivers).waivers.some(waiverIsDue)
         ? [(r.data as PersonWaivers).personId]
         : [],
     ),

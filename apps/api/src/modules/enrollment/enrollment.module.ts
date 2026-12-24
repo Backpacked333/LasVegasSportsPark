@@ -10,7 +10,7 @@ import {
   runWithTransaction,
   personalData,
 } from '../../kernel';
-import { CatalogEvents, CatalogModule } from '../catalog';
+import { CatalogEvents, CatalogModule, CURRENT_PARTICIPATION_IMPL } from '../catalog';
 import { CompetitionModule, FORMS_CHECK_IMPL, TEAM_PLAYER_COMMITMENTS_IMPL } from '../competition';
 import {
   CommunicationsModule,
@@ -72,6 +72,7 @@ import { BookingsService } from './services/bookings.service';
 import { CapacityService } from './services/capacity.service';
 import { CatalogSessions } from './services/catalog-sessions';
 import { CompetitionFormsCheck } from './services/competition-forms-check';
+import { CurrentParticipationReader } from './services/current-participation';
 import { CustomerScope } from './services/customer-scope';
 import { DeskReservationStore } from './services/desk-reservation.store';
 import { DeskReservationsService } from './services/desk-reservations.service';
@@ -200,6 +201,9 @@ const providers: Provider[] = [
   // SPK-COMP-006 (QA M-5): what the players of a team hold when the team is moved to waiting.
   TeamPlayerCommitmentsReader,
   { provide: TEAM_PLAYER_COMMITMENTS_IMPL, useExisting: TeamPlayerCommitmentsReader },
+  // SPK-REG-011: catalog asks what a person takes part in now, to say which waivers they need.
+  CurrentParticipationReader,
+  { provide: CURRENT_PARTICIPATION_IMPL, useExisting: CurrentParticipationReader },
 ];
 
 /**

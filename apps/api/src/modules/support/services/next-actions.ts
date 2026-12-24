@@ -19,6 +19,7 @@ import { FinanceActions } from '../../finance';
 import { IdentityActions } from '../../identity';
 import { SchedulingActions } from '../../scheduling';
 import { WorkforceActions } from '../../workforce';
+import { SupportActions } from '../support.actions';
 
 export type ExceptionRow = OperationalExceptionRow;
 
@@ -230,6 +231,19 @@ export class NextActions {
                 label: 'Open the request',
                 method: 'GET',
                 href: `/v1/privacy-requests/${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
+      // SPK-SUPPORT-002: a customer's own request waits for an answer; the item closes with it.
+      case 'support.customer_request_waiting':
+        return row.affected_type === 'support_case' && affectedId
+          ? [
+              {
+                definition: SupportActions.readCase,
+                label: 'Open the request',
+                method: 'GET',
+                href: `/v1/cases/${affectedId}`,
                 facilityId,
               },
             ]

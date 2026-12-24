@@ -24,6 +24,16 @@
       }
     },
     "schemas": {
+      "FamilyReason": {
+        "type": "string",
+        "enum": [
+          "weather",
+          "field_closed",
+          "no_coach",
+          "too_few_players",
+          "other"
+        ]
+      },
       "CapabilityId": {
         "type": "string",
         "enum": [
@@ -9484,6 +9494,9 @@
       "CancelOfferingSessionRequest": {
         "type": "object",
         "properties": {
+          "familyReason": {
+            "$ref": "#/components/schemas/FamilyReason"
+          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 1
@@ -10585,6 +10598,12 @@
               "title": {
                 "type": "string"
               },
+              "needed": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "history": {
                 "type": "array",
                 "items": {
@@ -10600,6 +10619,7 @@
             },
             "required": [
               "title",
+              "needed",
               "history",
               "overrides"
             ]
@@ -21688,6 +21708,9 @@
             ],
             "maxLength": 2000
           },
+          "familyReason": {
+            "$ref": "#/components/schemas/FamilyReason"
+          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 1
@@ -25593,7 +25616,7 @@
           },
           "officialsPerGame": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 10
           },
           "expectedRevision": {
@@ -25722,7 +25745,7 @@
               "integer",
               "null"
             ],
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 10
           },
           "expectedRevision": {
@@ -39112,6 +39135,32 @@
           "history"
         ]
       },
+      "GamePlayerStanding": {
+        "type": "object",
+        "properties": {
+          "teamName": {
+            "type": "string"
+          },
+          "jerseyNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "formsMissing": {
+            "type": "boolean"
+          },
+          "mayPlay": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "teamName",
+          "jerseyNumber",
+          "formsMissing",
+          "mayPlay"
+        ]
+      },
       "ExpectedParticipant": {
         "type": "object",
         "properties": {
@@ -39151,7 +39200,8 @@
             "type": "string",
             "enum": [
               "enrollment",
-              "booking"
+              "booking",
+              "roster"
             ]
           },
           "enrollmentId": {
@@ -39183,6 +39233,9 @@
                 "name"
               ]
             }
+          },
+          "player": {
+            "$ref": "#/components/schemas/GamePlayerStanding"
           }
         },
         "required": [
@@ -40019,7 +40072,17 @@
         "type": "object",
         "properties": {
           "sessionId": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "readAt": {
@@ -40044,6 +40107,9 @@
                     "adult",
                     "child"
                   ]
+                },
+                "player": {
+                  "$ref": "#/components/schemas/GamePlayerStanding"
                 },
                 "hasCareNote": {
                   "type": [
@@ -40091,6 +40157,7 @@
         },
         "required": [
           "sessionId",
+          "eventId",
           "readAt",
           "people"
         ]
@@ -59543,7 +59610,8 @@
               "exception",
               "readiness",
               "coverage",
-              "restriction"
+              "restriction",
+              "team_application"
             ]
           },
           "group": {
@@ -60629,7 +60697,7 @@
           },
           "requiredCount": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 50
           },
           "mustBeAccepted": {
@@ -60677,7 +60745,7 @@
         "properties": {
           "requiredCount": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 50
           },
           "mustBeAccepted": {
@@ -109609,7 +109677,7 @@
     },
     "/attendance/day-sheet": {
       "get": {
-        "summary": "One session's list for paper, on its day only: names, who to phone and a care mark; every read is audited (§4.15, §4.14)",
+        "summary": "The list for paper of one session or league game, on its day only: names, who to phone and a care mark; every read is audited (§4.15, §4.14)",
         "tags": [
           "Entry"
         ],
@@ -109619,7 +109687,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "required": true,
+            "required": false,
             "name": "offeringId",
             "in": "query"
           },
@@ -109628,8 +109696,17 @@
               "type": "string",
               "format": "uuid"
             },
-            "required": true,
+            "required": false,
             "name": "sessionId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -136386,7 +136463,7 @@
     },
     "/me/cases/{id}/replies": {
       "post": {
-        "summary": "Reply to one of your support requests while it is not resolved; a request waiting for you returns to the team (SPK-SUPPORT-002, SCR-C-38)",
+        "summary": "Reply to one of your support requests until it is closed; a request waiting for you, or resolved, returns to the team (SPK-SUPPORT-002, SCR-C-38)",
         "tags": [
           "Support"
         ],

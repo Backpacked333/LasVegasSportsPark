@@ -694,12 +694,12 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
     await fillRequired(user);
     await user.type(screen.getByLabelText(/^Most games per team on one day/), '30');
-    await user.type(screen.getByLabelText(/^Referees each game needs/), '0');
+    await user.type(screen.getByLabelText(/^Referees each game needs/), '11');
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     expect(
       screen.getByText('Enter 1 to 20 games, or leave empty for no daily cap.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Enter 1 to 10 referees, or leave empty.')).toBeInTheDocument();
+    expect(screen.getByText('Enter 0 to 10 referees, or leave empty.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
     await user.clear(screen.getByLabelText(/^Most games per team on one day/));
     await user.type(screen.getByLabelText(/^Most games per team on one day/), '2');
@@ -710,6 +710,28 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toMatchObject({
       maxGamesPerTeamPerDay: 2,
       officialsPerGame: 3,
+    });
+  });
+
+  it('SPK-READY-001: a plan whose games need no referee says 0, not "not stated"', async () => {
+    const user = userEvent.setup();
+    const none = specification({ officialsPerGame: 0 });
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'POST /divisions/{id}/fixture-specifications': created(none),
+        'GET /fixture-specifications/{id}': ok(none),
+      },
+    });
+    render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
+    await fillRequired(user);
+    await user.type(screen.getByLabelText(/^Referees each game needs/), '0');
+    await user.click(screen.getByRole('button', { name: 'Save specification' }));
+    expect(await screen.findByTestId('officials-per-game')).toHaveTextContent(
+      'Referees each game needs: 0',
+    );
+    expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toMatchObject({
+      officialsPerGame: 0,
     });
   });
 

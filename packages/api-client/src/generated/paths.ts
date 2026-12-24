@@ -7758,12 +7758,13 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** One session's list for paper, on its day only: names, who to phone and a care mark; every read is audited (§4.15, §4.14) */
+        /** The list for paper of one session or league game, on its day only: names, who to phone and a care mark; every read is audited (§4.15, §4.14) */
         get: {
             parameters: {
-                query: {
-                    offeringId: string;
-                    sessionId: string;
+                query?: {
+                    eventId?: string;
+                    offeringId?: string;
+                    sessionId?: string;
                 };
                 header?: {
                     /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
@@ -31547,7 +31548,7 @@ export type paths = {
             };
         };
         put?: never;
-        /** Reply to one of your support requests while it is not resolved; a request waiting for you returns to the team (SPK-SUPPORT-002, SCR-C-38) */
+        /** Reply to one of your support requests until it is closed; a request waiting for you, or resolved, returns to the team (SPK-SUPPORT-002, SCR-C-38) */
         post: {
             parameters: {
                 query?: never;
@@ -70822,6 +70823,7 @@ export type components = {
         };
         CancelOfferingSessionRequest: {
             expectedRevision?: number;
+            familyReason?: components["schemas"]["FamilyReason"];
             policyReferences?: string[];
             reason: string;
         };
@@ -74353,8 +74355,9 @@ export type components = {
             givenName: string | null;
             /** Format: uuid */
             personId: string;
+            player?: components["schemas"]["GamePlayerStanding"];
             /** @enum {string} */
-            via: "enrollment" | "booking";
+            via: "enrollment" | "booking" | "roster";
         };
         ExtendInstallmentRequest: {
             /** Format: date-time */
@@ -74608,6 +74611,8 @@ export type components = {
             timezone: string | null;
             title: string;
         };
+        /** @enum {string} */
+        FamilyReason: "weather" | "field_closed" | "no_coach" | "too_few_players" | "other";
         FeeAdjustment: {
             adjustedAmountMinor: number;
             /** Format: date-time */
@@ -75015,6 +75020,12 @@ export type components = {
             /** @enum {string} */
             kind: "half_time";
             minute: number;
+        };
+        GamePlayerStanding: {
+            formsMissing: boolean;
+            jerseyNumber: number | null;
+            mayPlay: boolean;
+            teamName: string;
         };
         GenerateBracketRequest: {
             expectedRevision?: number;
@@ -77886,6 +77897,7 @@ export type components = {
         PersonStatus: "active" | "inactive" | "merged";
         PersonWaiver: components["schemas"]["WaiverStatus"] & {
             history: components["schemas"]["WaiverAcceptance"][];
+            needed: boolean | null;
             overrides: components["schemas"]["WaiverOverride"][];
             title: string;
         };
@@ -81607,6 +81619,8 @@ export type components = {
             withdrawnReason: string | null;
         };
         SessionDaySheet: {
+            /** Format: uuid */
+            eventId: string | null;
             people: {
                 displayName: string;
                 hasCareNote: boolean | null;
@@ -81620,11 +81634,12 @@ export type components = {
                     /** @enum {string} */
                     relation: "guardian" | "emergency_contact" | "participant";
                 }[];
+                player?: components["schemas"]["GamePlayerStanding"];
             }[];
             /** Format: date-time */
             readAt: string;
             /** Format: uuid */
-            sessionId: string;
+            sessionId: string | null;
         };
         SetCareNoteCheckInFlagRequest: {
             expectedRevision: number;
@@ -82682,7 +82697,7 @@ export type components = {
             revision: number | null;
             severity: components["schemas"]["ExceptionSeverity"];
             /** @enum {string} */
-            source: "exception" | "readiness" | "coverage" | "restriction";
+            source: "exception" | "readiness" | "coverage" | "restriction" | "team_application";
             /** @enum {string} */
             status: "open" | "acknowledged" | "unresolved";
             title: string;
@@ -83050,6 +83065,7 @@ export type components = {
             /** Format: uuid */
             divisionId?: string | null;
             expectedRevision: number;
+            familyReason?: components["schemas"]["FamilyReason"];
             notes?: string | null;
             policyReferences?: string[];
             reason?: string;

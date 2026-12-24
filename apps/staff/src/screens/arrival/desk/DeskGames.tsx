@@ -1,16 +1,19 @@
 /**
  * The arrival desk's league games (SPK-ENTRY-001, SPK-ENTRY-003): the games running now or starting
- * within the hour, then the rest of today's, each with its field and how many of its players the
- * desk recorded here. Shown only while there are games; program sessions stay in "Sessions now".
+ * within the hour, then the rest of today's, each with its field, how many of its expected players
+ * the desk recorded here, and the way to its attendance list. Shown only while there are games;
+ * program sessions stay in "Sessions now".
  */
-import type { Schema } from '@sportspark/api-client';
+import { Link } from 'react-router';
 import { useApiQuery } from '../../../api/useApiQuery';
-import { attendanceQuery } from '../../../features/operations/activity';
-import { useDayWindow } from '../../../features/operations/sessions';
+import {
+  activitySearch,
+  attendanceQuery,
+  type ActivityRef,
+} from '../../../features/operations/activity';
+import { useTodayGames, type Game } from '../../../features/operations/games';
 import { useNow } from '../../../providers/AppProviders';
 import { deskClock, nowAndLater } from './deskModel';
-
-type Game = Schema<'Event'>;
 
 export function DeskGamesNow({
   facilityId,
@@ -22,29 +25,11 @@ export function DeskGamesNow({
   window: { start: string; end: string } | null;
 }) {
   const now = useNow(60_000);
-  const day = useDayWindow(window);
-  const events = useApiQuery({
-    path: '/events',
-    request: {
-      query: { facilityId, start: day.start, end: day.end, status: 'published', limit: 200 },
-    },
-  });
-  const games = (events.data?.items ?? []).filter((e) => e.sourceType === 'fixture');
+  const { games, placeOf } = useTodayGames({ facilityId, window });
   const { now: soon, later } = nowAndLater(games, now);
-  const spaces = useApiQuery({
-    path: '/resources',
-    request: { query: { facilityId } },
-    enabled: soon.length + later.length > 0,
-  });
   if (soon.length + later.length === 0) return null;
-  const names = new Map((spaces.data ?? []).map((r) => [r.id, r.name]));
   const row = (game: Game) => (
-    <GameRow
-      key={game.id}
-      game={game}
-      timezone={game.timezone ?? timezone}
-      place={game.resourceIds.flatMap((id) => names.get(id) ?? []).join(', ')}
-    />
+    <GameRow key={game.id} game={game} timezone={game.timezone ?? timezone} place={placeOf(game)} />
   );
   return (
     <section className="desk-card desk-side-card" aria-labelledby="desk-games-title">
@@ -77,18 +62,29 @@ function GameRow({
   timezone: string | null;
   place: string;
 }) {
+  const activity: ActivityRef = { type: 'event', eventId: game.id };
   const attendance = useApiQuery({
     path: '/attendance',
-    request: { query: attendanceQuery({ type: 'event', eventId: game.id }) },
+    request: { query: attendanceQuery(activity) },
   });
+  const expected = new Set((attendance.data?.expected ?? []).map((e) => e.personId));
+  // "1 of 12 here" counts the players expected; a coach who checked in is not one of them.
   const here = attendance.data?.people.filter(
-    (p) => p.effectiveState === 'present' || p.effectiveState === 'late',
+    (p) =>
+      (p.effectiveState === 'present' || p.effectiveState === 'late') &&
+      (expected.size === 0 || expected.has(p.personId)),
   ).length;
   return (
     <li className="desk-session">
       <span className="desk-session-head">
-        <b>{game.title}</b>
-        {here === undefined ? null : <span className="desk-session-count">{here} here</span>}
+        <b>
+          <Link to={`/arrival/attendance${activitySearch(activity)}`}>{game.title}</Link>
+        </b>
+        {here === undefined ? null : (
+          <span className="desk-session-count">
+            {expected.size > 0 ? `${here} of ${expected.size} here` : `${here} here`}
+          </span>
+        )}
       </span>
       <span className="caption">
         {deskClock(game.scheduledStart, timezone)}

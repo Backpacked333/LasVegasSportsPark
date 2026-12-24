@@ -8,6 +8,7 @@ import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { useConnectivity } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError } from '../../ui/CommandError';
@@ -46,6 +47,7 @@ export function CancelBooking({
       ['api', '/makeup-entitlements'],
       ['api', '/makeup-entitlements/{id}'],
       ['api', '/me/family-calendar'],
+      PERSON_WAIVERS_KEY,
     ],
   });
   const send = async () => {

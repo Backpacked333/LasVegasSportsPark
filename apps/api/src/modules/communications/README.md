@@ -201,8 +201,10 @@ dispatch creates the attempts or suppresses the notice.
   missing push credentials, a service that stayed away), is counted per channel for `GET /v1/metrics`
   (`services/delivery-gauges.ts`, §5.11), and the health watch tells a person.
   A failed essential notice raises a `front_desk` operational exception
-  (SPK-UX-006); a revocation, a superseded (obsolete) notice, or a push to a person with no
-  registered device (`NO_ADDRESS` on push, COM-01) is not raised. An essential notice whose
+  (SPK-UX-006); a revocation, a superseded (obsolete) notice, or a channel the person never gave
+  us (`NO_ADDRESS` with no email address or phone number on record, or a push without a
+  registered device, COM-01) is not raised. An address on record that cannot be used (not
+  confirmed, came back, reported as spam) is. An essential notice whose
   hand-off ends `unknown` (a timeout, an adapter error, an interrupted hand-off) raises a
   `front_desk` exception `communications.delivery_unknown` (§4.11, §5.11; R4-COMMS-AUTOMATION-07,
   R4-PROVIDER-OUTCOMES-07: the channel port has no status lookup, so a provider that never got the

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { DomainEvent, EventPayload } from '@sportspark/contracts';
 import type { Trx } from '../../../kernel';
-import { SESSION_CANCELED_EVENT_REASON, type CatalogEvents } from '../../catalog';
+import { sessionCanceledWords, type CatalogEvents } from '../../catalog';
 import { CapacityService } from './capacity.service';
 import { EnrollmentNotices } from './enrollment-notices';
 import { SessionBookingsService } from './session-bookings.service';
@@ -69,7 +69,7 @@ export class SessionCanceledFollowUp {
       trx,
       organizationId,
       sessionId,
-      SESSION_CANCELED_EVENT_REASON,
+      sessionCanceledWords(event.payload.familyReason),
       correlationId,
       event.payload.schedulingEventId,
     );

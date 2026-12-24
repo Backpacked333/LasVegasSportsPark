@@ -212,7 +212,8 @@ export const CreateAssignmentRequirementBody = withCommandMeta({
   offeringId: z.uuid().optional(),
   kind: AssignmentKindSchema,
   role: WorkforceSlug,
-  requiredCount: z.number().int().min(1).max(50),
+  /** 0 says that the target needs none of this role (SPK-READY-001). */
+  requiredCount: z.number().int().min(0).max(50),
   mustBeAccepted: z.boolean().default(true),
   requiredQualifications: z.array(WorkforceSlug).max(20).default([]),
 })
@@ -221,7 +222,7 @@ export const CreateAssignmentRequirementBody = withCommandMeta({
 export type CreateAssignmentRequirementBody = z.infer<typeof CreateAssignmentRequirementBody>;
 
 export const UpdateAssignmentRequirementBody = withCommandMeta({
-  requiredCount: z.number().int().min(1).max(50).optional(),
+  requiredCount: z.number().int().min(0).max(50).optional(),
   mustBeAccepted: z.boolean().optional(),
   requiredQualifications: z.array(WorkforceSlug).max(20).optional(),
 })

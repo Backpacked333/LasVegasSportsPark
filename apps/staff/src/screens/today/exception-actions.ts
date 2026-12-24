@@ -7,6 +7,7 @@
  * what the API lists, never more, and never parses `href` to find the verb.
  */
 import type { Schema } from '@sportspark/api-client';
+import { appliedTeamsPath } from '../../features/competition/AppliedTeams';
 
 export type ExceptionVerb = 'acknowledge' | 'resolve' | 'close';
 type NextAction = Schema<'NextAction'>;
@@ -64,10 +65,17 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
   [/^\/v1\/closures\/([^/]+)$/, (id) => `/schedule/closures/${id}`],
   [/^\/v1\/obligations\/([^/]+)$/, (id) => `/finance/obligations/${id}`],
   [/^\/v1\/privacy-requests\/([^/]+)$/, (id) => `/people/privacy-requests/${id}`],
+  [/^\/v1\/cases\/([^/]+)$/, (id) => `/support/cases/${id}`],
+  [/^\/v1\/team-entries\/([^/]+)$/, (id) => `/teams/entries/${id}/roster`],
 ];
+
+/** The teams that applied to a season: the one address whose record is named in its query. */
+const TEAMS_THAT_APPLIED = /^\/v1\/team-entries\?seasonId=([^&]+)&status=applied$/;
 
 export function staffScreenFor(action: NextAction): string | null {
   if (!action.href) return null;
+  const season = TEAMS_THAT_APPLIED.exec(action.href)?.[1];
+  if (season) return appliedTeamsPath(season);
   const path = action.href.split('?')[0] ?? '';
   for (const [pattern, screen] of STAFF_SCREENS) {
     const match = pattern.exec(path);

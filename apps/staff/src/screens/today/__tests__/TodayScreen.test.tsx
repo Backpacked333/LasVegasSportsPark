@@ -401,6 +401,7 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     const app = createTestApp({
       routes: routes({
         'GET /facilities/{id}/occupancy': { status: 500, body: apiErrorBody('INTERNAL_ERROR') },
+        // the figure an organization-wide role reads for its money (SPK-PAY-012)
         'GET /reports/payment-reconciliation': {
           status: 403,
           body: apiErrorBody('ACCESS_DENIED'),
@@ -1088,6 +1089,33 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(screen.getByText(/Nothing needs action right now/)).toBeInTheDocument();
   });
 
+  it('SPK-COMP-004: who does not decide about teams is not told of them; who does is told when they cannot be read', async () => {
+    const withStatus = (status: 'not_permitted' | 'unavailable') => {
+      const f = feed([]);
+      f.body.sources = [
+        {
+          source: 'competition.team_applications',
+          facilityId: null,
+          status,
+          count: 0,
+          truncated: false,
+          omitted: null,
+        },
+      ] as never;
+      return createTestApp({ routes: routes({ 'GET /today': f }) as never }).at('/today');
+    };
+    const desk = render(withStatus('not_permitted'));
+    expect(await screen.findByText(/Nothing needs action right now/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not included/)).not.toBeInTheDocument();
+    desk.unmount();
+    render(withStatus('unavailable'));
+    expect(
+      await screen.findByText(
+        'Not included: teams that applied (all facilities: unavailable right now).',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('S 1d: on a phone two issues show first, then the KPI tiles and the field board; "Show all" lists the rest', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(max-width: 600px)',
@@ -1182,7 +1210,7 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(false);
   });
 
-  it('SPK-AT-009 (S 3b): with a class session chosen, the dialog says its families are not told the reason or the line', async () => {
+  it('SPK-AT-009 (S 3b): with a class session chosen, the dialog says what its families read: the short reason, not the line (§4.14)', async () => {
     const user = userEvent.setup();
     const practice = {
       ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
@@ -1201,12 +1229,62 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     const { drawer } = await openDrawer(user);
     await user.click(within(drawer).getByRole('button', { name: 'Cancel game' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cancel games' });
-    const note = /Families in class sessions are told only that it is canceled/;
+    const note = /Families in class sessions read only “Bad weather\.”, not your line/;
     const session = within(dialog).getByRole('checkbox', { name: /U10 Skills/ });
     expect(session).toBeChecked();
     expect(within(dialog).getByText(note)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Other' }));
+    expect(
+      within(dialog).getByText(/Families in class sessions are told only that it is canceled/),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Lightning' }));
     await user.click(session);
     expect(within(dialog).queryByText(note)).toBeNull();
+  });
+
+  it('SPK-AT-009 / §4.14 (S 3b): a class session is cancelled with the short reason its families read, beside the staff line', async () => {
+    const user = userEvent.setup();
+    const practice = {
+      ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
+      kind: 'session',
+      title: 'U10 Skills',
+      sourceType: 'offering',
+      sourceId: FIXTURE,
+      resourceIds: ['res-1'],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': () => fakeResponse(200, { items: [game(), practice], nextCursor: null }),
+        'GET /sessions': {
+          status: 200,
+          body: {
+            items: [
+              {
+                sessionId: PARTY,
+                schedulingEventId: PARTY,
+                offeringId: FIXTURE,
+                capacity: { units: [] },
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        'POST /sessions/{id}/cancel': { status: 200, body: { id: PARTY, status: 'canceled' } },
+      }) as never,
+    });
+    render(app.at('/today'));
+    const { drawer } = await openDrawer(user);
+    await user.click(within(drawer).getByRole('button', { name: 'Cancel game' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel games' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Field closed' }));
+    await user.type(within(dialog).getByRole('textbox'), 'Pump broke.');
+    await user.click(within(dialog).getByRole('button', { name: /^Cancel .*and notify$/ }));
+    await act(() => flush(pendingBatches()[0]!.id));
+    const cancel = app.fake.requests.find((r) => r.route === '/sessions/{id}/cancel');
+    expect(cancel?.body).toEqual({
+      reason: 'The field is closed. No make-up date yet. Pump broke.',
+      familyReason: 'field_closed',
+    });
   });
 
   it('S 3b: when the window closes, a game is cancelled through competition with its revision and the reason', async () => {

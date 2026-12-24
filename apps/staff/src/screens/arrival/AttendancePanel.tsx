@@ -17,6 +17,8 @@
  * - A participant with an allergy or another care note says so on their row, as on the coach's tiles;
  *   the text is read (audited) when it is opened (SPK-ENTRY-004, `CareNotes`).
  * - Counts are observed attendance, never verified occupancy (SPK-ENTRY-008).
+ * - A player of a league game says the team, and whether a form is missing or the player may not
+ *   play: never which form or why (SPK-ENTRY-001, SPK-DISC-004, §4.14).
  * - A child without an emergency contact on file says so, and "Call family" opens the numbers of
  *   the adults to phone, on the activity's day and audited (`FamilyContacts`, SPK-ENTRY-004).
  * - Offline, observations are queued against the roster as last loaded (its age shown) and
@@ -48,6 +50,7 @@ import { useExpectedFallback } from '../../features/operations/expected';
 import { CommandError } from '../../features/operations/feedback';
 import { TextAreaField, fieldErrorsOf } from '../../features/operations/fields';
 import { formatInstant, initialsOf } from '../../features/operations/format';
+import { teamLine } from '../../features/operations/games';
 import { OBSERVED_STATE, OBSERVED_STATES } from '../../features/operations/labels';
 import { serviceClockOf } from '../../features/operations/offline/clock';
 import { useOfflineQueue } from '../../features/operations/offline/OfflineQueueProvider';
@@ -117,6 +120,10 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
     [people, expectedNames],
   );
   const names = usePersonNames(unnamed);
+  const playerOf = useMemo(
+    () => new Map((attendance.data?.expected ?? []).map((e) => [e.personId, e.player])),
+    [attendance.data],
+  );
   const labelOf = useCallback(
     (personId: string, record: PersonAttendance | null) =>
       record?.displayName ?? expectedNames.get(personId) ?? nameOf(names, personId),
@@ -124,10 +131,14 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
   );
   const sorted = useMemo(
     () =>
-      [...people].sort((a, b) =>
-        labelOf(a.personId, a.record).localeCompare(labelOf(b.personId, b.record)),
+      // The two teams of a game stay apart.
+      [...people].sort(
+        (a, b) =>
+          (playerOf.get(a.personId)?.teamName ?? '').localeCompare(
+            playerOf.get(b.personId)?.teamName ?? '',
+          ) || labelOf(a.personId, a.record).localeCompare(labelOf(b.personId, b.record)),
       ),
-    [people, labelOf],
+    [people, labelOf, playerOf],
   );
 
   const personIds = useMemo(() => people.map((p) => p.personId), [people]);
@@ -215,7 +226,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
             : {
                 title: 'No participants to record',
                 description:
-                  'Nobody is expected for this activity and nothing has been recorded yet. Expected participants appear here when they are enrolled or booked.',
+                  'Nobody is expected for this activity and nothing has been recorded yet. Expected participants appear here when they are enrolled or booked, or on the roster of a team that plays.',
               }
         }
         unavailableOffline={['corrections']}
@@ -275,6 +286,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                   activity={activity}
                   hasEmergencyContact={contactFlags.get(personId) ?? null}
                   careKinds={careFlags.kinds.get(personId) ?? NO_KINDS}
+                  player={playerOf.get(personId) ?? null}
                   record={rec}
                   timezone={timezone}
                   online={online}
@@ -300,6 +312,7 @@ function AttendanceRow({
   activity,
   hasEmergencyContact,
   careKinds,
+  player,
   record,
   timezone,
   online,
@@ -315,6 +328,8 @@ function AttendanceRow({
   hasEmergencyContact: boolean | null;
   /** What operational care notes there are, by kind; empty for a role that may not read them. */
   careKinds: readonly CareKind[];
+  /** For a league game: the team, whether a form is missing and whether the player may play. */
+  player: Schema<'GamePlayerStanding'> | null;
   record: PersonAttendance | null;
   timezone: string | null;
   online: boolean;
@@ -363,6 +378,7 @@ function AttendanceRow({
       </span>
       <div className="row-text">
         <span className="row-title">{name}</span>
+        {player ? <span className="caption">{teamLine(player)}</span> : null}
         {conflict ? (
           <StatusBadge tone="danger" label="Conflicting observations: kept for review" />
         ) : record?.effectiveState ? (
@@ -373,6 +389,8 @@ function AttendanceRow({
         ) : (
           <StatusBadge tone="neutral" label="Not recorded" />
         )}
+        {player && !player.mayPlay ? <StatusBadge tone="danger" label="May not play" /> : null}
+        {player?.formsMissing ? <StatusBadge tone="warning" label="Form missing" /> : null}
         {careKinds.length > 0 ? (
           <StatusBadge
             tone={careKinds.includes('allergy') ? 'danger' : 'info'}

@@ -501,6 +501,18 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
     const unchanged = await t.http.get(`/v1/bookings/${bookingId}`).set(renter.header);
     expect(unchanged.body).toMatchObject({ status: booking.status, revision: booking.revision });
 
+    // SPK-REG-011: the app asks the renter and each joined member for it, and nobody else.
+    const needs = async (personId: string) => {
+      const res = await t.http.get(`/v1/people/${personId}/waivers`).set(desk.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.waivers as Array<{ policyKey: string; needed: boolean }>).find(
+        (w) => w.policyKey === policyKey,
+      )?.needed;
+    };
+    expect(await needs(renter.personId)).toBe(true);
+    expect(await needs(missing)).toBe(true);
+    expect(await needs((await adult(t)).personId)).toBe(false);
+
     // once the missing member accepts the waiver the roster says so
     await createAccountFixture(t, { personId: missing });
     const accepted = await post(

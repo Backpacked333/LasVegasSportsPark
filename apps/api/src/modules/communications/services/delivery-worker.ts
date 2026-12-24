@@ -388,13 +388,18 @@ export class DeliveryWorker {
     // Another worker's hand-off is in flight (or finished) since our claim: never a second call.
     if (current.attempted_at !== null && claimed.attempted_at === null) return { kind: 'skipped' };
 
-    const fail = (failureCode: DeliveryFailureCodeValue, error: string): Promise<void> =>
+    const fail = (
+      failureCode: DeliveryFailureCodeValue,
+      error: string,
+      noAddressGiven = false,
+    ): Promise<void> =>
       this.applyTransition(trx, current, 'fail', {
         notification,
         recipient,
         providerMessageId: null,
         failureCode,
         error,
+        noAddressGiven,
         response: null,
         at: this.clock.now(),
         source: 'worker',
@@ -545,7 +550,8 @@ export class DeliveryWorker {
       return { kind: 'skipped' };
     }
     if (addresses.length === 0) {
-      await fail('NO_ADDRESS', ADDRESS_PROBLEM_TEXT[resolved.problem ?? 'none'](channel));
+      const problem = resolved.problem ?? 'none';
+      await fail('NO_ADDRESS', ADDRESS_PROBLEM_TEXT[problem](channel), problem === 'none');
       return { kind: 'failed' };
     }
     if (!provider) {
@@ -853,6 +859,8 @@ export class DeliveryWorker {
       providerMessageId: string | null;
       failureCode: DeliveryFailureCodeValue | null;
       error: string | null;
+      /** The person never gave an address for this channel, so nothing went wrong with one. */
+      noAddressGiven?: boolean;
       response: Record<string, unknown> | null;
       at: Date;
       source: 'worker' | 'receipt' | 'operator';
@@ -974,14 +982,15 @@ export class DeliveryWorker {
         // SPK-UX-006 "failed urgent communications": an essential notice that did not reach a
         // person is an operational exception for the front desk; revocations, superseded
         // (obsolete) notices and a channel the person switched off are not failures, and neither
-        // is a push to a person who registered no device (COM-01: they have not installed or
-        // allowed the app; the in-app notice of an essential kind is delivered regardless,
-        // SPK-COMMS-007).
+        // is a channel the person never gave us: no email address or phone number on record, or no
+        // device registered for push (COM-01). The in-app notice of an essential kind is delivered
+        // regardless (SPK-COMMS-007). An address on record that cannot be used is raised.
         if (
           input.notification.category === 'operational' &&
           failureCode !== 'RECIPIENT_REVOKED' &&
           failureCode !== 'SUPERSEDED' &&
           failureCode !== 'CHANNEL_DISABLED' &&
+          !input.noAddressGiven &&
           !(current.channel === 'push' && failureCode === 'NO_ADDRESS')
         ) {
           await this.exceptions.raise(trx, {

@@ -1,8 +1,10 @@
 import { newId } from '@sportspark/contracts';
+import { json } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
 import {
   createAcknowledgmentFixture,
+  createOfferingSessionFixture,
   createPolicyVersionFixture,
   fixtureWaiverContent,
   requireWaiverFixture,
@@ -14,6 +16,10 @@ import {
 } from '../../competition/testing/competition-fixtures';
 import { createPersonFixture, createRelationshipFixture } from '../../identity';
 import { CompetitionFormsCheck } from '../services/competition-forms-check';
+import {
+  createEnrollmentFixture,
+  createSessionBookingFixture,
+} from '../testing/enrollment-fixtures';
 import {
   acknowledge,
   adult,
@@ -92,6 +98,206 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
   });
   afterAll(async () => {
     await t.close();
+  });
+
+  it('SPK-REG-011: a waiver is needed by a child who is registered, booked or on a team now, and by nobody who is registered for nothing', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey);
+    const needed = async (personId: string) => {
+      const res = await t.http.get(`/v1/people/${personId}/waivers`).set(parent.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const mine = (
+        res.body.waivers as Array<{ policyKey: string; status: string; needed: boolean | null }>
+      ).find((w) => w.policyKey === policyKey);
+      expect(mine?.status).toBe('missing');
+      return mine?.needed;
+    };
+    const today = t.clock.now();
+    const days = (n: number) => new Date(today.getTime() + n * 86_400_000);
+    const date = (n: number) => days(n).toISOString().slice(0, 10);
+    const requiring = async (startsOn: string, endsOn: string) => {
+      const setup = await offering(t, { startsOn, endsOn });
+      await requireWaiverFixture(t, { offeringId: setup.offeringId, policyKey });
+      return setup.offeringId;
+    };
+    const running = await requiring(date(-30), date(0));
+    const over = await requiring(date(-60), date(-3));
+    const without = (await offering(t)).offeringId;
+
+    const nothing = await child(t, [parent]);
+    expect(await needed(nothing)).toBe(false);
+
+    // A registration: while it stands and the activity has not ended (its last day included).
+    const registered = async (offeringId: string, status?: 'pending' | 'canceled') => {
+      const kid = await child(t, [parent]);
+      await createEnrollmentFixture(t, { offeringId, participantPersonId: kid, status });
+      return needed(kid);
+    };
+    expect(await registered(running)).toBe(true);
+    expect(await registered(running, 'pending')).toBe(true);
+    expect(await registered(running, 'canceled')).toBe(false);
+    expect(await registered(over)).toBe(false);
+    expect(await registered(without)).toBe(false);
+
+    // An application that waits for a decision counts too.
+    const applicant = await child(t, [parent]);
+    const blocking = waiverKey();
+    await waiver(blocking, { enforcement: 'block' });
+    const open = await offeringRequiring(policyKey);
+    await requireWaiverFixture(t, { offeringId: open.offeringId, policyKey: blocking });
+    expect((await apply(open, applicant)).status).toBe('submitted');
+    expect(await needed(applicant)).toBe(true);
+
+    // A booked session: until it is over.
+    const booked = async (from: number) => {
+      const kid = await child(t, [parent]);
+      const times = { scheduledStart: days(from), scheduledEnd: days(from + 0.05) };
+      const sessionId = await createOfferingSessionFixture(t, {
+        offeringId: running,
+        sequence: from + 10,
+        ...times,
+      });
+      await createSessionBookingFixture(t, {
+        offeringId: running,
+        sessionId,
+        participantPersonId: kid,
+        ...times,
+      });
+      return needed(kid);
+    };
+    expect(await booked(2)).toBe(true);
+    expect(await booked(-2)).toBe(false);
+
+    // A place on a team: the season's registration offering, for its players and while it runs.
+    const team = async (startsOn: string, endsOn: string, playerId: string) => {
+      const { seasonId } = await createSeasonFixture(t, {
+        startsOn,
+        endsOn,
+        registrationOfferingRef: await requiring(startsOn, endsOn),
+      });
+      const { teamEntryId } = await createTeamEntryFixture(t, {
+        seasonId,
+        captainPersonId: parent.personId,
+      });
+      await addRosterMemberFixture(t, { teamEntryId, personId: playerId });
+    };
+    const player = await child(t, [parent]);
+    await team(date(-90), date(-3), player);
+    expect(await needed(player)).toBe(false);
+    await team(date(-3), date(30), player);
+    expect(await needed(player)).toBe(true);
+    // The captain who is not on the roster plays in no game.
+    expect(await needed(parent.personId)).toBe(false);
+  });
+
+  /** Whether the person still needs the waiver, as the family's app reads it. */
+  const neededNow = async (personId: string, policyKey: string) => {
+    const res = await t.http.get(`/v1/people/${personId}/waivers`).set(parent.header);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const listed = res.body.waivers as Array<{ policyKey: string; needed: boolean | null }>;
+    return listed.find((w) => w.policyKey === policyKey)?.needed;
+  };
+
+  it('SPK-REG-011, SPK-IAM-007: after two records of one child are merged, the kept record still needs what the other one is registered for or plays in', async () => {
+    const administrator = await staff(t, ['system_administrator']);
+    const mergeInto = async (survivor: string, merged: string) => {
+      const flagged = await post(t, '/v1/duplicate-candidates', administrator.header, {
+        personAId: survivor,
+        personBId: merged,
+        reasons: ['same name and date of birth'],
+        score: 90,
+      });
+      expect(flagged.status, JSON.stringify(flagged.body)).toBe(201);
+      const done = await post(
+        t,
+        `/v1/duplicate-candidates/${flagged.body.id as string}/merge`,
+        administrator.header,
+        { survivorPersonId: survivor, reason: 'Confirmed with the family at the desk' },
+      );
+      expect(done.status, JSON.stringify(done.body)).toBe(201);
+      await drain(t);
+    };
+    const policyKey = waiverKey();
+    await waiver(policyKey);
+    const { offeringId } = await offeringRequiring(policyKey);
+
+    const kept = await child(t, [parent]);
+    const twin = await child(t, [parent]);
+    await createEnrollmentFixture(t, { offeringId, participantPersonId: twin });
+    expect(await neededNow(kept, policyKey)).toBe(false);
+    await mergeInto(kept, twin);
+    expect(await neededNow(kept, policyKey)).toBe(true);
+
+    const player = await child(t, [parent]);
+    const double = await child(t, [parent]);
+    const { seasonId } = await createSeasonFixture(t, { registrationOfferingRef: offeringId });
+    const { teamEntryId } = await createTeamEntryFixture(t, {
+      seasonId,
+      captainPersonId: parent.personId,
+    });
+    await addRosterMemberFixture(t, { teamEntryId, personId: double });
+    expect(await neededNow(player, policyKey)).toBe(false);
+    await mergeInto(player, double);
+    expect(await neededNow(player, policyKey)).toBe(true);
+  });
+
+  it('SPK-REG-011: a waiver is needed for a place reserved to be paid at the desk and for a trial without a date, until they end', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey);
+    const { offeringId } = await offeringRequiring(policyKey);
+    const reserved = await child(t, [parent]);
+    const { id: basketId } = await basketWith(t, parent, [
+      { participantPersonId: reserved, offeringId },
+    ]);
+    const now = t.clock.now();
+    // A cart nobody reserved is no reservation yet.
+    expect(await neededNow(reserved, policyKey)).toBe(false);
+    const reservationId = newId();
+    await t.db
+      .insertInto('desk_reservations')
+      .values({
+        id: reservationId,
+        organization_id: t.organizationId,
+        basket_id: basketId,
+        facility_id: t.facilityId,
+        code: `W${reservationId
+          .slice(-5)
+          .toUpperCase()
+          .replace(/[01OI]/g, 'X')}`,
+        reserved_at: now,
+        pay_by: new Date(now.getTime() + 86_400_000),
+        reserved_by: json({}),
+        reserved_by_person_id: parent.personId,
+        closed_at: null,
+        closed_by: null,
+        close_reason: null,
+      })
+      .execute();
+    expect(await neededNow(reserved, policyKey)).toBe(true);
+    await t.db
+      .updateTable('desk_reservations')
+      .set({ status: 'released', closed_at: now, closed_by: 'customer' })
+      .where('id', '=', reservationId)
+      .execute();
+    expect(await neededNow(reserved, policyKey)).toBe(false);
+
+    const trying = await child(t, [parent]);
+    const tryout = await offering(t, { kind: 'trial', basePriceMinor: 0 });
+    await requireWaiverFixture(t, { offeringId: tryout.offeringId, policyKey });
+    await acknowledge(t, tryout, trying, parent.personId);
+    const trial = await post(t, '/v1/trial-participations', parent.header, {
+      offeringId: tryout.offeringId,
+      participantPersonId: trying,
+      followUpConsent: false,
+    });
+    expect(trial.status, JSON.stringify(trial.body)).toBe(201);
+    expect(await neededNow(trying, policyKey)).toBe(true);
+    await t.db
+      .updateTable('trial_participations')
+      .set({ status: 'canceled', canceled_at: now })
+      .where('id', '=', trial.body.id as string)
+      .execute();
+    expect(await neededNow(trying, policyKey)).toBe(false);
   });
 
   it('SPK-REG-011: registration shows a missing waiver as a warning when the approved rule warns, and the application is still accepted', async () => {

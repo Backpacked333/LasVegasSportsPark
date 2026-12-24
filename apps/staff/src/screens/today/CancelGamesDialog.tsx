@@ -15,8 +15,8 @@
  * - any other published event: `POST /v1/events/{id}/cancel` (scheduling).
  *
  * The families' message is produced by the owning modules' notices; the reason and the added line
- * travel as the command's reason. A class session's reason stays with staff, so with one chosen the
- * dialog says that its families do not see it (SPK-AT-009). "Pick a date now" names the make-up date in the reason; it does
+ * travel as the command's reason. A class session's reason stays with staff and its families read
+ * the short choice instead (§4.14), so with one chosen the dialog says so (SPK-AT-009). "Pick a date now" names the make-up date in the reason; it does
  * not reschedule anything (Proposed).
  */
 import type { Schema } from '@sportspark/api-client';
@@ -25,6 +25,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApi, useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
+import { FAMILY_REASONS, type FamilyReason } from '../../ui/FamilyReasonField';
 import { Icon, type IconName } from '../../ui/Icon';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { useToast } from '../../ui/Toast';
@@ -49,16 +50,34 @@ const REASONS: readonly {
   label: string;
   icon?: IconName;
   families: string;
+  /** What the families of a class session read: the closed list has no word for heat. */
+  classFamilies: FamilyReason;
 }[] = [
   {
     value: 'lightning',
     label: 'Lightning',
     icon: 'thunderstorm',
     families: 'Lightning in the area.',
+    classFamilies: 'weather',
   },
-  { value: 'heat', label: 'Heat', families: 'It is too hot to play safely.' },
-  { value: 'field_closed', label: 'Field closed', families: 'The field is closed.' },
-  { value: 'other', label: 'Other', families: 'It cannot go ahead.' },
+  {
+    value: 'heat',
+    label: 'Heat',
+    families: 'It is too hot to play safely.',
+    classFamilies: 'weather',
+  },
+  {
+    value: 'field_closed',
+    label: 'Field closed',
+    families: 'The field is closed.',
+    classFamilies: 'field_closed',
+  },
+  {
+    value: 'other',
+    label: 'Other',
+    families: 'It cannot go ahead.',
+    classFamilies: 'other',
+  },
 ];
 
 export interface CancelCandidate {
@@ -189,7 +208,8 @@ export function CancelGamesDialog({
       return next;
     });
 
-  const reasonText = REASONS.find((r) => r.value === reason)!.families;
+  const { families: reasonText, classFamilies } = REASONS.find((r) => r.value === reason)!;
+  const classWords = FAMILY_REASONS.find((r) => r.value === classFamilies)?.words;
   const makeupText =
     makeup === 'date' && makeupDate
       ? `Make-up on ${new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${makeupDate}T12:00:00`))}.`
@@ -239,7 +259,7 @@ export function CancelGamesDialog({
             '/sessions/{id}/cancel',
             {
               path: { id: session.sessionId },
-              body: { reason: commandReason },
+              body: { reason: commandReason, familyReason: classFamilies },
             },
             { refresh: false },
           );
@@ -443,8 +463,9 @@ export function CancelGamesDialog({
               <span className="push-note">Each family sees their own game's name</span>
               {hasClassSession ? (
                 <span className="push-note">
-                  Families in class sessions are told only that it is canceled, not the reason or
-                  your line
+                  {classWords
+                    ? `Families in class sessions read only “${classWords}”, not your line`
+                    : 'Families in class sessions are told only that it is canceled, not the reason or your line'}
                 </span>
               ) : null}
             </div>

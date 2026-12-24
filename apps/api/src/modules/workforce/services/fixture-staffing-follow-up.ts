@@ -31,9 +31,10 @@ export const GAME_OFFICIAL_ROLE = 'referee';
 
 /**
  * The officials a league game needs (SPK-STAFF-002, SPK-FIX-001, SPK-READY-001). The schedule plan
- * of a division says how many officials each game takes; this follow-up of
- * `competition.fixture_changed` turns that number into the game's assignment requirement, so a
- * game nobody referees blocks readiness and stands in the uncovered-shifts list.
+ * of a division says how many officials each game takes, one added by hand or a replay included;
+ * this follow-up of `competition.fixture_changed` turns that number into the game's assignment
+ * requirement, so a game nobody referees blocks readiness and stands in the uncovered-shifts list.
+ * A plan that says 0 declares a requirement of none, which nothing has to cover.
  *
  *  - A scheduled game whose plan names a number gets one must-be-accepted `referee` requirement.
  *    One that exists already is never touched: staff may have changed it, and a replay adds none.
@@ -81,7 +82,7 @@ export class FixtureStaffingFollowUp {
     // A game entered after it was played needs nobody found for it.
     if (new Date(fixture.scheduledEnd) <= this.clock.now()) return;
     const count = await this.targets.officialsRequired(trx, organizationId, fixtureId);
-    if (count === null || count < 1) return;
+    if (count === null) return;
     const venue = await this.targets.currentEvent(organizationId, fixture.schedulingEventId);
     if (!venue) return;
     await this.declare(trx, actor, {

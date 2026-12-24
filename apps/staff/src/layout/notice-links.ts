@@ -19,6 +19,14 @@ const LINKS: Readonly<Record<string, (subjectId: string) => readonly NoticeLink[
   assignment: (s) => [
     { to: `${WORKSPACE_PATH}/assignments/${id(s)}`, label: 'Open the assignment', read: null },
   ],
+  // Somebody declined an offer: the page offers the place to the next person.
+  declined_assignment: (s) => [
+    {
+      to: `/staff/assignments/${id(s)}`,
+      label: 'Open the place',
+      read: 'workforce.view_assignments',
+    },
+  ],
   publication: () => [
     { to: '/schedule/calendar', label: 'Open the schedule', read: 'scheduling.read_schedule' },
   ],

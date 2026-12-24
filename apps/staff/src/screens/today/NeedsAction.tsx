@@ -564,7 +564,12 @@ export function NeedsAction({
     );
     rows.splice(at === -1 ? rows.length : at, 0, { kind: 'waiver', issue });
   }
-  const limited = sources.filter((s) => s.status !== 'ok');
+  // Teams that applied are the work of those who decide on them: nobody else misses anything.
+  const limited = sources.filter(
+    (s) =>
+      s.status !== 'ok' &&
+      !(s.source === 'competition.team_applications' && s.status === 'not_permitted'),
+  );
 
   return (
     <section className="card card-flush needs-action" aria-labelledby="needs-action-title">
@@ -726,6 +731,7 @@ const SOURCE_NAME: Record<string, string> = {
   'workforce.coverage': 'shift coverage',
   'scheduling.events': 'the schedule',
   'competition.readiness': 'game readiness',
+  'competition.team_applications': 'teams that applied',
   'facilities.restrictions': 'field and equipment restrictions',
 };
 

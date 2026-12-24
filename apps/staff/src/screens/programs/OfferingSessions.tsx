@@ -45,6 +45,7 @@ import { orderedInventory } from '../../features/schedule-facilities/inventory';
 import { formatRange, weekdayOfLocalDate } from '../../features/schedule-facilities/time';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
+import { FamilyReasonField, type FamilyReason } from '../../ui/FamilyReasonField';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -141,6 +142,7 @@ function CancelSession({ session, onClose }: { session: OfferingSession; onClose
   const online = useOnline();
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
+  const [familyReason, setFamilyReason] = useState<FamilyReason | ''>('');
   const cancel = useApiCommand('post', '/sessions/{id}/cancel', { invalidate: SESSION_KEYS });
   const title = titleOf(session);
   return (
@@ -153,7 +155,11 @@ function CancelSession({ session, onClose }: { session: OfferingSession; onClose
         cancel
           .submit({
             path: { id: session.id },
-            body: { reason: reason.trim(), expectedRevision: session.revision },
+            body: {
+              reason: reason.trim(),
+              expectedRevision: session.revision,
+              ...(familyReason ? { familyReason } : {}),
+            },
           })
           .then(onClose)
           .catch(() => undefined);
@@ -161,6 +167,12 @@ function CancelSession({ session, onClose }: { session: OfferingSession; onClose
     >
       <SessionCancelNotice session={session} />
       {session.schedulingEventId ? <p className="caption">Its space becomes free.</p> : null}
+      <FamilyReasonField
+        label="What families read about why (optional)"
+        hint="Families read this choice, never the reason you write below."
+        value={familyReason}
+        onChange={setFamilyReason}
+      />
       <TextArea
         label={`Reason for canceling ${title}`}
         required

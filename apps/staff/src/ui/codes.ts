@@ -27,6 +27,7 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'competition.dispute_open': 'Dispute to decide',
   'competition.incident_family_contact': 'Injury: phone the family',
   'competition.replay_to_schedule': 'Replay to add',
+  'competition.team_application_waiting': 'Team application to decide',
   'enrollment.cancellation_consequence_pending': 'Cancellation money to settle',
   'enrollment.transfer_consequence_pending': 'Transfer money to settle',
   'entry.child_still_on_site': 'Child still here',
@@ -39,6 +40,7 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'finance.fulfillment_incomplete': 'Paid, not fulfilled',
   'identity.privacy_request': 'Privacy request to answer',
   'identity.privacy_erasure_due': 'Deletion to carry out',
+  'support.customer_request_waiting': 'Customer waiting for an answer',
   'workforce.uncovered_assignment': 'Shift not covered',
 };
 

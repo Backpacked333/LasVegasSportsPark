@@ -157,6 +157,14 @@ export interface EffectiveRosterMember {
   roles: TeamRoleValue[];
 }
 
+/** A player of a league game: the team, and whether they may play (never why, SPK-DISC-004). */
+export interface GamePlayer {
+  personId: string;
+  teamName: string;
+  jerseyNumber: number | null;
+  mayPlay: boolean;
+}
+
 /** SPK-COMP-005: the roster as it was at an instant (a player removed today is still on last week's roster). */
 export interface RosterPort {
   effectiveRoster(
@@ -165,6 +173,16 @@ export interface RosterPort {
     at: Date,
     trx?: Trx,
   ): Promise<EffectiveRosterMember[]>;
+  /**
+   * SPK-ENTRY-001: the players of both teams of a game at the instant (its kickoff), home side
+   * first, judged by the rule of the referee's match sheet. Empty for an unknown fixture.
+   */
+  playersOfGame(
+    organizationId: string,
+    fixtureId: string,
+    at: Date,
+    trx?: Trx,
+  ): Promise<GamePlayer[]>;
   /**
    * SPK-AT-002: places the player of a confirmed `join_team` registration on the roster inside the
    * caller's transaction, re-evaluating eligibility; throws a domain error when the rules refuse.
@@ -215,9 +233,10 @@ export interface FixturePort {
     trx?: Trx,
   ): Promise<FixtureSummary[]>;
   /**
-   * SPK-STAFF-002, SPK-FIX-001: how many officials the division's schedule plan asks for on this
-   * game (`officialsPerGame` of the specification whose committed run made it), or null when the
-   * game was added by hand or the plan states no number. Workforce declares the requirement.
+   * SPK-STAFF-002, SPK-FIX-001: how many officials the schedule plan asks for on this game
+   * (`officialsPerGame` of the specification whose committed run made it; 0 when it needs none), or
+   * null when the plan states no number. A game added by hand, or a replay, takes the number of the
+   * latest committed plan of its division, else of its season. Workforce declares the requirement.
    */
   officialsRequired(organizationId: string, fixtureId: string, trx?: Trx): Promise<number | null>;
   /**

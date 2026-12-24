@@ -3,7 +3,7 @@ import { seedOrganization } from '@sportspark/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OperationalExceptions, UnitOfWork } from '../../../kernel';
-import { createTestApp, staffPrincipal, type TestApp } from '../../../testing';
+import { createTestApp, drainOutboxChecked, staffPrincipal, type TestApp } from '../../../testing';
 import { CLOSURE_PORT, type ClosurePort } from '../ports';
 import { ClosureImpactContributors } from '../services/closure-impact-contributors';
 import { ClosuresService } from '../services/closures.service';
@@ -370,6 +370,72 @@ describe('closures: impact preview, apply, lift (SPK-SCHED-009, SPK-FAC-003/004,
     // the other closure is still active and its exception still asks for a resolution
     const otherClosure = await closures.getClosure(facilitiesOperator, staying.closureId);
     expect(otherClosure.status).toBe('active');
+  });
+
+  it('SPK-SCHED-009 / SPK-UX-006: the closure’s work on Today ends when its last affected event was moved or canceled', async () => {
+    const exceptions = t.app.get(OperationalExceptions);
+    const day = '2026-11-24';
+    const game = (from: string, to: string, title: string) =>
+      createScheduledEvent(events, {
+        organizationId: org,
+        facilityId: facility,
+        resourceIds: [pitch.southHalfId],
+        start: at(day, from),
+        end: at(day, to),
+        title,
+      });
+    const moved = await game('09:00', '10:00', 'C v D');
+    const canceled = await game('11:00', '12:00', 'E v F');
+    const other = await createScheduledEvent(events, {
+      organizationId: org,
+      facilityId: facility,
+      resourceIds: [pitch.northHalfId],
+      start: at(day, '09:00'),
+      end: at(day, '10:00'),
+      title: 'North clinic',
+    });
+    const closure = await closures.createClosure(facilitiesOperator, {
+      facilityId: facility,
+      resourceId: pitch.southHalfId,
+      interval: { start: at(day, '08:00'), end: at(day, '20:00') },
+      reason: 'Goal posts broken',
+      source: 'manual',
+    });
+    await closures.applyClosure(facilitiesOperator, closure.id, {
+      mode: 'leave_for_resolution',
+      expectedRevision: 1,
+    });
+    await drainOutboxChecked(t);
+    const item = async () => {
+      const { items } = await exceptions.list(org, {
+        category: 'scheduling.closure_resolution_required',
+        affectedType: 'closure',
+        affectedId: closure.id,
+      });
+      expect(items).toHaveLength(1);
+      return items[0]!;
+    };
+    expect(await item()).toMatchObject({ status: 'open' });
+
+    // an event the closure never named changes nothing, and neither does the first of the two
+    const scheduler = staffPrincipal(org, ['scheduler']);
+    await events.cancelEvent(scheduler, other.id, { reason: 'Coach ill' });
+    await events.moveEvent(scheduler, moved.id, {
+      scheduledStart: at('2026-11-25', '09:00'),
+      scheduledEnd: at('2026-11-25', '10:00'),
+      reason: 'Field closed',
+    });
+    await drainOutboxChecked(t);
+    expect(await item()).toMatchObject({ status: 'open' });
+
+    await events.cancelEvent(scheduler, canceled.id, { reason: 'Field closed' });
+    await drainOutboxChecked(t);
+    expect(await item()).toMatchObject({
+      status: 'resolved',
+      resolution: { outcome: 'events_settled', closureId: closure.id },
+    });
+    // the closure itself stays in force
+    expect((await closures.getClosure(facilitiesOperator, closure.id)).status).toBe('active');
   });
 
   it('SPK-AT-009: applying a facility closure with cancel_affected cancels every affected event with a notice naming the closure', async () => {

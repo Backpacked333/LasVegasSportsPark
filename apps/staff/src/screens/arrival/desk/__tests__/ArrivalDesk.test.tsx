@@ -289,7 +289,15 @@ describe('S 2a arrival desk', () => {
         'GET /resources': { status: 200, body: [{ id: FIELD, name: 'Field 2' }] },
         'GET /attendance': {
           status: 200,
-          body: { people: [{ personId: CHILD_1, effectiveState: 'present' }], notComing: [] },
+          body: {
+            // a coach who checked in is on neither roster: not one of the two players expected
+            people: [
+              { personId: CHILD_1, effectiveState: 'present' },
+              { personId: FIELD, effectiveState: 'present' },
+            ],
+            notComing: [],
+            expected: [{ personId: CHILD_1 }, { personId: ADULT }],
+          },
         },
         'POST /visits': { status: 201, body: { visits: [visit(VISIT_1, ADULT)] } },
         'POST /session-checkins': {
@@ -303,7 +311,10 @@ describe('S 2a arrival desk', () => {
     const games = await screen.findByRole('list', { name: 'Games now and in the next hour' });
     expect(within(games).getByText('Desert Foxes v Palo Verde')).toBeInTheDocument();
     expect(await within(games).findByText('9:00 AM · Field 2')).toBeInTheDocument();
-    expect(await within(games).findByText('1 here')).toBeInTheDocument();
+    expect(await within(games).findByText('1 of 2 here')).toBeInTheDocument();
+    expect(
+      within(games).getByRole('link', { name: 'Desert Foxes v Palo Verde' }).getAttribute('href'),
+    ).toBe(`/arrival/attendance?type=event&eventId=${GAME}`);
 
     await scan(user);
     const card = screen.getByRole('article', { name: 'Sam Rivera: Cleared' });
@@ -381,6 +392,51 @@ describe('S 2a arrival desk', () => {
     });
     // The search term goes to the API only, never into a route.
     expect(app.fake.requests.find((r) => r.route === '/people')?.query['query']).toBe('Rivera');
+  });
+
+  it('SPK-IAM-001: when nobody is found, the desk adds the person with the name that was typed', async () => {
+    const user = userEvent.setup();
+    const nobody = { 'GET /people': { status: 200, body: { items: [], nextCursor: null } } };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        ...nobody,
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: [...MENU_READS, 'identity.create_person'],
+        }),
+      }),
+    });
+    const { unmount } = render(app.at('/arrival'));
+    await user.type(
+      await screen.findByLabelText('Name, phone or pass reference'),
+      'Dana Whitfield',
+    );
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('link', { name: 'Add a new person' }));
+    expect(
+      await screen.findByRole('heading', { name: 'New person or family' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^First name/)).toHaveValue('Dana');
+    expect(screen.getByLabelText(/^Last name/)).toHaveValue('Whitfield');
+    unmount();
+
+    // SPK-UX-005: a role that may not add people is not offered the way.
+    const refused = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        ...nobody,
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: MENU_READS,
+        }),
+      }),
+    });
+    render(refused.at('/arrival'));
+    await user.type(await screen.findByLabelText('Name, phone or pass reference'), 'Dana');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(/Nobody found for “Dana”/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add a new person' })).toBeNull();
   });
 
   it('S 2a SPK-ENTRY-001 / SPK-AT-015: "Check in" records the arrival, the check-in and the attendance of the cleared only, then one big green answer', async () => {

@@ -40,7 +40,11 @@ export {
 export { CompetitionsService } from './services/competitions.service';
 export { SeasonsService } from './services/seasons.service';
 export { TeamsService } from './services/teams.service';
-export { TeamEntriesService, indicatorOf } from './services/team-entries.service';
+export {
+  TeamEntriesService,
+  indicatorOf,
+  type AwaitingEntry,
+} from './services/team-entries.service';
 export { RosterService } from './services/roster.service';
 export { EligibilityService, playerMayPlay } from './services/eligibility.service';
 export { FixturesService } from './services/fixtures.service';

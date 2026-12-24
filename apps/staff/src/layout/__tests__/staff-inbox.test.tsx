@@ -146,6 +146,7 @@ describe('where a notice leads (SPK-UX-005)', () => {
 
   it.each([
     ['assignment', `/workspace/assignments/${ID}`, `/workspace/assignments/${ID}`],
+    ['declined_assignment', `/staff/assignments/${ID}`, null],
     ['publication', '/schedule/calendar', null],
     ['event', '/schedule/calendar', '/workspace'],
     ['fixture', `/leagues/fixtures/${ID}`, '/workspace'],

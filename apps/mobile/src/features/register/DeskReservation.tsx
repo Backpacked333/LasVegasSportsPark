@@ -30,6 +30,7 @@ import {
   waitingReservation,
   type DeskReservation,
 } from '../registration/desk-words';
+import { PERSON_WAIVERS_KEY } from '../waivers/waivers';
 
 type Basket = Schema<'Basket'>;
 export type DeskReservationOption = Schema<'DeskReservationOption'>;
@@ -48,6 +49,7 @@ export function useDeskReservation(basket: Basket | null, asked: boolean) {
       ['api', '/baskets/{id}'],
       ['api', '/baskets/{id}/desk-reservation'],
       MY_BASKETS_KEY,
+      PERSON_WAIVERS_KEY,
     ],
   });
   return {

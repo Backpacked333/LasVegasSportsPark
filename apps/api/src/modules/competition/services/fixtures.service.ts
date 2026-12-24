@@ -4,6 +4,7 @@ import {
   decodeCursor,
   encodeCursor,
   errors,
+  familyReasonWords,
   newId,
   z,
   type AvailabilitySummary,
@@ -99,6 +100,9 @@ type ChangeKind = z.infer<typeof CompetitionEvents.fixtureChanged.payload>['chan
 
 const Cursor = z.object({ start: z.string().nullable(), id: z.string() });
 
+/** What teams read when staff chose to say nothing about why a game is off. */
+const GAME_CANNOT_GO_AHEAD = 'The game cannot go ahead.';
+
 interface Plan {
   fixture: FixtureRow;
   operationId: string;
@@ -107,6 +111,8 @@ interface Plan {
   change: ChangeKind;
   schedule?: FixtureSchedule;
   reason: string | null;
+  /** §4.14: what teams and families read instead of `reason`, when staff chose it. */
+  told?: string | null;
 }
 
 /**
@@ -399,6 +405,9 @@ export class FixturesService implements FixturePort {
         });
         assertExpectedRevision(input.expectedRevision, fixture.revision);
         const reason = input.reason ?? null;
+        const told = input.familyReason
+          ? (familyReasonWords(input.familyReason) ?? GAME_CANNOT_GO_AHEAD)
+          : null;
         const operationId = await this.operations.create(trx, {
           organizationId,
           kind: `competition.${input.action}_fixture`,
@@ -491,6 +500,7 @@ export class FixturesService implements FixturePort {
               nextStatus: next,
               change: 'postponed',
               reason,
+              told,
             };
           }
           case 'unschedule': {
@@ -513,6 +523,7 @@ export class FixturesService implements FixturePort {
               nextStatus: next,
               change: 'canceled',
               reason,
+              told,
             };
           }
         }
@@ -581,7 +592,7 @@ export class FixturesService implements FixturePort {
         canceledFacilityId = current.facilityId;
         if (current.status !== 'canceled') {
           await this.scheduling.cancelEvent(principal, fixture.scheduling_event_id, {
-            reason: plan.reason ?? `fixture ${plan.change}`,
+            reason: plan.told ?? plan.reason ?? `fixture ${plan.change}`,
             correlationId,
           });
         }
@@ -1244,7 +1255,8 @@ export class FixturesService implements FixturePort {
     fixtureId: string,
     trx?: Trx,
   ): Promise<number | null> {
-    const row = await (trx ?? executorFor(this.db))
+    const db = trx ?? executorFor(this.db);
+    const made = await db
       .selectFrom('solver_runs as r')
       .innerJoin('fixture_specifications as s', (j) =>
         j
@@ -1257,7 +1269,29 @@ export class FixturesService implements FixturePort {
       .where(sql<boolean>`${fixtureId}::uuid = any(r.fixture_ids)`)
       .orderBy('r.created_at', 'desc')
       .executeTakeFirst();
-    return row?.officials_per_game ?? null;
+    if (made) return made.officials_per_game;
+    const plan = await db
+      .selectFrom('fixtures as f')
+      .innerJoin('fixture_specifications as s', (j) =>
+        j
+          .onRef('s.organization_id', '=', 'f.organization_id')
+          .onRef('s.season_id', '=', 'f.season_id'),
+      )
+      .innerJoin('solver_runs as r', (j) =>
+        j
+          .onRef('r.organization_id', '=', 's.organization_id')
+          .onRef('r.specification_id', '=', 's.id'),
+      )
+      .select('s.officials_per_game')
+      .where('f.organization_id', '=', organizationId)
+      .where('f.id', '=', fixtureId)
+      .where('r.dry_run', '=', false)
+      .where(sql<boolean>`cardinality(r.fixture_ids) > 0`)
+      .orderBy(sql`(s.division_id is not distinct from f.division_id) desc`)
+      .orderBy('r.created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return plan?.officials_per_game ?? null;
   }
 
   async recordOutcome(

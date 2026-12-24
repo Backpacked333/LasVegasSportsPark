@@ -141,6 +141,7 @@
       "enrollment.booking_follow_event",
       "entry.follow_event_changed",
       "entry.withdraw_on_event_canceled",
+      "scheduling.settle_closure_work",
       "support.index_schedule_change",
       "workforce.follow_event"
     ],
@@ -149,6 +150,7 @@
     "support.helper_outcome_due": ["support.helper_outcome_overdue"],
     "workforce.assignment_changed": [
       "enrollment.booking_staffing",
+      "workforce.assignment_declined_notice",
       "workforce.assignment_offer_notice"
     ]
   },

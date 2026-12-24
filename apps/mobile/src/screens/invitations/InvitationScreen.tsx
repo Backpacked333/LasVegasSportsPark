@@ -42,6 +42,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { forgetLinkSecret } from '../../links/link-secrets';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { isUuid } from '../../links/link-targets';
@@ -900,6 +901,7 @@ function TeamInvitationBody({
     INVITATION_KEYS.teamList,
     INVITATION_KEYS.team,
     ['api', '/me/team-entries'],
+    PERSON_WAIVERS_KEY,
   ] as const;
   const accept = useApiCommand('post', '/team-invitations/{id}/accept', { invalidate: refresh });
   const decline = useApiCommand('post', '/team-invitations/{id}/decline', {

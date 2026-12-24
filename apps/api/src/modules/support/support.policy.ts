@@ -41,6 +41,11 @@ export interface SupportPolicy {
    * there, never shown as ready, SPK-READY-002). Proposed: 10; pending DEC-036.
    */
   todayReadinessLimit: number;
+  /**
+   * SPK-UX-006, SPK-COMP-004: the most team applications waiting for a decision that one Today
+   * read lists, oldest first; when there are more, one item leads to the rest. Proposed: 10.
+   */
+  todayTeamApplicationLimit: number;
   /** Priority given to a case opened by an escalated disputed-access review (SPK-IAM-005). */
   accessEscalationPriority: CasePriority;
   /**
@@ -59,6 +64,12 @@ export interface SupportPolicy {
   customerRequestQueues: Record<CaseCategory, string>;
   /** SUP-01: the priority (and so the service level) of a customer's request. Proposed: normal. */
   customerRequestPriority: CasePriority;
+  /**
+   * SPK-UX-006: the queue whose Today says that a customer's own request waits for an answer. The
+   * front desk reads its own queue and the oversight roles (support operator, general manager)
+   * read every queue, so everyone who may read cases sees the item. Proposed: `front_desk`.
+   */
+  customerRequestTodayQueue: string;
 }
 
 export const DEFAULT_SUPPORT_POLICY: SupportPolicy = {
@@ -69,6 +80,7 @@ export const DEFAULT_SUPPORT_POLICY: SupportPolicy = {
   todayEventLimit: 200,
   todayExceptionLimit: 50,
   todayReadinessLimit: 10,
+  todayTeamApplicationLimit: 10,
   accessEscalationPriority: 'high',
   helperOutcomeGraceMinutes: 15,
   customerRequestQueues: {
@@ -81,6 +93,7 @@ export const DEFAULT_SUPPORT_POLICY: SupportPolicy = {
     other: 'support_operator',
   },
   customerRequestPriority: 'normal',
+  customerRequestTodayQueue: 'front_desk',
 };
 
 export const SUPPORT_POLICY = Symbol('SUPPORT_POLICY');

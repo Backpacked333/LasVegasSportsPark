@@ -31,6 +31,7 @@
 import { ApiError } from '@sportspark/api-client';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../../api/permissions';
 import { useApiPages } from '../../../api/useApiPages';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { activityFromDetail } from '../../../features/operations/activity';
@@ -44,6 +45,7 @@ import { LoadingFacilities } from '../../../features/operations/LoadingFacilitie
 import { useQueuedCheckinCount } from '../../../features/operations/offline/deskCheckins';
 import { PERSON_SEARCH_MIN } from '../../../features/operations/PersonSearch';
 import { useTodaySessions } from '../../../features/operations/sessions';
+import { CREATE_PERSON_ACTION } from '../../../features/people/new-person';
 import { useSigners } from '../../../features/waivers/WaiverAcceptanceForm';
 import { useMayOpen } from '../../../navigation/screen-reads';
 import { useApi, useApp, useNow } from '../../../providers/AppProviders';
@@ -375,6 +377,7 @@ function DeskScanner({
   const [value, setValue] = useState('');
   const [term, setTerm] = useState('');
   const api = useApi();
+  const mayAddPerson = usePermissions().isPermitted(CREATE_PERSON_ACTION) === true;
   const [picking, setPicking] = useState<string | null>(null);
   const results = useApiPages({
     path: '/people',
@@ -473,7 +476,17 @@ function DeskScanner({
                 </p>
               )
             ) : results.data.length === 0 ? (
-              <p className="caption">Nobody found for “{term}”.</p>
+              <p className="caption">
+                Nobody found for “{term}”.
+                {mayAddPerson ? (
+                  <>
+                    {' '}
+                    <Link to="/people/new" state={{ search: term }}>
+                      Add a new person
+                    </Link>
+                  </>
+                ) : null}
+              </p>
             ) : (
               <ul>
                 {results.data.map((p) => (

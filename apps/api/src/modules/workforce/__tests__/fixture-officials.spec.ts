@@ -118,7 +118,7 @@ describe('the officials a schedule plan asks for on each game (SPK-STAFF-002, SP
         matchDurationMinutes: 60,
         requiredResourceIds: [pitch.pitchId],
         fairnessPreferences: [],
-        ...(officialsPerGame ? { officialsPerGame } : {}),
+        ...(officialsPerGame === undefined ? {} : { officialsPerGame }),
       },
     );
     expect(spec.status, JSON.stringify(spec.body)).toBe(201);
@@ -272,6 +272,104 @@ describe('the officials a schedule plan asks for on each game (SPK-STAFF-002, SP
       .executeTakeFirstOrThrow();
     expect(retired).toEqual({ retired_reason: 'The game was called off.', required_count: 2 });
     expect(await requirements(other!.fixtureId)).toHaveLength(1);
+  });
+
+  it('SPK-READY-001: a game that needs no referee reads ready: by the plan, or by staff for one game', async () => {
+    const [planned] = await publishedGames('Unrefereed', '2027-01-30', 0);
+    expect(await requirements(planned!.fixtureId)).toMatchObject([
+      { role: 'referee', requiredCount: 0 },
+    ]);
+    expect(await refereeCheck(planned!.fixtureId)).toBe('ready');
+    expect((await missing(planned!.start.slice(0, 10))).map((r) => r.targetId)).not.toContain(
+      planned!.fixtureId,
+    );
+
+    const [one] = await publishedGames('One friendly', '2027-02-13', 1);
+    const [declared] = await requirements(one!.fixtureId);
+    expect(await refereeCheck(one!.fixtureId)).toBe('blocked');
+    const none = await patch(`/assignment-requirements/${declared!.id}`, {
+      requiredCount: 0,
+      expectedRevision: declared!.revision,
+      reason: 'A friendly without a referee',
+    });
+    expect(none.status, JSON.stringify(none.body)).toBe(200);
+    expect(await refereeCheck(one!.fixtureId)).toBe('ready');
+    const negative = await patch(`/assignment-requirements/${declared!.id}`, {
+      requiredCount: -1,
+      expectedRevision: none.body.revision,
+    });
+    expect(negative.status).toBe(400);
+  });
+
+  it('SPK-STAFF-002: a game added by hand, or added as a replay, asks for as many referees as the plan of its division', async () => {
+    await publishedGames('Other division', '2027-03-13', 3);
+    const [game] = await publishedGames('By hand', '2027-02-27', 2);
+    // a division without a plan of its own takes the season's latest
+    const unplanned = await createDivisionFixture(t, { seasonId, name: 'No plan' });
+    const teams: string[] = [];
+    for (const team of ['X', 'Y']) {
+      const { teamEntryId } = await createTeamEntryFixture(t, {
+        seasonId,
+        captainPersonId: (await adultCustomer(t)).personId,
+        teamName: `No plan ${team}`,
+        divisionId: unplanned,
+      });
+      teams.push(teamEntryId);
+    }
+    const first = await t.db
+      .selectFrom('fixtures')
+      .select(['division_id', 'home_entry_id', 'away_entry_id'])
+      .where('id', '=', game!.fixtureId)
+      .executeTakeFirstOrThrow();
+    const add = async (
+      divisionId: string,
+      home: string,
+      away: string,
+      start: string,
+      replayOfFixtureId?: string,
+    ) => {
+      const res = await post(t, '/v1/fixtures', leagueManager, {
+        seasonId,
+        divisionId,
+        homeEntryId: home,
+        awayEntryId: away,
+        ...(replayOfFixtureId ? { replayOfFixtureId } : {}),
+        schedule: {
+          facilityId: t.facilityId,
+          resourceIds: [pitch.pitchId],
+          scheduledStart: start,
+          scheduledEnd: new Date(Date.parse(start) + 3_600_000).toISOString(),
+        },
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      await drainOutbox(t);
+      return requirements(res.body.fixture.id as string);
+    };
+    expect(
+      await add(
+        first.division_id!,
+        first.home_entry_id,
+        first.away_entry_id!,
+        '2027-04-07T02:00:00.000Z',
+      ),
+    ).toMatchObject([{ role: 'referee', requiredCount: 2, mustBeAccepted: true }]);
+    await t.db
+      .updateTable('fixtures')
+      .set({ status: 'played' })
+      .where('id', '=', game!.fixtureId)
+      .execute();
+    expect(
+      await add(
+        first.division_id!,
+        first.away_entry_id!,
+        first.home_entry_id,
+        '2027-04-09T02:00:00.000Z',
+        game!.fixtureId,
+      ),
+    ).toMatchObject([{ role: 'referee', requiredCount: 2 }]);
+    expect(await add(unplanned, teams[0]!, teams[1]!, '2027-04-08T02:00:00.000Z')).toMatchObject([
+      { requiredCount: 2 },
+    ]);
   });
 
   it('SPK-STAFF-002: a plan without a number asks for nobody', async () => {

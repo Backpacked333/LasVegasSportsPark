@@ -62,8 +62,8 @@ function RefereesNeeded({
   const submit = () => {
     const requiredCount = parseWholeNumber(count);
     onSaved(false);
-    if (requiredCount === null || requiredCount < 1 || requiredCount > 10) {
-      setProblem('Enter 1 to 10 referees.');
+    if (requiredCount === null || requiredCount < 0 || requiredCount > 10) {
+      setProblem('Enter 0 to 10 referees.');
       return;
     }
     setProblem(null);
@@ -104,8 +104,8 @@ function RefereesNeeded({
         error={problem ?? undefined}
         hint={
           requirement
-            ? undefined
-            : 'Nobody has said how many this game needs, so a missing referee is not flagged.'
+            ? 'Enter 0 if this game needs none.'
+            : 'Nobody has said how many this game needs, so a missing referee is not flagged. Enter 0 if it needs none.'
         }
       />
       <div className="actions">
@@ -147,13 +147,17 @@ function Role({
       <span className="row-title">{role}</span>{' '}
       <StatusBadge
         tone={open === 0 ? 'success' : 'warning'}
-        label={open === 0 ? 'Covered' : `${open} still needed`}
+        label={
+          r.requiredCount === 0 ? 'None needed' : open === 0 ? 'Covered' : `${open} still needed`
+        }
       />{' '}
-      <span className="caption">
-        {accepted} of {r.requiredCount} accepted
-        {offered > 0 ? `, ${offered} asked and not answered` : ''}
-        {proposed > 0 ? `, ${proposed} proposed and not asked` : ''}
-      </span>
+      {r.requiredCount === 0 ? null : (
+        <span className="caption">
+          {accepted} of {r.requiredCount} accepted
+          {offered > 0 ? `, ${offered} asked and not answered` : ''}
+          {proposed > 0 ? `, ${proposed} proposed and not asked` : ''}
+        </span>
+      )}
       {open > 0 && canOffer && !finding ? (
         <div className="actions">
           <Button variant="secondary" onClick={() => setFinding(true)}>

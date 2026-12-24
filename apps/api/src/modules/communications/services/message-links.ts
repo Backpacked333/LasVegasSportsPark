@@ -49,10 +49,18 @@ export class MessageLinks {
 
   /**
    * SPK-STAFF-002: where somebody answers an offer of work and reads what changed about it, on the
-   * staff site; null for every other notice and when the deployment does not name that site.
+   * staff site, or where staff offer a declined place to the next person; null for every other
+   * notice and when the deployment does not name that site.
    */
-  staff(notification: Pick<NotificationRow, 'subject_type'>): string | null {
-    return notification.subject_type === 'assignment' ? this.staffSite.page('/workspace') : null;
+  staff(notification: Pick<NotificationRow, 'subject_type' | 'subject_id'>): string | null {
+    switch (notification.subject_type) {
+      case 'assignment':
+        return this.staffSite.page('/workspace');
+      case 'declined_assignment':
+        return this.staffSite.page(`/staff/assignments/${notification.subject_id}`);
+      default:
+        return null;
+    }
   }
 
   /** The same target as an address of the app itself (push notices, and the page's own button). */

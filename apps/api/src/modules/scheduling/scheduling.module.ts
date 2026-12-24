@@ -1,6 +1,7 @@
-import { Logger, Module, type Provider } from '@nestjs/common';
+import { Logger, Module, type OnModuleInit, type Provider } from '@nestjs/common';
+import type { EventPayload } from '@sportspark/contracts';
 import { ModuleRef } from '@nestjs/core';
-import { moduleSettings, personalData } from '../../kernel';
+import { EventHandlerRegistry, moduleSettings, personalData } from '../../kernel';
 import { ConflictDetector } from './conflicts/conflict-detector';
 import { PartyCommitmentSources } from './conflicts/party-commitment-sources';
 import { ClosureImpactController, ClosuresController } from './controllers/closures.controller';
@@ -16,6 +17,7 @@ import {
   PublicScheduleController,
 } from './public/public-schedule.controller';
 import { PublicScheduleService } from './public/public-schedule.service';
+import { EventChanged } from './scheduling.events';
 import { SchedulingSettings } from './scheduling.settings';
 import {
   AVAILABILITY_PORT,
@@ -111,7 +113,8 @@ const providers: Provider[] = [
  * SchedulingModule (specification §3.7, §3.8 SPK-FIX-005, §4.4 Scheduling, §4.7 invariant 4).
  * Owns resources, configurations, conflict units, operating hours, closures, series, events,
  * reservations, commitments, schedule drafts and publications. Other modules use the exported
- * services and ports; they never write these tables (§4.2). The module consumes no domain events.
+ * services and ports; they never write these tables (§4.2). The module consumes one domain event,
+ * its own: `scheduling.event_changed` settles the closure work on Today that the change finished.
  */
 @Module({
   providers,
@@ -154,4 +157,26 @@ const providers: Provider[] = [
     PartyCommitmentSources,
   ],
 })
-export class SchedulingModule {}
+export class SchedulingModule implements OnModuleInit {
+  constructor(
+    private readonly registry: EventHandlerRegistry,
+    private readonly closures: ClosuresService,
+  ) {}
+
+  onModuleInit(): void {
+    // SPK-SCHED-009, SPK-UX-006: a closure's work on Today ends with its last affected event.
+    this.registry.on<EventPayload<typeof EventChanged>>(
+      EventChanged.type,
+      'scheduling.settle_closure_work',
+      async (event, ctx) => {
+        await this.closures.settleAfterEventChange(
+          ctx.trx,
+          event.organizationId,
+          event.payload.eventId,
+          event.correlationId ?? undefined,
+        );
+      },
+      { failureOwner: 'scheduler' },
+    );
+  }
+}

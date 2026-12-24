@@ -69,7 +69,9 @@ PostgreSQL (`TEST_DATABASE_URL`). Statements below are verified unless marked pr
   `SUSPENSION_CHECK_IMPL` elsewhere takes precedence.
 - Outbox handler `competition.sync_fixture_schedule` on `scheduling.event_changed`: keeps a
   fixture's copied instants in step when scheduling moves the event, and marks it `postponed` when
-  scheduling cancels the event directly. A postponement by a cancellation outside a draft (a
+  scheduling cancels the event directly. `postpone` and `cancel` take an optional `familyReason`:
+  teams and families then read its short sentence, and `reason` stays in the audit record (§4.14);
+  without it they read `reason`. A postponement by a cancellation outside a draft (a
   closure, a direct cancel) opens (or keeps) the season's `competition.incomplete_season`
   exception with owner and deadline; a draft's cancellation was already counted by its
   publication and is only reconciled. A sync that places an unplaced fixture's game and leaves the
@@ -204,14 +206,17 @@ state and never relink a canceled event (§4.12, §4.6; **Verified**,
   (R2-JOURNEYS-05, **Verified** in `__tests__/team-entry-finance.spec.ts`; finance does not call
   it yet).
 - `ROSTER_PORT` → `effectiveRoster(organizationId, teamEntryId, at)` (SPK-COMP-005: the roster as
-  it was at an instant) and `addRegisteredMember(trx, …)` (SPK-AT-002: enrollment's confirmation of
+  it was at an instant), `playersOfGame(organizationId, fixtureId, at)` (SPK-ENTRY-001: both teams'
+  players and whether each may play, never why, for the desk's lists; **Verified**
+  `../entry/__tests__/game-arrivals.spec.ts`) and `addRegisteredMember(trx, …)` (SPK-AT-002: enrollment's confirmation of
   a paid `join_team` registration adds the active membership, source `registration` from migration
   `0453`, in the caller's transaction after re-evaluating eligibility; idempotent; **Verified**
   `apps/api/src/__tests__/journeys/spk-at-002.spec.ts`).
 - Closure impact contributor `competition.rostered_players` (SPK-SCHED-009, SPK-AT-009): rostered
   players of committed teams, effective at the event start, are the preview's customers.
 - `FIXTURE_PORT` → `findFixture`, `listSeasonFixtures`, `fixturesOfEntry`, `officialsRequired`
-  (the schedule plan's officials per game; workforce declares the requirement), `recordOutcome`
+  (the schedule plan's officials per game, also for a game added by hand or a replay; workforce
+  declares the requirement), `recordOutcome`
   (results in part 2 move a fixture to played/forfeit/abandoned inside the caller's transaction).
 - `ELIGIBILITY_PORT` → `evaluatePlayer(organizationId, teamEntryId, personId, at, options)`
   (within the module, `EligibilityService.evaluateRoster` answers the same for a whole roster,

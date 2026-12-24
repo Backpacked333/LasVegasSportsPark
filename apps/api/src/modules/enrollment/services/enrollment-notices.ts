@@ -10,6 +10,7 @@ import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel'
 import {
   OFFERING_LOOKUP_PORT,
   SESSION_CANCELED_EVENT_REASON,
+  sessionCanceledWords,
   SessionsService,
   type CatalogEvents,
   type OfferingLookupPort,
@@ -272,6 +273,7 @@ export class EnrollmentNotices {
         'participant_person_id',
         'status',
         'cancel_cause',
+        'cancel_reason',
         'scheduled_start',
         'entitlement_basis',
         'credit_disposition',
@@ -302,6 +304,11 @@ export class EnrollmentNotices {
       booking.credit_disposition,
       makeupReturned,
     );
+    // The booking keeps what families may read about why (§4.14); the plain sentence adds nothing.
+    const why =
+      booking.cancel_reason && booking.cancel_reason !== SESSION_CANCELED_EVENT_REASON
+        ? ` Reason: ${booking.cancel_reason}`
+        : '';
     await this.compose(
       trx,
       enrollmentSystem(organizationId, 'enrollment.notify_session_booking_canceled'),
@@ -313,7 +320,7 @@ export class EnrollmentNotices {
         audience: { subjectPersonIds: [booking.participant_person_id] },
         protected: true,
         title: 'Session canceled',
-        body: `The ${offering?.name ?? 'booked'} session on ${when} was canceled by the facility, so the booking is canceled.${outcome ? ` ${outcome}` : ''}`,
+        body: `The ${offering?.name ?? 'booked'} session on ${when} was canceled by the facility, so the booking is canceled.${why}${outcome ? ` ${outcome}` : ''}`,
       },
       event.payload.endedEventId ?? null,
     );
@@ -354,7 +361,7 @@ export class EnrollmentNotices {
           audience: { subjectPersonIds: participants.slice(from, from + MAX_SUBJECTS) },
           protected: true,
           title: noticeTitle('Canceled: ', name),
-          body: `${name} on ${when} is canceled. ${SESSION_CANCELED_EVENT_REASON}`,
+          body: `${name} on ${when} is canceled. ${sessionCanceledWords(event.payload.familyReason)}`,
           sourceEventId: from === 0 ? event.id : stableId(`${event.id}:${from}`),
           correlationId: event.correlationId,
         },

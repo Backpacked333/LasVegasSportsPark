@@ -224,11 +224,18 @@ describe('SCR-S-14 OfferingSessions', () => {
         /12 people will be told in the app that it is canceled\. 2 of them have no account yet, so call them as well/,
       ),
     ).toHaveTextContent('Your reason stays with staff.');
+    // §4.14: what families read is a choice of its own.
+    const choice = form.getByLabelText(/^What families read about why/);
+    expect(choice).toHaveValue('');
+    expect(choice).toHaveAccessibleDescription(
+      'Families read this choice, never the reason you write below.',
+    );
+    await user.selectOptions(choice, 'Too few players');
     await user.type(form.getByLabelText(/^Reason for canceling Week 1/), 'Field closed');
     await user.click(form.getByRole('button', { name: 'Cancel the session' }));
     await waitFor(() =>
       expect(sent('POST', '/sessions/{id}/cancel').map((r) => r.body)).toEqual([
-        { reason: 'Field closed', expectedRevision: 2 },
+        { reason: 'Field closed', expectedRevision: 2, familyReason: 'too_few_players' },
       ]),
     );
   });

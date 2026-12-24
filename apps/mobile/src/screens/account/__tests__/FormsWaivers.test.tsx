@@ -240,6 +240,21 @@ describe('SCR-C-30 FormsScreen: liability waivers', () => {
     expect(screen.queryByText(/Accepted on/)).toBeNull();
   });
 
+  it('SPK-REG-011: a child who is registered for nothing has nothing to sign, as on Home', async () => {
+    const app = waiversApp({
+      [SELF]: [waiver({ needed: true })],
+      [CHILD]: [waiver({ needed: false })],
+    });
+    render(<FormsScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByLabelText('To sign for You, Alex Morgan')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(
+        app.fake.requests.some((r) => r.route === '/people/{id}/waivers' && r.params.id === CHILD),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(screen.queryByLabelText('To sign for Sam Morgan')).toBeNull());
+  });
+
   it('a lapsed waiver says why and is accepted again; a child cannot be accepted for without complete_forms', async () => {
     const app = waiversApp({
       [SELF]: [

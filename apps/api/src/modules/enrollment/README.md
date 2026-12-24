@@ -232,7 +232,8 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   in depth for that read-then-commit window; it applies once the session has pools, which every
   booked session has). **Verified**, `__tests__/session-canceled.spec.ts` (PGlite and
   `TEST_DATABASE_URL`).
-  The canceled bookings carry the catalog's customer-safe reason (`SESSION_CANCELED_EVENT_REASON`),
+  The canceled bookings carry the catalog's customer-safe reason (`sessionCanceledWords`: the words
+  of the `familyReason` staff chose, or `SESSION_CANCELED_EVENT_REASON`),
   never the staff-only reason of the catalog cancel, because a booking's `cancelReason` is shown to
   the family (§4.14; `__tests__/session-canceled.spec.ts`, first test).
 - `enrollment.follow_session_retimed` on `catalog.session_retimed` (R2-JOURNEYS-03, SPK-AT-009,
@@ -1078,6 +1079,14 @@ no waiver data: it asks the catalog policy port (`PolicyPort.waiverFindings`) an
   call; findings carry the count only and the severity of the rule (`warning` or `blocking`).
   **Verified** `__tests__/registration-waivers.spec.ts`,
   `services/competition-forms-check.spec.ts`.
+- **Who needs a waiver now** (`services/current-participation.ts`, catalog's
+  CURRENT_PARTICIPATION_IMPL): the offerings of a person's pending and confirmed registrations,
+  open applications and trials without a date; and of their booked sessions and rentals that are
+  not over, their places reserved to be paid at the desk, and each team they play for (the season's
+  registration offering, until the season ends). Records merged into one person count together
+  (SPK-IAM-007). Catalog answers `needed` from them, and the app asks a family only for what is
+  needed. **Verified**
+  `__tests__/registration-waivers.spec.ts`, `__tests__/booking-rosters.spec.ts`.
 - With the capability off the port returns nothing, so neither caller evaluates or shows anything
   and the form behaviour is unchanged (**Verified**, same files).
 

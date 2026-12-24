@@ -10,6 +10,19 @@ export type PersonWaiver = Schema<'PersonWaiver'>;
 export type WaiverAcceptance = Schema<'WaiverAcceptance'>;
 export type RosterWaiverStatus = PersonWaiver['status'] | 'not_evaluated';
 
+/**
+ * Whether the app asks for this waiver now: it is not accepted, or not any more, and a current
+ * registration, reservation or team place needs it (`needed`; SPK-REG-011). A child who is
+ * registered for nothing is asked for nothing; one the API cannot tell about is still asked for.
+ */
+export function waiverIsDue(waiver: Pick<PersonWaiver, 'status' | 'needed'>): boolean {
+  return waiver.status !== 'current' && waiver.needed !== false;
+}
+
+/**
+ * Read again after a waiver is accepted, and after any command that puts a person into an activity,
+ * a rental or a team or takes them out: `needed` follows what they are in (SPK-REG-011).
+ */
 export const PERSON_WAIVERS_KEY = ['api', '/people/{id}/waivers'] as const;
 
 export const WAIVER_STATUS: Record<RosterWaiverStatus, { tone: StatusTone; label: string }> = {

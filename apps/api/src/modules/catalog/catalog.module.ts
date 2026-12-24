@@ -1,11 +1,20 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry, personalData } from '../../kernel';
+import { EventHandlerRegistry, lazyPort, personalData } from '../../kernel';
 import { FacilitiesModule } from '../facilities';
 import { IdentityModule } from '../identity';
 import { EventChanged, PublicScheduleTitles, SchedulingModule } from '../scheduling';
 import { publicSessionTitles } from './public/public-session-titles';
-import { OFFERING_LOOKUP_PORT, POLICY_PORT, PRICING_PORT } from './catalog.ports';
+import {
+  CURRENT_PARTICIPATION_IMPL,
+  CURRENT_PARTICIPATION_PORT,
+  OFFERING_LOOKUP_PORT,
+  participationUnknown,
+  POLICY_PORT,
+  PRICING_PORT,
+  type CurrentParticipationPort,
+} from './catalog.ports';
 import { DiscountsController } from './controllers/discounts.controller';
 import { EntitlementDefinitionsController } from './controllers/entitlement-definitions.controller';
 import { OfferingExtrasController } from './controllers/offering-extras.controller';
@@ -69,6 +78,18 @@ import { catalogPersonalData } from './personal-data';
     { provide: OFFERING_LOOKUP_PORT, useExisting: OfferingsService },
     { provide: POLICY_PORT, useExisting: PoliciesService },
     { provide: PRICING_PORT, useExisting: PricingService },
+    // SPK-REG-011: which waivers a person needs now; enrollment knows what they take part in.
+    {
+      provide: CURRENT_PARTICIPATION_PORT,
+      useFactory: (moduleRef: ModuleRef) =>
+        lazyPort<CurrentParticipationPort>(
+          moduleRef,
+          CURRENT_PARTICIPATION_IMPL,
+          participationUnknown,
+          'no CURRENT_PARTICIPATION_IMPL registered: which waivers a person needs now is not known',
+        ),
+      inject: [ModuleRef],
+    },
   ],
   exports: [
     ProgramsService,

@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Outbox, OutboxDispatcher, type Trx } from '../../../kernel';
 import type { TestApp } from '../../../testing';
+import { createOfferingFixture, createProgramFixture } from '../../catalog';
 import { at } from '../../scheduling';
 import { WorkforceEvents } from '../workforce.events';
 import {
@@ -652,6 +653,134 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(withdrawal).toMatchObject({
       details_before: { scheduledStart: at('2027-03-13', '18:00') },
       details_after: { scheduledStart: at('2027-03-06', '18:30') },
+    });
+  });
+
+  describe('SPK-STAFF-002, SPK-COMMS-002: who made an offer hears that it was declined', () => {
+    const declineNotices = async (assignmentId: string) => {
+      const rows = await t.db
+        .selectFrom('notifications')
+        .selectAll()
+        .where('subject_type', '=', 'declined_assignment')
+        .where('subject_id', '=', assignmentId)
+        .execute();
+      return Promise.all(
+        rows.map(async (n) => ({
+          ...n,
+          told: (
+            await t.db
+              .selectFrom('notification_recipients')
+              .select('person_id')
+              .where('notification_id', '=', n.id)
+              .execute()
+          ).map((r) => r.person_id),
+        })),
+      );
+    };
+    /** A referee's offer made by `by`, declined with a reason that stays on the staff page. */
+    async function declinedOffer(date: string, by: Actor, before?: () => Promise<unknown>) {
+      const id = await proposal(date);
+      const offered = await post(t, `/v1/assignments/${id}/offer`, by, {});
+      expect(offered.status, JSON.stringify(offered.body)).toBe(200);
+      await drainOutbox(t);
+      await before?.();
+      const declined = await post(t, `/v1/assignments/${id}/decline`, referee, {
+        reason: 'A family matter',
+      });
+      expect(declined.status, JSON.stringify(declined.body)).toBe(200);
+      await drainOutbox(t);
+      return id;
+    }
+
+    it('the person who made the offer, not the one who proposed it: the game, its time, never the reason, once', async () => {
+      const scheduler = await staffMember(t, ['scheduler']);
+      const id = await declinedOffer('2027-07-03', scheduler);
+      const [notice, ...more] = await declineNotices(id);
+      expect(more).toEqual([]);
+      expect(notice).toMatchObject({
+        kind: 'assignment_offer',
+        category: 'operational',
+        facility_id: t.facilityId,
+        title: 'Offer declined: referee',
+        told: [scheduler.personId],
+      });
+      expect(notice?.body).toContain(
+        `declined to be referee for ${await titleOf(id)} at Main complex, Sat, Jul 3, 2027, 6:00 PM to 7:00 PM PDT. The place is open: offer it to somebody else.`,
+      );
+      expect(notice?.body).not.toContain('family matter');
+      // a replayed event tells nobody twice
+      await t.db
+        .updateTable('outbox_events')
+        .set({ status: 'pending', locked_until: null, dispatched_at: null })
+        .where('event_type', '=', 'workforce.assignment_changed')
+        .where('aggregate_id', '=', id)
+        .execute();
+      await drainOutbox(t);
+      expect(await declineNotices(id)).toHaveLength(1);
+    });
+
+    it('without a login any more, or without the work at the facility: the league managers', async () => {
+      const left = await staffMember(t, ['scheduler']);
+      const lockedOut = await declinedOffer('2027-07-04', left, () =>
+        t.db
+          .updateTable('accounts')
+          .set({ status: 'disabled', disabled_at: t.clock.now() })
+          .where('id', '=', left.accountId)
+          .execute(),
+      );
+      expect((await declineNotices(lockedOut)).map((n) => n.told)).toEqual([
+        [leagueManager.personId],
+      ]);
+
+      const moved = await staffMember(t, ['scheduler']);
+      const elsewhere = await declinedOffer('2027-07-05', moved, () =>
+        t.db
+          .updateTable('staff_memberships')
+          .set({ status: 'ended', ended_at: t.clock.now() })
+          .where('person_id', '=', moved.personId)
+          .execute(),
+      );
+      expect((await declineNotices(elsewhere)).map((n) => n.told)).toEqual([
+        [leagueManager.personId],
+      ]);
+    });
+
+    it('a coach who declines a session: whoever offered it hears it', async () => {
+      const programManager = await staffMember(t, ['program_manager']);
+      const coach = await staffMember(t, ['coach']);
+      const offering = await createOfferingFixture(t, {
+        programId: await createProgramFixture(t),
+        responsibleManagerPersonId: programManager.personId,
+      });
+      const session = await post(
+        t,
+        `/v1/offerings/${offering.offeringId}/sessions`,
+        programManager,
+        {
+          scheduledStart: at('2027-07-06', '16:00'),
+          scheduledEnd: at('2027-07-06', '17:00'),
+        },
+      );
+      expect(session.status, JSON.stringify(session.body)).toBe(201);
+      const offered = await post(t, '/v1/assignments', programManager, {
+        personId: coach.personId,
+        kind: 'coach',
+        targetType: 'session',
+        targetId: session.body.id,
+        offeringId: offering.offeringId,
+        role: 'head_coach',
+        offer: true,
+      });
+      expect(offered.status, JSON.stringify(offered.body)).toBe(201);
+      await drainOutbox(t);
+      const id = offered.body.assignment.id as string;
+      expect((await post(t, `/v1/assignments/${id}/decline`, coach, {})).status).toBe(200);
+      await drainOutbox(t);
+      const notices = await declineNotices(id);
+      expect(notices.map((n) => [n.title, n.told])).toEqual([
+        ['Offer declined: head coach', [programManager.personId]],
+      ]);
+      expect(notices[0]?.body).toContain('Tue, Jul 6, 2027, 4:00 PM to 5:00 PM PDT');
     });
   });
 

@@ -454,6 +454,8 @@ describe('competition stage-3 schema invariants (migrations 0454-0459)', () => {
     await expect(specification({ max_games_per_team_per_day: 0 })).rejects.toSatisfy(
       isCheckViolation,
     );
-    await expect(specification({ officials_per_game: 0 })).rejects.toSatisfy(isCheckViolation);
+    // 0 says that the games need no official; the plan that does not say holds null.
+    await specification({ officials_per_game: 0 });
+    await expect(specification({ officials_per_game: -1 })).rejects.toSatisfy(isCheckViolation);
   });
 });

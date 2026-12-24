@@ -127,6 +127,17 @@ const CAPACITY_CONSTRAINT = 'team_entries_division_capacity';
  */
 export const READ_TEAM_OBLIGATION_ACTION: ActionId = 'finance.read_obligation';
 
+/** SPK-COMP-004: a team that applied to a season and waits for a decision. */
+export interface AwaitingEntry {
+  id: string;
+  seasonId: string;
+  teamName: string;
+  seasonName: string;
+  /** The facility of the division it is placed in; null when it has none. */
+  facilityId: string | null;
+  appliedAt: string;
+}
+
 export interface EntryViewer {
   /** Staff in scope, or a captain/co-captain: may see pending invitations and requests. */
   canManage: boolean;
@@ -1120,12 +1131,13 @@ export class TeamEntriesService implements TeamEntryQueryPort {
    * SPK-COMP-004, SPK-UX-006: the applied entries waiting for a decision in seasons that are not
    * over, oldest application first, for the staff who decide them. Someone who decides in some
    * facilities only is not counted a team placed in a division of another one; an entry without a
-   * division, or in a division without a facility, waits for every league manager.
+   * division, or in a division without a facility, waits for every league manager. `facilityIds`
+   * narrows the list the same way to some facilities.
    */
   async listAwaitingDecision(
     principal: Principal,
-    query: { limit: number },
-  ): Promise<Page<{ id: string; seasonId: string }>> {
+    query: { limit: number; facilityIds?: readonly string[] },
+  ): Promise<Page<AwaitingEntry>> {
     const organizationId = organizationOf(principal);
     await this.authorization.require(principal, CompetitionActions.approveTeamEntry, {
       type: 'team_entry',
@@ -1137,26 +1149,47 @@ export class TeamEntriesService implements TeamEntryQueryPort {
       .innerJoin('seasons as s', (j) =>
         j.onRef('s.organization_id', '=', 'e.organization_id').onRef('s.id', '=', 'e.season_id'),
       )
+      .innerJoin('teams as t', (j) =>
+        j.onRef('t.organization_id', '=', 'e.organization_id').onRef('t.id', '=', 'e.team_id'),
+      )
       .leftJoin('divisions as d', (j) =>
         j.onRef('d.organization_id', '=', 'e.organization_id').onRef('d.id', '=', 'e.division_id'),
       )
-      .select(['e.id', 'e.season_id'])
+      .select([
+        'e.id',
+        'e.season_id',
+        'e.applied_at',
+        't.name as team_name',
+        's.name as season_name',
+        'd.facility_id',
+      ])
       .where('e.organization_id', '=', organizationId)
       .where('e.status', '=', 'applied')
       .where('s.status', 'in', ['draft', 'open', 'active'])
       .orderBy('e.applied_at')
       .orderBy('e.id')
       .limit(query.limit);
-    if (scope !== null) {
+    for (const facilities of [scope, query.facilityIds ?? null]) {
+      if (facilities === null) continue;
       q = q.where((eb) =>
         eb.or([
           eb('d.facility_id', 'is', null),
-          ...(scope.length > 0 ? [eb('d.facility_id', 'in', [...scope])] : []),
+          ...(facilities.length > 0 ? [eb('d.facility_id', 'in', [...facilities])] : []),
         ]),
       );
     }
     const rows = await q.execute();
-    return { items: rows.map((r) => ({ id: r.id, seasonId: r.season_id })), nextCursor: null };
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        seasonId: r.season_id,
+        teamName: r.team_name,
+        seasonName: r.season_name,
+        facilityId: r.facility_id,
+        appliedAt: r.applied_at.toISOString(),
+      })),
+      nextCursor: null,
+    };
   }
 
   async list(principal: Principal, query: ListTeamEntriesQuery): Promise<TeamEntry[]> {

@@ -370,7 +370,9 @@ Tests: `__tests__/session-scheduling-follow.spec.ts` (assembled application, PGl
   principal. The event's cancel reason is the fixed text `SESSION_CANCELED_EVENT_REASON` ("The
   program canceled this session."), because scheduling shows an event's cancel reason to its
   participants and communications appends it to the families' notice, while the catalog reason is
-  staff-only (§4.14); the staff reason stays on the session and in its audit record. Scheduling's
+  staff-only (§4.14). With an optional `familyReason` (`weather`, `field_closed`, `no_coach`,
+  `too_few_players`, `other`) the event, the families' notices and the canceled bookings carry its
+  short sentence instead (`other` says nothing about why). The staff reason stays on the session and in its audit record. Scheduling's
   `event_changed` 'canceled' then releases the reservation, updates the calendar projection and ICS
   feeds, sends the families one "Canceled" notice and leaves no activity reminder;
   `catalog.follow_scheduling_event` finds nothing left to cancel. A refusal from scheduling (no
@@ -607,6 +609,11 @@ Routes (contracts in `packages/contracts/src/api/catalog-waivers.ts`):
 | `POST /v1/waiver-overrides`                | staff whose role the approved waiver names                                    |
 | `GET /v1/offerings/{id}/required-waivers`  | any signed-in person once the offering is published; staff before; else 404   |
 | `POST /v1/offerings/{id}/required-waivers` | `catalog.manage_required_waivers`                                             |
+
+`GET /v1/people/{id}/waivers` lists every waiver in force and says with `needed` whether a current
+registration, reservation or team place of the person asks for it (`false`: only once they
+register; `null`: not known). Enrollment answers what the person takes part in, through
+`CURRENT_PARTICIPATION_PORT`; a registration counts until its offering's last day.
 
 `POST /v1/acknowledgments` refuses a waiver version (`USE_WAIVER_ACCEPTANCE`), so a waiver
 acceptance always carries its method and always checks the capability.

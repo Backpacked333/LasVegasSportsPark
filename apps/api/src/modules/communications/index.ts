@@ -51,6 +51,7 @@ export {
 } from './services/delivery-worker';
 export { AudienceResolver, type ResolvedRecipient } from './services/audience-resolver';
 export { ScheduleNotices } from './services/schedule-notices';
+export { digestKey } from './services/schedule-digest';
 export { localTimes, noticeKindFor } from './services/schedule-text';
 export { noticeTitle } from './communications.shared';
 export * from './providers/fake-messaging.provider';

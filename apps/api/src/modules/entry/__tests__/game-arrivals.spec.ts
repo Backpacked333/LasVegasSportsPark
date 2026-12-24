@@ -47,6 +47,8 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
   let eventId: string;
   let membershipId: string;
   let homeEntryId: string;
+  let awayEntryId: string;
+  let suspendedId: string;
 
   const lookup = async (personId: string): Promise<Listed> => {
     const res = await post(t, '/v1/arrival-lookups', desk, {
@@ -91,6 +93,7 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
       captainPersonId: opponent.personId,
       teamName: 'Palo Verde',
     });
+    awayEntryId = away.teamEntryId;
     membershipId = await addRosterMemberFixture(t, {
       teamEntryId: home.teamEntryId,
       personId: player.personId,
@@ -151,6 +154,7 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
 
   it('SPK-AT-013 / SPK-DISC-004: a suspended player is not cleared for the game, and the desk does not learn why', async () => {
     const suspended = await adultCustomer(t);
+    suspendedId = suspended.personId;
     await addRosterMemberFixture(t, {
       teamEntryId: homeEntryId,
       personId: suspended.personId,
@@ -215,6 +219,73 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
       activity: { type: 'event', eventId },
     });
     expect(checkin.body).toMatchObject({ status: 'admitted' });
+  });
+
+  it('SPK-ENTRY-001 / §4.14: the attendance list and the list for paper of a game name both teams’ players, whose form is missing and who may not play, never which form or why', async () => {
+    const unsigned = await adultCustomer(t);
+    await addRosterMemberFixture(t, {
+      teamEntryId: awayEntryId,
+      personId: unsigned.personId,
+      effectiveFrom: new Date('2027-01-01T00:00:00Z'),
+      jerseyNumber: 9,
+    });
+    const list = await t.http
+      .get('/v1/attendance')
+      .set(desk.header)
+      .query({ activityType: 'event', activityId: eventId });
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    const player1 = { teamName: 'Desert Foxes', jerseyNumber: null, formsMissing: false };
+    const standing = [
+      [player.personId, { ...player1, mayPlay: true }],
+      [suspendedId, { ...player1, mayPlay: false }],
+      [
+        unsigned.personId,
+        { teamName: 'Palo Verde', jerseyNumber: 9, formsMissing: true, mayPlay: true },
+      ],
+    ];
+    const read = (list.body.expected as Array<Record<string, unknown>>).map((e) => {
+      expect(e).toMatchObject({ via: 'roster', enrollmentId: null });
+      expect(e.displayName).toBeTruthy();
+      return [e.personId, e.player];
+    });
+    expect(new Map(read as [string, unknown][])).toEqual(new Map(standing as [string, unknown][]));
+
+    const paper = await t.http.get('/v1/attendance/day-sheet').set(desk.header).query({ eventId });
+    expect(paper.status, JSON.stringify(paper.body)).toBe(200);
+    expect(paper.body).toMatchObject({ sessionId: null, eventId });
+    expect(
+      new Map(
+        (paper.body.people as Array<{ personId: string; player: unknown }>).map((p) => [
+          p.personId,
+          p.player,
+        ]),
+      ),
+    ).toEqual(new Map(standing as [string, unknown][]));
+    for (const body of [list.body, paper.body]) {
+      expect(JSON.stringify(body)).not.toMatch(/Struck|suspen|waiver|birth/i);
+    }
+    const audited = await t.db
+      .selectFrom('audit_records')
+      .select('details')
+      .where('action', '=', 'identity.read_emergency_contacts')
+      .where('target_id', '=', eventId)
+      .execute();
+    expect(audited).toHaveLength(1);
+
+    // A session and a game at once, or neither, is no list; and not for a player's own eyes.
+    for (const query of [{}, { eventId, sessionId: eventId }]) {
+      const bad = await t.http.get('/v1/attendance/day-sheet').set(desk.header).query(query);
+      expect(bad.status).toBe(400);
+    }
+    expect(
+      (await t.http.get('/v1/attendance/day-sheet').set(player.header).query({ eventId })).status,
+    ).toBe(403);
+    const other = await t.http
+      .get('/v1/attendance')
+      .set(player.header)
+      .query({ activityType: 'event', activityId: eventId, personId: player.personId });
+    expect(other.status).toBe(200);
+    expect(other.body.expected).toBeNull();
   });
 
   it('SPK-ENTRY-006: a coach or captain who is not on the roster has no game to be checked in to', async () => {

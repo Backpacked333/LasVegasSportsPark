@@ -94,6 +94,23 @@ describe('To do (INTERACTIONS 1b rows 6 to 8, 3a)', () => {
     expect(shortMoney(12050, 'USD')).toBe('$120.50');
   });
 
+  it('SPK-REG-011: asks for a waiver only when something the child is in now needs it', () => {
+    const items = todoItems({
+      obligations: [],
+      waivers: [
+        { personId: 'leo', waivers: [waiver({ needed: true })] },
+        { personId: 'maya', waivers: [waiver({ needed: false })] },
+        // Not known (nothing answered for it): still asked for, never silently dropped.
+        { personId: 'sam', waivers: [waiver({ needed: null, status: 'lapsed' })] },
+      ],
+      invitations: [],
+      selfId: 'dana',
+      now: NOW,
+    });
+    expect(items.map((i) => i.id)).toEqual(['sign:leo:liability', 'sign:sam:liability']);
+    expect(offersAlsoSign(waiver({ needed: true }), waiver({ needed: false }), NOW)).toBe(false);
+  });
+
   it('M 1b: a fee row is titled by what is owed and names the child its description names; the whole description stays its spoken name', () => {
     const people = [
       { id: 'dana', givenName: 'Dana' },

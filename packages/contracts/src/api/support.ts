@@ -323,9 +323,10 @@ export const ListMyCasesQuery = PageRequestSchema.extend({ status: CaseStatusSch
 export type ListMyCasesQuery = z.infer<typeof ListMyCasesQuery>;
 
 /**
- * SUP-06 (SPK-SUPPORT-002, SCR-C-38): the customer answers their own request while it is not
- * resolved. A request waiting on the customer returns to the team's queue (`open`). The reply is
- * recorded in the case history for staff; the customer reads back only their own replies.
+ * SUP-06 (SPK-SUPPORT-002, SCR-C-38): the customer answers their own request until it is
+ * closed. A request waiting on the customer, or one staff resolved, returns to the team's queue
+ * (`open`). The reply is recorded in the case history for staff; the customer reads back only their
+ * own replies.
  */
 export const CustomerCaseReplyBody = withCommandMeta({ body: z.string().trim().min(1).max(5000) })
   .strict()
@@ -593,12 +594,13 @@ export const TodayItemGroupSchema = z
 export const TodayItemSchema = z
   .object({
     /**
-     * Stable per issue: `exception:<id>`, `readiness:<fixtureId>`, `coverage:…`, `restriction:<id>`;
-     * `exceptions-omitted` and `readiness-omitted:<facilityId>` name what the feed's per-request
-     * bound left out (R3-PERFORMANCE-01).
+     * Stable per issue: `exception:<id>`, `readiness:<fixtureId>`, `coverage:…`, `restriction:<id>`,
+     * `team-application:<entryId>`; `exceptions-omitted`, `readiness-omitted:<facilityId>` and
+     * `team-applications-omitted` name what the feed's per-request bound left out
+     * (R3-PERFORMANCE-01).
      */
     id: z.string(),
-    source: z.enum(['exception', 'readiness', 'coverage', 'restriction']),
+    source: z.enum(['exception', 'readiness', 'coverage', 'restriction', 'team_application']),
     group: TodayItemGroupSchema,
     category: z.string(),
     title: z.string(),
@@ -615,7 +617,7 @@ export const TodayItemSchema = z
     /**
      * SUP-01: the revision of the record the lifecycle actions change (the exception's, or the
      * restriction's), to send as `expectedRevision`; null for a condition derived from the owning
-     * module now (readiness, coverage).
+     * module now (readiness, coverage, a team's application).
      */
     revision: Revision.nullable(),
     nextActions: z.array(NextActionSchema),
@@ -635,8 +637,9 @@ export const TodaySourceSchema = z
     /**
      * R3-PERFORMANCE-01 (SPK-UX-006, bounded read): true when the feed's per-request bound left
      * records of this source out. The left-out records are then named by an `*-omitted` item
-     * (`exceptions-omitted`, `readiness-omitted:<facilityId>`) and remain in the owning module's
-     * own list (`GET /v1/exceptions`, `GET /v1/fixtures/{id}/readiness`).
+     * (`exceptions-omitted`, `readiness-omitted:<facilityId>`, `team-applications-omitted`) and
+     * remain in the owning module's own list (`GET /v1/exceptions`,
+     * `GET /v1/fixtures/{id}/readiness`, `GET /v1/team-entries`).
      */
     truncated: z.boolean(),
     /** How many records the bound left out: 0 when complete, null when the number is unknown. */
@@ -854,7 +857,7 @@ query('/me/cases/{id}', 'The status of one of your support requests', null, Cust
 command(
   'post',
   '/me/cases/{id}/replies',
-  'Reply to one of your support requests while it is not resolved; a request waiting for you returns to the team (SPK-SUPPORT-002, SCR-C-38)',
+  'Reply to one of your support requests until it is closed; a request waiting for you, or resolved, returns to the team (SPK-SUPPORT-002, SCR-C-38)',
   CustomerCaseReplyBody,
   CustomerCaseSchema,
   201,

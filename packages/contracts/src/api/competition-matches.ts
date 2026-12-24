@@ -610,7 +610,7 @@ export const CreateFixtureSpecificationBody = withCommandMeta({
   /** CMP-15 compressed play (tournaments): optional cap of games per team per day. */
   maxGamesPerTeamPerDay: z.number().int().min(1).max(20).optional(),
   /** CMP-15: officials each game needs (reported per day, assigned in workforce). */
-  officialsPerGame: z.number().int().min(1).max(10).optional(),
+  officialsPerGame: z.number().int().min(0).max(10).optional(),
 })
   .refine((b) => b.startsOn <= b.endsOn, { message: 'startsOn must not be after endsOn' })
   .openapi('CreateFixtureSpecificationRequest');
@@ -642,7 +642,7 @@ export const UpdateFixtureSpecificationBody = withCommandMeta({
   playoffStructure: PlayoffStructureSchema.nullable().optional(),
   fairnessPreferences: z.array(FairnessPreferenceSchema).max(20).optional(),
   maxGamesPerTeamPerDay: z.number().int().min(1).max(20).nullable().optional(),
-  officialsPerGame: z.number().int().min(1).max(10).nullable().optional(),
+  officialsPerGame: z.number().int().min(0).max(10).nullable().optional(),
 })
   .extend({ expectedRevision: Revision })
   .refine((b) => !b.startsOn || !b.endsOn || b.startsOn <= b.endsOn, {

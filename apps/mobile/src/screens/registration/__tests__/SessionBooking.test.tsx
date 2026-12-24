@@ -115,6 +115,9 @@ describe('SCR-C-09 trial and pickup intents', () => {
         },
       }),
     });
+    // SPK-REG-011: what a person needs to sign follows from what they are in.
+    const waivers = ['api', '/people/{id}/waivers', { id: IDS.childA }, null];
+    app.queryClient.setQueryData(waivers, { personId: IDS.childA, waivers: [] });
     renderChooser(app);
     // ADR-008: one registration type is said, not offered as a choice.
     expect(
@@ -133,6 +136,7 @@ describe('SCR-C-09 trial and pickup intents', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Book the trial' }));
     });
     expect(await screen.findByLabelText('Trial booked')).toBeOnTheScreen();
+    expect(app.queryClient.getQueryState(waivers)?.isInvalidated).toBe(true);
     const [trial] = sent(app, '/trial-participations');
     expect(trial?.body).toEqual({
       offeringId: IDS.offering,

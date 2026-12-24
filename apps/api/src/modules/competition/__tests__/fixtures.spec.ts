@@ -80,6 +80,19 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
   let fixtureId: string;
   let eventId: string;
 
+  /** The reason the notice about a canceled event tells its participants. */
+  const toldAbout = async (event: string) => {
+    const change = await t.db
+      .selectFrom('outbox_events')
+      .select('payload')
+      .where('event_type', '=', 'scheduling.event_changed')
+      .where('aggregate_id', '=', event)
+      .orderBy('occurred_at', 'desc')
+      .orderBy('id', 'desc')
+      .executeTakeFirstOrThrow();
+    return (change.payload as { reason: string | null }).reason;
+  };
+
   it('SPK-FIX-005 / §4.9: the league manager creates a fixture and schedules it through the scheduling port with team commitments and a durable operation', async () => {
     const res = await post('/fixtures', leagueManager, {
       seasonId: season.seasonId,
@@ -266,6 +279,8 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
       reason: 'frozen pitch',
     });
     expect(postponed.status).toBe(200);
+    // nothing chosen for the teams: they read the reason
+    expect(await toldAbout(eventId)).toBe('frozen pitch');
     expect(postponed.body.fixture).toMatchObject({
       status: 'postponed',
       schedulingEventId: null,
@@ -593,6 +608,47 @@ describe('fixtures and availability (§4.4 Matches, SPK-FIX-005, SPK-CAP-003, §
     });
     const summary = await dispatcher.runOnce(200);
     expect(summary.dead).toBe(0);
+  });
+
+  it('§4.14 / SPK-COMMS-002: teams and families read the reason staff chose for them, and staff’s own reason stays with staff', async () => {
+    const day = '2027-02-27';
+    for (const [from, to, action, familyReason, told] of [
+      ['09:00', '10:00', 'cancel', 'weather', 'Bad weather.'],
+      ['11:00', '12:00', 'postpone', 'too_few_players', 'There are too few players.'],
+      ['13:00', '14:00', 'cancel', 'other', 'The game cannot go ahead.'],
+    ] as const) {
+      const created = await post('/fixtures', leagueManager, {
+        seasonId: season.seasonId,
+        homeEntryId: lions.teamEntryId,
+        awayEntryId: tigers.teamEntryId,
+        schedule: slot(day, from, to),
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const { id, schedulingEventId, revision } = created.body.fixture;
+      const off = await patch(`/fixtures/${id}`, leagueManager, {
+        action,
+        expectedRevision: revision,
+        reason: 'A coach was arrested',
+        familyReason,
+      });
+      expect(off.status, JSON.stringify(off.body)).toBe(200);
+      expect(await toldAbout(schedulingEventId)).toBe(told);
+      const audit = await t.db
+        .selectFrom('audit_records')
+        .select('reason')
+        .where('target_type', '=', 'fixture')
+        .where('target_id', '=', id)
+        .where('reason', 'is not', null)
+        .execute();
+      expect(audit.map((a) => a.reason)).toContain('A coach was arrested');
+    }
+    const edit = await patch(`/fixtures/${fixtureId}`, leagueManager, {
+      action: 'edit',
+      expectedRevision: 1,
+      round: 3,
+      familyReason: 'weather',
+    });
+    expect(edit.status).toBe(400);
   });
 
   it("SPK-COMMS-005 (family walkthrough issues 37 and 40): a game called off that was still to come keeps its time and stays, as canceled, in the team's upcoming games and the family's games", async () => {

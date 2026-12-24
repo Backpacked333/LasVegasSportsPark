@@ -17,6 +17,7 @@ import {
   type OfflineQueueState,
 } from '../../../features/operations/offline/queue';
 import {
+  ADULT,
   CHILD_1,
   CHILD_2,
   OFFERING,
@@ -362,6 +363,67 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
     const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
     expect(await within(blake).findByText('Allergy')).toBeInTheDocument();
     expect(screen.queryByText('Care notes could not be read.')).toBeNull();
+  });
+
+  it('SPK-ENTRY-001 / SPK-DISC-004: a league game lists the players of both teams, whose form is missing and who may not play, without a reason', async () => {
+    const GAME = '019f5a10-0000-7000-8000-0000000000e1';
+    const expected = (personId: string, given: string, player: Record<string, unknown>) => ({
+      personId,
+      givenName: given,
+      familyName: 'Example',
+      displayName: `${given} Example`,
+      via: 'roster',
+      enrollmentId: null,
+      addons: [],
+      player: { jerseyNumber: null, formsMissing: false, mayPlay: true, ...player },
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /events/{id}': {
+          status: 200,
+          body: {
+            id: GAME,
+            title: 'Desert Foxes v Palo Verde',
+            facilityId: FACILITY_A,
+            timezone: 'America/Los_Angeles',
+            scheduledStart: '2026-10-25T02:00:00.000Z',
+            scheduledEnd: '2026-10-25T02:40:00.000Z',
+          },
+        },
+        'GET /attendance': {
+          status: 200,
+          body: {
+            activity: {
+              type: 'event',
+              id: GAME,
+              offeringId: null,
+              sessionId: null,
+              eventId: GAME,
+            },
+            people: [],
+            notComing: [],
+            expected: [
+              expected(ADULT, 'Avery', { teamName: 'Palo Verde', mayPlay: false }),
+              expected(CHILD_1, 'Zoe', { teamName: 'Desert Foxes', jerseyNumber: 7 }),
+              expected(CHILD_2, 'Blake', { teamName: 'Desert Foxes', formsMissing: true }),
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at(`/arrival/attendance?type=event&eventId=${GAME}`));
+    const list = await screen.findByRole('list', { name: 'Participants' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Blake Example',
+      'Zoe Example',
+      'Avery Example',
+    ]);
+    expect(within(rows[0]!).getByText('Form missing')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Desert Foxes · No. 7')).toBeInTheDocument();
+    expect(within(rows[1]!).queryByText(/Form missing|May not play/)).toBeNull();
+    expect(within(rows[2]!).getByText('May not play')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/enrollments')).toBe(false);
   });
 
   it('shows conflicting observations for review and offers to correct each one', async () => {

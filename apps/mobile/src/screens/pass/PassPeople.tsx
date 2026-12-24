@@ -8,7 +8,7 @@
  *   opaque id), else the account holder.
  * - Under it: the person's given name, what they have today (from the family calendar and the
  *   team games the app has read) and their arrival status from their waivers
- *   (`GET /v1/people/{id}/waivers`): "✓ Cleared to play" when every waiver is current,
+ *   (`GET /v1/people/{id}/waivers`): "✓ Cleared to play" when no waiver is due,
  *   "▲ Waiver needed first" otherwise, and "▲ Form needed first · Junior Skills" while a form
  *   today's activity asks for is not signed. Offline, the last known status with "as of 8:41".
  * - The code below stays the holder's own opaque reference (SPK-ENTRY-002): one pass for the
@@ -27,6 +27,7 @@ import { fixtureTitle } from '../../features/today/fixture-model';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { useCalendarWindow, useMyFixtures, useMyTeams } from '../../features/today/queries';
 import { formatTime, localDayKey } from '../../features/today/time';
+import { waiverIsDue } from '../../features/waivers/waivers';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { Text } from '../../ui/Text';
 import { fonts, layout, makeStyles, radius, spacing } from '../../ui/theme';
@@ -48,7 +49,7 @@ export function readinessOf(
 ): Readiness {
   if (formsToday.length > 0) return 'form';
   if (!waivers) return 'unknown';
-  const open = waivers.waivers.filter((w) => w.status !== 'current');
+  const open = waivers.waivers.filter(waiverIsDue);
   if (open.some((w) => w.rule?.enforcement === 'block')) return 'waiver';
   if (open.length > 0) return 'unsigned';
   return 'cleared';
