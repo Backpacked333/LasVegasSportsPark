@@ -217,6 +217,54 @@ describe('accepting a staff invitation (SPK-IAM-001, SPK-IAM-002, SPK-IAM-004, S
     }
   });
 
+  it('a colleague who works here already is told why a spent invitation did nothing', async () => {
+    open({
+      'GET /me': me({ person: true, staff: true }),
+      'POST /staff-invitations/{id}/accept': refuse(409, 'INVALID_TRANSITION', {
+        machine: 'StaffInvitation',
+        from: 'expired',
+      }),
+    });
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Accept the invitation' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invitation has expired.');
+    expect(screen.getByRole('link', { name: 'Open the dashboard' })).toHaveAttribute('href', '/');
+  });
+
+  it('§4.14: a new link opened while the page is open replaces the spent one, and leaves the address bar', async () => {
+    const second = '0192f1a0-0000-7000-8000-000000000702';
+    const { app } = open({
+      'GET /me': me({ person: true }),
+      'POST /staff-invitations/{id}/accept': (request) =>
+        request.params['id'] === ID
+          ? fakeResponse(409, {
+              code: 'INVALID_TRANSITION',
+              message: 'refused',
+              correlationId: 'c-1',
+              nextAction: 'x',
+              details: { machine: 'StaffInvitation', from: 'expired' },
+            })
+          : accepted(),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Accept the invitation' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invitation has expired.');
+    // Only the fragment differs, so the browser does not load the page again.
+    window.location.hash = `#id=${second}&token=${TOKEN}`;
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(window.location.hash).toBe('');
+    expect(screen.queryByLabelText(/Invitation link/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Accept the invitation' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests
+          .filter((r) => r.route === '/staff-invitations/{id}/accept')
+          .map((r) => r.params['id']),
+      ).toEqual([ID, second]),
+    );
+  });
+
   it('signed in without a link: a pasted link is accepted, anything else is asked for again', async () => {
     let staff = false;
     const app = createTestApp({

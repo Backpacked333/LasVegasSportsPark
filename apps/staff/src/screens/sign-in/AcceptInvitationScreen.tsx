@@ -76,27 +76,55 @@ export function invitationProblem(error: ApiError | null): { text: string; spent
   return null;
 }
 
-/** Takes the invitation out of the address bar and keeps it for this tab. */
-function useInvitation(): [PendingInvitation | null, (next: PendingInvitation | null) => void] {
+interface OpenInvitation {
+  invitation: PendingInvitation | null;
+  setInvitation: (next: PendingInvitation | null) => void;
+  /** How many links were opened on this page: 0 when it was reached without one. */
+  opened: number;
+}
+
+const fromAddress = () => parseStaffInvitation(window.location.hash);
+const clearAddress = () => {
+  if (window.location.hash) {
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+  }
+};
+
+/**
+ * Takes the invitation out of the address bar and keeps it for this tab. A second link opened in
+ * the same tab changes only the fragment, so the page is not loaded again: it is read as it comes.
+ */
+function useInvitation(): OpenInvitation {
   const [invitation, setInvitation] = useState<PendingInvitation | null>(
-    () => parseStaffInvitation(window.location.hash) ?? loadPendingInvitation(),
+    () => fromAddress() ?? loadPendingInvitation(),
   );
+  const [opened, setOpened] = useState(invitation ? 1 : 0);
   useEffect(() => {
     if (invitation) savePendingInvitation(invitation);
-    if (window.location.hash) {
-      window.history.replaceState(window.history.state, '', window.location.pathname);
-    }
+    clearAddress();
   }, [invitation]);
+  useEffect(() => {
+    const read = () => {
+      const next = fromAddress();
+      if (!next) return;
+      savePendingInvitation(next);
+      setInvitation(next);
+      setOpened((n) => n + 1);
+      clearAddress();
+    };
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
   const change = (next: PendingInvitation | null) => {
     savePendingInvitation(next);
     setInvitation(next);
   };
-  return [invitation, change];
+  return { invitation, setInvitation: change, opened };
 }
 
 export function AcceptInvitationScreen() {
   const { session, services } = useApp();
-  const [invitation, setInvitation] = useInvitation();
+  const open = useInvitation();
   const managedSignIn = services.managedSignIn ?? null;
   if (session.status === 'loading') {
     return (
@@ -126,20 +154,11 @@ export function AcceptInvitationScreen() {
       </SignInFrame>
     );
   }
-  return (
-    <SignedIn session={session.session} invitation={invitation} setInvitation={setInvitation} />
-  );
+  return <SignedIn session={session.session} open={open} />;
 }
 
-function SignedIn({
-  session,
-  invitation,
-  setInvitation,
-}: {
-  session: Session;
-  invitation: PendingInvitation | null;
-  setInvitation: (next: PendingInvitation | null) => void;
-}) {
+function SignedIn({ session, open }: { session: Session; open: OpenInvitation }) {
+  const { invitation, setInvitation, opened } = open;
   const me = useApiQuery({ path: '/me' });
   if (!me.data) {
     return (
@@ -154,10 +173,12 @@ function SignedIn({
     );
   }
   const staff = me.data.principal.kind === 'staff';
-  if (staff && !invitation) return <Navigate to="/" replace />;
+  // Whoever came with an invitation stays, so a spent one says why nothing changed.
+  if (staff && opened === 0) return <Navigate to="/" replace />;
   if (me.data.principal.personId === null) return <OwnRecordStep invited={invitation !== null} />;
   return (
     <AcceptStep
+      key={opened}
       session={session}
       name={me.data.person?.givenName ?? null}
       staff={staff}
