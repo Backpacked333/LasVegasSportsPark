@@ -11,7 +11,7 @@ import { setUpOfflinePage } from '../offline-page';
 const ORIGIN = 'https://desk.example';
 const SOURCE = readFileSync(resolve(__dirname, '../../../public/sw.js'), 'utf8');
 const page = (release: string) =>
-  `<!doctype html><script src="/theme-init.js"></script><script type="module" src="/assets/index-${release}.js"></script><link rel="stylesheet" href="/assets/index-${release}.css">`;
+  `<!doctype html><script src="/theme-init.js"></script><script type="module" src="/assets/index-${release}.js"></script><link rel="stylesheet" href="/assets/index-${release}.css"><div id="root"></div>`;
 
 type Handler = (event: Record<string, unknown>) => void;
 
@@ -49,6 +49,7 @@ function worker() {
     if (path === '/theme-init.js') {
       return new Response('theme', { headers: { 'content-type': 'text/javascript' } });
     }
+    if (path === '/link') return new Response('<!doctype html><h1>Open the app</h1>', html);
     // Every other address answers with the page, as the site's rewrite does.
     return new Response(page(site.release), html);
   };
@@ -141,6 +142,14 @@ describe('the stored page (§4.15)', () => {
     ]);
     w.site.online = false;
     expect(await (await w.request('/today', navigate))?.text()).toBe(page('bbb'));
+  });
+
+  it('another page of the site (an invitation link) never takes the place of the dashboard', async () => {
+    const w = worker();
+    await w.lifecycle('install');
+    expect(await (await w.request('/link', navigate))?.text()).toContain('Open the app');
+    w.site.online = false;
+    expect(await (await w.request('/today', navigate))?.text()).toBe(page('aaa'));
   });
 
   it('a built file that is gone is never stored as if it were there', async () => {

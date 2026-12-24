@@ -48,6 +48,8 @@ async function store(paths) {
 /** Keeps the newest page with the files it names, and drops the files of the release before it. */
 async function keepPage(response) {
   const html = await response.clone().text();
+  // The site serves other pages too (an invitation link's): only the dashboard is kept.
+  if (!html.includes('<div id="root">')) return;
   const cache = await caches.open(CACHE);
   const before = await cache.match(PAGE);
   if (before && (await before.text()) === html) return;

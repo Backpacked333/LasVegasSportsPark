@@ -981,7 +981,7 @@ describe('Undo of a mistaken check-in at the desk (SPK-ENTRY-001, SPK-ENTRY-005)
           visitId: VISIT_1,
           activities: [
             {
-              ...alex.activities[0],
+              ...(alex.activities[0] as object),
               checkin: { id: CHECKIN_1, status: 'admitted', revision: 1 },
               issues: [],
             },

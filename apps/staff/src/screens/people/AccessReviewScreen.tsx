@@ -46,6 +46,7 @@ import {
   TextAreaField,
   TextField,
 } from '../../ui/FormFields';
+import { queueLabel } from '../../ui/codes';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
@@ -73,7 +74,7 @@ function ReviewFacts({ review, names }: { review: AccessReview; names: PeopleNam
         items={[
           ['Subject', <PersonName key="s" id={review.subjectPersonId} names={names} />],
           ['Reason', review.reason],
-          ['Owner role', review.ownerRole],
+          ['Owner role', queueLabel(review.ownerRole)],
           [
             'Owner person',
             review.ownerPersonId ? (

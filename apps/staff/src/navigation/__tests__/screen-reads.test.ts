@@ -147,12 +147,14 @@ describe('what each role finds in the menu (SPK-UX-005)', () => {
       isPermitted: () => true,
       isAreaVisible: () => false,
       readsQueue: () => true,
+      isCapabilityEnabled: () => true,
     };
     expect(landingOf(hidden, 'finance')).toBeNull();
     const loading = {
       isPermitted: () => undefined,
       isAreaVisible: () => undefined,
       readsQueue: () => undefined,
+      isCapabilityEnabled: () => undefined,
     };
     expect(mayOpen(loading, '/leagues/results-review')).toBeUndefined();
     expect(mayOpen(loading, '/finance')).toBeUndefined();

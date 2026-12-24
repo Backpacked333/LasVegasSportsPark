@@ -402,10 +402,8 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Print the match sheet' }));
     expect(print).toHaveBeenCalledTimes(1);
-    // While it prints, the page leaves everything but the sheet out; afterwards nothing is left.
+    // While it prints, the page leaves everything but the sheet out.
     expect(document.documentElement.dataset['print']).toBe('paper');
-    window.dispatchEvent(new Event('afterprint'));
-    expect(document.documentElement.dataset['print']).toBeUndefined();
     const paper = document.querySelector('.paper-only section');
     expect(paper).toHaveAccessibleName('Match sheet for paper: Red v Blue');
     expect(paper).toHaveTextContent('Jo Park (captain)');
@@ -415,6 +413,10 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     // SPK-AT-013: the sheet says who may not play, never why.
     expect(paper).toHaveTextContent('Lee Moss (may not play today)');
     expect(paper).toHaveTextContent(/Oct 24.*11:00 AM/);
+    // Afterwards nothing of it is left on the screen.
+    act(() => void window.dispatchEvent(new Event('afterprint')));
+    expect(document.documentElement.dataset['print']).toBeUndefined();
+    expect(document.querySelector('.paper-only')).toBeNull();
     vi.unstubAllGlobals();
   });
 

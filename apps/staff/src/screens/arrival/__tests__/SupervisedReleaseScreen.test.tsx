@@ -9,7 +9,7 @@
  * shown as left and is not offered again.
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -325,6 +325,12 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     render(app.at('/arrival/release'));
     expect(await screen.findByText('Not available')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/pick ?up|supervised release/i);
+    // The browser tab does not name it either, and neither does the page that lists the reviews.
+    expect(document.title).not.toMatch(/release/i);
+    cleanup();
+    render(app.at('/people'));
+    expect(await screen.findByText('A disputed guardian, decided with evidence.')).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/collect/i);
     expect(app.fake.requests.some((r) => r.route === '/visits')).toBe(false);
   });
 

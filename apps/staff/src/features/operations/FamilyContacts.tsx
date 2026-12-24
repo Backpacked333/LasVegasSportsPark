@@ -90,27 +90,21 @@ export function useEmergencyContactFlags(
     permissions.isPermitted('entry.read_participant_contacts') === true ||
     permissions.isPermitted('entry.read_assigned_participant_contacts') === true;
   const ids = useMemo(() => [...new Set(personIds)].sort(), [personIds]);
-  const chunks: string[][] = [];
+  const chunks: (ReturnType<typeof attendanceQuery> & { personIds: string[] })[] = [];
   if (allowed && activity) {
     for (let i = 0; i < ids.length; i += FLAGS_PER_READ) {
-      chunks.push(ids.slice(i, i + FLAGS_PER_READ));
+      chunks.push({ ...attendanceQuery(activity), personIds: ids.slice(i, i + FLAGS_PER_READ) });
     }
   }
   const reads = useQueries({
-    queries: chunks.map((chunk) => {
-      const query = {
-        ...(activity ? attendanceQuery(activity) : { activityType: 'session', activityId: '' }),
-        personIds: chunk,
-      } as const;
-      return {
-        queryKey: ['api', '/attendance/contact-flags', { query }],
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          api.get('/attendance/contact-flags', { query, signal }),
-        enabled: online,
-        retry: false,
-        staleTime: 60_000,
-      };
-    }),
+    queries: chunks.map((query) => ({
+      queryKey: ['api', '/attendance/contact-flags', { query }],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.get('/attendance/contact-flags', { query, signal }),
+      enabled: online,
+      retry: false,
+      staleTime: 60_000,
+    })),
   });
   const stamp = reads.map((r) => r.dataUpdatedAt).join(',');
   return useMemo(
@@ -298,14 +292,19 @@ export function FamilyCallLog({
     setBusy(true);
     setError(null);
     try {
-      const notice = await send(`family-call|${incidentId}`, 'post', '/incidents/{id}/family-contact', {
-        path: { id: incidentId },
-        body: {
-          contactedName: name,
-          ...(called ? { relationship: called.relation.slice(0, 60) } : {}),
-          answered,
+      const notice = await send(
+        `family-call|${incidentId}`,
+        'post',
+        '/incidents/{id}/family-contact',
+        {
+          path: { id: incidentId },
+          body: {
+            contactedName: name,
+            ...(called ? { relationship: called.relation.slice(0, 60) } : {}),
+            answered,
+          },
         },
-      });
+      );
       setLast({ name, answered });
       setOther('');
       onRecorded?.(notice);

@@ -734,7 +734,7 @@ describe('holding pickup while a dispute waits (SPK-IAM-005, SPK-ENTRY-007)', ()
         'POST /access-reviews/{id}/pickup-hold': () => {
           tries += 1;
           return tries === 1
-            ? fakeResponse(503, apiErrorBody('SERVICE_UNAVAILABLE', { retryable: true }))
+            ? fakeResponse(503, apiErrorBody('SERVICE_UNAVAILABLE'))
             : fakeResponse(200, placed);
         },
         'GET /access-reviews/{id}': { status: 200, body: review },

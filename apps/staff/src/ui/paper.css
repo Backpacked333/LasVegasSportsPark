@@ -29,9 +29,11 @@
   margin-bottom: 14px;
   font-size: 13px;
 }
-.paper-sheet th,
-.paper-sheet td {
+/* Named through the table, so that the screen's own table look does not win over the paper's. */
+.paper-sheet table th,
+.paper-sheet table td {
   border: 1px solid #777;
+  font-size: 13px;
   padding: 6px 8px;
   text-align: left;
   vertical-align: top;
@@ -43,6 +45,7 @@
 }
 .paper-sheet tbody th {
   font-weight: 600;
+  font-size: 14px;
 }
 .paper-sheet td.paper-blank {
   min-width: 64px;

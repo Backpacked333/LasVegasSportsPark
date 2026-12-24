@@ -40,7 +40,7 @@ import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
 import { DemoBar, TourPanel } from '../demo';
 import { OfflineQueueProvider } from '../features/operations/offline/OfflineQueueProvider';
 import { WORKSPACE_PATH } from '../navigation/areas';
-import { landingOf } from '../navigation/screen-reads';
+import { landingOf, useScreenInUse } from '../navigation/screen-reads';
 import { destinationFor } from '../navigation/destinations';
 import { useApp, useNow } from '../providers/AppProviders';
 import { WorkspaceTabBar } from '../screens/workspace/WorkspaceTabBar';
@@ -179,10 +179,15 @@ function ShellFrame() {
     setMenuOpen(false);
     if (window.scrollY > 0) window.scrollTo({ top: 0 });
     rememberRecent(preferences, location.pathname);
-    // The browser tab and history name the screen, not only the product.
-    const screen = destinationFor(location.pathname);
-    document.title = screen ? `${screen.title} · Sportspark staff` : 'Sportspark staff';
   }, [location.pathname, preferences]);
+
+  // The browser tab and history name the screen, not only the product. A screen the organization
+  // does not use is not named, also when somebody types its address.
+  const usedHere = useScreenInUse()(location.pathname);
+  useEffect(() => {
+    const screen = usedHere ? destinationFor(location.pathname) : null;
+    document.title = screen ? `${screen.title} · Sportspark staff` : 'Sportspark staff';
+  }, [location.pathname, usedHere]);
 
   // The collapse button sets the opposite of what is shown; going back to what the width would
   // choose by itself forgets the choice.

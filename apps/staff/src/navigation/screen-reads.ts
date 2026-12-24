@@ -190,6 +190,15 @@ export function menuAreas(viewer: Viewer): { area: StaffArea; landing: string }[
   });
 }
 
+/** Whether the organization uses the screen: false only behind a switch that is off or unknown. */
+export function useScreenInUse(): (path: string) => boolean {
+  const permissions = usePermissions();
+  return (path) => {
+    const capability = SCREEN_CAPABILITIES.get(path);
+    return !capability || permissions.isCapabilityEnabled(capability) === true;
+  };
+}
+
 /** For an area's tabs: hides the screens the viewer's role may not read, once that is known. */
 export function useMayOpen(): (path: string) => boolean {
   const permissions = usePermissions();
