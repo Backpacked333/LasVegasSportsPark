@@ -15,6 +15,7 @@ import {
 } from '@sportspark/api-client';
 import {
   accountErrorCode,
+  type AccountErrorCode,
   type AccountService,
   type AccountSession,
 } from '../account/account-service';
@@ -46,6 +47,13 @@ export const accountSessionOf = (session: Session): AccountSession => ({
   email: null,
 });
 
+/** No word about the session: it is asked for again. Every other refusal is about this person. */
+const PASSING_FAULTS: ReadonlySet<AccountErrorCode> = new Set([
+  'unavailable',
+  'too_many',
+  'unexpected',
+]);
+
 export function createDirectSignIn(
   accounts: AccountService,
   stored: Pick<SessionStore, 'load'>,
@@ -58,9 +66,9 @@ export function createDirectSignIn(
         return tokensOf(await accounts.renew(refreshToken));
       } catch (error) {
         // Only the service's own word ends a session; anything else may be a passing fault.
-        throw accountErrorCode(error) === 'session_ended'
-          ? new OidcError('session_ended', 'The session has ended. Sign in again.')
-          : new OidcError('provider_unavailable', 'The sign-in service could not be reached.');
+        throw PASSING_FAULTS.has(accountErrorCode(error))
+          ? new OidcError('provider_unavailable', 'The sign-in service could not be reached.')
+          : new OidcError('session_ended', 'The session has ended. Sign in again.');
       }
     },
     held: () => stored.load(),

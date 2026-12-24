@@ -47,6 +47,34 @@ describe('createApiClient (§4.8 to §4.10, §4.13)', () => {
     expect(fetch.requests[1]?.headers.authorization).toBeUndefined();
   });
 
+  it('§4.13, SPK-UX-008: a token that ran out during an outage of the sign-in service is not sent, and the session stays', async () => {
+    const onAuthenticationRequired = vi.fn();
+    const { api, fetch, session } = setup(() => jsonResponse(200, { status: 'ok' }), {
+      onAuthenticationRequired,
+    });
+    const lapsed = {
+      token: 'token-abc',
+      expiresAt: FIXED_NOW.toISOString(),
+      accountId: null,
+      refreshToken: 'refresh-1',
+    };
+    await session.save(lapsed);
+    await expect(api.get('/health')).rejects.toMatchObject({
+      code: 'NETWORK_UNAVAILABLE',
+      retryable: true,
+    });
+    expect(fetch.requests).toHaveLength(0);
+    expect(onAuthenticationRequired).not.toHaveBeenCalled();
+    expect(await session.load()).toEqual(lapsed);
+
+    // One that nothing can renew is for the API to judge, and one that still holds is sent.
+    await session.save({ ...lapsed, refreshToken: null });
+    await api.get('/health');
+    await session.save({ ...lapsed, expiresAt: '2026-10-24T12:00:01.000Z' });
+    await api.get('/health');
+    expect(fetch.requests).toHaveLength(2);
+  });
+
   it('identifies app, platform and version on every request (§4.13, SPK-AT-027)', async () => {
     const { api, fetch } = setup(() => jsonResponse(200, {}));
     await api.get('/health');
