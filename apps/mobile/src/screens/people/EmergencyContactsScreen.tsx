@@ -184,8 +184,8 @@ function Form({
           />
         ) : null}
         <Text variant="footnote" tone="muted">
-          Only our front desk and the coach of the day can see this. The person does not need an
-          account and cannot see or change anything in yours.
+          Only our front desk, the managers and the coach of the day can see this. The person does
+          not need an account and cannot see or change anything in yours.
         </Text>
         {offline ? (
           <Text variant="footnote" tone="muted">
