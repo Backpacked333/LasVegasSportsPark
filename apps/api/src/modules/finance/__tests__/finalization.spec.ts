@@ -522,6 +522,65 @@ describe('durable finalization (SPK-AT-023, §4.11 step 8, §4.12)', () => {
       );
   });
 
+  it('SPK-PAY-008, SPK-PAY-011: no credit is given for money the customer’s bank holds or has given back, by the service or by the database', async () => {
+    const compensate = (id: string) =>
+      post(t, `/v1/registration-checkouts/${id}/compensate`, finance.header, {
+        method: 'credit',
+        reason: 'Family accepted a credit',
+      });
+    const told = async (reference: string) => {
+      expect((await deliver(t, provider(t).disputeWebhook(reference))).status).toBe(202);
+      await processInbox(t);
+    };
+    flaky.kind = 'domain';
+    flaky.failures = 1;
+    const checkout = await paidCheckout(7_000);
+    const attemptId = (checkout['payment'] as { id: string }).id;
+    const refundable = async () =>
+      (await t.http.get(`/v1/payments/${attemptId}`).set(finance.header)).body.refundableMinor;
+    const takeAsCredit = (amountMinor: number) =>
+      refusedBy(
+        t.db
+          .updateTable('payment_refundables')
+          .set({ compensated_minor: amountMinor })
+          .where('payment_attempt_id', '=', attemptId)
+          .execute(),
+      );
+    expect(await refundable()).toBe(7_000);
+    const reference = provider(t).openDispute(attemptId, { at: t.clock.now() });
+    await told(reference);
+    const refused = await compensate(checkout.id);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.details.code).toBe('PAYMENT_DISPUTED');
+    // Staff are not shown an amount that could not be given back.
+    expect(await refundable()).toBe(0);
+    expect(await takeAsCredit(1)).toBe('23514:payment_refundables_payment_disputed');
+
+    // Lost: the family has its money from the bank, so nothing more is given back.
+    provider(t).moveDispute(reference, 'lost');
+    await told(reference);
+    expect(await refundable()).toBe(0);
+    expect(await takeAsCredit(1)).toBe('23514:payment_refundables_lost_dispute');
+    const asRefund = await post(
+      t,
+      `/v1/registration-checkouts/${checkout.id}/compensate`,
+      finance.header,
+      { method: 'refund', reason: 'Place could not be confirmed' },
+    );
+    expect(asRefund.status).toBe(409);
+    expect(asRefund.body.details).toMatchObject({
+      code: 'REFUND_EXCEEDS_REFUNDABLE',
+      disputeLostMinor: 7_000,
+    });
+    const done = await compensate(checkout.id);
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(done.body).toMatchObject({
+      status: 'compensated',
+      recovery: { plan: 'credit', creditId: null },
+    });
+    await drain(t);
+  });
+
   it('SPK-PAY-009 / §4.11 step 10: compensating a checkout paid entirely with a credit gives the credit back', async () => {
     const setup = await offering(t, { basePriceMinor: 5_000 });
     const creditId = await createCreditFixture(t, {

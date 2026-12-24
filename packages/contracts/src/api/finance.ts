@@ -493,8 +493,8 @@ export type PaymentRefundSummary = z.infer<typeof PaymentRefundSummarySchema>;
 
 /**
  * GET /v1/payments/{id} (FIN-02, SPK-PAY-008, SCR-S-37): the attempt with what can still be
- * refunded (captured minus refunded minus reserved minus what a compensation credit took; 0 when
- * nothing was captured) and its refunds.
+ * refunded (captured minus refunded minus reserved minus what a compensation credit or a lost
+ * dispute took; 0 when nothing was captured or the customer's bank holds the money) and its refunds.
  */
 export const PaymentDetailSchema = PaymentAttemptSchema.extend({
   refundableMinor: z.number().int(),

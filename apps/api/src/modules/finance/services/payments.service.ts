@@ -66,6 +66,7 @@ import {
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
+import { disputeStanding } from './payment-disputes.service';
 import { PaymentFeesService } from './payment-fees.service';
 import { ProviderCustomersService } from './provider-customers.service';
 import { PayTimePlanUndo } from './pay-time-plan-undo.service';
@@ -274,9 +275,15 @@ export class PaymentsService {
       .orderBy('created_at')
       .orderBy('id')
       .execute();
+    // SPK-PAY-008: what a refund would really be allowed: nothing while the customer's bank holds
+    // the money, and not what a lost dispute already returned.
+    const disputes = await disputeStanding(db, row.organization_id, row.id);
     return {
       ...toPaymentAttempt(row, ownPersonIds),
-      refundableMinor: refundable ? refundableAvailableMinor(refundable) : 0,
+      refundableMinor:
+        refundable && !disputes.open
+          ? Math.max(0, refundableAvailableMinor(refundable) - disputes.lostMinor)
+          : 0,
       compensatedMinor: refundable ? Number(refundable.compensated_minor) : 0,
       refunds: refunds.map((r) => ({
         id: r.id,
