@@ -152,6 +152,19 @@ describe('SPK-PAY-011: the count at the end of a desk day', () => {
     });
   });
 
+  it('two counts of the same days at the same moment: one is kept, the other hears of it', async () => {
+    const cash = await take('cash', 5_000);
+    const both = await Promise.all([count({ cash: 5_000 }), count({ cash: 5_000 })]);
+    const [kept, refused] = both.sort((a, b) => a.status - b.status);
+    expect(kept.body).toMatchObject({ status: 'balanced', expectedMinor: 5_000 });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.details).toMatchObject({
+      code: 'DESK_ALREADY_COUNTED',
+      countedByPersonId: finance.personId,
+    });
+    expect(await statusOf(cash)).toBe('reconciled');
+  });
+
   it('kinds that are off in opposite directions do not balance although the total does', async () => {
     const cash = await take('cash', 5_000);
     await take('external_terminal', 5_000);
