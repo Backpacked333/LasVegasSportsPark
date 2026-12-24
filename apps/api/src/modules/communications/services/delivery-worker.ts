@@ -39,7 +39,6 @@ import {
 import {
   CHANNEL_PROVIDERS,
   type ChannelProviderPort,
-  type ChannelSendRequest,
   type ChannelSendResult,
   type ExternalChannel,
 } from '../ports';
