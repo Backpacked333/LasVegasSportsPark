@@ -46,11 +46,6 @@ export interface AppConfig {
    */
   pushProjectId?: string | null;
   /**
-   * Whether supervised pickup is used (DEC-075, Product owner; procedure DEC-005, Operations).
-   * `null` while pending: screens show the pending state instead of presenting pickup as decided.
-   */
-  supervisedPickup?: boolean | null;
-  /**
    * `real` (the default) or `demo`. Demo mode (src/demo) exists in development builds only:
    * a release bundle contains no demo code whatever this says.
    */
@@ -105,7 +100,6 @@ interface Extra {
   placementFields?: unknown;
   supportContact?: unknown;
   verifiedLinkHosts?: unknown;
-  supervisedPickup?: unknown;
   appMode?: unknown;
   demoAccounts?: unknown;
   auth?: unknown;
@@ -197,7 +191,6 @@ export function readAppConfig(): AppConfig {
     linkHost: text(extra.linkHost),
     storeUrl: readStoreUrl(extra.storeUrls, Platform.OS),
     pushProjectId: readPushProjectId(extra.eas, extra.push, Platform.OS),
-    supervisedPickup: typeof extra.supervisedPickup === 'boolean' ? extra.supervisedPickup : null,
     appMode: extra.appMode === 'demo' ? 'demo' : 'real',
     demoAccounts: readDemoAccounts(extra.demoAccounts),
     auth: readAuthConfig(extra.auth),

@@ -286,13 +286,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
       // Phones this build can send notices to: Android only with its Firebase file.
       push: { android: !!env.SPORTSPARK_GOOGLE_SERVICES_FILE },
-      // Whether supervised pickup is used. Pending DEC-075 (and DEC-005): unset, so pickup shows as pending.
-      supervisedPickup:
-        env.SPORTSPARK_SUPERVISED_PICKUP === 'true'
-          ? true
-          : env.SPORTSPARK_SUPERVISED_PICKUP === 'false'
-            ? false
-            : null,
       // `demo` turns on demo mode (src/demo) in development builds: a parent sign-in with sample
       // data and a guided tour. Set by `pnpm demo --mobile` with the seeded accounts.
       appMode: env.SPORTSPARK_APP_MODE === 'demo' ? 'demo' : 'real',

@@ -109,6 +109,10 @@ export function RootNavigator() {
             name="people/[id]/care-notes"
             options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
           />
+          <Stack.Screen
+            name="people/[id]/emergency-contacts"
+            options={{ headerShown: false, presentation: 'modal' }}
+          />
           <Stack.Screen name="people/new" options={{ headerShown: false, presentation: 'modal' }} />
           <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="messages/coach" options={{ headerShown: false }} />

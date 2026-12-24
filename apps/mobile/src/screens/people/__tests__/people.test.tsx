@@ -416,6 +416,8 @@ describe('handoff M 3e Child profile', () => {
           status: 404,
           body: apiErrorBody('NOT_FOUND'),
         },
+        // The organization's staff check who collects a child (DEC-075).
+        'GET /me/permissions': mePermissions({ enabled: ['supervised_pickup'] }),
       }),
     });
     render(<ChildProfileScreen personId={CHILD} />, { wrapper: app.wrapper });
@@ -588,12 +590,15 @@ describe('handoff M 3e Child profile', () => {
     };
     const off = createTestApp({ routes: routes(base) });
     const { unmount } = render(<ChildProfileScreen personId={CHILD} />, { wrapper: off.wrapper });
-    expect(await screen.findByTestId('child-pickup')).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: 'Maya Ortiz' })).toBeOnTheScreen();
     await waitFor(() =>
       expect(off.fake.requests.some((r) => r.route === '/me/youth-feedback')).toBe(true),
     );
     await act(async () => undefined);
     expect(screen.queryByTestId('child-feedback')).toBeNull();
+    // DEC-075: with the pickup check off, the profile does not speak of it.
+    expect(screen.queryByTestId('child-pickup')).toBeNull();
+    expect(screen.queryByText(/pick ?up/i)).toBeNull();
     unmount();
     const on = createTestApp({
       routes: routes({
@@ -825,7 +830,13 @@ describe('handoff M 3h Add a child', () => {
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
     });
-    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    // SPK-IAM-001: next comes who to call when no parent answers.
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/people/[id]/emergency-contacts',
+        params: { id: created.id, after: 'added' },
+      }),
+    );
     const create = app.fake.requests.find((r) => r.route === '/people' && r.method === 'POST');
     expect(create?.body).toEqual({
       kind: 'child',
@@ -887,11 +898,17 @@ describe('handoff M 3h Add a child', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
     });
     await waitFor(() => expect(joins).toBe(1));
-    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
     });
-    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    // SPK-IAM-001: next comes who to call when no parent answers.
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/people/[id]/emergency-contacts',
+        params: { id: created.id, after: 'added' },
+      }),
+    );
     const posts = app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route);
     expect(posts.filter((r) => r === '/people')).toHaveLength(1);
     expect(posts.filter((r) => r === '/relationships')).toHaveLength(1);
@@ -941,7 +958,13 @@ describe('handoff M 3h Add a child', () => {
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
     });
-    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    // SPK-IAM-001: next comes who to call when no parent answers.
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: '/people/[id]/emergency-contacts',
+        params: { id: created.id, after: 'added' },
+      }),
+    );
     const create = app.fake.requests.find((r) => r.route === '/people' && r.method === 'POST');
     expect(create?.body).toEqual({
       kind: 'child',

@@ -134,6 +134,9 @@ function familyApp(
   });
 }
 
+/** The organization's staff check who collects a child (`supervised_pickup`, DEC-075). */
+const PICKUP_ON = mePermissions({ enabled: ['supervised_pickup'] });
+
 /** The family app with an empty family (no authorities, no grants). */
 function emptyFamilyApp(routes: Record<string, unknown> = {}) {
   return familyApp({ 'GET /me': ok(me({})), 'GET /me/access-grants': grantsRoute([]), ...routes });
@@ -233,17 +236,12 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/me/access-grants')).toBe(false);
   });
 
-  it('SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never "ask the front desk"; pickup (DEC-075, DEC-005), other adults\' permissions (DEC-004) and ending them (DEC-089) stay pending', async () => {
+  it('SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never "ask the front desk"; other adults\' permissions (DEC-004) and ending them (DEC-089) stay pending', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     fireEvent.press(await screen.findByTestId('family-add-child'));
     expect(mockPush).toHaveBeenCalledWith('/people/new');
     expect(screen.queryByLabelText(/^Adding a child from the app/)).toBeNull();
-    expect(
-      screen.getByLabelText(
-        'Supervised pickup arrangements. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
-      ),
-    ).toBeOnTheScreen();
     expect(
       screen.getByLabelText(
         'Seeing the permissions other adults hold over the people you manage. Ask the front desk to make this change for you.',
@@ -257,15 +255,31 @@ describe('SCR-C-31 FamilyScreen', () => {
     await openSupportDetails(screen);
     // Seeing other adults' permissions waits on DEC-004.
     expect(screen.getAllByText('Decision: DEC-004')).toHaveLength(1);
-    expect(screen.getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
     expect(screen.getByText('Decisions: DEC-089, DEC-004')).toBeOnTheScreen();
+  });
+
+  it('DEC-075, SPK-ENTRY-007: pickup is spoken of only while staff check who collects a child', async () => {
+    const off = familyApp();
+    const { unmount } = render(<FamilyScreen />, { wrapper: off.wrapper });
+    await screen.findByTestId('person-access-0');
+    await waitFor(() =>
+      expect(off.fake.requests.some((r) => r.route === '/me/permissions')).toBe(true),
+    );
+    await act(async () => undefined);
+    expect(screen.queryByText(/pick ?up/i)).toBeNull();
+    unmount();
+    const on = familyApp({ 'GET /me/permissions': PICKUP_ON });
+    render(<FamilyScreen />, { wrapper: on.wrapper });
+    expect(await screen.findByTestId('family-pickup')).toHaveTextContent(
+      "To let another adult pick up your child, invite them from the child's card and choose Collect, or ask the front desk.",
+    );
   });
 
   it('permission restriction: a permission the parent does not hold cannot be passed on', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    expect(within(form).getByRole('checkbox', { name: 'Collect' })).not.toBeDisabled();
+    expect(within(form).getByRole('checkbox', { name: 'View' })).not.toBeDisabled();
     expect(within(form).getByRole('checkbox', { name: 'Pay' })).toBeDisabled();
     expect(within(form).getByRole('checkbox', { name: 'Pay' })).toHaveProp(
       'accessibilityHint',
@@ -296,12 +310,13 @@ describe('SCR-C-31 FamilyScreen', () => {
 
   it('SPK-IAM-004: invites a pickup delegate with only the chosen permission, shows the API expiry and shares the link', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
-    const app = familyApp({ 'POST /invitations': { status: 201, body: issued() } }, true, {
-      supervisedPickup: true,
+    const app = familyApp({
+      'POST /invitations': { status: 201, body: issued() },
+      'GET /me/permissions': PICKUP_ON,
     });
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    fireEvent.press(within(form).getByRole('radio', { name: /^Pickup delegate/ }));
+    fireEvent.press(await within(form).findByRole('radio', { name: /^Pickup delegate/ }));
     fireEvent.changeText(within(form).getByLabelText('Their email address'), 'jo@example.test');
     fireEvent.press(within(form).getByRole('checkbox', { name: 'Collect' }));
     expect(within(form).getByRole('checkbox', { name: 'Collect' })).toBeChecked();
@@ -366,20 +381,10 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(screen.getByLabelText('Claim code')).toHaveProp('value', '');
   });
 
-  it('pending DEC-075 and POL-044: pickup and the invitation expiry are shown as waiting on a decision, not as decided', async () => {
+  it('pending POL-044: the invitation expiry is shown as waiting on a decision, not as decided', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    expect(within(form).queryByRole('radio', { name: /^Pickup delegate/ })).toBeNull();
-    expect(within(form).getByRole('radio', { name: /^Delegate/ })).toBeOnTheScreen();
-    expect(within(form).queryByText(/supervised sessions \(pickup\)/)).toBeNull();
-    expect(
-      within(form).getByLabelText(
-        'Supervised pickup. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
-      ),
-    ).toBeOnTheScreen();
-    await openSupportDetails(within(form));
-    expect(within(form).getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
     expect(
       within(form).getByLabelText(
         'Choosing how long an invitation stays open. Check the invitation for the date it closes.',
@@ -390,12 +395,14 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(within(form).queryByText(/invitation policy sets how long/)).toBeNull();
   });
 
-  it('pickup decided as not used (DEC-075): neither a pickup delegate nor Collect is offered', async () => {
-    const app = familyApp({}, true, { supervisedPickup: false });
+  it('DEC-075: while nobody checks who collects a child, neither a pickup delegate nor Collect is offered, and another adult still is', async () => {
+    const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    expect(within(form).queryByRole('radio', { name: /Delegate/ })).toBeNull();
+    expect(within(form).getByRole('radio', { name: /^Another adult/ })).toBeOnTheScreen();
+    expect(within(form).queryByRole('radio', { name: /Delegate/i })).toBeNull();
     expect(within(form).queryByRole('checkbox', { name: 'Collect' })).toBeNull();
+    expect(within(form).queryByText(/pick ?up/i)).toBeNull();
   });
 
   it('withdraws an issued invitation with a reason and the expected revision', async () => {

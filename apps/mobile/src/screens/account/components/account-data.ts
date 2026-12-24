@@ -50,7 +50,7 @@ export const GRANT_PERMISSIONS: readonly {
     label: 'Complete forms',
     detail: 'Sign forms and waivers',
   },
-  { permission: 'collect', label: 'Collect', detail: 'Collect from supervised sessions (pickup)' },
+  { permission: 'collect', label: 'Collect', detail: 'Take the child home after a session' },
 ];
 
 export function permissionLabel(permission: GrantPermission): string {
