@@ -3,6 +3,7 @@ import {
   errors,
   newId,
   type CreateSettlementReconciliationInput,
+  type DrawerCountKind,
   type LedgerBalance,
   type Principal,
   type ReconciliationReport,
@@ -28,6 +29,7 @@ import { FinanceEvents } from '../finance.events';
 import {
   POS_LATE_CAPTURE_PURPOSE,
   organizationOf,
+  resolveSettledExceptions,
   toSettlement,
   type Reader,
 } from '../finance.shared';
@@ -35,12 +37,25 @@ import { LedgerService } from '../ledger/ledger.service';
 
 const zero = sql<number>`0`;
 
+const TENDER_KINDS = ['cash', 'check', 'external_terminal'] as const;
+
+/** What a desk count compares: the open payments of its period, and the money taken back. */
+interface DrawerExpectation {
+  kinds: DrawerCountKind[];
+  tenderIds: string[];
+  /** Money handed back (or mistakes corrected) on the counted day itself. */
+  ownDayReversalIds: string[];
+}
+
 /**
  * Reconciliation (SPK-PAY-010/011, §4.11 step 10). A settlement reconciliation compares what the
  * subledger expects — provider receipts and point-of-sale card captures minus processor fees minus
- * settled refunds, or the cash tenders a drawer holds — with what the processor or the counted
- * drawer reports; any difference
- * is a discrepancy with an owned exception. The report keeps orders, obligations, receipts,
+ * settled refunds — with what the processor reports. A desk count (`cash_drawer`) compares cash,
+ * checks and card-terminal slips each with what was taken at the desk less what was taken back or
+ * handed back; the kinds are never netted (§4.11 step 10). Any difference is a discrepancy with an
+ * owned exception. A desk count holds its payments only when it matches or its difference was
+ * accepted with a reason; otherwise the next count of the same period supersedes it and expects
+ * all of them again (0689). The report keeps orders, obligations, receipts,
  * refunds, credits, processor fees, disputes, settlements and cash apart: payment volume is not
  * revenue, and balances are always computed from the append-only journal.
  */
@@ -83,8 +98,10 @@ export class ReconciliationService {
         const id = newId();
         const now = this.clock.now();
         let expected: number;
+        let reported: number;
         let breakdown: Record<string, unknown>;
-        let tenderIds: string[] = [];
+        let drawer: DrawerExpectation | null = null;
+        let supersedes: { id: string } | undefined;
         if (input.kind === 'processor_settlement') {
           const computed = await this.processorExpectation(
             trx,
@@ -95,25 +112,42 @@ export class ReconciliationService {
             to,
           );
           expected = computed.expected;
+          reported = input.reportedMinor as number;
           breakdown = computed.breakdown;
         } else {
-          const tenders = await trx
-            .selectFrom('cash_tenders')
-            .select(['id', 'amount_minor'])
-            .where('organization_id', '=', organizationId)
-            .where('facility_id', '=', input.facilityId as string)
-            .where('currency', '=', input.currency)
-            .where('status', '=', 'recorded')
-            .where('recorded_at', '>=', from)
-            .where('recorded_at', '<', to)
-            .forUpdate()
-            .execute();
-          tenderIds = tenders.map((t) => t.id);
-          expected = tenders.reduce((acc, t) => acc + t.amount_minor, 0);
-          breakdown = { tenderCount: tenders.length, tenderIds };
+          const facilityId = input.facilityId as string;
+          drawer = await this.drawerExpectation(
+            trx,
+            organizationId,
+            facilityId,
+            input.currency,
+            from,
+            to,
+            input.counted as Record<DrawerCountKind['tenderKind'], number>,
+          );
+          expected = drawer.kinds.reduce((acc, k) => acc + k.expectedMinor, 0);
+          reported = drawer.kinds.reduce((acc, k) => acc + k.countedMinor, 0);
+          breakdown = {
+            kinds: drawer.kinds,
+            tenderCount: drawer.tenderIds.length,
+            tenderIds: drawer.tenderIds,
+            takenBackIds: drawer.ownDayReversalIds,
+          };
+          supersedes = await this.openCount(
+            trx,
+            organizationId,
+            facilityId,
+            input.currency,
+            from,
+            to,
+          );
         }
-        const difference = input.reportedMinor - expected;
-        const status = difference === 0 ? 'balanced' : 'discrepancy';
+        const difference = reported - expected;
+        const matches = drawer
+          ? drawer.kinds.every((k) => k.differenceMinor === 0)
+          : difference === 0;
+        const status = matches ? 'balanced' : 'discrepancy';
+        const acceptedReason = !matches && input.acceptDifference ? (input.reason ?? null) : null;
         await trx
           .insertInto('settlement_reconciliations')
           .values({
@@ -126,28 +160,33 @@ export class ReconciliationService {
             period_end: to,
             currency: input.currency,
             expected_minor: expected,
-            reported_minor: input.reportedMinor,
+            reported_minor: reported,
             difference_minor: difference,
             breakdown: json(breakdown),
             status,
             external_reference: input.externalReference ?? null,
             notes: input.notes ?? null,
+            supersedes_id: supersedes?.id ?? null,
+            accepted_reason: acceptedReason,
             performed_by: json(snapshotActor(principal)),
             performed_by_person_id: principal.personId,
             performed_at: now,
           })
           .execute();
-        if (tenderIds.length > 0) {
-          await trx
-            .updateTable('cash_tenders')
-            .set((eb) => ({
-              status: 'reconciled',
-              reconciliation_id: id,
-              revision: eb('revision', '+', 1),
-            }))
-            .where('organization_id', '=', organizationId)
-            .where('id', 'in', tenderIds)
-            .execute();
+        if (drawer && (matches || acceptedReason)) {
+          await this.holdCounted(trx, organizationId, id, drawer);
+        }
+        if (supersedes) {
+          await resolveSettledExceptions(this.exceptions, trx, {
+            organizationId,
+            categories: ['finance.settlement_discrepancy'],
+            affectedType: 'settlement_reconciliation',
+            affectedId: supersedes.id,
+            actorLabel: 'finance.reconciliation',
+            reason: 'Counted again.',
+            resolution: { outcome: 'counted_again', reconciliationId: id },
+            correlationId,
+          });
         }
         if (status === 'discrepancy') {
           await this.exceptions.raise(trx, {
@@ -155,15 +194,19 @@ export class ReconciliationService {
             facilityId: input.kind === 'cash_drawer' ? (input.facilityId ?? null) : null,
             category: 'finance.settlement_discrepancy',
             severity: 'high',
-            title: `The ${input.kind === 'cash_drawer' ? 'cash drawer' : 'processor settlement'} does not match the ledger`,
+            title:
+              input.kind === 'cash_drawer'
+                ? 'The desk count does not match the payments taken'
+                : 'The processor settlement does not match the ledger',
             affectedType: 'settlement_reconciliation',
             affectedId: id,
             ownerQueue: 'finance_operator',
             dedupeKey: `settlement:${id}`,
             details: {
               expectedMinor: expected,
-              reportedMinor: input.reportedMinor,
+              reportedMinor: reported,
               differenceMinor: difference,
+              ...(drawer ? { kinds: drawer.kinds, acceptedReason } : {}),
             },
           });
         }
@@ -179,7 +222,9 @@ export class ReconciliationService {
           details: {
             kind: input.kind,
             expectedMinor: expected,
-            reportedMinor: input.reportedMinor,
+            reportedMinor: reported,
+            supersedesId: supersedes?.id ?? null,
+            acceptedReason,
           },
         });
         await this.outbox.enqueue(trx, FinanceEvents.settlementReconciled, {
@@ -204,12 +249,247 @@ export class ReconciliationService {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw errors.resourceConflict('This settlement was already reconciled.', {
-          code: 'SETTLEMENT_ALREADY_RECONCILED',
-        });
+        // A processor settlement reported twice, or two counts of one drawer at the same moment.
+        throw errors.resourceConflict(
+          input.kind === 'cash_drawer'
+            ? 'This desk was counted at the same moment by someone else; look at that count first.'
+            : 'This settlement was already reconciled.',
+          { code: 'SETTLEMENT_ALREADY_RECONCILED' },
+        );
       }
       throw error;
     }
+  }
+
+  /**
+   * SPK-PAY-011: by kind, the payments taken in the period that no count holds yet (locked, so two
+   * counts never hold the same one), less the ones recorded by mistake or returned, less the money
+   * handed back over this desk in the period. A check the complex wrote, and a payment already
+   * counted, do not change what is in the drawer (0688 `drawer_effect`).
+   */
+  private async drawerExpectation(
+    trx: Trx,
+    organizationId: string,
+    facilityId: string,
+    currency: string,
+    from: Date,
+    to: Date,
+    counted: Record<DrawerCountKind['tenderKind'], number>,
+  ): Promise<DrawerExpectation> {
+    const tenders = await trx
+      .selectFrom('cash_tenders')
+      .select(['id', 'tender_kind', 'amount_minor'])
+      .where('organization_id', '=', organizationId)
+      .where('facility_id', '=', facilityId)
+      .where('currency', '=', currency)
+      .where('status', '=', 'recorded')
+      .where('recorded_at', '>=', from)
+      .where('recorded_at', '<', to)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    const tenderIds = tenders.map((t) => t.id);
+    const withTender =
+      tenderIds.length === 0
+        ? []
+        : await trx
+            .selectFrom('cash_tender_reversals')
+            .select(['cash_tender_id', 'amount_minor'])
+            .where('organization_id', '=', organizationId)
+            .where('cash_tender_id', 'in', tenderIds)
+            .where('drawer_effect', '=', 'with_tender')
+            .execute();
+    const ownDay = await trx
+      .selectFrom('cash_tender_reversals as r')
+      .innerJoin('cash_tenders as t', (join) =>
+        join
+          .onRef('t.organization_id', '=', 'r.organization_id')
+          .onRef('t.id', '=', 'r.cash_tender_id'),
+      )
+      .leftJoin('drawer_count_reversals as c', 'c.cash_tender_reversal_id', 'r.id')
+      .select(['r.id', 'r.amount_minor', 't.tender_kind'])
+      .where('r.organization_id', '=', organizationId)
+      .where('r.facility_id', '=', facilityId)
+      .where('r.currency', '=', currency)
+      .where('r.drawer_effect', '=', 'own_day')
+      .where('r.reversed_at', '>=', from)
+      .where('r.reversed_at', '<', to)
+      .where('c.cash_tender_reversal_id', 'is', null)
+      .orderBy('r.id')
+      .execute();
+    const sum = (rows: ReadonlyArray<{ amount_minor: number }>): number =>
+      rows.reduce((acc, row) => acc + Number(row.amount_minor), 0);
+    const kinds = TENDER_KINDS.map((tenderKind): DrawerCountKind => {
+      const own = tenders.filter((t) => t.tender_kind === tenderKind);
+      const ids = new Set(own.map((t) => t.id));
+      const takenBackMinor =
+        sum(withTender.filter((r) => ids.has(r.cash_tender_id))) +
+        sum(ownDay.filter((r) => r.tender_kind === tenderKind));
+      const expectedMinor = sum(own) - takenBackMinor;
+      return {
+        tenderKind,
+        tenderCount: own.length,
+        expectedMinor,
+        takenBackMinor,
+        countedMinor: counted[tenderKind],
+        differenceMinor: counted[tenderKind] - expectedMinor,
+      };
+    });
+    return { kinds, tenderIds, ownDayReversalIds: ownDay.map((r) => r.id) };
+  }
+
+  /**
+   * The count this one does again: the latest count of the same desk whose period overlaps, that
+   * did not match, was not accepted, holds nothing and was not counted again yet.
+   */
+  private openCount(
+    trx: Trx,
+    organizationId: string,
+    facilityId: string,
+    currency: string,
+    from: Date,
+    to: Date,
+  ): Promise<{ id: string } | undefined> {
+    return trx
+      .selectFrom('settlement_reconciliations as c')
+      .select('c.id')
+      .where('c.organization_id', '=', organizationId)
+      .where('c.kind', '=', 'cash_drawer')
+      .where('c.facility_id', '=', facilityId)
+      .where('c.currency', '=', currency)
+      .where('c.status', '=', 'discrepancy')
+      .where('c.accepted_reason', 'is', null)
+      .where('c.period_start', '<', to)
+      .where('c.period_end', '>', from)
+      .where((eb) =>
+        eb.and([
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('settlement_reconciliations as again')
+                .select('again.id')
+                .whereRef('again.organization_id', '=', 'c.organization_id')
+                .whereRef('again.supersedes_id', '=', 'c.id'),
+            ),
+          ),
+          // A count made before counts were kept by kind holds its payments already.
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('cash_tenders')
+                .select('cash_tenders.id')
+                .whereRef('cash_tenders.organization_id', '=', 'c.organization_id')
+                .whereRef('cash_tenders.reconciliation_id', '=', 'c.id'),
+            ),
+          ),
+        ]),
+      )
+      .orderBy('c.performed_at', 'desc')
+      .orderBy('c.id', 'desc')
+      .executeTakeFirst();
+  }
+
+  private async holdCounted(
+    trx: Trx,
+    organizationId: string,
+    reconciliationId: string,
+    drawer: DrawerExpectation,
+  ): Promise<void> {
+    if (drawer.tenderIds.length > 0) {
+      await trx
+        .updateTable('cash_tenders')
+        .set((eb) => ({
+          status: 'reconciled',
+          reconciliation_id: reconciliationId,
+          revision: eb('revision', '+', 1),
+        }))
+        .where('organization_id', '=', organizationId)
+        .where('id', 'in', drawer.tenderIds)
+        .execute();
+    }
+    if (drawer.ownDayReversalIds.length > 0) {
+      await trx
+        .insertInto('drawer_count_reversals')
+        .values(
+          drawer.ownDayReversalIds.map((id) => ({
+            cash_tender_reversal_id: id,
+            organization_id: organizationId,
+            reconciliation_id: reconciliationId,
+          })),
+        )
+        .execute();
+    }
+  }
+
+  /** The desk money of a period by kind of tender: taken, taken back, and in no count yet. */
+  private async deskMoney(
+    organizationId: string,
+    currency: string,
+    from: Date,
+    to: Date,
+  ): Promise<NonNullable<ReconciliationReport['cash']['kinds']>> {
+    const taken = await this.db
+      .selectFrom('cash_tenders')
+      .select((eb) => [
+        'tender_kind',
+        eb.fn.sum<number>('amount_minor').as('recorded'),
+        eb.fn
+          .sum<number>(sql`case when status = 'recorded' then amount_minor else 0 end`)
+          .as('open'),
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('currency', '=', currency)
+      .where('recorded_at', '>=', from)
+      .where('recorded_at', '<', to)
+      .groupBy('tender_kind')
+      .execute();
+    const reversals = this.db
+      .selectFrom('cash_tender_reversals as r')
+      .innerJoin('cash_tenders as t', (join) =>
+        join
+          .onRef('t.organization_id', '=', 'r.organization_id')
+          .onRef('t.id', '=', 'r.cash_tender_id'),
+      )
+      .leftJoin('drawer_count_reversals as c', 'c.cash_tender_reversal_id', 'r.id')
+      .select((eb) => ['t.tender_kind', eb.fn.sum<number>('r.amount_minor').as('total')])
+      .where('r.organization_id', '=', organizationId)
+      .where('r.currency', '=', currency)
+      .groupBy('t.tender_kind');
+    const back = await reversals
+      .where('r.reversed_at', '>=', from)
+      .where('r.reversed_at', '<', to)
+      .execute();
+    const openBack = await reversals
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('r.drawer_effect', '=', 'with_tender'),
+            eb('t.status', '=', 'recorded'),
+            eb('t.recorded_at', '>=', from),
+            eb('t.recorded_at', '<', to),
+          ]),
+          eb.and([
+            eb('r.drawer_effect', '=', 'own_day'),
+            eb('c.cash_tender_reversal_id', 'is', null),
+            eb('r.reversed_at', '>=', from),
+            eb('r.reversed_at', '<', to),
+          ]),
+        ]),
+      )
+      .execute();
+    const of = (
+      rows: ReadonlyArray<{ tender_kind: string; total: number }>,
+      kind: string,
+    ): number => Number(rows.find((r) => r.tender_kind === kind)?.total ?? 0);
+    return TENDER_KINDS.map((tenderKind) => {
+      const row = taken.find((t) => t.tender_kind === tenderKind);
+      return {
+        tenderKind,
+        recordedMinor: Number(row?.recorded ?? 0),
+        takenBackMinor: of(back, tenderKind),
+        unreconciledMinor: Number(row?.open ?? 0) - of(openBack, tenderKind),
+      };
+    });
   }
 
   private async processorExpectation(
@@ -477,22 +757,7 @@ export class ReconciliationService {
       .where('organization_id', '=', organizationId)
       .where('currency', '=', currency)
       .executeTakeFirst();
-    const cash = await db
-      .selectFrom('cash_tenders')
-      .select((eb) => [
-        eb.fn.coalesce(eb.fn.sum<number>('amount_minor'), zero).as('recorded'),
-        eb.fn
-          .coalesce(
-            eb.fn.sum<number>(sql`case when status = 'recorded' then amount_minor else 0 end`),
-            zero,
-          )
-          .as('unreconciled'),
-      ])
-      .where('organization_id', '=', organizationId)
-      .where('currency', '=', currency)
-      .where('recorded_at', '>=', from)
-      .where('recorded_at', '<', to)
-      .executeTakeFirst();
+    const deskKinds = await this.deskMoney(organizationId, currency, from, to);
     const settlements = await db
       .selectFrom('settlement_reconciliations')
       .selectAll()
@@ -502,6 +767,11 @@ export class ReconciliationService {
       .where('period_end', '>', from)
       .orderBy('period_start')
       .execute();
+    const recounts = new Map(
+      settlements.flatMap((row) =>
+        row.supersedes_id ? [[row.supersedes_id, row.id] as const] : [],
+      ),
+    );
     const unknownPayments = await db
       .selectFrom('payment_attempts')
       .select((eb) => eb.fn.countAll<number>().as('count'))
@@ -569,10 +839,15 @@ export class ReconciliationService {
         count: 0,
         note: 'Disputes (chargebacks) are not reported by the fake provider; the dispute flow awaits the processor decision (DEC-019).',
       },
-      settlements: settlements.map(toSettlement),
+      settlements: settlements.map((row) => ({
+        ...toSettlement(row),
+        supersededById: recounts.get(row.id) ?? null,
+      })),
       cash: {
-        recordedMinor: Number(cash?.recorded ?? 0),
-        unreconciledMinor: Number(cash?.unreconciled ?? 0),
+        recordedMinor: deskKinds.reduce((acc, k) => acc + k.recordedMinor, 0),
+        unreconciledMinor: deskKinds.reduce((acc, k) => acc + k.unreconciledMinor, 0),
+        takenBackMinor: deskKinds.reduce((acc, k) => acc + k.takenBackMinor, 0),
+        kinds: deskKinds,
       },
       pointOfSale: {
         cardMinor: posCard.grossMinor,

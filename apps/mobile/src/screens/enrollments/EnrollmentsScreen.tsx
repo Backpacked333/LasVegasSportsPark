@@ -49,7 +49,12 @@ import { useApiRecords, type Records } from '../../features/money/records';
 import { moneyRoutes } from '../../features/money/routes';
 import { bookingStatus, enrollmentStatus, type Enrollment } from '../../features/money/status';
 import { formatInstant } from '../../features/registration/format';
-import { useRecoveryCheckouts } from '../../features/registration/in-progress';
+import {
+  reservedLabel,
+  waitingReservation,
+  type DeskReservation,
+} from '../../features/registration/desk-words';
+import { useMyBaskets, useRecoveryCheckouts } from '../../features/registration/in-progress';
 import { RequireSession } from '../../session/RequireSession';
 import { ListRow } from '../../ui/ListRow';
 import { LoadMore } from '../../ui/LoadMore';
@@ -120,6 +125,7 @@ function EnrollmentRows({
   placements,
   operations,
   recovery,
+  reserved,
 }: {
   items: readonly Enrollment[];
   all: readonly Enrollment[];
@@ -127,6 +133,8 @@ function EnrollmentRows({
   placements: Records<'/placement-requests/{id}'>;
   operations: Records<'/operations/{id}'>;
   recovery: RecoveryIndex;
+  /** Carts reserved for paying at the front desk, by cart id. */
+  reserved: ReadonlyMap<string, DeskReservation>;
 }) {
   const router = useRouter();
   return (
@@ -141,7 +149,11 @@ function EnrollmentRows({
         const targetName = target
           ? (enrollmentOffering(target, offerings[target.offeringId]?.data)?.name ?? null)
           : null;
-        const status = enrollmentStatus(enrollment, {
+        const desk =
+          enrollment.status === 'pending' && enrollment.basketId !== null
+            ? reserved.get(enrollment.basketId)
+            : undefined;
+        const known = enrollmentStatus(enrollment, {
           offeringName: about?.name ?? null,
           transferTargetName: targetName,
           placement: enrollment.placementRequestId
@@ -158,6 +170,7 @@ function EnrollmentRows({
             ),
           ),
         });
+        const status: typeof known = desk ? { tone: 'pending', label: reservedLabel(desk) } : known;
         const dates = about ? formatDateRange(about.startsOn, about.endsOn) : undefined;
         return (
           <RegistrationCard
@@ -200,6 +213,14 @@ function EnrollmentList({ person }: { person: AccountPerson }) {
   // recovery, not the newest page of all checkouts, and each pending enrollment's last operation.
   const pending = items.filter((e) => e.status === 'pending');
   const checkouts = useRecoveryCheckouts(pending.length > 0);
+  // A place reserved for paying at the desk says so, with its deadline (SPK-REG-006).
+  const baskets = useMyBaskets(pending.length > 0);
+  const reserved = new Map(
+    (baskets.data?.items ?? []).flatMap((b) => {
+      const waiting = waitingReservation(b);
+      return waiting ? [[b.id, waiting] as const] : [];
+    }),
+  );
   const operations = useApiRecords(
     '/operations/{id}',
     pending.flatMap((e) => (e.lastOperationId ? [e.lastOperationId] : [])),
@@ -262,6 +283,7 @@ function EnrollmentList({ person }: { person: AccountPerson }) {
                     placements={placements}
                     operations={operations}
                     recovery={recovery}
+                    reserved={reserved}
                   />
                 </Section>
               ) : null}
@@ -274,6 +296,7 @@ function EnrollmentList({ person }: { person: AccountPerson }) {
                     placements={placements}
                     operations={operations}
                     recovery={recovery}
+                    reserved={reserved}
                   />
                 </Section>
               ) : null}

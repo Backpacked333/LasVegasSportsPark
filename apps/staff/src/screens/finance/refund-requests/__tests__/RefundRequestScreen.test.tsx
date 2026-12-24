@@ -5,7 +5,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp, mePermissions, staffMe } from '../../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../../testing/test-app';
 
 const CASE = '0192f1a0-0000-7000-8000-00000000ca5e';
 const ENROLLMENT = '0192f1a0-0000-7000-8000-00000000e001';
@@ -274,5 +274,114 @@ describe('S 4b refund request', () => {
         }),
       ),
     );
+  });
+
+  it.each([
+    {
+      kind: 'cash',
+      choice: /In cash · \$104\.40/,
+      number: null,
+      reference: 'Cash handed back at the front desk',
+      said: '$104.40 was given back in cash.',
+    },
+    {
+      kind: 'external_terminal',
+      choice: /To the card, on our terminal · \$104\.40/,
+      number: { label: /^Refund slip number/, value: 'R-12' },
+      reference: 'R-12',
+      said: '$104.40 was given back to the card, on our terminal.',
+    },
+  ])(
+    'SPK-PAY-008: a place paid at the desk ($kind) is given back the way it was paid and settles the cancellation',
+    async ({ kind, choice, number, reference, said }) => {
+      const user = userEvent.setup();
+      const ORDER = '0192f1a0-0000-7000-8000-00000000fb01';
+      const TENDER = '0192f1a0-0000-7000-8000-00000000fb02';
+      const base = routes();
+      const app = createTestApp({
+        routes: {
+          ...base,
+          'GET /me/permissions': mePermissions({
+            actions: ['finance.refund', 'finance.issue_credit', 'finance.read_tenders'],
+          }),
+          // The family's request names the place only: there never was a payment in the app.
+          'GET /cases/{id}': {
+            status: 200,
+            body: { ...request, relatedRecords: [{ type: 'enrollment', id: ENROLLMENT }] },
+          },
+          'GET /enrollments/{id}': {
+            status: 200,
+            body: {
+              id: ENROLLMENT,
+              revision: 4,
+              payerPersonId: DANA,
+              status: 'confirmed',
+              orderRef: ORDER,
+            },
+          },
+          'GET /cash-tenders': {
+            status: 200,
+            body: {
+              items: [
+                {
+                  id: TENDER,
+                  tenderKind: kind,
+                  facilityId: FACILITY_A,
+                  amountMinor: 11_600,
+                  refundableMinor: 11_600,
+                  currency: 'USD',
+                },
+              ],
+              nextCursor: null,
+            },
+          },
+          'POST /cash-tenders/{id}/refunds': { status: 201, body: { id: TENDER } },
+        },
+      });
+      render(app.at(`/finance/refund-requests/${CASE}`));
+      expect(await screen.findByRole('radio', { name: choice })).toBeChecked();
+      const give = screen.getByRole('button', { name: 'Give back $104.40' });
+      if (number) {
+        // The number that finds the refund again is needed before anything is sent.
+        expect(give).toBeDisabled();
+        await user.type(screen.getByLabelText(number.label), number.value);
+      }
+      await user.click(give);
+      expect(await screen.findByText(/\$104\.40 recorded as given back/)).toBeInTheDocument();
+      const posts = app.fake.requests.filter((r) => r.method === 'POST');
+      expect(posts.map((r) => r.route)).toEqual([
+        '/enrollments/{id}/cancel',
+        '/cash-tenders/{id}/refunds',
+        '/waitlist-entries/{id}/offer',
+        '/cases/{id}/transition',
+      ]);
+      expect(posts[1]?.body).toEqual({
+        amountMinor: 10_440,
+        from: 'payment',
+        facilityId: FACILITY_A,
+        evidence: { reference },
+        settlesEnrollmentId: ENROLLMENT,
+        reason: 'Refund as the cancellation policy allows',
+      });
+      expect(posts[3]?.body).toMatchObject({ resolution: { summary: said } });
+    },
+  );
+
+  it('says when no payment was found for the place at all; a credit is still possible', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /cases/{id}': {
+          status: 200,
+          body: { ...request, relatedRecords: [{ type: 'enrollment', id: ENROLLMENT }] },
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    expect(await screen.findByText(/No payment was found for this place/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refund $104.40' })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: /Family credit/ }));
+    expect(screen.getByRole('button', { name: 'Credit $104.40' })).toBeEnabled();
   });
 });

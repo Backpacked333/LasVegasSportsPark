@@ -66,6 +66,7 @@ const AREA_SCREENS: Readonly<
   ],
   registrations: [
     ['/registrations/queue', 'Approvals', 'approve registration pending'],
+    ['/registrations/waiting-to-pay', 'Waiting to pay', 'desk reserved code take payment cash'],
     ['/registrations/assisted', 'Assisted registration', 'register someone enroll'],
     ['/registrations/waitlists', 'Waitlists', 'waiting list offer'],
     ['/registrations/enrollments', 'Cancellations and transfers', 'cancel transfer enrollment'],

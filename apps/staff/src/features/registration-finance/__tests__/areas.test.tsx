@@ -6,14 +6,16 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   BASKET_ID,
+  OBLIGATION_ID,
   OFFERING_ID,
   basket,
   entitlement,
   hold,
   nameRoutes,
+  obligation,
   offering,
   ok,
   program,
@@ -56,6 +58,7 @@ describe('registration and finance areas', () => {
         .getAllByRole('link')
         .map((a) => a.textContent?.trim()),
     ).toEqual([
+      'Waiting to pay',
       'Register someone at the desk',
       'Waitlists by activity',
       'Cancellation and transfer',
@@ -116,7 +119,23 @@ describe('registration and finance areas', () => {
     expectNamedControls(screen.getByRole('main'));
     unmount();
     render(app.at('/finance/reconciliation'));
-    await screen.findByRole('form', { name: 'Record a cash or external tender' });
+    await screen.findByRole('form', { name: 'Count the desk' });
+    expectNamedControls(screen.getByRole('main'));
+  });
+
+  it('SPK-UX-009: every control of the payment form on a balance has an accessible name', async () => {
+    const app = createTestApp({
+      routes: {
+        ...nameRoutes(),
+        'GET /me/permissions': mePermissions({
+          actions: ['finance.record_tender', 'finance.read_tenders'],
+        }),
+        'GET /obligations/{id}': ok(obligation({ orderId: null })),
+        'GET /cash-tenders': ok({ items: [], nextCursor: null }),
+      },
+    });
+    render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
+    await screen.findByRole('form', { name: 'Take a payment' });
     expectNamedControls(screen.getByRole('main'));
   });
 });

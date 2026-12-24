@@ -372,7 +372,8 @@ describe('handoff M 4b Receipt with a refund request', () => {
     const app = createTestApp({ routes: routes() as never });
     render(<ReceiptScreen paymentId={paid.id} />, { wrapper: app.wrapper });
     const lines = await screen.findByTestId('receipt-lines');
-    expect(within(lines).getByText('Winter Break Camp · week 1')).toBeOnTheScreen();
+    // The order's lines are a read of their own: they may arrive after the payment.
+    expect(await within(lines).findByText('Winter Break Camp · week 1')).toBeOnTheScreen();
     expect(within(lines).getByText('−$23.20')).toBeOnTheScreen();
     // Tour issue 3-4 (SPK-UX-010): a receipt number from the payment, never the provider's
     // internal reference.

@@ -52,6 +52,7 @@ import {
 import { FinanceActions } from '../finance.actions';
 import { FINANCE_POLICY_CONFIG, type FinancePolicyConfig } from '../finance.policy';
 import { iso, minutesFrom, organizationOf } from '../finance.shared';
+import { takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { FinanceDeskService, localYearStart } from './finance-desk.service';
 import { PaymentsService } from './payments.service';
@@ -416,7 +417,7 @@ export class MoneyDocumentsService {
     const next = localYearStart(new Date(Date.UTC(year + 1, 6, 1)), setting.timeZone);
     const ids = await this.scope.idsOf(organizationId, personId);
     // The same facts as "Paid this year" and "Refunded this year" of the money summary.
-    const receipts = await this.db
+    const received = await this.db
       .selectFrom('receipts')
       .select([
         'id',
@@ -435,7 +436,38 @@ export class MoneyDocumentsService {
       .orderBy('received_at')
       .orderBy('id')
       .execute();
-    const refunds = await this.db
+    // SPK-PAY-012: a payment recorded by mistake and a returned check were never paid; money handed
+    // back at the desk is listed beside card refunds.
+    const taken = await takenBackByReceipt(
+      this.db,
+      organizationId,
+      received.map((r) => r.id),
+    );
+    const receipts = received.filter((r) => (taken.get(r.id)?.reversedMinor ?? 0) === 0);
+    const handedBack = await this.db
+      .selectFrom('cash_tender_reversals as r')
+      .innerJoin('receipts as p', (join) =>
+        join
+          .onRef('p.organization_id', '=', 'r.organization_id')
+          .onRef('p.cash_tender_id', '=', 'r.cash_tender_id'),
+      )
+      .select([
+        'r.amount_minor',
+        'r.currency',
+        'p.order_id',
+        'p.obligation_id',
+        'r.reversed_at as at',
+      ])
+      .where('r.organization_id', '=', organizationId)
+      .where('p.payer_person_id', 'in', ids)
+      .where('r.kind', '=', 'refund')
+      .where('r.reversed_at', '>=', from)
+      .where('r.reversed_at', '<', next)
+      .where('r.reversed_at', '<=', now)
+      .orderBy('r.reversed_at')
+      .orderBy('r.id')
+      .execute();
+    const cardRefunds = await this.db
       .selectFrom('refund_attempts as r')
       .innerJoin('payment_attempts as p', (join) =>
         join
@@ -460,6 +492,9 @@ export class MoneyDocumentsService {
       .orderBy('at')
       .orderBy('r.id')
       .execute();
+    const refunds = [...cardRefunds, ...handedBack].sort(
+      (a, b) => new Date(a.at).getTime() - new Date(b.at).getTime(),
+    );
     const named = await this.descriptions(organizationId, [
       ...receipts.map((r) => ({ orderId: r.order_id, obligationId: r.obligation_id })),
       ...refunds.map((r) => ({ orderId: r.order_id, obligationId: r.obligation_id })),

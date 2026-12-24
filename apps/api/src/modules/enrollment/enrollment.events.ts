@@ -61,6 +61,40 @@ export const EnrollmentEvents = {
     'enrollment.basket_released',
     z.object({ ...Ref, basketId: z.uuid(), reason: z.string() }),
   ),
+  /**
+   * SPK-REG-006, SPK-PAY-012, SPK-COMMS-002: a held basket was reserved to be paid at the front
+   * desk by `payBy`; the code is what the family says there. Communications tells the payer.
+   */
+  deskReserved: defineEvent(
+    'enrollment.desk_reserved',
+    z.object({
+      ...Ref,
+      reservationId: z.uuid(),
+      basketId: z.uuid(),
+      facilityId: z.uuid(),
+      code: z.string(),
+      payBy: z.string(),
+      ownerPersonId: z.uuid(),
+      payerPersonId: z.uuid().nullable(),
+      offeringIds: z.array(z.uuid()),
+    }),
+  ),
+  /** The reservation ended without payment: past its deadline, or released by a person. */
+  deskReservationEnded: defineEvent(
+    'enrollment.desk_reservation_ended',
+    z.object({
+      ...Ref,
+      reservationId: z.uuid(),
+      basketId: z.uuid(),
+      facilityId: z.uuid(),
+      payBy: z.string(),
+      ownerPersonId: z.uuid(),
+      payerPersonId: z.uuid().nullable(),
+      offeringIds: z.array(z.uuid()),
+      outcome: z.enum(['released', 'expired']),
+      closedBy: z.enum(['customer', 'staff', 'system']),
+    }),
+  ),
   basketFulfilled: defineEvent(
     'enrollment.basket_fulfilled',
     z.object({

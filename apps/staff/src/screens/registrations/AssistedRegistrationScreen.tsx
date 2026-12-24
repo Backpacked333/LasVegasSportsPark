@@ -9,9 +9,16 @@
  *
  * - Fulfillment is all-or-nothing: partial fulfillment needs the customer's own acceptance and its
  *   configuration is pending DEC-026, so it is not offered on the customer's behalf.
- * - Card payment needs a provider's hosted fields (pending DEC-019); staff never type card data.
- *   Cash and external tenders carry evidence; the approved procedure is pending DEC-009/POL-018,
- *   and the API checks tender permissions. Installment plans are pending DEC-073.
+ * - Money is taken as cash, a check or a card on the complex's own terminal (`TenderFields`), each
+ *   with the number it is found again by; staff never type card data, and a card through a payment
+ *   provider (pending DEC-019) is not offered here. The API checks tender permissions. Installment
+ *   plans are pending DEC-073.
+ * - A basket the family reserved in the app (SPK-REG-006, "Waiting to pay") shows its code and
+ *   deadline; a held basket can be reserved for a family that pays later (`DeskReservationPanel`).
+ * - The payer's credits that may be used for a registration are applied unless staff untick them
+ *   (SPK-PAY-009); when they cover everything, the registration completes without a payment.
+ * - A checkout the family started with a card that did not go through is finished here with money
+ *   taken at the desk (`FinishCheckoutAtDesk`), on the same held place and price.
  * - QUOTE_EXPIRED offers a new quote; PAYMENT_OUTCOME_UNKNOWN and `recovery_required` are recovery
  *   states that link to SCR-S-36 and never invite a second payment.
  * - Basket to checkout (FIN-04, ENR-06, SPK-UX-001): once checkout starts, the basket names its
@@ -55,8 +62,14 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
+import { DeskReservationPanel } from '../../features/registration-finance/DeskReservation';
 import { EligibilityView } from '../../features/registration-finance/Eligibility';
-import { useFacilities, useInstant } from '../../features/registration-finance/facilities';
+import {
+  FinishCheckoutAtDesk,
+  canFinishAtDesk,
+  existingCheckoutOf,
+} from '../../features/registration-finance/FinishCheckoutAtDesk';
+import { useInstant } from '../../features/registration-finance/facilities';
 import {
   Facts,
   SelectField,
@@ -73,7 +86,6 @@ import {
   PAYMENT_STATUS,
   QUOTE_STATUS,
   REGISTRATION_INTENT,
-  TENDER_KIND,
 } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { OfferingPicker } from '../../features/registration-finance/OfferingPicker';
@@ -94,12 +106,16 @@ import {
   usePurchaseOptions,
   type PurchaseSelection,
 } from '../../features/registration-finance/PurchaseChoices';
+import {
+  UseCreditField,
+  useRegistrationCredits,
+} from '../../features/registration-finance/registration-credits';
 import { REGISTRATION_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
+import { TenderFields, useTender } from '../../features/registration-finance/TenderFields';
 import { useNow } from '../../providers/AppProviders';
 import { outcomePending, useSameRequest } from '../../features/registration-finance/sameRequest';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import '../../features/grow/grow.css';
 
@@ -716,9 +732,10 @@ function CheckoutById({
 /**
  * FIN-04, ENR-06 (SPK-UX-001): the checkout a basket started, from the basket's own references:
  * the checkout operation's state and outcome, the checkout it names once known, and the order's
- * payment attempts. Nothing here retries a payment.
+ * payment attempts. Nothing here retries a payment. A checkout whose card did not go through keeps
+ * its operation running while it waits for money, so nothing here warns against taking it.
  */
-function CheckoutTrace({ basket }: { basket: Basket }) {
+function CheckoutTrace({ basket, waitsForMoney }: { basket: Basket; waitsForMoney: boolean }) {
   const orderId = basket.orderRef && UUID.test(basket.orderRef) ? basket.orderRef : null;
   const operation = useOperation(basket.lastOperationId);
   const op = operation.data;
@@ -757,7 +774,7 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           ],
         ]}
       />
-      {op && (op.status === 'pending' || op.status === 'running') ? (
+      {op && (op.status === 'pending' || op.status === 'running') && !waitsForMoney ? (
         <p role="status">
           The checkout is still running; this updates when it finishes. Do not take payment again.
         </p>
@@ -786,16 +803,39 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
   );
 }
 
+/**
+ * SPK-PAY-012: the checkout of a basket that is checking out, found through its payment attempts
+ * (its operation names it only once it ended), so a failed card can be finished at the desk.
+ */
+function useStartedCheckout(basket: Basket, refusedFor: string | null) {
+  const orderId = basket.orderRef && UUID.test(basket.orderRef) ? basket.orderRef : null;
+  const attempts = useApiQuery({
+    path: '/payments',
+    request: { query: { limit: 50, orderId: orderId ?? '' } },
+    enabled: refusedFor === null && orderId !== null && basket.status === 'checking_out',
+  });
+  const checkoutId =
+    refusedFor ?? attempts.data?.items.find((a) => a.checkoutId !== null)?.checkoutId ?? null;
+  const checkout = useApiQuery({
+    path: '/registration-checkouts/{id}',
+    request: { path: { id: checkoutId ?? '' } },
+    enabled: checkoutId !== null,
+  });
+  return checkout.data ?? null;
+}
+
 function PriceAndPay({ basket }: { basket: Basket }) {
   const online = useOnline();
-  const { facilities } = useFacilities();
   const [codes, setCodes] = useState('');
-  const [method, setMethod] = useState<'cash' | 'provider' | ''>('');
-  const [tenderKind, setTenderKind] = useState<Schema<'CashTenderKind'>>('cash');
-  const [facilityId, setFacilityId] = useState('');
-  const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
-  const [local, setLocal] = useState<Record<string, string>>({});
+  // SPK-PAY-009: the family's credit is used unless staff say otherwise.
+  const [useCredit, setUseCredit] = useState(true);
+  const { credits, ready: creditsReady } = useRegistrationCredits(
+    basket.payerPersonId ?? basket.ownerPersonId,
+    basket.currency,
+    basket.status === 'held',
+  );
+  // A reserved place is paid where the family was told to come.
+  const tender = useTender(basket.deskReservation?.facility.id);
   const quote = useApiCommand('post', '/registration-quotes');
   const checkout = useApiCommand('post', '/registration-checkouts', { invalidate: [BASKET_KEY] });
   const current = quote.data ?? null;
@@ -804,8 +844,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
   // new price or payment is offered until the attempt is reconciled; only the same request may be
   // retried, and the intent is never reset from here.
   const unresolved = outcomePending(checkout.error);
+  // SPK-PAY-012: the family started paying by card; what was handed over was not recorded.
+  const refusedFor = existingCheckoutOf(checkout.error);
+  const started = useStartedCheckout(basket, refusedFor);
+  const finishAtDesk = started !== null && canFinishAtDesk(started);
 
-  const requestQuote = () => {
+  const requestQuote = (withCredit = useCredit) => {
     if (unresolved) return;
     checkout.reset();
     same.forget();
@@ -815,7 +859,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       .filter(Boolean);
     quote
       .submit({
-        body: { basketId: basket.id, discountCodes, creditIds: [], paymentPlan: { kind: 'full' } },
+        body: {
+          basketId: basket.id,
+          discountCodes,
+          creditIds: withCredit ? credits.map((c) => c.id) : [],
+          paymentPlan: { kind: 'full' },
+        },
       })
       .catch(() => undefined);
   };
@@ -828,33 +877,14 @@ function PriceAndPay({ basket }: { basket: Basket }) {
   };
   const pay = () => {
     if (!current) return;
-    const errors: Record<string, string> = {};
-    const owes = current.dueNowMinor > 0;
-    if (owes && method !== 'cash') errors.method = 'Choose how the payment is taken.';
-    if (owes && method === 'cash') {
-      if (!facilityId.trim()) errors.facilityId = 'Choose the facility where it was received.';
-      if (!reference.trim()) errors.reference = 'Enter the receipt or slip reference.';
-    }
-    setLocal(errors);
-    if (Object.keys(errors).length > 0) return;
+    const taken = current.dueNowMinor > 0 ? tender.check() : null;
+    if (current.dueNowMinor > 0 && !taken) return;
     same
       .send({
         body: {
           quoteId: current.id,
           authorizeFutureInstallments: false,
-          ...(owes
-            ? {
-                payment: {
-                  method: 'cash' as const,
-                  tenderKind,
-                  facilityId: facilityId.trim(),
-                  evidence: {
-                    reference: reference.trim(),
-                    ...(notes.trim() ? { notes: notes.trim() } : {}),
-                  },
-                },
-              }
-            : {}),
+          ...(taken ? { payment: { method: 'cash' as const, ...taken } } : {}),
         },
       })
       .catch(() => undefined);
@@ -869,11 +899,24 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           <Link to="/registrations/queue">approval queue</Link>.
         </p>
       ) : null}
-      {basket.status === 'held' && !checkout.data && !unresolved ? (
+      {basket.status === 'held' && !checkout.data && !unresolved && !refusedFor ? (
         <>
           <TextField label="Discount codes (comma separated)" value={codes} onChange={setCodes} />
+          <UseCreditField
+            credits={credits}
+            checked={useCredit}
+            onChange={(use) => {
+              setUseCredit(use);
+              // A price already shown is worked out again, so what is due is never the old amount.
+              if (current) requestQuote(use);
+            }}
+          />
           <div className="rf-actions">
-            <Button busy={quote.isProcessing} disabled={!online} onClick={requestQuote}>
+            <Button
+              busy={quote.isProcessing}
+              disabled={!online || !creditsReady}
+              onClick={() => requestQuote()}
+            >
               {current ? 'Price again' : 'Price the basket'}
             </Button>
           </div>
@@ -883,7 +926,13 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           </p>
         </>
       ) : null}
-      {basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
+      {finishAtDesk && !checkout.data ? (
+        <FinishCheckoutAtDesk
+          checkout={started}
+          facilityId={basket.deskReservation?.facility.id}
+          heldUntil={basket.holdExpiresAt}
+        />
+      ) : basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
         // SPK-PAY-007 recovery: a checkout in flight (for example after a reload) is never a
         // reason to take payment again.
         <section className="state" data-testid="checkout-in-progress" aria-live="polite">
@@ -902,11 +951,11 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       ) : null}
       {basket.status !== 'held' && !checkout.data && basket.orderRef ? (
         // The checkout sets the order reference and its operation together (FIN-04).
-        <CheckoutTrace basket={basket} />
+        <CheckoutTrace basket={basket} waitsForMoney={finishAtDesk} />
       ) : null}
       <CommandError error={quote.error} onRequote={requote} />
       {current && !unresolved ? <QuoteView quote={current} /> : null}
-      {current && !checkout.data && basket.status === 'held' && !unresolved ? (
+      {current && !checkout.data && basket.status === 'held' && !unresolved && !refusedFor ? (
         <form
           noValidate
           aria-label="Take payment"
@@ -917,89 +966,22 @@ function PriceAndPay({ basket }: { basket: Basket }) {
         >
           {current.dueNowMinor > 0 ? (
             <>
-              <SelectField
-                label="Payment method"
-                required
-                value={method}
-                placeholder="Choose a method"
-                onChange={(v) => setMethod(v as 'cash' | 'provider' | '')}
-                options={[
-                  { value: 'cash', label: 'Cash or external tender with evidence' },
-                  { value: 'provider', label: 'Card through the payment provider' },
-                ]}
-                error={local.method}
-              />
-              {method === 'provider' ? (
-                <StateView
-                  variant="pending-decision"
-                  subject="Card payment at the desk"
-                  decisions={PENDING.paymentProvider.ids}
-                  owner={PENDING.paymentProvider.owner}
-                />
-              ) : null}
-              {method === 'cash' ? (
-                <>
-                  <div className="rf-grid">
-                    <SelectField
-                      label="Tender"
-                      value={tenderKind}
-                      onChange={(v) => setTenderKind(v as Schema<'CashTenderKind'>)}
-                      options={Object.entries(TENDER_KIND).map(([value, label]) => ({
-                        value,
-                        label,
-                      }))}
-                    />
-                    {facilities.length > 0 ? (
-                      <SelectField
-                        label="Facility"
-                        required
-                        value={facilityId}
-                        placeholder="Choose a facility"
-                        onChange={setFacilityId}
-                        options={facilities.map((f) => ({ value: f.id, label: f.name }))}
-                        error={local.facilityId}
-                      />
-                    ) : (
-                      <TextField
-                        label="Facility reference"
-                        required
-                        value={facilityId}
-                        onChange={setFacilityId}
-                        error={local.facilityId}
-                      />
-                    )}
-                    <TextField
-                      label="Evidence reference"
-                      required
-                      hint="Receipt, slip or terminal reference."
-                      value={reference}
-                      onChange={setReference}
-                      error={local.reference}
-                    />
-                  </div>
-                  <TextArea label="Evidence notes" value={notes} onChange={setNotes} />
-                  <StateView
-                    variant="pending-decision"
-                    subject="The approved cash and external tender procedure"
-                    decisions={PENDING.refundsCreditsCash.ids.slice(0, 1)}
-                    owner={PENDING.refundsCreditsCash.owner}
-                  />
-                  <p className="caption">
-                    Recording a tender never bypasses eligibility, approval or capacity checks ; the
-                    API checks your tender permissions.
-                  </p>
-                </>
-              ) : null}
+              <TenderFields tender={tender} />
+              <p className="caption">
+                Recording the payment confirms the registration; eligibility, approval and places
+                are still checked.
+              </p>
             </>
           ) : (
-            <p>Nothing is due now. Completing the checkout confirms the registration.</p>
+            <p>
+              {current.creditsAppliedMinor > 0
+                ? 'The credit covers it: nothing is left to pay.'
+                : 'Nothing is due now.'}{' '}
+              Completing the checkout confirms the registration.
+            </p>
           )}
           <div className="rf-actions">
-            <Button
-              type="submit"
-              busy={checkout.isProcessing}
-              disabled={!online || (current.dueNowMinor > 0 && method !== 'cash')}
-            >
+            <Button type="submit" busy={checkout.isProcessing} disabled={!online}>
               {current.dueNowMinor > 0 ? 'Record payment and check out' : 'Complete registration'}
             </Button>
           </div>
@@ -1007,12 +989,23 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           {checkout.isProcessing ? <p role="status">Processing the checkout…</p> : null}
         </form>
       ) : null}
-      <CommandError
-        error={checkout.error}
-        onRequote={unresolved ? undefined : requote}
-        currency={current?.currency}
-        onRetry={same.retry}
-      />
+      {refusedFor ? (
+        <>
+          <p role="alert">
+            This payment was not recorded: the family had already started to pay by card.
+          </p>
+          {started && !finishAtDesk ? (
+            <CheckoutResult checkout={started} ownerPersonId={basket.ownerPersonId} />
+          ) : null}
+        </>
+      ) : (
+        <CommandError
+          error={checkout.error}
+          onRequote={unresolved ? undefined : requote}
+          currency={current?.currency}
+          onRetry={same.retry}
+        />
+      )}
       {checkout.data ? (
         <CheckoutResult checkout={checkout.data} ownerPersonId={basket.ownerPersonId} />
       ) : null}
@@ -1096,7 +1089,17 @@ function BasketView({ basket }: { basket: Basket }) {
       ) : null}
       {basket.status === 'open' && basket.lines.length > 0 ? (
         <div className="rf-actions">
+          {basket.approvalPending ? (
+            // SPK-REG-007: held places run out in minutes, an approval may take days.
+            <p>
+              A registration here still needs approval, and it cannot be paid before that. Held
+              places are released after a few minutes, so wait for the{' '}
+              <Link to="/registrations/queue">approval</Link> first, then hold the places and take
+              the payment. The approval is kept if the places run out.
+            </p>
+          ) : null}
           <Button
+            variant={basket.approvalPending ? 'secondary' : 'primary'}
             busy={hold.isProcessing}
             disabled={!online}
             onClick={() =>
@@ -1110,6 +1113,7 @@ function BasketView({ basket }: { basket: Basket }) {
         </div>
       ) : null}
       <CommandError error={hold.error} onReload={reload} />
+      <DeskReservationPanel basket={basket} />
       {PRICED_STATUSES.includes(basket.status) ? <PriceAndPay basket={basket} /> : null}
       {live ? (
         <details className="rf-panel">

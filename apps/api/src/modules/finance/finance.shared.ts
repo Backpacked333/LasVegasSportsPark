@@ -12,6 +12,7 @@ import {
   type CashTender,
   type Credit,
   type CreditUse,
+  type DrawerCountKind,
   type FutureObligation,
   type Installment,
   type InstallmentPlan,
@@ -301,7 +302,10 @@ export function toPaymentAttempt(row: PaymentAttemptRow): PaymentAttempt {
   };
 }
 
-export function toReceipt(row: ReceiptRow): Receipt {
+export function toReceipt(
+  row: ReceiptRow,
+  taken?: { reversedMinor: number; returnedMinor: number },
+): Receipt {
   return {
     id: row.id,
     sourceKind: row.source_kind,
@@ -312,6 +316,7 @@ export function toReceipt(row: ReceiptRow): Receipt {
     excessMinor: row.excess_minor,
     currency: row.currency,
     receivedAt: iso(row.received_at),
+    ...(taken ?? {}),
   };
 }
 
@@ -320,6 +325,7 @@ export function toOrder(
   lines: OrderLineRow[],
   obligationIds: string[],
   installmentPlanId: string | null,
+  owedAgainMinor = 0,
 ): Order {
   return {
     id: row.id,
@@ -355,6 +361,7 @@ export function toOrder(
     })),
     obligationIds,
     installmentPlanId,
+    ...(owedAgainMinor > 0 ? { owedAgainMinor } : {}),
     paidAt: isoOrNull(row.paid_at),
     fulfilledAt: isoOrNull(row.fulfilled_at),
     canceledAt: isoOrNull(row.canceled_at),
@@ -538,6 +545,7 @@ export function toCashTender(
 }
 
 export function toSettlement(row: SettlementRow): SettlementReconciliation {
+  const kinds = row.breakdown.kinds;
   return {
     id: row.id,
     kind: row.kind,
@@ -553,6 +561,9 @@ export function toSettlement(row: SettlementRow): SettlementReconciliation {
     breakdown: row.breakdown,
     externalReference: row.external_reference,
     performedAt: iso(row.performed_at),
+    kinds: Array.isArray(kinds) ? (kinds as DrawerCountKind[]) : null,
+    supersedesId: row.supersedes_id,
+    acceptedReason: row.accepted_reason,
   };
 }
 

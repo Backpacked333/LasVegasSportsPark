@@ -75,6 +75,7 @@ export const AREA_READS: Readonly<
   registrations: [
     ['/registrations', ['enrollment.list_applications']],
     ['/registrations/queue', ['enrollment.list_applications']],
+    ['/registrations/waiting-to-pay', ['enrollment.read_desk_reservations']],
     ['/registrations/assisted', ['enrollment.manage_basket']],
     ['/registrations/waitlists', ['enrollment.read_waitlist']],
     ['/registrations/enrollments', ['enrollment.read_enrollment']],

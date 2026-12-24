@@ -48,6 +48,12 @@ export function formatMoney(
   }
 }
 
+/** "125.00": minor units as a person types them, for a prefilled amount field. */
+export function amountText(minor: number, currency: string): string {
+  const digits = minorDigits(currency);
+  return (minor / 10 ** digits).toFixed(digits);
+}
+
 /**
  * Minor units from typed text ("125", "125.5", "125.50"), or null when the text is not a positive
  * amount with at most the currency's decimals. Pure string arithmetic: no floating point.

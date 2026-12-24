@@ -4,6 +4,7 @@ import type {
   PolicyVersion,
   RegistrationIntent,
 } from '@sportspark/contracts';
+import type { EnrollmentSettingsValue } from './enrollment.settings';
 
 /**
  * Enrollment policy defaults. They implement the mechanisms the specification requires with the
@@ -40,6 +41,27 @@ export interface EnrollmentPolicy {
     maxExtensions: number;
     maxTotalHours: number;
   };
+  /**
+   * SPK-REG-006, §4.14: the most places one account holds without having paid, over all its
+   * baskets, reserved ones included. Baskets staff open for a family are not limited.
+   */
+  maxUnpaidPlacesPerAccount: number;
+  /** SPK-REG-006, SPK-PAY-012: reserving a place to pay for it at the front desk. */
+  deskReservation: DeskReservationPolicy;
+}
+
+/** How long a place is kept without payment, and for whom (owner question; see README). */
+export interface DeskReservationPolicy {
+  /** Whether a family may reserve a place without paying. */
+  allowed: boolean;
+  /** Facility-local closing time (HH:MM) of a facility that has no opening hours recorded. */
+  defaultClosingTime: string;
+  /** A place is not kept unpaid closer to the first session than this. */
+  releaseHoursBeforeFirstSession: number;
+  /** When the first session is sooner than that, the place is kept at least this long. */
+  minimumMinutes: number;
+  /** The most places one account has reserved and not paid at once. */
+  maxPlacesPerAccount: number;
 }
 
 export const ENROLLMENT_POLICY = Symbol('ENROLLMENT_POLICY');
@@ -54,7 +76,33 @@ export const DEFAULT_ENROLLMENT_POLICY: EnrollmentPolicy = {
   defaultFulfillmentMode: 'all_or_nothing',
   waitlistFirst: true,
   waitlistOfferExtension: { stepsHours: [12, 24], maxExtensions: 2, maxTotalHours: 48 },
+  maxUnpaidPlacesPerAccount: 8,
+  deskReservation: {
+    allowed: true,
+    defaultClosingTime: '21:00',
+    releaseHoursBeforeFirstSession: 24,
+    minimumMinutes: 60,
+    maxPlacesPerAccount: 4,
+  },
 };
+
+/** The policy with the values this installation set in its environment (enrollment.settings.ts). */
+export function enrollmentPolicyWith(settings: EnrollmentSettingsValue): EnrollmentPolicy {
+  const base = DEFAULT_ENROLLMENT_POLICY;
+  const desk = base.deskReservation;
+  return {
+    ...base,
+    maxUnpaidPlacesPerAccount: settings.MAX_UNPAID_PLACES ?? base.maxUnpaidPlacesPerAccount,
+    deskReservation: {
+      allowed: settings.DESK_RESERVATIONS ? settings.DESK_RESERVATIONS === 'on' : desk.allowed,
+      defaultClosingTime: settings.DESK_CLOSING_TIME ?? desk.defaultClosingTime,
+      releaseHoursBeforeFirstSession:
+        settings.DESK_RELEASE_HOURS_BEFORE_SESSION ?? desk.releaseHoursBeforeFirstSession,
+      minimumMinutes: settings.DESK_MINIMUM_MINUTES ?? desk.minimumMinutes,
+      maxPlacesPerAccount: settings.DESK_MAX_PLACES ?? desk.maxPlacesPerAccount,
+    },
+  };
+}
 
 /**
  * Intents that have their own command and record instead of a basket line: trials keep a trial

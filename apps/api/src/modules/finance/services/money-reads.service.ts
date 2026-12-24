@@ -30,6 +30,7 @@ import {
   toReceipt,
 } from '../finance.shared';
 import { CheckoutService } from './checkout.service';
+import { takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { ObligationsService } from './obligations.service';
 import { PaymentsService } from './payments.service';
@@ -156,7 +157,17 @@ export class MoneyReadsService {
       .limit(query.limit + 1);
     if (cursor) q = q.where(afterKeysetDesc('receipts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
-    return { items: page.rows.map(toReceipt), nextCursor: page.nextCursor };
+    const taken = await takenBackByReceipt(
+      this.db,
+      organizationId,
+      page.rows.map((row) => row.id),
+    );
+    return {
+      items: page.rows.map((row) =>
+        toReceipt(row, taken.get(row.id) ?? { reversedMinor: 0, returnedMinor: 0 }),
+      ),
+      nextCursor: page.nextCursor,
+    };
   }
 
   /** SPK-PAY-004: a player finds the contributions asked of them (or of someone they pay for). */

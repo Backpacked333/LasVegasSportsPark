@@ -15,9 +15,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useApiCommand } from '../../../api/useApiCommand';
 import { useApiQuery } from '../../../api/useApiQuery';
+import { detailCodeOf } from '../../../api/error-details';
 import { PAY_METHODS } from '../../../features/money/PaySheet';
 import type { DesiredLine } from '../../../features/register/basket-plan';
 import { lastPlaceModel, type LastPlaceChoice } from '../../../features/register/last-place';
+import { useDeskReservation } from '../../../features/register/DeskReservation';
 import { useRegisterBasket } from '../../../features/register/useRegisterBasket';
 import {
   placeLost,
@@ -73,7 +75,10 @@ export interface ReviewControllerProps {
   onStartOver?: () => void;
   onBack: () => void;
   onEdit?: () => void;
-  /** Called with the checkout before the outcome screen opens (the flow drops its draft). */
+  /**
+   * Called before the outcome screen opens, or the cart once it is reserved for paying at the
+   * desk: the flow is finished and drops its draft.
+   */
   onPaid?: () => void;
   /**
    * Called when the family joined the waitlist instead (4e "Join the waitlist"), before the
@@ -117,6 +122,26 @@ export function ReviewController(props: ReviewControllerProps) {
     },
     onReread: () => void runPrepare(),
   });
+
+  // SPK-REG-006, SPK-PAY-012: keep the place and pay at the front desk; the cart shows the code.
+  const desk = useDeskReservation(prep.basket, (prep.quote?.dueNowMinor ?? 0) > 0);
+  const [reserveFailure, setReserveFailure] = useState<ApiError | null>(null);
+  const reserve = async () => {
+    setReserveFailure(null);
+    try {
+      const reserved = await desk.reserve();
+      onPaid?.();
+      router.replace(registrationRoutes.basket(reserved.id));
+    } catch (error) {
+      const code = detailCodeOf(error as ApiError);
+      if (code === 'ALREADY_RESERVED' && prep.basket) {
+        onPaid?.();
+        router.replace(registrationRoutes.basket(prep.basket.id));
+        return;
+      }
+      setReserveFailure(error as ApiError);
+    }
+  };
 
   // Prepare on entry and whenever the lines asked for change.
   const desiredKey = useMemo(
@@ -305,6 +330,9 @@ export function ReviewController(props: ReviewControllerProps) {
       <ReviewStep
         prep={prep}
         payment={payment}
+        desk={desk}
+        onReserve={() => void reserve()}
+        reserveFailure={reserveFailure}
         offering={props.offering}
         subtitle={props.subtitle}
         heldFor={props.heldFor}
@@ -319,7 +347,10 @@ export function ReviewController(props: ReviewControllerProps) {
         offerEndsAt={offerEnded ? null : props.offerEndsAt}
         onBack={props.onBack}
         onEdit={props.onEdit}
-        onRetry={() => void runPrepare()}
+        onRetry={() => {
+          setReserveFailure(null);
+          void runPrepare();
+        }}
         method={method}
         onMethod={setMethod}
         onPay={pay}

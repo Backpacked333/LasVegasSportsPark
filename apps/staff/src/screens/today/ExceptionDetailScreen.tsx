@@ -17,12 +17,16 @@
  * A dead-lettered outbox or provider event offers Replay to its owner (`DeadLetterReplay.tsx`,
  * R3-OPERATIONS-03); "Mark resolved" on it before the replay settles is refused
  * (`dead_letter_replay_required`) and says to replay first, or close with a reason.
+ *
+ * The follow-up of a canceled or changed place is settled here (`SettleConsequence`, SPK-REG-010):
+ * the difference is charged, or the money taken at the desk goes back.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { SettleConsequence } from '../../features/registration-finance/SettleConsequence';
 import { ATTENTION_KEY } from '../../layout/AreaNav';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
@@ -219,6 +223,7 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
 
 function ExceptionView({ exception }: { exception: OperationalException }) {
   const facilities = useFacilityDirectory();
+  const queryClient = useQueryClient();
   const zone = facilities.timezone(exception.facilityId);
   const severity = SEVERITY_BADGE[exception.severity];
   const next = domainActions(exception.nextActions);
@@ -281,6 +286,11 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
             </ul>
           )}
         </section>
+        <SettleConsequence
+          exception={exception}
+          mayResolve={permittedVerbs(exception.nextActions).has('resolve')}
+          onResolved={() => void queryClient.invalidateQueries({ queryKey: ATTENTION_KEY })}
+        />
         <DeadLetterReplay exception={exception} />
         <section className="panel" aria-labelledby="history-title">
           <h3 id="history-title">Resolution history</h3>

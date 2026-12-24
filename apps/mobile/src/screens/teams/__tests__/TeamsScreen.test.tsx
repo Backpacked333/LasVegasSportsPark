@@ -231,6 +231,11 @@ describe('SCR-C-21 TeamsScreen', () => {
           items: [
             contributionRequest(),
             contributionRequest({ id: '0192f1a0-0000-7000-8000-000000000062', status: 'paid' }),
+            // The captain paid the whole fee meanwhile.
+            contributionRequest({
+              id: '0192f1a0-0000-7000-8000-000000000063',
+              obligation: { ...contributionRequest().obligation, status: 'settled' },
+            }),
           ],
           nextCursor: null,
         },
@@ -239,7 +244,7 @@ describe('SCR-C-21 TeamsScreen', () => {
     const share = await screen.findByRole('button', {
       name: 'Your share, Fall 2026 team fee, $75.00',
     });
-    // A paid share is not asked for again.
+    // A paid share, or one of a fee that is already settled, is not asked for again.
     expect(within(screen.getByTestId('your-share')).getAllByRole('button')).toHaveLength(1);
     fireEvent.press(share);
     expect(mockRouter.push).toHaveBeenCalledWith(`/team/contribution/${IDS.contribution}`);

@@ -9,6 +9,7 @@
  * API reports `confirmed`, and a payment whose outcome is unknown is never "Payment failed"
  * (SPK-PAY-007).
  */
+import { reservedLabel, waitingReservation } from './desk-words';
 import type { Schema } from '@sportspark/api-client';
 import type { StatusBadgeProps } from '../../ui/StatusBadge';
 import { formatDateOnly, formatInstant, hasPassed } from './format';
@@ -75,10 +76,15 @@ export function basketStatus(basket: Basket, now: Date, zone?: string): StatusBa
       return basket.approvalPending
         ? { tone: 'pending', label: 'Awaiting approval' }
         : { tone: 'neutral', label: 'In your cart. No spots are saved yet.' };
-    case 'held':
+    case 'held': {
+      const reserved = waitingReservation(basket);
+      if (reserved && !hasPassed(reserved.payBy, now)) {
+        return { tone: 'pending', label: reservedLabel(reserved) };
+      }
       return basket.holdExpiresAt
         ? holdStatus(basket.holdExpiresAt, now, zone)
         : { tone: 'pending', label: 'Place held' };
+    }
     case 'checking_out':
       return { tone: 'pending', label: 'Payment processing' };
     case 'fulfilled':
@@ -86,6 +92,9 @@ export function basketStatus(basket: Basket, now: Date, zone?: string): StatusBa
     case 'partially_fulfilled':
       return { tone: 'warning', label: 'Some registrations completed. See each line.' };
     case 'expired':
+      return basket.deskReservation
+        ? { tone: 'warning', label: 'Not paid in time. Your place was released' }
+        : { tone: 'warning', label: 'Your held place was released' };
     case 'released':
       return { tone: 'warning', label: 'Your held place was released' };
     case 'abandoned':

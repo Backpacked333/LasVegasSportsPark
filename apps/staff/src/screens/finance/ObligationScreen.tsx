@@ -4,10 +4,13 @@
  * with each line's price and policy basis, and the installment plan with amounts, due dates,
  * authorization, retry and notice policy, extensions and outstanding balance. A failed installment
  * is a financial state with an action queue (the finance operator exceptions); participation
- * consequences are evaluated separately. Read-only; a checkout whose fulfillment is
+ * consequences are evaluated separately. A checkout whose fulfillment is
  * `recovery_required` is listed with its owner queue and links to SCR-S-36. A payment still on its
  * way (`liveAttempt`) and the obligation's payment attempts (`GET /v1/payments?obligationId=`,
  * FIN-02) are shown with their states; unknown is never shown as paid.
+ *
+ * What is owed can be paid here at the desk (`TakePayment`, SPK-PAY-012), and a payment taken at
+ * the desk can be put right or handed back (`DeskPayments`, SPK-PAY-008).
  */
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -17,12 +20,15 @@ import {
   INSTALLMENT_STATUS,
   OBLIGATION_MODE,
   OBLIGATION_STATUS,
+  orderPaymentLabel,
 } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
 import { ObligationFigures } from '../../features/registration-finance/ObligationFigures';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
+import { DeskPayments } from '../../features/registration-finance/DeskPayments';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
+import { TakePayment } from '../../features/registration-finance/TakePayment';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Debtor } from './ObligationsScreen';
@@ -39,16 +45,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
         {(data) => (
           <>
             <p>
-              <StatusBadge
-                tone={
-                  data.paymentStatus === 'paid'
-                    ? 'success'
-                    : data.paymentStatus === 'canceled'
-                      ? 'neutral'
-                      : 'pending'
-                }
-                label={`Payment ${data.paymentStatus}`}
-              />{' '}
+              <StatusBadge {...orderPaymentLabel(data)} />{' '}
               <StatusBadge
                 tone={
                   data.fulfillmentStatus === 'fulfilled'
@@ -246,6 +243,8 @@ export function ObligationScreen() {
             ) : null}
             <ObligationFigures totals={data.totals} />
             <LiveAttemptNotice attempt={data.liveAttempt} />
+            <TakePayment key={data.id} obligation={data} />
+            <DeskPayments filter={{ obligationId: data.id }} description={data.description} />
             {data.contributions ? (
               <section className="rf-panel" aria-labelledby="contributions-title">
                 <h3 id="contributions-title">Player contributions</h3>
@@ -286,11 +285,6 @@ export function ObligationScreen() {
                 label="Payment attempts of the obligation"
               />
             </section>
-            <p>
-              <Link to={`/finance/reconciliation?obligation=${data.id}`}>
-                Record a cash or external tender against this obligation
-              </Link>
-            </p>
           </>
         )}
       </QueryBoundary>

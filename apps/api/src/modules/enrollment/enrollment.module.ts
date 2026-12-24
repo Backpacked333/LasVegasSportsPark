@@ -4,6 +4,7 @@ import type { EventPayload } from '@sportspark/contracts';
 import {
   CapabilityChanged,
   EventHandlerRegistry,
+  MODULE_SETTINGS,
   lazyPort,
   moduleSettings,
   runWithTransaction,
@@ -20,6 +21,7 @@ import { BasketsController } from './controllers/baskets.controller';
 import { BookingRostersController } from './controllers/booking-rosters.controller';
 import { BookingsController } from './controllers/bookings.controller';
 import { CapacityController } from './controllers/capacity.controller';
+import { DeskReservationsController } from './controllers/desk-reservations.controller';
 import { UniformOrdersController } from './controllers/uniform-orders.controller';
 import { EnrollmentsController } from './controllers/enrollments.controller';
 import { MeRegistrationsController } from './controllers/me.controller';
@@ -38,7 +40,8 @@ import {
   HoldExpiryDue,
   MakeupExpiryDue,
 } from './enrollment.events';
-import { DEFAULT_ENROLLMENT_POLICY, ENROLLMENT_POLICY } from './enrollment.policy';
+import { ENROLLMENT_POLICY, enrollmentPolicyWith } from './enrollment.policy';
+import type { EnrollmentSettingsValue } from './enrollment.settings';
 import './enrollment.settings';
 import {
   BASKET_PORT,
@@ -65,6 +68,8 @@ import { CapacityService } from './services/capacity.service';
 import { CatalogSessions } from './services/catalog-sessions';
 import { CompetitionFormsCheck } from './services/competition-forms-check';
 import { CustomerScope } from './services/customer-scope';
+import { DeskReservationStore } from './services/desk-reservation.store';
+import { DeskReservationsService } from './services/desk-reservations.service';
 import { EnrollmentJobs } from './services/enrollment-jobs';
 import { EnrollmentNotices } from './services/enrollment-notices';
 import { EnrollmentViews } from './services/enrollment-views';
@@ -98,7 +103,12 @@ import { YouthProgressionService } from './services/youth-progression.service';
 
 const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-006, DEC-026..029): proposed defaults.
-  { provide: ENROLLMENT_POLICY, useValue: DEFAULT_ENROLLMENT_POLICY },
+  // An owner changes the front-desk reservation and unpaid-place values with ENROLLMENT_* settings.
+  {
+    provide: ENROLLMENT_POLICY,
+    inject: [MODULE_SETTINGS('enrollment')],
+    useFactory: (settings: EnrollmentSettingsValue) => enrollmentPolicyWith(settings),
+  },
   // K-15: ENROLLMENT_* technical settings (enrollment.settings.ts).
   moduleSettings('enrollment'),
   // Finance registers FINANCE_POLICY_IMPL (refund, credit, charge on transfer/cancel, DEC-009);
@@ -154,6 +164,9 @@ const providers: Provider[] = [
   EnrollmentsService,
   ApplicationsService,
   BasketsService,
+  // SPK-REG-006, SPK-PAY-012: reserve now, pay at the front desk.
+  DeskReservationStore,
+  DeskReservationsService,
   SessionBookingsService,
   WaitlistService,
   WaitlistOfferRulesService,
@@ -205,6 +218,7 @@ const providers: Provider[] = [
   controllers: [
     ApplicationsController,
     BasketsController,
+    DeskReservationsController,
     EnrollmentsController,
     WaitlistController,
     PlacementController,

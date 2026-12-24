@@ -260,6 +260,20 @@ export const FinanceActions = defineActions({
     staffRoles: ['front_desk', 'finance_operator', 'general_manager', 'system_administrator'],
     requirements: ['SPK-PAY-012'],
   },
+  voidTender: {
+    id: 'finance.void_tender',
+    description:
+      'Take back a desk payment recorded by mistake, or a returned check: the balance is owed again',
+    staffRoles: FINANCE,
+    requirements: ['SPK-PAY-010', 'SPK-PAY-012'],
+  },
+  readTenders: {
+    id: 'finance.read_tenders',
+    description:
+      'Read the payments taken at the desk, with their references and what was taken back',
+    staffRoles: HOUSEHOLD_MONEY_READERS,
+    requirements: ['SPK-PAY-012', '§4.10', '§4.14'],
+  },
   reconcile: {
     id: 'finance.reconcile',
     description:

@@ -113,9 +113,16 @@ export const ORDER_PAYMENT_STATUS: Record<Order['paymentStatus'], Status> = {
  * unknown outcome reads "Payment outcome being confirmed. Do not pay again." on the order too.
  */
 export function orderPaymentStatus(
-  order: Pick<Order, 'paymentStatus'>,
+  order: Pick<Order, 'paymentStatus'> & Partial<Pick<Order, 'owedAgainMinor' | 'currency'>>,
   livePayment?: Pick<PaymentAttempt, 'status'> | null,
 ): Status {
+  // A payment at the front desk was taken back or its check came back unpaid (SPK-PAY-012).
+  if (order.paymentStatus === 'paid' && order.owedAgainMinor && order.currency) {
+    return {
+      tone: 'warning',
+      label: `Not paid any more. ${formatMoney(order.owedAgainMinor, order.currency)} to pay`,
+    };
+  }
   if (order.paymentStatus === 'awaiting_payment' && livePayment) {
     return paymentStatus(livePayment.status);
   }
@@ -145,7 +152,8 @@ export function orderStatus(
 ): Status {
   if (order.fulfillmentStatus === 'recovery_required' || order.fulfillmentStatus === 'compensated')
     return ORDER_FULFILLMENT_STATUS[order.fulfillmentStatus];
-  if (order.paymentStatus !== 'paid') return orderPaymentStatus(order, livePayment);
+  if (order.paymentStatus !== 'paid' || order.owedAgainMinor)
+    return orderPaymentStatus(order, livePayment);
   return ORDER_FULFILLMENT_STATUS[order.fulfillmentStatus];
 }
 

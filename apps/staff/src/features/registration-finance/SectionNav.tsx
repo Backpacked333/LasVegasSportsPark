@@ -51,6 +51,7 @@ export function SectionNav({ label, links }: { label: string; links: readonly Se
 export const REGISTRATION_LINKS: readonly SectionLink[] = [
   { to: '/registrations', label: 'Overview', end: true },
   { to: '/registrations/queue', label: 'Approvals' },
+  { to: '/registrations/waiting-to-pay', label: 'Waiting to pay' },
   { to: '/registrations/assisted', label: 'Assisted registration' },
   { to: '/registrations/waitlists', label: 'Waitlists' },
   { to: '/registrations/enrollments', label: 'Cancellations and transfers' },

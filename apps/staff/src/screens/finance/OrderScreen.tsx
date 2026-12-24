@@ -2,12 +2,15 @@
  * SCR-S-35 one order (SPK-PAY-002, SPK-PAY-011, §4.11): the order with each line's price and
  * policy basis, its payment and fulfillment states, the installment plan, the obligations it
  * created, and its payment attempts (`GET /v1/payments?orderId=`, FIN-02). Reached from the order
- * list, an obligation, or an assisted registration's basket (its `orderRef`, FIN-04). Read-only;
- * `recovery_required` is shown with its owner queue and the checkout to recover (SCR-S-36).
+ * list, an obligation, or an assisted registration's basket (its `orderRef`, FIN-04).
+ * `recovery_required` is shown with its owner queue and the checkout to recover (SCR-S-36). The
+ * order itself is never edited; money taken for it at the desk can be handed back or put right
+ * (`DeskPayments`, SPK-PAY-008).
  */
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
+import { DeskPayments } from '../../features/registration-finance/DeskPayments';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { OrderSection } from './ObligationScreen';
@@ -49,6 +52,10 @@ export function OrderScreen() {
               <h3 id="order-obligations-title">Obligations</h3>
               <OrderObligations obligationIds={data.obligationIds} />
             </section>
+            <DeskPayments
+              filter={{ orderId: data.id }}
+              description={data.lines.map((line) => line.description).join(', ')}
+            />
             <section className="rf-panel" aria-labelledby="order-payments-title">
               <h3 id="order-payments-title">Payment attempts</h3>
               <PaymentAttemptList

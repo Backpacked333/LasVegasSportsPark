@@ -6,11 +6,14 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
+import { obligation } from '../../../features/registration-finance/__tests__/fixtures';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ID,
   TEAM_ROUTES,
   competition,
+  created,
   division,
   fail,
   ok,
@@ -248,6 +251,166 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     const app = createTestApp({ routes: { ...routes, 'GET /team-entries': ok([]) } });
     render(app.at(`/teams/seasons/${ID.season}/entries`));
     expect(await screen.findByRole('heading', { name: 'No entries' })).toBeInTheDocument();
+  });
+});
+
+describe('SPK-PAY-004: the team fee is charged from the approved entry', () => {
+  const CHARGE = 'finance.manage_obligations';
+  const READ = 'finance.read_obligation';
+  const captainOf = (personId: string) => ({
+    ...workspace([unknownFinance]),
+    season: { id: ID.season, name: 'Autumn 2026' },
+    roles: [
+      {
+        id: ID.result1,
+        teamEntryId: ID.entryRed,
+        personId,
+        role: 'captain',
+        effectiveFrom: '2026-10-01T00:00:00.000Z',
+        effectiveTo: null,
+      },
+    ],
+  });
+  const fee = (overrides: Parameters<typeof obligation>[0] = {}) =>
+    obligation({
+      debtor: { kind: 'team_entry', personId: null, teamEntryId: ID.entryRed },
+      mode: 'team_with_contributions',
+      source: { kind: 'team_fee', id: ID.season },
+      orderId: null,
+      description: 'Red: Autumn 2026 team fee',
+      totals: {
+        amountMinor: 60000,
+        receivedMinor: 0,
+        allocatedMinor: 0,
+        remainingMinor: 60000,
+        excessMinor: 0,
+        currency: 'USD',
+      },
+      ...overrides,
+    });
+  const chargeRoutes = (extra: Record<string, FakeHandler> = {}) => ({
+    ...routes,
+    'GET /me/permissions': mePermissions({ actions: [CHARGE, READ, 'finance.record_tender'] }),
+    'GET /team-entries': ok([teamEntry({ status: 'approved' })]),
+    'GET /team-entries/{id}': ok(captainOf(ID.person)),
+    'GET /obligations': ok({ items: [], nextCursor: null }),
+    ...extra,
+  });
+
+  async function openForm(app: ReturnType<typeof createTestApp>) {
+    const user = userEvent.setup();
+    render(app.at(`/teams/seasons/${ID.season}/entries`));
+    await user.click(await screen.findByRole('button', { name: 'Charge the team fee' }));
+    const form = await screen.findByRole('form', { name: 'Charge the team fee: Red' });
+    return { user, form: within(form) };
+  }
+
+  it('charges one responsible payer (the captain, already filled in) for a day at the facility, and never twice for the season', async () => {
+    let charged = false;
+    const app = createTestApp({
+      routes: chargeRoutes({
+        'GET /obligations': () =>
+          fakeResponse(200, { items: charged ? [fee()] : [], nextCursor: null }),
+        'POST /obligations': () => {
+          charged = true;
+          return fakeResponse(201, fee({ mode: 'single_team_payer' }));
+        },
+      }),
+    });
+    const { user, form } = await openForm(app);
+    // No amount is suggested (the fee is the owner's to set), and nothing is sent without one.
+    expect(form.getByLabelText(/^Amount/)).toHaveValue('');
+    await user.click(form.getByRole('button', { name: 'Charge the team fee' }));
+    expect(form.getByText('Enter an amount above zero.')).toBeInTheDocument();
+    expect(form.getByText('Choose who pays.')).toBeInTheDocument();
+    await user.type(form.getByLabelText(/^Amount/), '600');
+    await user.type(form.getByLabelText(/^Last day to pay/), '2026-11-06');
+    await user.selectOptions(form.getByLabelText(/^Who pays/), 'single_team_payer');
+    await user.click(form.getByRole('button', { name: 'Charge the team fee' }));
+    await waitFor(() =>
+      expect(app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.body)).toEqual([
+        {
+          debtor: { kind: 'team_entry', teamEntryId: ID.entryRed },
+          mode: 'single_team_payer',
+          responsiblePayerPersonId: ID.person,
+          amountMinor: 60000,
+          currency: 'USD',
+          // The end of that day at the facility (PST), not midnight in UTC (SPK-SCHED-008).
+          dueAt: '2026-11-07T07:59:00.000Z',
+          description: 'Red: Autumn 2026 team fee',
+          source: { kind: 'team_fee', id: ID.season },
+        },
+      ]),
+    );
+    // The entry now shows the charge with a way to take the payment, and no second charge button.
+    const charges = await screen.findByRole('list', { name: 'Charges of Red' });
+    expect(within(charges).getByText(/\$600\.00 left to pay/)).toBeInTheDocument();
+    expect(within(charges).getByRole('link', { name: 'Take a payment' })).toHaveAttribute(
+      'href',
+      `/finance/obligations/${fee().id}`,
+    );
+    expect(screen.queryByRole('button', { name: 'Charge the team fee' })).toBeNull();
+  });
+
+  it('charges a fee the players share as one team debt', async () => {
+    const app = createTestApp({
+      routes: chargeRoutes({ 'POST /obligations': created(fee()) }),
+    });
+    const { user, form } = await openForm(app);
+    await user.type(form.getByLabelText(/^Amount/), '600.50');
+    await user.type(form.getByLabelText(/^Last day to pay/), '2026-11-06');
+    await user.selectOptions(form.getByLabelText(/^Who pays/), 'team_with_contributions');
+    await user.click(form.getByRole('button', { name: 'Charge the team fee' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toMatchObject({
+        mode: 'team_with_contributions',
+        amountMinor: 60050,
+        responsiblePayerPersonId: ID.person,
+      }),
+    );
+  });
+
+  it('SPK-PAY-004: a second fee for the season is said in words, with nothing charged', async () => {
+    const app = createTestApp({
+      routes: chargeRoutes({
+        'POST /obligations': () =>
+          fakeResponse(409, {
+            code: 'RESOURCE_CONFLICT',
+            message: 'This debtor already has an obligation for that source.',
+            correlationId: 'c',
+            nextAction: 'reload_and_retry',
+            details: { code: 'DUPLICATE_OBLIGATION' },
+          }),
+      }),
+    });
+    const { user, form } = await openForm(app);
+    await user.type(form.getByLabelText(/^Amount/), '600');
+    await user.type(form.getByLabelText(/^Last day to pay/), '2026-11-06');
+    await user.selectOptions(form.getByLabelText(/^Who pays/), 'team_with_contributions');
+    await user.click(form.getByRole('button', { name: 'Charge the team fee' }));
+    expect(
+      await form.findByText('This team already has a fee for this season'),
+    ).toBeInTheDocument();
+    expect(form.getByText(/Nothing was charged again/)).toBeInTheDocument();
+  });
+
+  it('SPK-CAP-002: absent before approval and for staff who may not charge', async () => {
+    const waiting = createTestApp({
+      routes: chargeRoutes({ 'GET /team-entries': ok([teamEntry({ status: 'applied' })]) }),
+    });
+    const { unmount } = render(waiting.at(`/teams/seasons/${ID.season}/entries`));
+    expect(await screen.findByText('Entry applied')).toBeInTheDocument();
+    expect(waiting.fake.requests.some((r) => r.route === '/obligations')).toBe(false);
+    unmount();
+    const reader = createTestApp({
+      routes: chargeRoutes({ 'GET /me/permissions': mePermissions({ actions: [READ] }) }),
+    });
+    render(reader.at(`/teams/seasons/${ID.season}/entries`));
+    await waitFor(() =>
+      expect(reader.fake.requests.some((r) => r.route === '/obligations')).toBe(true),
+    );
+    expect(await screen.findByText('Entry approved')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Charge the team fee' })).toBeNull();
   });
 });
 

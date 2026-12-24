@@ -76,6 +76,7 @@ import { CompetitionTeamMembership } from './services/competition-team-membershi
 import { ChangeNoticeCheck } from './services/change-notice-check';
 import { Channels } from './services/channels';
 import { CompetitionNotices } from './services/competition-notices';
+import { DeskReservationNotices } from './services/desk-reservation-notices';
 import { DisputeNotices } from './services/dispute-notices';
 import { SuspensionNotices } from './services/suspension-notices';
 import { TeamWaitingNotices } from './services/team-waiting-notices';
@@ -166,6 +167,7 @@ const providers: Provider[] = [
   DisputeNotices,
   SuspensionNotices,
   TeamWaitingNotices,
+  DeskReservationNotices,
   PersonMergeFollowUp,
   ActivityReminders,
   // Fixture readiness "Material change notifications" (SPK-READY-001): this module's delivery
@@ -257,6 +259,7 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
     private readonly suspensionNotices: SuspensionNotices,
     private readonly disputeNotices: DisputeNotices,
     private readonly teamWaitingNotices: TeamWaitingNotices,
+    private readonly deskReservationNotices: DeskReservationNotices,
     private readonly mergeFollowUp: PersonMergeFollowUp,
     private readonly waitingNotices: WaitingNotices,
     private readonly reminders: ActivityReminders,
@@ -273,6 +276,8 @@ export class CommunicationsModule implements OnModuleInit, OnModuleDestroy {
     // §5.1, §5.2 (COM-01, K-09, DEC-020): the channel adapters this process sends with. A real one
     // is refused here, and the process with it, until the messaging decision is recorded.
     for (const entry of channelIntegrations(this.config)) this.integrations.register(entry);
+    // SPK-REG-006, SPK-PAY-012: a place reserved to be paid at the desk, and its release.
+    this.deskReservationNotices.register(this.registry);
     // COM-06 (SPK-CAP-001 "remind", K-06): composes nothing until the lead time is configured.
     this.periodicJobs.register(this.reminders.job());
     // SPK-COMMS-004, SPK-UX-001: what became of accepted push notices; retires dead devices. Does

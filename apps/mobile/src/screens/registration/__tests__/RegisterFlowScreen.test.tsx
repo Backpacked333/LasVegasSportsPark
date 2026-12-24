@@ -8,10 +8,13 @@
  */
 import { apiErrorBody, fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { credit } from '../../../features/money/testing/fixtures';
 import { clearDrafts } from '../../../features/register/draft';
 import {
   IDS,
   basket,
+  deskOption,
+  deskReservation,
   familyRoutes,
   ineligible,
   inMinutes,
@@ -250,6 +253,53 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     );
   });
 
+  it('SPK-PAY-009: the family’s registration credit is used by itself, shown as a line, and can be kept for later; no other credit is offered', async () => {
+    const usable = credit({ ownerPersonId: IDS.parent, remainingMinor: 4000 });
+    const { routes: r } = routes({
+      'GET /credits': {
+        status: 200,
+        body: {
+          items: [
+            usable,
+            credit({ id: IDS.quote, permittedUses: ['obligation'], remainingMinor: 9900 }),
+            credit({ id: IDS.basket, status: 'pending_approval', remainingMinor: 9900 }),
+          ],
+          nextCursor: null,
+        },
+      },
+      'POST /registration-quotes': (req: FakeRequest) => {
+        const used = ((req.body as { creditIds?: string[] }).creditIds ?? []).length > 0;
+        return fakeResponse(
+          201,
+          quote({
+            lines: [quoteLine({ discounts: [], discountMinor: 0, totalMinor: 12500 })],
+            discounts: [],
+            totalMinor: 12500,
+            creditsAppliedMinor: used ? 4000 : 0,
+            dueNowMinor: used ? 8500 : 12500,
+          }),
+        );
+      },
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    await toReview(app);
+    const use = screen.getByRole('switch', { name: 'Use your credit ($40.00)' });
+    expect(use).toBeChecked();
+    expect(screen.getByLabelText('Your credit, −$40.00')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Due now, $85.00')).toBeOnTheScreen();
+    expect(app.fake.requests.find((q) => q.route === '/credits')?.query).toMatchObject({
+      ownerPersonId: IDS.parent,
+    });
+    const bodies = () =>
+      app.fake.requests.filter((q) => q.route === '/registration-quotes').map((q) => q.body);
+    expect(bodies()).toEqual([{ basketId: IDS.basket, discountCodes: [], creditIds: [usable.id] }]);
+    fireEvent.press(use);
+    await waitFor(() => expect(bodies()).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByLabelText('Due now, $85.00')).toBeNull());
+    expect(bodies()[1]).toEqual({ basketId: IDS.basket, discountCodes: [] });
+    expect(screen.getByRole('switch', { name: 'Use your credit ($40.00)' })).not.toBeChecked();
+  });
+
   it("SPK-PAY-007, §4.9 (1f row 7): Pay is never optimistic, carries an Idempotency-Key and opens Done on the API's answer", async () => {
     let release: (() => void) | null = null;
     const answered = new Promise<void>((resolve) => (release = resolve));
@@ -272,6 +322,28 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     await waitFor(() =>
       expect(mockRouter.replace).toHaveBeenCalledWith(`/registration/outcome/${IDS.checkout}`),
     );
+  });
+
+  it('SPK-REG-006, SPK-PAY-012: where the app can take a card, reserving to pay at the desk is the second choice; reserving ends the flow in the cart', async () => {
+    let reserved = false;
+    const { routes: r } = routes({
+      'GET /baskets/{id}/desk-reservation': { status: 200, body: deskOption() },
+      'POST /baskets/{id}/reserve-for-desk': () => {
+        reserved = true;
+        return fakeResponse(200, basket({ status: 'held', deskReservation: deskReservation() }));
+      },
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    await toReview(app);
+    expect(screen.getByTestId('review-pay')).toBeOnTheScreen();
+    const reserve = await screen.findByRole('button', { name: 'Reserve and pay at the desk' });
+    await waitFor(() => expect(reserve).toBeEnabled());
+    fireEvent.press(reserve);
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith(`/registration/basket/${IDS.basket}`),
+    );
+    expect(reserved).toBe(true);
+    expect(app.fake.requests.some((q) => q.route === '/registration-checkouts')).toBe(false);
   });
 
   it('SPK-PAY-007: a payment with no answer reads "Do not pay again" and is never shown as failed', async () => {

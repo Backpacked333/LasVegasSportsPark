@@ -8,6 +8,7 @@ import {
   CurrencyCode,
   ExtendInstallmentBody,
   IssueCreditBody,
+  ListCashTendersQuery,
   ListCreditsQuery,
   ListObligationsQuery,
   PayContributionBody,
@@ -15,6 +16,8 @@ import {
   RecordCashTenderBody,
   ReconciliationReportQuery,
   RedeemCreditBody,
+  RefundCashTenderBody,
+  VoidCashTenderBody,
   z,
   type CashTender,
   type ContributionRequest,
@@ -38,6 +41,7 @@ import {
   ZodQuery,
 } from '../../../kernel';
 import { CorrelationId } from '../finance.shared';
+import { CashTenderReversalsService } from '../services/cash-tender-reversals.service';
 import { CashTendersService } from '../services/cash-tenders.service';
 import { CreditsService } from '../services/credits.service';
 import { InstallmentsService } from '../services/installments.service';
@@ -219,8 +223,47 @@ export class InstallmentsController {
 export class ReconciliationController {
   constructor(
     private readonly tenders: CashTendersService,
+    private readonly reversals: CashTenderReversalsService,
     private readonly reconciliation: ReconciliationService,
   ) {}
+
+  @Get('cash-tenders')
+  listTenders(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ListCashTendersQuery) query: z.infer<typeof ListCashTendersQuery>,
+  ): Promise<Page<CashTender>> {
+    return this.tenders.list(principal, query);
+  }
+
+  @Get('cash-tenders/:id')
+  getTender(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+  ): Promise<CashTender> {
+    return this.tenders.get(principal, params.id);
+  }
+
+  @Post('cash-tenders/:id/void')
+  @Idempotent()
+  voidTender(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(VoidCashTenderBody) body: z.infer<typeof VoidCashTenderBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CashTender> {
+    return this.reversals.void(principal, params.id, body, correlationId);
+  }
+
+  @Post('cash-tenders/:id/refunds')
+  @Idempotent()
+  refundTender(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(RefundCashTenderBody) body: z.infer<typeof RefundCashTenderBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CashTender> {
+    return this.reversals.refund(principal, params.id, body, correlationId);
+  }
 
   @Post('cash-tenders')
   @Idempotent()

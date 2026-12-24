@@ -11,7 +11,9 @@
  * 3. `POST /v1/baskets/{id}/hold` (the server's expiry is the timer). MISSING_ACKNOWLEDGMENT: a
  *    form is to be signed first (the price is still shown); CAPACITY_UNAVAILABLE: the last place
  *    went (4e, nothing charged);
- * 4. `POST /v1/registration-quotes` with the codes applied. An unknown code is answered inline
+ * 4. `POST /v1/registration-quotes` with the codes applied and the payer's credits that may be used
+ *    for a registration (`GET /v1/credits`, SPK-PAY-009; on unless the parent turns them off). When
+ *    they cannot be read the price stands without them; the API decides how much it applies. An unknown code is answered inline
  *    ("That code isn't valid for this activity.") and the price without it stays.
  *
  * Every command goes through `useApiCommand` (one idempotency key per input) with the cart's
@@ -21,12 +23,13 @@
 import { ApiError, type Schema } from '@sportspark/api-client';
 import { useCallback, useRef, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
-import { useApi } from '../../providers/AppProviders';
+import { useApi, useNow } from '../../providers/AppProviders';
 import { MY_BASKETS_KEY } from '../registration/in-progress';
 import { planChanges, type DesiredLine } from './basket-plan';
 
 type Basket = Schema<'Basket'>;
 type Quote = Schema<'Quote'>;
+type Credit = Schema<'Credit'>;
 
 export type PrepareStatus =
   | 'idle'
@@ -42,6 +45,17 @@ export type PrepareStatus =
 export const CHANGE_REASON = 'The customer changed their choices before paying.';
 
 export const INVALID_CODE_MESSAGE = "That code isn't valid for this activity.";
+
+/** SPK-PAY-009: active, of this currency, for registrations, not spent and not expired. */
+export function usableForRegistration(credit: Credit, currency: string | null, now: Date): boolean {
+  return (
+    credit.status === 'active' &&
+    credit.remainingMinor > 0 &&
+    credit.permittedUses.includes('registration') &&
+    (currency === null || credit.currency === currency) &&
+    (credit.expiresAt === null || new Date(credit.expiresAt) > now)
+  );
+}
 
 function unknownCodesOf(error: unknown): string[] {
   if (!ApiError.is(error) || error.code !== 'VALIDATION_FAILED') return [];
@@ -76,9 +90,36 @@ export function useRegisterBasket(input: {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [credits, setCredits] = useState<readonly Credit[]>([]);
+  const [useCredit, setUseCreditState] = useState(true);
+  // What the next price asks for; read inside commands already running.
+  const creditIds = useRef<{ use: boolean; ids: readonly string[] }>({ use: true, ids: [] });
+  const now = useNow();
+  const nowRef = useRef(now);
+  nowRef.current = now;
   const running = useRef(false);
   const inputRef = useRef(input);
   inputRef.current = input;
+
+  /** The payer's credits for this cart, read again for every preparation. */
+  const readCredits = useCallback(
+    async (target: Basket): Promise<void> => {
+      let usable: Credit[] = [];
+      try {
+        const page = await api.get('/credits', {
+          query: { ownerPersonId: target.payerPersonId ?? target.ownerPersonId, limit: 50 },
+        });
+        usable = page.items.filter((c) =>
+          usableForRegistration(c, target.currency, nowRef.current),
+        );
+      } catch {
+        // The price stands without the credit; it stays theirs.
+      }
+      creditIds.current = { ...creditIds.current, ids: usable.map((c) => c.id) };
+      setCredits(usable);
+    },
+    [api],
+  );
 
   /** Prices the cart with these codes; an unknown code is dropped and said inline. */
   const priceWith = useCallback(
@@ -86,9 +127,11 @@ export function useRegisterBasket(input: {
       target: Basket,
       codes: readonly string[],
     ): Promise<{ quote: Quote; codes: string[] }> => {
+      const { use, ids } = creditIds.current;
+      const credit = use && ids.length > 0 ? { creditIds: [...ids] } : {};
       try {
         const next = await requote.submit({
-          body: { basketId: target.id, discountCodes: [...codes] },
+          body: { basketId: target.id, discountCodes: [...codes], ...credit },
         });
         return { quote: next, codes: [...codes] };
       } catch (error) {
@@ -96,7 +139,9 @@ export function useRegisterBasket(input: {
         if (unknown.length === 0) throw error;
         setCodeError(INVALID_CODE_MESSAGE);
         const kept = codes.filter((c) => !unknown.some((u) => u.toLowerCase() === c.toLowerCase()));
-        const next = await requote.submit({ body: { basketId: target.id, discountCodes: kept } });
+        const next = await requote.submit({
+          body: { basketId: target.id, discountCodes: kept, ...credit },
+        });
         return { quote: next, codes: kept };
       }
     },
@@ -193,6 +238,7 @@ export function useRegisterBasket(input: {
             } else throw error;
           }
         }
+        await readCredits(current);
         const priced = await priceWith(current, codes);
         setQuote(priced.quote);
         setStatus(next);
@@ -205,7 +251,7 @@ export function useRegisterBasket(input: {
         running.current = false;
       }
     },
-    [api, createBasket, release, removeLine, addLine, hold, priceWith],
+    [api, createBasket, release, removeLine, addLine, hold, priceWith, readCredits],
   );
 
   /** A new price for the cart as it is (a code applied or removed). */
@@ -224,10 +270,23 @@ export function useRegisterBasket(input: {
     [basket, priceWith],
   );
 
+  /** SPK-PAY-009: use the credit for this registration, or keep it for later; prices it again. */
+  const setUseCredit = useCallback(
+    (use: boolean, codes: readonly string[]) => {
+      setUseCreditState(use);
+      creditIds.current = { ...creditIds.current, use };
+      void reprice(codes);
+    },
+    [reprice],
+  );
+
   return {
     status,
     basket,
     quote,
+    credits,
+    useCredit,
+    setUseCredit,
     failure,
     codeError,
     clearCodeError: () => setCodeError(null),

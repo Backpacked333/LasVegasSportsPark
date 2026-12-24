@@ -8,6 +8,7 @@
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { formatDate } from '../../features/registration-finance/format';
 import { ENROLLMENT_STATUS, OFFERING_KIND } from '../../features/registration-finance/labels';
@@ -104,6 +105,15 @@ function EnrollmentRow({ enrollment, children }: { enrollment: Enrollment; child
         {children}
       </div>
       <StatusBadge {...ENROLLMENT_STATUS[e.status]} />
+      {/* SPK-PAY-012: a registration that waits for its payment opens where the desk takes it. */}
+      {e.status === 'pending' && e.basketId ? (
+        <Link
+          className="button button-secondary button-sm"
+          to={`/registrations/assisted/${e.basketId}`}
+        >
+          Take payment
+        </Link>
+      ) : null}
     </li>
   );
 }

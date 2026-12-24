@@ -18,6 +18,9 @@
  * Every command sends the basket's `expectedRevision` where the API takes it and one idempotency
  * key per intent.
  *
+ * A cart reserved for paying at the front desk (SPK-REG-006, SPK-PAY-012) shows its code, the
+ * facility and the deadline first; giving the place up asks once more, because it is let go at once.
+ *
  * Fulfillment is all-or-nothing (the proposed default). Partial fulfillment needs configuration
  * and the customer's explicit acceptance (DEC-026, Product and operations): the app never offers
  * it, and shows a basket that already has it as such.
@@ -34,6 +37,9 @@ import { View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../ui/CommandError';
+import { IN_APP_PAYMENT } from '../../features/money/pay-methods';
+import { DeskReservedCard } from '../../features/register/DeskReservation';
+import { waitingReservation } from '../../features/registration/desk-words';
 import { ExpiryNotice } from '../../features/registration/ExpiryNotice';
 import { useFormsStatus, type FormsStatus } from '../../features/registration/forms';
 import { formatMoney } from '../../features/registration/format';
@@ -62,6 +68,7 @@ import { Card } from '../../ui/Card';
 import { EmptyState } from '../../ui/EmptyState';
 import { FieldValue } from '../../ui/Field';
 import { Section } from '../../ui/Section';
+import { Sheet } from '../../ui/Sheet';
 import { Text } from '../../ui/Text';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
@@ -315,6 +322,8 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
     invalidate: [['api', '/baskets/{id}'], MY_BASKETS_KEY],
   });
 
+  const reserved = waitingReservation(basket);
+  const [givingUp, setGivingUp] = useState(false);
   const status = basketStatus(basket, now, zone);
   const ended = basket.status === 'expired' || basket.status === 'released';
   const forms = useFormsStatus(
@@ -341,13 +350,15 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
       });
     } catch (error) {
       setFailure({ error: error as ApiError, retry: () => void releaseHold() });
+    } finally {
+      setGivingUp(false);
     }
   };
 
   return (
     <View>
-      <Section title="Your cart">
-        <StatusBadge {...status} testID="basket-status" />
+      <Section title={reserved ? 'Your place is reserved' : 'Your cart'}>
+        {reserved ? null : <StatusBadge {...status} testID="basket-status" />}
         <Text variant="caption" tone="muted">
           {basket.fulfillmentMode === 'partial'
             ? 'You accepted that some spots may be confirmed without the others.'
@@ -364,7 +375,11 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
           />
         </Section>
       ) : null}
-      {basket.status === 'held' && basket.holdExpiresAt ? (
+      {reserved ? (
+        <View style={styles.reserved}>
+          <DeskReservedCard reservation={reserved} onLapsed={refetch} />
+        </View>
+      ) : basket.status === 'held' && basket.holdExpiresAt ? (
         <ExpiryNotice
           expiresAt={basket.holdExpiresAt}
           status={holdStatus(basket.holdExpiresAt, now, zone)}
@@ -418,7 +433,9 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
             emphasis
           />
           <Text variant="caption" tone="muted">
-            The review adds approved taxes and fees, discounts and credits.
+            {reserved
+              ? 'The front desk tells you the full amount: taxes, fees, discounts and credits are worked out there.'
+              : 'The review adds approved taxes and fees, discounts and credits.'}
           </Text>
         </Section>
       ) : null}
@@ -439,9 +456,10 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
             onPress={() => router.push(registrationRoutes.review(basket.id))}
           />
         ) : null}
-        {priceable ? (
+        {priceable && !(reserved && !IN_APP_PAYMENT) ? (
           <Button
-            label="Review and pay"
+            label={reserved ? 'Pay in the app instead' : 'Review and pay'}
+            variant={reserved ? 'secondary' : 'primary'}
             onPress={getPrice}
             disabled={offline}
             accessibilityHint="Holds your places, prices every line and takes the forms and payment"
@@ -463,9 +481,9 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
         ) : null}
         {basket.status === 'held' ? (
           <Button
-            label="Release my saved spots"
+            label={reserved ? 'Give up my place' : 'Release my saved spots'}
             variant="secondary"
-            onPress={() => void releaseHold()}
+            onPress={() => (reserved ? setGivingUp(true) : void releaseHold())}
             busy={release.isProcessing}
             disabled={offline}
           />
@@ -479,10 +497,41 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
         ) : null}
         {offline ? (
           <Text variant="caption" tone="muted">
-            Getting a price and checking out need a connection. Your cart is kept.
+            {reserved
+              ? 'Your place stays reserved while you are offline. Show this code at the front desk.'
+              : 'Getting a price and checking out need a connection. Your cart is kept.'}
           </Text>
         ) : null}
       </View>
+      <Sheet
+        open={givingUp}
+        onClose={() => setGivingUp(false)}
+        title="Give up your place?"
+        locked={release.isProcessing}
+        testID="give-up-sheet"
+      >
+        <View style={styles.sheet}>
+          <Text variant="body">
+            The place is released right away and someone else can take it. You owe nothing.
+          </Text>
+          <Button
+            label="Give up the place"
+            variant="destructive"
+            block
+            onPress={() => void releaseHold()}
+            busy={release.isProcessing}
+            disabled={offline}
+            testID="give-up-confirm"
+          />
+          <Button
+            label="Keep my place"
+            variant="secondary"
+            block
+            onPress={() => setGivingUp(false)}
+            disabled={release.isProcessing}
+          />
+        </View>
+      </Sheet>
     </View>
   );
 }
@@ -527,5 +576,7 @@ const useStyles = makeStyles(() => ({
   lineHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   lineWords: { flex: 1, gap: spacing.xs },
   lineActions: { gap: spacing.sm, paddingTop: spacing.xs },
+  reserved: { paddingHorizontal: layout.gutter, marginTop: spacing.md },
+  sheet: { gap: spacing.md },
   actions: { gap: spacing.sm, paddingHorizontal: layout.gutter, paddingVertical: spacing.lg },
 }));

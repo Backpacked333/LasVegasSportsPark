@@ -264,6 +264,11 @@ export function RegistrationQueueScreen() {
       </div>
       <nav className="sched-more tri-more" aria-label="Registrations and waitlists">
         <span className="caption">More:</span>
+        {mayOpen('/registrations/waiting-to-pay') ? (
+          <Link to="/registrations/waiting-to-pay">
+            <Icon name="schedule" size={16} /> Waiting to pay
+          </Link>
+        ) : null}
         {mayOpen('/registrations/assisted') ? (
           <Link to="/registrations/assisted">
             <Icon name="person_add" size={16} /> Register someone at the desk

@@ -281,6 +281,23 @@ export const CashTenderRecorded = defineEvent(
   }),
 );
 
+/** SPK-PAY-012: a desk payment was voided, its check returned, or money of it handed back. */
+export const CashTenderReversed = defineEvent(
+  'finance.cash_tender_reversed',
+  z.object({
+    ...Org,
+    cashTenderId: z.uuid(),
+    reversalId: z.uuid(),
+    kind: z.enum(['void', 'returned_check', 'refund']),
+    tenderKind: z.enum(['cash', 'check', 'external_terminal']),
+    amountMinor: z.number().int(),
+    currency: z.string(),
+    payerPersonId: z.uuid(),
+    obligationId: z.uuid().nullable(),
+    orderId: z.uuid().nullable(),
+  }),
+);
+
 export const SettlementReconciled = defineEvent(
   'finance.settlement_reconciled',
   z.object({
@@ -431,6 +448,7 @@ export const FinanceEvents = {
   installmentNoticeDue: InstallmentNoticeDue,
   installmentNotice: InstallmentNotice,
   cashTenderRecorded: CashTenderRecorded,
+  cashTenderReversed: CashTenderReversed,
   settlementReconciled: SettlementReconciled,
   accountingMappingChanged: AccountingMappingChanged,
   accountingBatchChanged: AccountingBatchChanged,
