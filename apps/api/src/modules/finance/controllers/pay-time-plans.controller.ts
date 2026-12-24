@@ -20,6 +20,7 @@ import {
   CurrentPrincipal,
   Idempotent,
   NoRecordAuthority,
+  RecordAuthority,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
@@ -45,7 +46,8 @@ export class PayTimePlansController {
 
   @Post('obligations/:id/installment-plan')
   @Idempotent()
-  @NoRecordAuthority('A customer payment: the provider and the ledger are its record (§5.3)')
+  // It takes the first payment and replaces the fee by its installments (§5.6).
+  @RecordAuthority('open_obligation')
   choose(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
