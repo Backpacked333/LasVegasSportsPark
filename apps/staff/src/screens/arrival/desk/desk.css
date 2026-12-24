@@ -181,6 +181,11 @@
 .desk-scanner .button-secondary {
   align-self: flex-start;
 }
+/* A link on the night card reads as its text does; the page's green would not (SPK-UX-009). */
+.desk .desk-scanner-body a {
+  color: var(--night-ink);
+  text-decoration: underline;
+}
 .desk-scan-error {
   margin: 0;
   padding: 10px 14px;
@@ -500,6 +505,7 @@
 .desk-session-count {
   font-size: 17px;
   font-weight: 700;
+  white-space: nowrap;
 }
 .desk-session-count > span:not(.caption):not(.ops-sr) {
   font-size: 12px;

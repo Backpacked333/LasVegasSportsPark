@@ -162,9 +162,9 @@ describe("today's lists for paper (§4.15)", () => {
             sessionId: null,
             eventId: GAME,
             people: [
+              { ...blake, player: player('Palo Verde') },
               { ...alex, player: player('Desert Foxes', { jerseyNumber: 7, formsMissing: true }) },
               { ...sam, player: player('Desert Foxes', { mayPlay: false }) },
-              { ...blake, player: player('Palo Verde') },
             ],
           }),
         },
@@ -174,6 +174,11 @@ describe("today's lists for paper (§4.15)", () => {
     expect(await screen.findByText('Only the games below can be printed.')).toBeInTheDocument();
     const page = await screen.findByRole('region', { name: 'Sheet: Desert Foxes v Palo Verde' });
     expect(page).toHaveTextContent('Field 2');
+    expect(
+      within(page)
+        .getAllByRole('heading', { level: 4 })
+        .map((h) => h.textContent),
+    ).toEqual(['Desert Foxes', 'Palo Verde']);
     const foxes = within(page).getByRole('table', { name: 'Expected for Desert Foxes' });
     expect(
       within(foxes)

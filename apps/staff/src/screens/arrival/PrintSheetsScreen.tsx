@@ -245,8 +245,10 @@ function Sheet({
     );
   }
   const { people, readAt } = sheet.data;
-  // A game has two teams, each with a table of its own.
-  const teams = [...new Set(people.flatMap((p) => p.player?.teamName ?? []))];
+  // A game has two teams, each with a table of its own, in the order of the title.
+  const teams = [...new Set(people.flatMap((p) => p.player?.teamName ?? []))].sort(
+    (a, b) => title.indexOf(a) - title.indexOf(b),
+  );
   return (
     <section className="paper-sheet" aria-label={`Sheet: ${title}`}>
       <h3>{title}</h3>
