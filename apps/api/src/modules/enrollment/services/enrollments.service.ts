@@ -51,6 +51,7 @@ import {
 } from '../../../kernel';
 import type { OfferingSnapshot } from '../../catalog';
 import { ROSTER_PORT, type RosterPort } from '../../competition';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import { EnrollmentActions } from '../enrollment.actions';
 import { EnrollmentEvents } from '../enrollment.events';
 import { INTENT_CAPABILITIES } from '../enrollment.policy';
@@ -154,6 +155,7 @@ export class EnrollmentsService implements EnrollmentPort {
     private readonly views: EnrollmentViews,
     private readonly uniforms: UniformOrdersService,
     private readonly extras: RegistrationExtras,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -182,8 +184,12 @@ export class EnrollmentsService implements EnrollmentPort {
     trx?: Trx,
   ): Promise<ParticipationSummary[]> {
     const db = trx ?? this.uow.reader();
-    const ids = [...new Set(participantPersonIds)];
-    if (ids.length === 0) return [];
+    const asked = [...new Set(participantPersonIds)];
+    if (asked.length === 0) return [];
+    // SPK-IAM-007: a registration made under a record merged since is the survivor's; the class
+    // list names the survivor, so the desk and the coach ask about that id.
+    const recordsOf = await personRecordIds(this.persons, organizationId, asked, trx);
+    const ids = [...new Set(asked.flatMap(recordsOf))];
     const enrollments = await this.activeEnrollmentsOf(db, organizationId, ids);
     let bookings = db
       .selectFrom('session_bookings')
@@ -200,15 +206,16 @@ export class EnrollmentsService implements EnrollmentPort {
       );
     }
     const bookingRows = await bookings.execute();
-    return ids.map((participantPersonId) => ({
-      participantPersonId,
-      enrollments: enrollments
-        .filter((e) => e.participant_person_id === participantPersonId)
-        .map(toEnrollment),
-      sessionBookings: bookingRows
-        .filter((b) => b.participant_person_id === participantPersonId)
-        .map(toSessionBooking),
-    }));
+    return asked.map((participantPersonId) => {
+      const own = new Set(recordsOf(participantPersonId));
+      return {
+        participantPersonId,
+        enrollments: enrollments.filter((e) => own.has(e.participant_person_id)).map(toEnrollment),
+        sessionBookings: bookingRows
+          .filter((b) => own.has(b.participant_person_id))
+          .map(toSessionBooking),
+      };
+    });
   }
 
   async getEnrollment(

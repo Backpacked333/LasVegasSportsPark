@@ -33,7 +33,7 @@ import {
   type Clock,
   type Trx,
 } from '../../../kernel';
-import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import { EntryActions } from '../entry.actions';
 import { EntryEvents } from '../entry.events';
 import { ENTRY_POLICY, policyForFacility, type EntryPolicy } from '../entry.policy';
@@ -1153,8 +1153,10 @@ export class OfflineSyncService {
     // SPK-ENTRY-007, §4.15: what happened during an outage is recorded, never refused; a child who
     // had already left with somebody is a contradiction the desk has to clear up.
     await lockEntrySubjects(trx, [presenceLockKey(ctx.organizationId, item.childPersonId)]);
+    const child = [item.childPersonId];
+    const recordsOf = await personRecordIds(this.people, ctx.organizationId, child, trx);
     const earlier = (
-      await standingReleases(trx, ctx.organizationId, ctx.facility.id, [item.childPersonId], {
+      await standingReleases(trx, ctx.organizationId, ctx.facility.id, child, recordsOf, {
         activityId: resolved?.activity.detail.id ?? null,
         ...localDayWindow(ctx.facility.timezone, observedAt),
       })

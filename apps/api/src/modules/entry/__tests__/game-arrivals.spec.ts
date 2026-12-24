@@ -292,6 +292,61 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
     expect(other.body.expected).toBeNull();
   });
 
+  it('SPK-IAM-007 / SPK-REG-009: a player on both teams under two records merged since is on the list once, with the form signed under the old one', async () => {
+    const duplicate = await adultCustomer(t);
+    const survivor = await adultCustomer(t);
+    for (const [teamEntryId, personId, jerseyNumber] of [
+      [homeEntryId, duplicate.personId, 21],
+      [awayEntryId, survivor.personId, 12],
+    ] as const) {
+      await addRosterMemberFixture(t, {
+        teamEntryId,
+        personId,
+        effectiveFrom: new Date('2027-01-01T00:00:00Z'),
+        jerseyNumber,
+      });
+    }
+    await createAcknowledgmentFixture(t, {
+      policyVersionId: formId,
+      subjectPersonId: duplicate.personId,
+      signedByPersonId: duplicate.personId,
+    });
+    const admin = await staffMember(t, ['system_administrator']);
+    const flagged = await post(t, '/v1/duplicate-candidates', admin, {
+      personAId: survivor.personId,
+      personBId: duplicate.personId,
+      reasons: ['same name and birthday'],
+      score: 90,
+    });
+    const merged = await post(t, `/v1/duplicate-candidates/${flagged.body.id}/merge`, admin, {
+      survivorPersonId: survivor.personId,
+      reason: 'Confirmed by phone',
+    });
+    expect(merged.status, JSON.stringify(merged.body)).toBe(201);
+    const list = await t.http
+      .get('/v1/attendance')
+      .set(desk.header)
+      .query({ activityType: 'event', activityId: eventId });
+    const lines = (list.body.expected as Array<{ personId: string; player: unknown }>).filter((e) =>
+      [survivor.personId, duplicate.personId].includes(e.personId),
+    );
+    // The team and the number of one roster row, never the number of one team with the other's name.
+    expect(lines).toMatchObject([
+      {
+        personId: survivor.personId,
+        player: { teamName: 'Desert Foxes', jerseyNumber: 21, formsMissing: false },
+      },
+    ]);
+    const checkin = await post(t, '/v1/session-checkins', desk, {
+      personId: survivor.personId,
+      activity: { type: 'event', eventId },
+    });
+    expect(checkin.status, JSON.stringify(checkin.body)).toBe(201);
+    expect((checkin.body.issues as Array<{ code: string }>).map((i) => i.code)).not.toContain(
+      'missing_acknowledgment',
+    );
+  });
+
   it('SPK-ENTRY-006: a coach or captain who is not on the roster has no game to be checked in to', async () => {
     expect((await lookup(coach.personId)).activities).toEqual([]);
   });

@@ -12,7 +12,7 @@ import {
   type RosterPort,
 } from '../../competition';
 import { ENROLLMENT_PORT, enrollmentAttendsSession, type EnrollmentPort } from '../../enrollment';
-import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import type { EntryPolicy } from '../entry.policy';
 import { FINANCIAL_STANDING_PORT, type FinancialStandingPort } from '../entry.ports';
 import type { ResolvedActivity } from './activity-resolver';
@@ -369,12 +369,14 @@ export class ArrivalChecks {
     activity: ResolvedActivity,
     issues: ArrivalIssue[] | null,
   ): Promise<ParticipationBasis | null> {
-    if (activity.personCommitments.includes(personId)) return { kind: 'event_commitment' };
+    // SPK-IAM-007: a commitment or a roster row keeps the id of a person merged into this one.
+    const ids = (await personRecordIds(this.people, organizationId, [personId], trx))(personId);
+    if (activity.personCommitments.some((id) => ids.includes(id))) {
+      return { kind: 'event_commitment' };
+    }
     if (activity.fixtureId) {
       const fixture = await this.fixtures.findFixture(organizationId, activity.fixtureId, trx);
       const entries = fixture ? [fixture.homeEntryId, fixture.awayEntryId] : [];
-      // SPK-IAM-007: a roster row keeps the id of a person merged into this one.
-      const ids = await this.people.personIdsResolvingTo(organizationId, personId, trx);
       for (const entryId of entries) {
         if (!entryId) continue;
         const roster = await this.rosters.effectiveRoster(

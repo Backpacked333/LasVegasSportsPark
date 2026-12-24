@@ -35,6 +35,7 @@ import {
   HouseholdsService,
   PeopleService,
   PERSON_DIRECTORY_PORT,
+  personRecordIds,
   RelationshipAuthority,
   type AuthorityLookupPort,
   type PersonDirectoryPort,
@@ -392,13 +393,18 @@ export class PassesService {
       offeringSessions.set(offeringId, found);
       return found;
     };
+    // SPK-IAM-007: somebody who arrived or checked in under a record merged since is here.
+    const recordsOf = await personRecordIds(this.directory, organizationId, personIds);
+    const recordIds = personIds.flatMap(recordsOf);
     const live = personIds.length
       ? await db
           .selectFrom('session_checkins')
           .select(['id', 'person_id', 'activity_id', 'status', 'revision'])
           .where('organization_id', '=', organizationId)
-          .where('person_id', 'in', personIds)
+          .where('person_id', 'in', recordIds)
           .where('status', 'in', ['held', 'admitted'])
+          .orderBy('status')
+          .orderBy('id')
           .execute()
       : [];
     const open = personIds.length
@@ -408,7 +414,9 @@ export class PassesService {
           .where('organization_id', '=', organizationId)
           .where('facility_id', '=', facility.id)
           .where('status', '=', 'on_site')
-          .where('person_id', 'in', personIds)
+          .where('person_id', 'in', recordIds)
+          .orderBy('arrived_at', 'desc')
+          .orderBy('id', 'desc')
           .execute()
       : [];
 
@@ -425,8 +433,9 @@ export class PassesService {
       const activities: ScanActivity[] = [];
       const resolvedOf = new Map<ScanActivity, ResolvedActivity>();
       const seen = new Set<string>();
+      const own = recordsOf(candidate.personId);
       const checkinOf = (activityId: string) => {
-        const c = live.find((l) => l.person_id === person.id && l.activity_id === activityId);
+        const c = live.find((l) => own.includes(l.person_id) && l.activity_id === activityId);
         return c
           ? { id: c.id, status: c.status as 'held' | 'admitted', revision: c.revision }
           : null;
@@ -491,7 +500,7 @@ export class PassesService {
         resolvedOf.set(listed, game);
       }
       activities.sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
-      const visit = open.find((v) => v.person_id === person.id);
+      const visit = open.find((v) => v.person_id !== null && own.includes(v.person_id));
       const holderMayCollect =
         holderPersonId && candidate.relation === 'dependent' && person.kind === 'child'
           ? await this.authority.hasPermission(organizationId, holderPersonId, person.id, 'collect')

@@ -26,6 +26,7 @@ import {
 } from '../../../kernel';
 import {
   PERSON_DIRECTORY_PORT,
+  personRecordIds,
   survivingPersonIds,
   type PersonDirectoryPort,
 } from '../../identity';
@@ -198,16 +199,22 @@ export class ExpectedAbsencesService {
       await lockEntrySubjects(trx, [
         attendanceLockKey(organizationId, activity.detail.type, activity.detail.id, body.personId),
       ]);
-      if (await this.isHere(trx, organizationId, activity.detail, body.personId)) {
+      // SPK-IAM-007: seen, or noted, under a record merged into this person since counts.
+      const recordsOf = await personRecordIds(this.people, organizationId, [body.personId], trx);
+      const ids = recordsOf(body.personId);
+      if (await this.isHere(trx, organizationId, activity.detail, ids)) {
         throw errors.resourceConflict('This participant is already recorded at the activity.', {
           code: 'already_here',
         });
       }
       const rows = await this.chain(trx, organizationId, activity.detail.type, activity.detail.id)
-        .where('person_id', '=', body.personId)
+        .where('person_id', 'in', ids)
         .execute();
-      const tail = this.tailOf(rows);
-      if (tail?.kind === 'not_coming') return this.view(tail, null, activity.detail);
+      const tails = ids.map((id) => this.tailOf(rows.filter((r) => r.person_id === id)));
+      const standing = tails.find((row) => row?.kind === 'not_coming');
+      if (standing) return this.view(standing, null, activity.detail);
+      // A line of rows is about one record: a new note follows this record's own line.
+      const tail = tails[ids.indexOf(body.personId)] ?? null;
       const id = newId();
       await trx
         .insertInto('expected_absences')
@@ -323,8 +330,19 @@ export class ExpectedAbsencesService {
       // Never gated by the switch (`capabilities.ts`: corrections and reversals never are): a
       // note taken while `expected_absence` was on can always be taken back, or the coach would
       // keep reading "Not coming" for a child who is coming.
+      const surviving = await survivingPersonIds(
+        this.people,
+        organizationId,
+        [found.person_id],
+        trx,
+      );
       await lockEntrySubjects(trx, [
-        attendanceLockKey(organizationId, found.activity_type, found.activity_id, found.person_id),
+        attendanceLockKey(
+          organizationId,
+          found.activity_type,
+          found.activity_id,
+          surviving(found.person_id),
+        ),
       ]);
       const follower = await trx
         .selectFrom('expected_absences')
@@ -389,7 +407,7 @@ export class ExpectedAbsencesService {
     trx: Trx,
     organizationId: string,
     activity: ActivityDetail,
-    personId: string,
+    personIds: readonly string[],
   ): Promise<boolean> {
     const rows = await trx
       .selectFrom('attendance_observations')
@@ -397,7 +415,7 @@ export class ExpectedAbsencesService {
       .where('organization_id', '=', organizationId)
       .where('activity_type', '=', activity.type)
       .where('activity_id', '=', activity.id)
-      .where('person_id', '=', personId)
+      .where('person_id', 'in', [...personIds])
       .execute();
     const state = effectiveState(currentHeads(rows.map(observationLike)));
     return state !== null && attended(state);
@@ -454,6 +472,13 @@ export class ExpectedAbsencesService {
       this.target(organizationId, activity),
     );
     const rows = await this.standing(organizationId, activity.detail);
-    return { items: rows.map((r) => this.view(r, null, activity.detail)) };
+    const ids = rows.map((r) => r.person_id);
+    const surviving = await survivingPersonIds(this.people, organizationId, ids);
+    return {
+      items: rows.map((r) => ({
+        ...this.view(r, null, activity.detail),
+        personId: surviving(r.person_id),
+      })),
+    };
   }
 }

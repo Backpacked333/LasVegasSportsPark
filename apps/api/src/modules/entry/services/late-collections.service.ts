@@ -6,6 +6,7 @@ import {
   type PeriodicJobContext,
   type PeriodicJobResult,
 } from '../../../kernel';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import { ENTRY_POLICY, policyForFacility, type EntryPolicy } from '../entry.policy';
 import { localDayWindow } from '../entry.shared';
 import { ActivityResolver, type FacilityFacts } from './activity-resolver';
@@ -40,6 +41,7 @@ export class LateCollectionsService {
     private readonly exceptions: OperationalExceptions,
     private readonly resolver: ActivityResolver,
     private readonly visits: VisitsService,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
   ) {}
 
   async raiseDue(context: PeriodicJobContext): Promise<PeriodicJobResult> {
@@ -128,11 +130,13 @@ export class LateCollectionsService {
       if (endedAt.getTime() + policy.lateCollectionMinutes * 60_000 > now.getTime()) return false;
       if (!(await this.visits.releaseRequired(trx, organizationId, visit, policy))) return false;
       // Released without closing the arrival (`recordDeparture: false`): the child has left.
+      const recordsOf = await personRecordIds(this.people, organizationId, [found.person_id], trx);
       const left = await standingReleases(
         trx,
         organizationId,
         visit.facility_id,
         [found.person_id],
+        recordsOf,
         { activityId: last.activity_id, ...localDayWindow(timezone, endedAt) },
       );
       if (left.has(found.person_id)) return false;
@@ -156,7 +160,8 @@ export class LateCollectionsService {
         details: {
           visitId,
           facilityId: visit.facility_id,
-          personId: visit.person_id,
+          // SPK-IAM-007: the surviving record is the one whose family can be phoned.
+          personId: recordsOf(found.person_id)[0],
           activityType: last.activity_type,
           activityId: last.activity_id,
           endedAt: endedAt.toISOString(),

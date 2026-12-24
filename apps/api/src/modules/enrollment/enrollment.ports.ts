@@ -47,7 +47,8 @@ export interface EnrollmentPort {
   /**
    * Active (pending or confirmed) enrollments and session bookings per participant, each person
    * separately so arrival for one child never implies another (entry, SPK-ENTRY, SPK-AT-015).
-   * Bookings are limited to the window when one is given.
+   * Bookings are limited to the window when one is given. What was registered under a record merged
+   * into the person since is theirs (SPK-IAM-007).
    */
   participationsOf(
     organizationId: string,

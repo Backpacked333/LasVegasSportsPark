@@ -36,6 +36,7 @@ import {
   AccessReviewsService,
   AUTHORITY_LOOKUP_PORT,
   PERSON_DIRECTORY_PORT,
+  personRecordIds,
   type AuthorityLookupPort,
   type PersonDirectoryPort,
 } from '../../identity';
@@ -58,7 +59,6 @@ import { ArrivalChecks } from './arrival-checks';
 import { settleLateCollection } from './late-collection-items';
 import { StaffScope, type ActivityAuthority } from './staff-scope';
 import { standingReleases } from './standing-releases';
-import { lockEntrySubjects, presenceLockKey } from './subject-locks';
 import { VisitsService } from './visits.service';
 
 export interface ReleaseFacts {
@@ -189,7 +189,7 @@ export class ReleasesService {
       await this.requireChild(trx, organizationId, body.childPersonId);
       // §4.9: one writer at a time about this child's presence, before anything about it is read,
       // so of two releases at once the second sees the first and is refused.
-      await lockEntrySubjects(trx, [presenceLockKey(organizationId, body.childPersonId)]);
+      await this.visits.lockPresence(trx, organizationId, body.childPersonId);
       await this.refuseSecondRelease(
         trx,
         organizationId,
@@ -593,8 +593,9 @@ export class ReleasesService {
     activity: ResolvedActivity | null,
   ): Promise<void> {
     const day = localDayWindow(timezone, this.clock.now());
+    const recordsOf = await personRecordIds(this.people, organizationId, [childPersonId], trx);
     const standing = (
-      await standingReleases(trx, organizationId, facilityId, [childPersonId], {
+      await standingReleases(trx, organizationId, facilityId, [childPersonId], recordsOf, {
         activityId: activity?.detail.id ?? null,
         ...day,
       })
@@ -637,7 +638,7 @@ export class ReleasesService {
       .selectFrom('session_checkins')
       .select('id')
       .where('organization_id', '=', organizationId)
-      .where('person_id', '=', childPersonId)
+      .where('person_id', 'in', await this.visits.recordIds(trx, organizationId, childPersonId))
       .where('activity_type', '=', activity.detail.type)
       .where('activity_id', '=', activity.detail.id)
       .where('status', 'in', ['held', 'admitted'])
@@ -744,14 +745,18 @@ export class ReleasesService {
     // §4.15 / SPK-AT-018: one writer at a time about this child's presence, so the open visit read
     // here, a concurrently synchronized arrival, and a re-sent offline release item all see each
     // other (an offline release item is then a duplicate, never a unique-index failure).
-    await lockEntrySubjects(trx, [presenceLockKey(organizationId, facts.childPersonId)]);
-    const visit = await this.visits.openVisit(
+    await this.visits.lockPresence(trx, organizationId, facts.childPersonId);
+    const [visit, ...otherOpen] = await this.visits.openVisits(
       trx,
       organizationId,
       facts.facilityId,
       facts.childPersonId,
     );
     const activity = facts.activity;
+    // SPK-IAM-007: a child who arrived under a record merged since leaves under it: the departure
+    // names the person of its arrival (migration 0802) and the release names the same person.
+    const childPersonId =
+      (facts.outcome === 'released' ? visit?.person_id : null) ?? facts.childPersonId;
     // An arrival ends with one release (migration 0816). A child released without closing the
     // arrival, and seen again since, is released a second time: that release names no arrival, and
     // the open one ends with it.
@@ -766,7 +771,7 @@ export class ReleasesService {
         id: releaseId,
         organization_id: organizationId,
         facility_id: facts.facilityId,
-        child_person_id: facts.childPersonId,
+        child_person_id: childPersonId,
         collector_person_id: facts.collectorPersonId,
         collector_description: facts.collectorDescription,
         identity_check: facts.identityCheck ?? null,
@@ -849,8 +854,20 @@ export class ReleasesService {
           },
           correlationId,
         );
+        // The same child recorded as arrived under two records leaves once: no arrival stays open.
+        for (const other of otherOpen) {
+          await this.visits.recordDeparture(
+            trx,
+            principal,
+            organizationId,
+            { visit: other, departedAt: facts.decidedAt, source: 'desk' },
+            correlationId,
+          );
+        }
       } else {
-        await settleLateCollection(this.exceptions, trx, organizationId, visit.id, 'departed');
+        for (const { id } of [visit, ...otherOpen]) {
+          await settleLateCollection(this.exceptions, trx, organizationId, id, 'departed');
+        }
       }
     }
     return { release, departure };

@@ -34,6 +34,7 @@ import {
   type Clock,
   type Trx,
 } from '../../../kernel';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import { CatalogActions } from '../catalog.actions';
 import { CatalogEvents } from '../catalog.events';
 import { POLICY_APPROVAL_ACTION } from '../catalog.policy';
@@ -87,6 +88,7 @@ export class PoliciesService implements PolicyPort {
     private readonly outbox: Outbox,
     private readonly capabilities: CapabilityService,
     private readonly waivers: WaiverStatusReader,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
   ) {}
 
   async createPolicyVersion(
@@ -469,15 +471,13 @@ export class PoliciesService implements PolicyPort {
     policyVersionId: string,
     trx?: Trx,
   ): Promise<boolean> {
-    const row = await (trx ?? executorFor(this.db))
-      .selectFrom('acknowledgments')
-      .select('id')
-      .where('organization_id', '=', organizationId)
-      .where('subject_person_id', '=', subjectPersonId)
-      .where('policy_version_id', '=', policyVersionId)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
-    return row !== undefined;
+    const signed = await this.acknowledgedSubjects(
+      organizationId,
+      [subjectPersonId],
+      policyVersionId,
+      trx,
+    );
+    return signed.has(subjectPersonId);
   }
 
   async acknowledgedSubjects(
@@ -487,16 +487,20 @@ export class PoliciesService implements PolicyPort {
     trx?: Trx,
   ): Promise<Set<string>> {
     if (subjectPersonIds.length === 0) return new Set();
+    // SPK-IAM-007: a form signed under a record merged since still counts, as a waiver does
+    // (`WaiverStatusReader.acceptances`); the answer names the ids asked about.
+    const recordsOf = await personRecordIds(this.persons, organizationId, subjectPersonIds, trx);
     const rows = await (trx ?? executorFor(this.db))
       .selectFrom('acknowledgments')
       .select('subject_person_id')
       .distinct()
       .where('organization_id', '=', organizationId)
-      .where('subject_person_id', 'in', [...subjectPersonIds])
+      .where('subject_person_id', 'in', [...new Set(subjectPersonIds.flatMap(recordsOf))])
       .where('policy_version_id', '=', policyVersionId)
       .where('status', '=', 'active')
       .execute();
-    return new Set(rows.map((r) => r.subject_person_id));
+    const signed = new Set(rows.map((r) => r.subject_person_id));
+    return new Set(subjectPersonIds.filter((id) => recordsOf(id).some((own) => signed.has(own))));
   }
 
   waiverStatus(

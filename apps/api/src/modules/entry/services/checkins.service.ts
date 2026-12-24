@@ -135,7 +135,7 @@ export class CheckinsService {
       this.requireActivityDay(current);
       // R4-OPS-MODULES-04: the visit this check-in links is read under the person's presence
       // lock, so a concurrent void (or departure) of that visit and this check-in serialize.
-      await lockEntrySubjects(trx, [presenceLockKey(organizationId, body.personId)]);
+      await this.visits.lockPresence(trx, organizationId, body.personId);
       const person = await this.people.findPerson(organizationId, body.personId, trx);
       if (!person || person.status !== 'active') throw errors.notFound('person', body.personId);
       const visit = body.visitId
@@ -143,8 +143,11 @@ export class CheckinsService {
         : await this.visits.openVisit(trx, organizationId, activity.facilityId, body.personId);
       if (body.visitId) {
         if (
-          !visit ||
-          visit.person_id !== body.personId ||
+          !visit?.person_id ||
+          // SPK-IAM-007: the arrival may name a record merged into this person since.
+          !(await this.visits.recordIds(trx, organizationId, body.personId)).includes(
+            visit.person_id,
+          ) ||
           visit.facility_id !== activity.facilityId ||
           visit.status !== 'on_site'
         ) {
@@ -767,10 +770,11 @@ export class CheckinsService {
       .selectFrom('session_checkins')
       .selectAll()
       .where('organization_id', '=', organizationId)
-      .where('person_id', '=', personId)
+      .where('person_id', 'in', await this.visits.recordIds(trx, organizationId, personId))
       .where('activity_type', '=', activity.detail.type)
       .where('activity_id', '=', activity.detail.id)
       .where('status', 'in', ['held', 'admitted'])
+      .orderBy('status')
       .executeTakeFirst();
   }
 

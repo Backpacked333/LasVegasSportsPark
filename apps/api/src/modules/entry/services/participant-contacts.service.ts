@@ -12,7 +12,12 @@ import {
 } from '@sportspark/contracts';
 import { AuthorizationService, CLOCK, UnitOfWork, type Clock } from '../../../kernel';
 import { SESSION_ROSTER_PORT, type SessionRosterPort } from '../../enrollment';
-import { CareNotesService, EmergencyContactsService } from '../../identity';
+import {
+  CareNotesService,
+  EmergencyContactsService,
+  PERSON_DIRECTORY_PORT,
+  type PersonDirectoryPort,
+} from '../../identity';
 import { EntryActions } from '../entry.actions';
 import { activityDateOf, organizationOf } from '../entry.shared';
 import { localDateOf } from '../../scheduling';
@@ -51,6 +56,7 @@ export class ParticipantContactsService {
     private readonly careNotes: CareNotesService,
     private readonly gamePlayers: GamePlayers,
     @Inject(SESSION_ROSTER_PORT) private readonly roster: SessionRosterPort,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
   ) {}
 
   /** GET /v1/attendance/contacts. */
@@ -68,7 +74,9 @@ export class ParticipantContactsService {
       const people = await this.contacts.peopleToCallIn(
         trx,
         principal,
-        query.personId,
+        // SPK-IAM-007: a note left before a merge still names the old record; its family is the
+        // surviving record's.
+        await this.people.resolveCanonicalPersonId(organizationId, query.personId, trx),
         {
           via: 'entry.participant_contacts',
           facilityId: activity.facilityId,

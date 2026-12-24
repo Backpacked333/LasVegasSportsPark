@@ -29,6 +29,7 @@ import {
 import { SESSION_ROSTER_PORT, type SessionRosterPort } from '../../enrollment';
 import {
   PERSON_DIRECTORY_PORT,
+  personRecordIds,
   survivingPersonIds,
   type PersonDirectoryPort,
   type PersonDisplayName,
@@ -395,6 +396,7 @@ export class AttendanceService implements AttendancePort {
       organizationId,
       activity.facilityId,
       personIds,
+      await personRecordIds(this.people, organizationId, personIds),
       {
         activityId: activity.detail.id,
         ...localDayWindow(activity.timezone, activity.start),
@@ -541,6 +543,10 @@ export class AttendanceService implements AttendancePort {
       );
       if (existing) return { row: existing, duplicate: true, conflict: null };
     }
+    // SPK-IAM-007: a correction keeps the id of the observation it corrects, which may be a record
+    // merged into this child since; what was seen under either id is about one child.
+    const recordsOf = await personRecordIds(this.people, organizationId, [input.personId], trx);
+    const [survivor = input.personId, ...mergedInto] = recordsOf(input.personId);
     // §4.15 / SPK-AT-018: serialize writes about this person in this activity, so two devices (or
     // two staff) recording contradicting states at once cannot both miss the other's head; the
     // waiting writer's next read sees the committed contradiction and raises it for review.
@@ -549,7 +555,7 @@ export class AttendanceService implements AttendancePort {
         organizationId,
         input.activity.detail.type,
         input.activity.detail.id,
-        input.personId,
+        survivor,
       ),
     ]);
     const prior = await trx
@@ -558,7 +564,7 @@ export class AttendanceService implements AttendancePort {
       .where('organization_id', '=', organizationId)
       .where('activity_type', '=', input.activity.detail.type)
       .where('activity_id', '=', input.activity.detail.id)
-      .where('person_id', '=', input.personId)
+      .where('person_id', 'in', [survivor, ...mergedInto])
       .execute();
     const contradicted = contradictedHeads(
       prior.map(observationLike),
@@ -620,7 +626,9 @@ export class AttendanceService implements AttendancePort {
       // open review exception it answered; the exception's history keeps who and when (system).
       const heads = currentHeads([...prior, row].map(observationLike));
       if (!headsConflict(heads)) {
-        await this.resolveConflictReview(trx, organizationId, activity, input.personId, row);
+        for (const personId of [survivor, ...mergedInto]) {
+          await this.resolveConflictReview(trx, organizationId, activity, personId, row);
+        }
       }
     }
     if (contradicted.length > 0) {
@@ -633,13 +641,13 @@ export class AttendanceService implements AttendancePort {
         severity: 'warning',
         title: 'Conflicting attendance observations need review',
         affectedType: 'attendance',
-        affectedId: conflictSubject(activity.detail.type, activity.detail.id, input.personId),
+        affectedId: conflictSubject(activity.detail.type, activity.detail.id, survivor),
         ownerQueue: policy.attendanceReviewQueue,
-        dedupeKey: `entry.attendance_conflict:${activity.detail.id}:${input.personId}`,
+        dedupeKey: `entry.attendance_conflict:${activity.detail.id}:${survivor}`,
         details: {
           activityType: activity.detail.type,
           activityId: activity.detail.id,
-          personId: input.personId,
+          personId: survivor,
           observationIds: ids,
           nextAction: 'record_a_correction_naming_the_effective_state',
         },

@@ -54,7 +54,12 @@ export class ReleaseNotices {
       .where('id', '=', event.payload.releaseId)
       .executeTakeFirst();
     if (!release) return;
-    const child = release.child_person_id;
+    // SPK-IAM-007: a release may name a record merged since; the family is the surviving record's.
+    const child = await this.people.resolveCanonicalPersonId(
+      organizationId,
+      release.child_person_id,
+      trx,
+    );
     const facility = (
       await this.facilities.describe(organizationId, [release.facility_id], trx)
     ).get(release.facility_id);

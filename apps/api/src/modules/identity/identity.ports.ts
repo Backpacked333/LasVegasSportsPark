@@ -81,6 +81,25 @@ export async function survivingPersonIds(
   return (personId) => resolving.get(personId)?.[0] ?? personId;
 }
 
+/**
+ * Every id the rows about each of these people may carry (SPK-IAM-007: a merge rewrites no row): the
+ * surviving record first, then the records merged into it. Whoever finds a person on a list by the
+ * surviving id reads and guards their facts by all of these. An id identity does not know stands
+ * alone.
+ */
+export async function personRecordIds(
+  people: Pick<PersonDirectoryPort, 'personIdsResolvingToMany'>,
+  organizationId: string,
+  personIds: readonly string[],
+  trx?: Trx,
+): Promise<(personId: string) => string[]> {
+  const resolving = await people.personIdsResolvingToMany(organizationId, personIds, trx);
+  return (personId) => {
+    const ids = resolving.get(personId) ?? [];
+    return ids.length > 0 ? ids : [personId];
+  };
+}
+
 /** The grant behind an authority answer (ID-09, IF-46). */
 export interface EffectiveGrant {
   grantId: string;
