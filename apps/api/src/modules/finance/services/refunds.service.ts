@@ -40,6 +40,7 @@ import {
   minutesFrom,
   netRefundedMinor,
   organizationOf,
+  refundableAvailableMinor,
   resolveSettledExceptions,
   toRefund,
   type Reader,
@@ -50,6 +51,7 @@ import {
 import { LedgerService } from '../ledger/ledger.service';
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
+import { PaymentDisputesService } from './payment-disputes.service';
 
 export interface ReserveRefundInput {
   organizationId: string;
@@ -102,6 +104,7 @@ export class RefundsService {
     @Inject(RECORD_AUTHORITY_PORT) private readonly recordAuthority: RecordAuthorityPort,
     private readonly scope: FinanceCustomerScope,
     private readonly recovery: RecoveryMode,
+    private readonly disputes: PaymentDisputesService,
   ) {}
 
   async load(
@@ -270,6 +273,24 @@ export class RefundsService {
         compensatedMinor: current.compensated_minor,
       });
     }
+    // SPK-PAY-008: nothing is given back beside a dispute (the bank holds the money already), and
+    // what a lost one took is gone. The row locked above orders this with the dispute's events.
+    const lostMinor = await this.disputes.lostOrRefuse(
+      trx,
+      input.organizationId,
+      input.paymentAttemptId,
+    );
+    const left = refundableAvailableMinor(reserved);
+    if (left < lostMinor) {
+      throw errors.resourceConflict(
+        "The customer's bank already returned part of this payment; only the rest can be refunded.",
+        {
+          code: 'REFUND_EXCEEDS_REFUNDABLE',
+          availableMinor: Math.max(0, left + input.amountMinor - lostMinor),
+          disputeLostMinor: lostMinor,
+        },
+      );
+    }
     const payment = await trx
       .selectFrom('payment_attempts')
       .select(['provider'])
@@ -384,7 +405,7 @@ export class RefundsService {
       if (row.status !== 'requested') return null;
       const payment = await trx
         .selectFrom('payment_attempts')
-        .select(['provider_reference'])
+        .select(['provider_reference', 'charge_reference'])
         .where('organization_id', '=', organizationId)
         .where('id', '=', row.payment_attempt_id)
         .executeTakeFirstOrThrow();
@@ -398,10 +419,35 @@ export class RefundsService {
         .where('id', '=', refundId)
         .where('revision', '=', row.revision)
         .execute();
-      return { row, providerPaymentReference: payment.provider_reference as string };
+      return {
+        row,
+        // The payment behind a hosted page is what is refunded, never the page.
+        providerPaymentReference: (payment.charge_reference ??
+          payment.provider_reference) as string,
+      };
     });
     if (!submitted) return (await this.load(this.db, organizationId, refundId)) as RefundRow;
     let result: ProviderRefundResult;
+    if (submitted.row.provider !== this.provider.name) {
+      // Another provider took the money, and only that one can give it back: nothing is sent.
+      this.logger.warn(
+        `refund ${refundId}: the payment was taken by ${submitted.row.provider}, not ${this.provider.name}`,
+      );
+      return this.uow.run(({ trx }) =>
+        this.applyEvidence(
+          trx,
+          organizationId,
+          refundId,
+          {
+            status: 'failed',
+            providerReference: null,
+            failureReason: 'payment_taken_by_another_provider',
+            source: 'sync_response',
+          },
+          correlationId,
+        ),
+      );
+    }
     try {
       result = await this.provider.createRefund({
         idempotencyKey: refundId,
@@ -521,7 +567,19 @@ export class RefundsService {
       });
       return row;
     }
-    if (evidence.status === 'processing') return row; // still pending: nothing changes
+    if (evidence.status === 'processing') {
+      // Still pending: only the provider's name for it is kept, so it can be found again.
+      if (evidence.providerReference && !row.provider_reference) {
+        await trx
+          .updateTable('refund_attempts')
+          .set({ provider_reference: evidence.providerReference, revision: row.revision + 1 })
+          .where('id', '=', refundId)
+          .where('revision', '=', row.revision)
+          .execute();
+        return (await this.load(trx, organizationId, refundId)) as RefundRow;
+      }
+      return row;
+    }
     const event: RefundEvent = evidence.status === 'succeeded' ? 'succeed' : 'fail';
     const target: RefundState = evidence.status;
     if (row.reversed_at) {
@@ -857,7 +915,21 @@ export class RefundsService {
     const row = await this.load(this.db, organizationId, id);
     if (!row) throw errors.notFound('refund', id);
     if (RefundMachine.isTerminal(row.status) || row.status === 'requested') return row;
-    const found = await this.provider.retrieveRefund(row.id);
+    if (row.provider !== this.provider.name) {
+      this.logger.warn(`refund ${id} was made through ${row.provider}, which is not selected now`);
+      return row;
+    }
+    const payment = await this.db
+      .selectFrom('payment_attempts')
+      .select(['provider_reference', 'charge_reference'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', row.payment_attempt_id)
+      .executeTakeFirstOrThrow();
+    const found = await this.provider.retrieveRefund({
+      idempotencyKey: row.id,
+      providerReference: row.provider_reference,
+      providerPaymentReference: payment.charge_reference ?? payment.provider_reference,
+    });
     return this.uow.run(async ({ trx }) => {
       if (!found) {
         const current = await this.load(trx, organizationId, id, true);

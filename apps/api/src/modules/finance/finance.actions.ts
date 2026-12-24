@@ -97,6 +97,31 @@ export const FinanceActions = defineActions({
     staffRoles: FINANCE,
     requirements: ['SPK-PAY-007', 'SPK-PAY-008'],
   },
+  checkPayment: {
+    id: 'finance.check_payment',
+    description:
+      "Ask the payment provider what became of one's own payment (the payer, after its card page or their bank)",
+    staffRoles: [],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    requirements: ['SPK-PAY-007', '§4.11'],
+  },
+  closeCardPage: {
+    id: 'finance.close_card_page',
+    description:
+      'Close an open card page so the payment can be made another way (its payer, or desk staff who take payments)',
+    staffRoles: ['front_desk', 'finance_operator', 'general_manager', 'system_administrator'],
+    allowSelf: true,
+    subjectPermission: 'pay',
+    requirements: ['SPK-PAY-007', 'SPK-PAY-012'],
+  },
+  readDisputes: {
+    id: 'finance.read_disputes',
+    description:
+      "Read card payments a customer's bank questioned (desk, finance and support staff)",
+    staffRoles: HOUSEHOLD_MONEY_READERS,
+    requirements: ['SPK-PAY-008', 'SPK-PAY-011'],
+  },
   manageObligations: {
     id: 'finance.manage_obligations',
     description: 'Create individual or team obligations (team fees, manual charges)',

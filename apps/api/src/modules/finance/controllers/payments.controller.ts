@@ -1,10 +1,8 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post } from '@nestjs/common';
+import { Controller, Get, Post } from '@nestjs/common';
 import {
   CreateRefundBody,
   ListPaymentsQuery,
   ListRefundsQuery,
-  PaymentWebhookBody,
-  errors,
   z,
   type Page,
   type PaymentAttempt,
@@ -16,25 +14,17 @@ import {
   AllowedDuringRecovery,
   CurrentPrincipal,
   Idempotent,
-  Inbox,
-  Public,
-  RawBody,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
   ZodQuery,
-  ZodValidationPipe,
 } from '../../../kernel';
 import { CorrelationId } from '../finance.shared';
-import { Inject } from '@nestjs/common';
-import { PAYMENT_PROVIDER_PORT, type PaymentProviderPort } from '../finance.ports';
-import { FAKE_PAYMENTS_SIGNATURE_HEADER } from '../providers/fake-payment.provider';
 import { MoneyReadsService } from '../services/money-reads.service';
 import { PaymentsService } from '../services/payments.service';
 import { RefundsService } from '../services/refunds.service';
 
 const IdParams = z.object({ id: z.uuid() });
-const webhookPipe = new ZodValidationPipe(PaymentWebhookBody);
 
 /** Payment attempts, `POST /v1/payments/{id}/refunds` (SPK-PAY-008) and reconciliation (SPK-PAY-007). */
 @RefusedDuringRecovery()
@@ -113,43 +103,5 @@ export class PaymentsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<Refund> {
     return this.refunds.reconcileCommand(principal, params.id, correlationId);
-  }
-}
-
-/**
- * Provider webhooks (§4.11): authenticate the event, record it durably and idempotently in the
- * kernel inbox, and let the inbox worker apply it. Nothing about a payment changes in this
- * request. Only the fake provider exists until a processor is selected (DEC-019).
- */
-@Controller('webhooks/payments')
-export class PaymentWebhooksController {
-  constructor(
-    private readonly inbox: Inbox,
-    @Inject(PAYMENT_PROVIDER_PORT) private readonly provider: PaymentProviderPort,
-  ) {}
-
-  @Public()
-  @Post(':provider')
-  @HttpCode(202)
-  async receive(
-    @Param('provider') provider: string,
-    @Body() raw: unknown,
-    @Headers(FAKE_PAYMENTS_SIGNATURE_HEADER) signature: string | undefined,
-    @RawBody() rawBody: Buffer | undefined,
-  ): Promise<{ inboxEventId: string; duplicate: boolean }> {
-    if (provider !== this.provider.name) throw errors.notFound('payment provider', provider);
-    if (!this.provider.verifyWebhook(raw, signature, rawBody)) {
-      throw errors.authenticationRequired('The webhook signature is invalid.');
-    }
-    const body: z.infer<typeof PaymentWebhookBody> = webhookPipe.transform(raw);
-    const recorded = await this.inbox.record({
-      provider,
-      providerEventId: body.id,
-      eventType: body.type,
-      payload: { sequence: body.sequence, data: body.data },
-      organizationId: body.data.organizationId,
-      signatureVerified: true,
-    });
-    return { inboxEventId: recorded.id, duplicate: recorded.duplicate };
   }
 }

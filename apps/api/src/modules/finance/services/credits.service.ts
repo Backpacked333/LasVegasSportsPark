@@ -38,6 +38,7 @@ import {
 } from '../finance.shared';
 import { LedgerService } from '../ledger/ledger.service';
 import { FinanceCustomerScope } from './customer-scope';
+import { PaymentsService } from './payments.service';
 import { MoneyFacts } from './money-facts.service';
 
 /**
@@ -60,6 +61,7 @@ export class CreditsService {
     @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
     private readonly scope: FinanceCustomerScope,
     private readonly recovery: RecoveryMode,
+    private readonly payments: PaymentsService,
   ) {}
 
   async view(db: Reader, row: CreditRow): Promise<Credit> {
@@ -306,6 +308,41 @@ export class CreditsService {
     });
   }
 
+  /**
+   * SPK-PAY-007: a card page still open for the fee a credit is about to pay is closed first, so
+   * the fee is not paid twice: any payer's by desk staff, only their own by a customer. The
+   * command below decides everything again under its locks.
+   */
+  private async closeOpenPage(
+    principal: Principal,
+    id: string,
+    input: RedeemCreditInput,
+    correlationId: string | null,
+  ): Promise<void> {
+    const organizationId = organizationOf(principal);
+    const credit = await this.facts.loadCredit(this.db, organizationId, id);
+    if (!credit) throw errors.protectedNotFound('credit');
+    await this.authorization.require(principal, FinanceActions.redeemCredit, {
+      type: 'credit',
+      id,
+      organizationId,
+      subjectPersonIds: [await this.scope.subjectOf(organizationId, credit.owner_person_id)],
+      protected: true,
+    });
+    const deskStaff = await staffAuthority(
+      this.authorization,
+      principal,
+      FinanceActions.redeemCredit,
+      { type: 'credit', organizationId },
+    );
+    await this.payments.closeForAnotherPayment(
+      organizationId,
+      { obligationId: input.obligationId },
+      deskStaff ? null : await this.scope.selfIds(principal),
+      correlationId,
+    );
+  }
+
   /** POST /credits/{id}/redeem: the owner (or someone with pay over them) or desk staff. */
   async redeem(
     principal: Principal,
@@ -314,6 +351,7 @@ export class CreditsService {
     correlationId: string | null,
   ): Promise<Credit> {
     const organizationId = organizationOf(principal);
+    await this.closeOpenPage(principal, id, input, correlationId);
     return this.uow.run(async ({ trx }) => {
       const credit = await this.facts.loadCredit(trx, organizationId, id);
       if (!credit) throw errors.protectedNotFound('credit');

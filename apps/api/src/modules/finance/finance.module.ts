@@ -48,7 +48,12 @@ import { FinanceDeskController } from './controllers/desk.controller';
 import { PaymentMethodsController } from './controllers/payment-methods.controller';
 import { MoneyDocumentsController } from './controllers/money-documents.controller';
 import { PayTimePlansController } from './controllers/pay-time-plans.controller';
-import { PaymentWebhooksController, PaymentsController } from './controllers/payments.controller';
+import {
+  CardPaymentsController,
+  PaymentConfigurationController,
+} from './controllers/card-payments.controller';
+import { PaymentWebhooksController } from './controllers/payment-webhooks.controller';
+import { PaymentsController } from './controllers/payments.controller';
 import {
   CheckoutCompensated,
   CheckoutExpiryDue,
@@ -79,11 +84,13 @@ import {
   FAKE_ACCOUNTING_PROVIDER,
   FakeAccountingProvider,
 } from './providers/fake-accounting.provider';
-import { FAKE_PAYMENTS_PROVIDER, FakePaymentProvider } from './providers/fake-payment.provider';
+import { FakePaymentProvider } from './providers/fake-payment.provider';
 import {
-  unselectedAccountingProvider,
-  unselectedPaymentProvider,
-} from './providers/unselected.providers';
+  PAYMENT_ADAPTERS,
+  paymentIntegration,
+  paymentProvider,
+} from './providers/payment-provider';
+import { unselectedAccountingProvider } from './providers/unselected.providers';
 import {
   AccountingExportService,
   RECONCILE_ACCOUNTING_JOB,
@@ -115,8 +122,11 @@ import { PaymentMethodsService } from './services/payment-methods.service';
 import { MoneyDocumentsService } from './services/money-documents.service';
 import { PayTimePlanUndo } from './services/pay-time-plan-undo.service';
 import { PayTimePlansService } from './services/pay-time-plans.service';
+import { PaymentDisputesService } from './services/payment-disputes.service';
+import { PaymentFeesService } from './services/payment-fees.service';
 import { PaymentWebhooksService } from './services/payment-webhooks.service';
 import { PaymentsService } from './services/payments.service';
+import { ProviderCustomersService } from './services/provider-customers.service';
 import { QuotesService } from './services/quotes.service';
 import { ReconciliationService } from './services/reconciliation.service';
 import { RefundsService } from './services/refunds.service';
@@ -162,14 +172,15 @@ const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-007/008/009): proposed defaults,
   // overridden by approved catalog policy versions (FinancePolicyResolver).
   { provide: FINANCE_POLICY_CONFIG, useValue: DEFAULT_FINANCE_POLICY },
-  // Provider-selection gate (§5.2, DEC-019): only the deterministic fake exists; it is refused in
-  // production so no real money is ever "taken" by a fake.
+  // Provider-selection gate (§5.2, DEC-019): the deterministic fake is refused in production, so no
+  // real money is ever "taken" by it; the real adapter runs only when it is selected.
   FakePaymentProvider,
   // IF-37 (declared by stage 3; FIN-07 uses it): the accounting connection is not selected
   // (DEC-022); only the deterministic fake exists, refused in production like the payment fake.
   FakeAccountingProvider,
   // ACCOUNTING_PROVIDER / PAYMENT_PROVIDER (§5.2): `fake` outside production only (the
-  // configuration refuses it in production); `none` while the gate's decision is pending.
+  // configuration refuses it in production); `none` while the gate's decision is pending; the real
+  // payment adapter with its settings and its decision (providers/payment-provider.ts).
   {
     provide: ACCOUNTING_EXPORT_PORT,
     inject: [APP_CONFIG, FakeAccountingProvider],
@@ -182,13 +193,16 @@ const providers: Provider[] = [
     provide: PAYMENT_PROVIDER_PORT,
     inject: [APP_CONFIG, FakePaymentProvider],
     useFactory: (config: AppConfig, fake: FakePaymentProvider): PaymentProviderPort =>
-      providerSelection(config, 'PAYMENT_PROVIDER') === 'fake' ? fake : unselectedPaymentProvider,
+      paymentProvider(config, fake),
   },
   LedgerService,
   FinancePolicyResolver,
   MoneyFacts,
   // SPK-PAY-018 (PA-16): a plan chosen at pay time whose first charge failed is undone.
   PayTimePlanUndo,
+  // SPK-PAY-011, SPK-PAY-017: late processor fees, and the provider's customer records.
+  PaymentFeesService,
+  ProviderCustomersService,
   PaymentsService,
   // SPK-PAY-017 (PA-16; capability saved_payment_methods, DEC-116): the payer's own saved methods.
   PaymentMethodsService,
@@ -207,6 +221,8 @@ const providers: Provider[] = [
   CashTendersService,
   CashTenderReversalsService,
   ReconciliationService,
+  // SPK-PAY-008, SPK-PAY-011: payments a customer's bank questioned.
+  PaymentDisputesService,
   PaymentWebhooksService,
   FinanceWorker,
   // Enrollment's FinancePolicyPort (transfer/cancellation consequences), resolved lazily there.
@@ -266,6 +282,8 @@ const providers: Provider[] = [
     AccountingController,
     PaymentsController,
     PaymentWebhooksController,
+    PaymentConfigurationController,
+    CardPaymentsController,
     ObligationsController,
     CreditsController,
     InstallmentsController,
@@ -285,6 +303,7 @@ const providers: Provider[] = [
     FinancePolicyResolver,
     MoneyFacts,
     PaymentsService,
+    PaymentDisputesService,
     PaymentMethodsService,
     PayTimePlansService,
     MoneyDocumentsService,
@@ -328,20 +347,11 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    // §5.1, §5.2 (FIN-02, FIN-07; K-09): the adapters finance runs, all deterministic fakes refused
-    // in production; their outcomes are reconciled by the finance operator.
+    // §5.1, §5.2 (FIN-02, FIN-07; K-09): the adapters finance runs (a deterministic fake is refused
+    // in production); their outcomes are reconciled by the finance operator.
     // With `<SELECTOR>=none` no adapter runs for the gate, so none is registered.
-    if (providerSelection(this.config, 'PAYMENT_PROVIDER') === 'fake') {
-      this.integrations.register({
-        id: 'finance.payment_provider',
-        gate: 'payments',
-        port: 'PAYMENT_PROVIDER_PORT',
-        adapter: { name: FAKE_PAYMENTS_PROVIDER, kind: 'fake' },
-        productionAllowed: false,
-        scenarios: ['success', 'failure', 'timeout_unknown', 'duplicate'],
-        reconciliationOwner: 'finance_operator',
-      });
-    }
+    const payments = paymentIntegration(this.config);
+    if (payments) this.integrations.register(payments);
     if (providerSelection(this.config, 'ACCOUNTING_PROVIDER') === 'fake') {
       this.integrations.register({
         id: 'finance.accounting_export',
@@ -523,11 +533,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       { failureOwner: 'finance_operator' },
     );
     // Provider evidence through the kernel inbox: duplicates consumed once, reordering tolerated.
-    this.inbox.on(FAKE_PAYMENTS_PROVIDER, 'finance.apply_payment_event', (event, ctx) =>
-      runWithTransaction(ctx.trx, async () => {
-        await this.webhooks.apply(ctx.trx, event);
-      }),
-    );
+    for (const adapter of PAYMENT_ADAPTERS) {
+      this.inbox.on(adapter, 'finance.apply_payment_event', (event, ctx) =>
+        runWithTransaction(ctx.trx, async () => {
+          await this.webhooks.apply(ctx.trx, event);
+        }),
+      );
+    }
   }
 
   onModuleDestroy(): void {

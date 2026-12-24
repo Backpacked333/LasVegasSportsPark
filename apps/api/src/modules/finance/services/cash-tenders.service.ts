@@ -37,6 +37,7 @@ import {
 import { loadTenderFacts, tenderView, tenderViews, type TenderFacts } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { MoneyFacts } from './money-facts.service';
+import { PaymentsService } from './payments.service';
 
 /**
  * A recorded tender as other modules list it (FIN-02, for support's timeline SUP-03): what, how
@@ -77,6 +78,7 @@ export class CashTendersService {
     private readonly outbox: Outbox,
     private readonly facts: MoneyFacts,
     private readonly scope: FinanceCustomerScope,
+    private readonly payments: PaymentsService,
   ) {}
 
   /**
@@ -222,6 +224,14 @@ export class CashTendersService {
     });
     if (!principal.personId)
       throw errors.accessDenied('A tender is recorded by a named staff member.');
+    // SPK-PAY-007: a family that opened a card page and now pays at the desk is not charged twice:
+    // the page is closed first, and without the provider's answer no money is taken here.
+    await this.payments.closeForAnotherPayment(
+      organizationId,
+      { obligationId: input.obligationId, contributionRequestId: input.contributionRequestId },
+      null,
+      correlationId,
+    );
     return this.uow.run(async ({ trx }) => {
       const facility = await trx
         .selectFrom('facilities')

@@ -247,10 +247,10 @@ export class InstallmentsService {
       if (!obligation || obligation.status !== 'open') {
         throw errors.invalidTransition('Obligation', obligation?.status ?? 'missing', 'collect');
       }
-      const authorization = plan.payment_authorization as { paymentMethodRef: string };
-      // SPK-PAY-017 (PA-16): a plan that names a saved method charges that method as it is now
-      // (the payer's own, 0698). One that is no longer active is not charged: the collection is
-      // recorded as failed, with its retry and the finance operator's action, like a decline.
+      // SPK-PAY-017 (PA-16): a plan charges its payer's own saved method as it is now (0698). One
+      // that is no longer active is not charged, nor is a plan that never had one (its one-time
+      // token was used up by the first payment): the collection is recorded as failed, with its
+      // retry and the finance operator's action, like a decline.
       const saved = plan.payment_method_id
         ? await this.methods.activeForCollection(
             trx,
@@ -259,12 +259,12 @@ export class InstallmentsService {
             plan.payer_person_id,
           )
         : null;
-      if (plan.payment_method_id && !saved) {
+      if (!saved) {
         await this.payments.recordInstallmentNotCollectable(
           trx,
           organizationId,
           installment.id,
-          'payment_method_unavailable',
+          plan.payment_method_id ? 'payment_method_unavailable' : 'saved_method_required',
           correlationId,
         );
         return { attempt: null, planId: plan.id, held: false };
@@ -288,8 +288,8 @@ export class InstallmentsService {
         payerPersonId: plan.payer_person_id,
         amountMinor: obligation.amount_minor - obligation.allocated_minor,
         currency: obligation.currency,
-        paymentMethodRef: saved?.provider_method_ref ?? authorization.paymentMethodRef,
-        paymentMethodId: saved?.id ?? null,
+        paymentMethodRef: saved.provider_method_ref as string,
+        paymentMethodId: saved.id,
         actor,
       });
       await this.audit.record(trx, {

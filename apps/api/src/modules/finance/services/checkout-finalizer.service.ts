@@ -1253,7 +1253,7 @@ export class CheckoutFinalizer {
     // Every live attempt counts, an unsubmitted `created` one included (see abortInTrx).
     const live = await trx
       .selectFrom('payment_attempts')
-      .select(['id', 'status', 'submitted_at'])
+      .select(['id', 'status', 'submitted_at', 'action_closes_at'])
       .where('organization_id', '=', organizationId)
       .where('checkout_id', '=', checkoutId)
       .where('status', 'in', ['created', 'action_required', 'processing', 'unknown'])
@@ -1262,7 +1262,14 @@ export class CheckoutFinalizer {
       // Reconciliation decides first; check again later (SPK-PAY-007).
       const config = this.policy.configuration;
       let availableAt = minutesFrom(this.clock.now(), config.checkoutAbandonGraceMinutes);
-      if (live.status === 'action_required' && live.submitted_at) {
+      if (live.status === 'action_required' && live.action_closes_at) {
+        // A card page is closed when the hold ends (PaymentsService.cancelAbandoned).
+        const afterClose = minutesFrom(
+          new Date(live.action_closes_at),
+          config.checkoutAbandonGraceMinutes,
+        );
+        if (afterClose > availableAt) availableAt = afterClose;
+      } else if (live.status === 'action_required' && live.submitted_at) {
         // An open challenge is canceled at the provider once it is abandoned
         // (PaymentsService.cancelAbandoned, DEC-019 pending); look again only after that.
         const afterCancel = minutesFrom(

@@ -11,7 +11,9 @@ import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel'
 import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
 import { NotificationsService, type ComposeInput } from '../../communications';
 import type { FinanceEvents } from '../finance.events';
+import { HOSTED_PAGE_METHOD_REF } from '../finance.ports';
 import { financeSystem, withSavepoint } from '../finance.shared';
+import { PAGE_CLOSED_ON_REQUEST } from './payments.service';
 
 /** An instant as a facility-local date and time with the zone named (SPK-SCHED-008). */
 function localDateTime(instant: Date, timezone: string | null): string {
@@ -424,12 +426,26 @@ export class FinanceNotices {
     const organizationId = event.organizationId;
     const attempt = await trx
       .selectFrom('payment_attempts')
-      .select(['payer_person_id', 'amount_minor', 'currency', 'purpose', 'order_id'])
+      .select([
+        'payer_person_id',
+        'amount_minor',
+        'currency',
+        'purpose',
+        'order_id',
+        'payment_method_ref',
+        'failure_reason',
+      ])
       .where('organization_id', '=', organizationId)
       .where('id', '=', event.payload.paymentAttemptId)
       .executeTakeFirst();
     // A point-of-sale card is declined in front of the cashier; installments have their own notice.
     if (!attempt || attempt.purpose === 'pos_sale' || attempt.purpose === 'installment') return;
+    // Closed so that it could be paid another way: whoever asked for that is paying right now.
+    if (attempt.failure_reason === PAGE_CLOSED_ON_REQUEST) return;
+    const sum = amount(attempt.amount_minor, attempt.currency);
+    // A card page nobody finished is no decline, and the place it was for may be gone.
+    const unfinished =
+      event.payload.status === 'canceled' && attempt.payment_method_ref === HOSTED_PAGE_METHOD_REF;
     const facility = await this.facilityOfOrder(trx, organizationId, attempt.order_id);
     await this.compose(trx, financeSystem(organizationId, 'finance.notify_payment_failed'), event, {
       kind: 'payment_attention',
@@ -437,8 +453,15 @@ export class FinanceNotices {
       subject: { type: 'payment_attempt', id: event.payload.paymentAttemptId },
       audience: { subjectPersonIds: [attempt.payer_person_id] },
       protected: true,
-      title: 'A payment did not go through',
-      body: `The payment of ${amount(attempt.amount_minor, attempt.currency)} did not go through${event.payload.status === 'canceled' ? ' (it was canceled)' : ''}. You can pay again in the app.`,
+      ...(unfinished
+        ? {
+            title: 'A payment was not finished',
+            body: `The card page for ${sum} closed before a payment was made. Nothing was charged. Open the app to see what to do next.`,
+          }
+        : {
+            title: 'A payment did not go through',
+            body: `The payment of ${sum} did not go through${event.payload.status === 'canceled' ? ' (it was canceled)' : ''}. You can pay again in the app.`,
+          }),
     });
   }
 

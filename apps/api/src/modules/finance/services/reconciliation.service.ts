@@ -28,6 +28,7 @@ import { FinanceActions } from '../finance.actions';
 import { FinanceEvents } from '../finance.events';
 import {
   POS_LATE_CAPTURE_PURPOSE,
+  isoOrNull,
   organizationOf,
   resolveSettledExceptions,
   toSettlement,
@@ -36,6 +37,10 @@ import {
 import { LedgerService } from '../ledger/ledger.service';
 
 const zero = sql<number>`0`;
+/** A payment's fee when it was known with its capture; a later one is counted on its own day. */
+const feeWithCapture = sql<number>`case when exists (
+  select 1 from payment_processor_fees f where f.payment_attempt_id = payment_attempts.id
+) then 0 else payment_attempts.processor_fee_minor end`;
 
 const TENDER_KINDS = ['cash', 'check', 'external_terminal'] as const;
 
@@ -50,7 +55,7 @@ interface DrawerExpectation {
 /**
  * Reconciliation (SPK-PAY-010/011, §4.11 step 10). A settlement reconciliation compares what the
  * subledger expects — provider receipts and point-of-sale card captures minus processor fees minus
- * settled refunds — with what the processor reports. A desk count (`cash_drawer`) compares cash,
+ * settled refunds minus what disputes took — with what the processor reports. A desk count (`cash_drawer`) compares cash,
  * checks and card-terminal slips each with what was taken at the desk less what was taken back or
  * handed back; the kinds are never netted (§4.11 step 10). Any difference is a discrepancy with an
  * owned exception. A desk count holds its payments only when it matches or its difference was
@@ -538,13 +543,17 @@ export class ReconciliationService {
       .executeTakeFirst();
     // MONEY-03: point-of-sale card captures go to the processor without a receipt.
     const pos = await this.posCardMoney(db, organizationId, currency, from, to, provider);
+    // SPK-PAY-011: a fee named after the payment, and what disputes took and gave back, move the
+    // processor's balance on the day they were recorded.
+    const lateFees = await this.lateFees(db, organizationId, currency, from, to, provider);
+    const disputes = await this.disputeMoney(db, organizationId, currency, from, to, provider);
     const receiptGross = Number(receipts?.gross ?? 0);
     const receiptFees = Number(receipts?.fees ?? 0);
     const gross = receiptGross + pos.grossMinor;
-    const fees = receiptFees + pos.feesMinor;
+    const fees = receiptFees + pos.feesMinor + lateFees;
     const refunded = Number(refunds?.refunded ?? 0) - Number(reversedRefunds?.reversed ?? 0);
     return {
-      expected: gross - fees - refunded,
+      expected: gross - fees - refunded - disputes.takenMinor - disputes.feesMinor,
       breakdown: {
         receiptsMinor: receiptGross,
         receiptCount: Number(receipts?.count ?? 0),
@@ -552,7 +561,106 @@ export class ReconciliationService {
         posCardCount: pos.count,
         processorFeesMinor: fees,
         refundsMinor: refunded,
+        disputesMinor: disputes.takenMinor,
+        disputeFeesMinor: disputes.feesMinor,
       },
+    };
+  }
+
+  /** SPK-PAY-011: fees the processor named after the capture, by when they were recorded. */
+  private async lateFees(
+    db: Reader | Trx,
+    organizationId: string,
+    currency: string,
+    from: Date,
+    to: Date,
+    provider?: string,
+  ): Promise<number> {
+    let q = db
+      .selectFrom('payment_processor_fees')
+      .innerJoin('payment_attempts', (join) =>
+        join
+          .onRef('payment_attempts.id', '=', 'payment_processor_fees.payment_attempt_id')
+          .onRef('payment_attempts.organization_id', '=', 'payment_processor_fees.organization_id'),
+      )
+      .select((eb) =>
+        eb.fn.coalesce(eb.fn.sum<number>('payment_processor_fees.amount_minor'), zero).as('fees'),
+      )
+      .where('payment_processor_fees.organization_id', '=', organizationId)
+      .where('payment_processor_fees.currency', '=', currency)
+      .where('payment_processor_fees.recorded_at', '>=', from)
+      .where('payment_processor_fees.recorded_at', '<', to);
+    if (provider) q = q.where('payment_attempts.provider', '=', provider);
+    return Number((await q.executeTakeFirst())?.fees ?? 0);
+  }
+
+  /**
+   * SPK-PAY-011: what disputes moved in a period, by when it was recorded: taken from the
+   * processor's balance (less what was given back), their fees, and what lost ones cost.
+   */
+  private async disputeMoney(
+    db: Reader | Trx,
+    organizationId: string,
+    currency: string,
+    from: Date | null,
+    to: Date | null,
+    provider?: string,
+  ): Promise<{ takenMinor: number; feesMinor: number; lostMinor: number }> {
+    let q = db
+      .selectFrom('payment_dispute_movements')
+      .select((eb) => [
+        'kind',
+        eb.fn.coalesce(eb.fn.sum<number>('amount_minor'), zero).as('amount'),
+        eb.fn.coalesce(eb.fn.sum<number>('fee_minor'), zero).as('fees'),
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('currency', '=', currency)
+      .groupBy('kind');
+    if (from) q = q.where('recorded_at', '>=', from);
+    if (to) q = q.where('recorded_at', '<', to);
+    if (provider) q = q.where('provider', '=', provider);
+    const rows = await q.execute();
+    const moved = rows.find((r) => r.kind === 'provider');
+    return {
+      takenMinor: 0 - Number(moved?.amount ?? 0),
+      feesMinor: Number(moved?.fees ?? 0),
+      lostMinor: Number(rows.find((r) => r.kind === 'loss')?.amount ?? 0),
+    };
+  }
+
+  /** The disputes of the report: opened in the period, and what stands undecided now. */
+  private async disputeFigures(
+    organizationId: string,
+    currency: string,
+    from: Date,
+    to: Date,
+  ): Promise<ReconciliationReport['disputes']> {
+    const counts = await this.db
+      .selectFrom('payment_disputes')
+      .select((eb) => [
+        eb.fn
+          .countAll<number>()
+          .filterWhere('opened_at', '>=', from)
+          .filterWhere('opened_at', '<', to)
+          .as('opened'),
+        eb.fn.countAll<number>().filterWhere('resolved_at', 'is', null).as('open'),
+        eb.fn
+          .min<Date | null>('reply_by')
+          .filterWhere('status', 'in', ['inquiry', 'needs_response'])
+          .as('reply_by'),
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('currency', '=', currency)
+      .executeTakeFirst();
+    const period = await this.disputeMoney(this.db, organizationId, currency, from, to);
+    const ever = await this.disputeMoney(this.db, organizationId, currency, null, null);
+    return {
+      count: Number(counts?.opened ?? 0),
+      openCount: Number(counts?.open ?? 0),
+      withheldMinor: ever.takenMinor - ever.lostMinor,
+      lostMinor: period.lostMinor,
+      feesMinor: period.feesMinor,
+      nextReplyBy: isoOrNull(counts?.reply_by ?? null),
     };
   }
 
@@ -579,7 +687,7 @@ export class ReconciliationService {
       )
       .select((eb) => [
         eb.fn.coalesce(eb.fn.sum<number>('pos_tenders.amount_minor'), zero).as('gross'),
-        eb.fn.coalesce(eb.fn.sum<number>('payment_attempts.processor_fee_minor'), zero).as('fees'),
+        eb.fn.coalesce(eb.fn.sum<number>(feeWithCapture), zero).as('fees'),
         eb.fn.countAll<number>().as('count'),
       ])
       .where('pos_tenders.organization_id', '=', organizationId)
@@ -598,7 +706,7 @@ export class ReconciliationService {
       )
       .select((eb) => [
         eb.fn.coalesce(eb.fn.sum<number>('payment_attempts.amount_minor'), zero).as('gross'),
-        eb.fn.coalesce(eb.fn.sum<number>('payment_attempts.processor_fee_minor'), zero).as('fees'),
+        eb.fn.coalesce(eb.fn.sum<number>(feeWithCapture), zero).as('fees'),
         eb.fn.countAll<number>().as('count'),
       ])
       .where('journals.organization_id', '=', organizationId)
@@ -786,6 +894,8 @@ export class ReconciliationService {
       .executeTakeFirst();
     // MONEY-03: point-of-sale money is no receipt and no cash tender; it is reported beside them.
     const posCard = await this.posCardMoney(db, organizationId, currency, from, to);
+    const lateFees = await this.lateFees(db, organizationId, currency, from, to);
+    const disputes = await this.disputeFigures(organizationId, currency, from, to);
     const posDrawer = await db
       .selectFrom('pos_tenders')
       .select((eb) => eb.fn.coalesce(eb.fn.sum<number>('amount_minor'), zero).as('total'))
@@ -834,11 +944,9 @@ export class ReconciliationService {
         redeemedMinor: Number(credits?.redeemed ?? 0),
         pendingApprovalMinor: Number(credits?.pending ?? 0),
       },
-      processorFeesMinor: Number(receipts?.fees ?? 0) + posCard.feesMinor,
-      disputes: {
-        count: 0,
-        note: 'Disputes (chargebacks) are not reported by the fake provider; the dispute flow awaits the processor decision (DEC-019).',
-      },
+      processorFeesMinor:
+        Number(receipts?.fees ?? 0) + posCard.feesMinor + lateFees + disputes.feesMinor,
+      disputes,
       settlements: settlements.map((row) => ({
         ...toSettlement(row),
         supersededById: recounts.get(row.id) ?? null,

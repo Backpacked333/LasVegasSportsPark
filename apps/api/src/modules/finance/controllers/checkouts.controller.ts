@@ -30,7 +30,7 @@ import {
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
-import { CorrelationId, organizationOf } from '../finance.shared';
+import { CorrelationId } from '../finance.shared';
 import { CheckoutFinalizer } from '../services/checkout-finalizer.service';
 import { CheckoutService } from '../services/checkout.service';
 import { MoneyReadsService } from '../services/money-reads.service';
@@ -103,14 +103,13 @@ export class CheckoutsController {
 
   @Post(':id/abort')
   @Idempotent()
-  async abort(
+  abort(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(AbortCheckoutBody) body: z.infer<typeof AbortCheckoutBody>,
     @CorrelationId() correlationId: string | null,
   ): Promise<Checkout> {
-    const row = await this.finalizer.abort(principal, params.id, body, correlationId);
-    return this.checkouts.afterCommand(organizationOf(principal), row.id);
+    return this.checkouts.abort(principal, params.id, body, correlationId);
   }
 
   @Post(':id/recover')
@@ -122,7 +121,7 @@ export class CheckoutsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<Checkout> {
     const row = await this.finalizer.recover(principal, params.id, body, correlationId);
-    return this.checkouts.afterCommand(organizationOf(principal), row.id);
+    return this.checkouts.afterCommand(principal, row.id);
   }
 
   @Post(':id/compensate')
@@ -134,7 +133,7 @@ export class CheckoutsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<Checkout> {
     const row = await this.finalizer.compensate(principal, params.id, body, correlationId);
-    return this.checkouts.afterCommand(organizationOf(principal), row.id);
+    return this.checkouts.afterCommand(principal, row.id);
   }
 }
 

@@ -2,6 +2,7 @@ import { KeysetInstant, keysetInstant, type RecoveryMode } from '../../kernel';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import {
   DomainError,
+  PaymentActionSchema,
   decodeCursor,
   encodeCursor,
   errors,
@@ -59,6 +60,7 @@ import type {
   Trx,
 } from '../../kernel';
 import { FinanceActions } from './finance.actions';
+import { HOSTED_PAGE_METHOD_REF } from './finance.ports';
 
 export type Reader = Db | Trx;
 export type QuoteRow = Selectable<QuotesTable>;
@@ -275,7 +277,18 @@ export function toQuote(row: QuoteRow, lines: QuoteLineRow[], now: Date): Quote 
   };
 }
 
-export function toPaymentAttempt(row: PaymentAttemptRow): PaymentAttempt {
+/**
+ * A payment as its reader may see it. `ownPersonIds` are the reader's own person ids
+ * (`FinanceCustomerScope.selfIds`): what the payer must do next at the provider is a key to the
+ * payment, so only the payer gets it (SPK-PAY-007, §4.10, §4.14); staff, other guardians and other
+ * payers learn what it waits for, never the address.
+ */
+export function toPaymentAttempt(
+  row: PaymentAttemptRow,
+  ownPersonIds: readonly string[],
+): PaymentAttempt {
+  const waits = row.status === 'action_required';
+  const action = PaymentActionSchema.safeParse(row.action_required_payload);
   return {
     id: row.id,
     purpose: row.purpose,
@@ -284,7 +297,13 @@ export function toPaymentAttempt(row: PaymentAttemptRow): PaymentAttempt {
     currency: row.currency,
     provider: row.provider,
     providerReference: row.provider_reference,
-    actionRequired: row.action_required_payload ?? null,
+    actionRequired:
+      waits && action.success && ownPersonIds.includes(row.payer_person_id) ? action.data : null,
+    waitingFor: !waits
+      ? null
+      : row.payment_method_ref === HOSTED_PAGE_METHOD_REF
+        ? 'card_page'
+        : 'bank',
     failureReason: row.failure_reason,
     evidenceSource: row.evidence_source,
     payerPersonId: row.payer_person_id,

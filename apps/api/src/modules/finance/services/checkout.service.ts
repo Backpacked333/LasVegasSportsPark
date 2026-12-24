@@ -4,6 +4,7 @@ import {
   DomainError,
   errors,
   newId,
+  type AbortCheckoutInput,
   type AppliedCredit,
   type Basket,
   type Checkout,
@@ -26,6 +27,7 @@ import {
   OperationsService,
   Outbox,
   UnitOfWork,
+  assertExpectedRevision,
   snapshotActor,
   type Clock,
   type Trx,
@@ -43,6 +45,7 @@ import {
   participantRedemptions,
 } from '../pricing/discount-redemptions';
 import { FinanceEvents } from '../finance.events';
+import { HOSTED_PAGE_METHOD_REF } from '../finance.ports';
 import {
   outcomeUnknownDetails,
   daysFrom,
@@ -129,7 +132,8 @@ export class CheckoutService {
   // Views
   // -------------------------------------------------------------------------------------------
 
-  async view(db: Reader, row: CheckoutRow): Promise<Checkout> {
+  /** `ownPersonIds`: the reader's own ids; only the payer learns what they must do next. */
+  async view(db: Reader, row: CheckoutRow, ownPersonIds: readonly string[]): Promise<Checkout> {
     const attempt = row.payment_attempt_id
       ? await this.payments.load(db, row.organization_id, row.payment_attempt_id)
       : undefined;
@@ -166,7 +170,7 @@ export class CheckoutService {
       payerPersonId: row.payer_person_id,
       status: row.status,
       paymentKind: row.payment_kind,
-      payment: attempt ? toPaymentAttempt(attempt) : null,
+      payment: attempt ? toPaymentAttempt(attempt, ownPersonIds) : null,
       receipt: receipt
         ? toReceipt(
             receipt,
@@ -209,7 +213,7 @@ export class CheckoutService {
     const row = await this.finalizer.load(this.db, organizationId, id);
     if (!row) throw errors.protectedNotFound('checkout');
     await this.requireRead(principal, row, 'checkout');
-    return this.view(this.db, row);
+    return this.view(this.db, row, await this.scope.selfIds(principal));
   }
 
   async getOrder(principal: Principal, id: string): Promise<Order> {
@@ -329,7 +333,8 @@ export class CheckoutService {
       .where('organization_id', '=', organizationId)
       .where('quote_id', '=', quote.id)
       .executeTakeFirst();
-    if (existing) return this.view(this.db, this.sameWayToPay(existing, input));
+    const own = await this.scope.selfIds(principal);
+    if (existing) return this.view(this.db, this.sameWayToPay(existing, input), own);
 
     // 1. The stored quote and its policies.
     if (quote.status !== 'active' || new Date(quote.expires_at) <= now) {
@@ -337,7 +342,7 @@ export class CheckoutService {
       throw errors.quoteExpired();
     }
     await this.assertPoliciesStillApproved(organizationId, quote, quoteLines);
-    const payment = this.paymentFor(principal, quote, input);
+    const payment = await this.paymentFor(principal, quote, input);
 
     // 3a. Holds (enrollment's command, its own transaction) when the basket is not held yet.
     let basket = await this.basketPort.getBasket(organizationId, quote.basket_id);
@@ -373,7 +378,7 @@ export class CheckoutService {
           .where('organization_id', '=', organizationId)
           .where('quote_id', '=', quote.id)
           .executeTakeFirst();
-        if (raced) return this.view(this.db, this.sameWayToPay(raced, input));
+        if (raced) return this.view(this.db, this.sameWayToPay(raced, input), own);
         throw errors.resourceConflict('Another checkout is already running for this basket.', {
           code: 'CHECKOUT_IN_PROGRESS',
         });
@@ -385,7 +390,7 @@ export class CheckoutService {
     // 8. Finalize inline; the durable follow-up does it if this process stops (SPK-AT-023).
     await this.settle(organizationId, checkoutId, correlationId);
     const row = await this.finalizer.load(this.db, organizationId, checkoutId);
-    return this.view(this.db, row as CheckoutRow);
+    return this.view(this.db, row as CheckoutRow, own);
   }
 
   /**
@@ -425,11 +430,11 @@ export class CheckoutService {
     if (row?.status === 'recovery_required') await this.finalizer.executePendingCompensation(row);
   }
 
-  private paymentFor(
+  private async paymentFor(
     principal: Principal,
     quote: QuoteRow,
     input: CreateCheckoutInput,
-  ): CheckoutPaymentChoice {
+  ): Promise<CheckoutPaymentChoice> {
     if (quote.due_now_minor === 0) {
       if (input.payment) throw errors.validation('Nothing is due now; no payment is taken.');
       return { kind: 'none' };
@@ -440,6 +445,11 @@ export class CheckoutService {
         throw errors.validation(
           'An installment plan needs a provider payment method for future charges.',
         );
+      }
+      // SPK-PAY-006, SPK-PAY-017: the later installments are charged when nobody is there, so they
+      // need a card the provider keeps. A one-time token, or a card typed on its page, pays once.
+      if (input.payment.method !== 'saved') {
+        throw await this.methods.savedMethodRequired(quote.organization_id);
       }
       if (!input.authorizeFutureInstallments) {
         throw errors.validation('The future installment charges must be explicitly authorized.', {
@@ -461,6 +471,9 @@ export class CheckoutService {
     if (input.payment.method === 'saved') {
       // SPK-PAY-017: resolved (capability, owner, active) inside the transaction, in `prepare`.
       return { kind: 'provider', token: '', paymentMethodId: input.payment.paymentMethodId };
+    }
+    if (input.payment.method === 'card_page') {
+      return { kind: 'provider', token: HOSTED_PAGE_METHOD_REF, paymentMethodId: null };
     }
     return { kind: 'provider', token: input.payment.paymentMethodToken, paymentMethodId: null };
   }
@@ -967,6 +980,8 @@ export class CheckoutService {
         currency: quote.currency,
         paymentMethodRef: payment.token,
         paymentMethodId: payment.paymentMethodId,
+        // §4.11 step 10: a card page takes no money once the place is given up.
+        actionClosesAt: started.holdExpiresAt ? new Date(started.holdExpiresAt) : null,
         actor,
       });
       attemptId = attempt.id;
@@ -1173,26 +1188,28 @@ export class CheckoutService {
     correlationId: string | null,
   ): Promise<Checkout> {
     const organizationId = organizationOf(principal);
+    // SPK-PAY-007: a card page (or bank step) still open for this checkout is closed first, so it
+    // can never be paid besides what is paid now. Decided again under the lock below.
+    const waiting = await this.finalizer.load(this.db, organizationId, id);
+    if (!waiting) throw errors.protectedNotFound('checkout');
+    await this.requirePayer(principal, waiting);
+    if (input.tender) {
+      await this.authorization.require(principal, FinanceActions.recordTender, {
+        type: 'cash_tender',
+        organizationId,
+        facilityId: input.tender.facilityId,
+      });
+    }
+    await this.payments.closeForAnotherPayment(
+      organizationId,
+      { checkoutId: id },
+      null,
+      correlationId,
+    );
     const attemptId = await this.uow.run(async ({ trx }) => {
       const checkout = await this.finalizer.load(trx, organizationId, id, true);
       if (!checkout) throw errors.protectedNotFound('checkout');
-      await this.authorization.require(principal, FinanceActions.checkout, {
-        type: 'checkout',
-        id,
-        organizationId,
-        subjectPersonIds: [checkout.payer_person_id],
-        protected: true,
-      });
-      // R4-AUTHZ-TARGETS-01: the checkout's payer, or desk staff through a role holding the action.
-      if (
-        principal.personId !== checkout.payer_person_id &&
-        !(await staffAuthority(this.authorization, principal, FinanceActions.checkout, {
-          type: 'checkout',
-          organizationId,
-        }))
-      ) {
-        throw errors.protectedNotFound('checkout');
-      }
+      await this.requirePayer(principal, checkout);
       if (checkout.status !== 'awaiting_payment' && checkout.status !== 'prepared') {
         throw errors.invalidTransition('Checkout', checkout.status, 'retry_payment');
       }
@@ -1253,7 +1270,18 @@ export class CheckoutService {
         );
         return null;
       }
-      // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
+      const plan = await trx
+        .selectFrom('installment_plans')
+        .select('id')
+        .where('organization_id', '=', organizationId)
+        .where('order_id', '=', order.id)
+        .where('status', '=', 'active')
+        .executeTakeFirst();
+      // SPK-PAY-006, SPK-PAY-017: the method paid with here is the one later installments charge.
+      if (plan && !input.paymentMethodId) {
+        throw await this.methods.savedMethodRequired(organizationId, trx);
+      }
+      // SPK-PAY-017 (PA-16): a one-time token, the card page, or the payer's own saved method.
       const method = await this.methods.resolveForPayment(
         trx,
         principal,
@@ -1272,6 +1300,7 @@ export class CheckoutService {
         currency: order.currency,
         paymentMethodRef: method.paymentMethodRef,
         paymentMethodId: method.paymentMethodId,
+        actionClosesAt: basket?.holdExpiresAt ? new Date(basket.holdExpiresAt) : null,
         actor: principal,
       });
       await trx
@@ -1285,7 +1314,7 @@ export class CheckoutService {
         .where('id', '=', id)
         .where('revision', '=', checkout.revision)
         .execute();
-      if (order.due_now_minor > 0) {
+      if (plan) {
         // Keep the authorization for future installments on the method that paid.
         await trx
           .updateTable('installment_plans')
@@ -1320,7 +1349,64 @@ export class CheckoutService {
     if (attemptId) await this.payments.execute(organizationId, attemptId, correlationId);
     await this.settle(organizationId, id, correlationId);
     const row = await this.finalizer.load(this.db, organizationId, id);
-    return this.view(this.db, row as CheckoutRow);
+    return this.view(this.db, row as CheckoutRow, await this.scope.selfIds(principal));
+  }
+
+  /** The checkout's payer, or desk staff through a role holding the action (R4-AUTHZ-TARGETS-01). */
+  private async requirePayer(principal: Principal, checkout: CheckoutRow): Promise<void> {
+    const organizationId = checkout.organization_id;
+    await this.authorization.require(principal, FinanceActions.checkout, {
+      type: 'checkout',
+      id: checkout.id,
+      organizationId,
+      subjectPersonIds: [checkout.payer_person_id],
+      protected: true,
+    });
+    if (
+      principal.personId !== checkout.payer_person_id &&
+      !(await staffAuthority(this.authorization, principal, FinanceActions.checkout, {
+        type: 'checkout',
+        organizationId,
+      }))
+    ) {
+      throw errors.protectedNotFound('checkout');
+    }
+  }
+
+  /**
+   * POST /registration-checkouts/{id}/abort. An open card page is closed first, so nobody pays on
+   * it after the place is given up; without the provider's answer nothing is given up (§4.11).
+   */
+  async abort(
+    principal: Principal,
+    id: string,
+    input: AbortCheckoutInput,
+    correlationId: string | null,
+  ): Promise<Checkout> {
+    const organizationId = organizationOf(principal);
+    const waiting = await this.finalizer.load(this.db, organizationId, id);
+    if (!waiting) throw errors.protectedNotFound('checkout');
+    await this.authorization.require(principal, FinanceActions.checkout, {
+      type: 'checkout',
+      id,
+      organizationId,
+      subjectPersonIds: [waiting.payer_person_id],
+      protected: true,
+    });
+    assertExpectedRevision(input.expectedRevision, waiting.revision);
+    const closed = await this.payments.closeForAnotherPayment(
+      organizationId,
+      { checkoutId: id },
+      null,
+      correlationId,
+    );
+    // Closing a page moves the revision this command has just checked.
+    const expectedRevision =
+      closed > 0 && input.expectedRevision !== undefined
+        ? (await this.finalizer.load(this.db, organizationId, id))?.revision
+        : input.expectedRevision;
+    await this.finalizer.abort(principal, id, { ...input, expectedRevision }, correlationId);
+    return this.afterCommand(principal, id);
   }
 
   /**
@@ -1403,9 +1489,10 @@ export class CheckoutService {
   }
 
   /** Re-reads a checkout after a command and settles any follow-up that can run now. */
-  async afterCommand(organizationId: string, checkoutId: string): Promise<Checkout> {
+  async afterCommand(principal: Principal, checkoutId: string): Promise<Checkout> {
+    const organizationId = organizationOf(principal);
     await this.settle(organizationId, checkoutId, null);
     const fresh = await this.finalizer.load(this.db, organizationId, checkoutId);
-    return this.view(this.db, fresh as CheckoutRow);
+    return this.view(this.db, fresh as CheckoutRow, await this.scope.selfIds(principal));
   }
 }
