@@ -49,12 +49,16 @@ import { MessageThreadsController } from './controllers/message-threads.controll
 import { PublicLinksController } from './controllers/public-links.controller';
 import { MessagingWebhooksController } from './controllers/webhooks.controller';
 import {
+  asTheEventSays,
   CHANNEL_PROVIDERS,
+  DESK_RESERVATION_STATE_IMPL,
+  DESK_RESERVATION_STATE_PORT,
   noSessionAudience,
   SESSION_AUDIENCE_IMPL,
   SESSION_AUDIENCE_PORT,
   TEAM_MEMBERSHIP_PORT,
   type ChannelProviderPort,
+  type DeskReservationStatePort,
   type SessionAudiencePort,
 } from './ports';
 import {
@@ -139,6 +143,13 @@ const providers: Provider[] = [
     inject: [ModuleRef],
     useFactory: (moduleRef: ModuleRef): SessionAudiencePort =>
       lazyPort(moduleRef, SESSION_AUDIENCE_IMPL, noSessionAudience, null),
+  },
+  // SPK-REG-006: whether a reserved place still waits for its money (enrollment).
+  {
+    provide: DESK_RESERVATION_STATE_PORT,
+    inject: [ModuleRef],
+    useFactory: (moduleRef: ModuleRef): DeskReservationStatePort =>
+      lazyPort(moduleRef, DESK_RESERVATION_STATE_IMPL, asTheEventSays, null),
   },
   AudienceResolver,
   MergedPersons,

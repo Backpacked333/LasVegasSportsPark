@@ -1,10 +1,11 @@
 import { newId } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { UnitOfWork } from '../../../kernel';
 import type { TestApp } from '../../../testing';
 import { createOfferingSessionFixture } from '../../catalog';
 import { authHeaderForPerson, createStaffMemberFixture } from '../../identity';
 import { seedOperatingHours } from '../../scheduling';
-import { DESK_CODE_ALPHABET } from '../services/desk-reservation.store';
+import { DESK_CODE_ALPHABET, DeskReservationStore } from '../services/desk-reservation.store';
 import {
   acknowledge,
   adult,
@@ -229,6 +230,36 @@ describe('SPK-REG-006, SPK-PAY-012: reserve in the app, pay at the front desk', 
     const titles = (await noticesAbout(t, reserved.deskReservation!.id)).map((n) => n.title);
     expect(titles.filter((title) => title.startsWith('Not paid yet'))).toEqual([]);
     t.clock.set(new Date('2026-11-02T15:00:00Z'));
+  });
+
+  it('SPK-REG-006: a reminder already on its way is not sent once the place no longer waits for its money', async () => {
+    const parent = await adult(t);
+    const reserved = (await reserve(t, parent.header, await held(t, parent, await offering(t))))
+      .body as BasketBody;
+    const { id } = reserved.deskReservation!;
+    await drain(t);
+    await t.app
+      .get(UnitOfWork)
+      .run(({ trx }) =>
+        t.app.get(DeskReservationStore).remindIfWaiting(trx, t.organizationId, id, null),
+      );
+    const queued = await t.db
+      .selectFrom('outbox_events')
+      .select('status')
+      .where('event_type', '=', 'enrollment.desk_payment_due_soon')
+      .where('aggregate_id', '=', id)
+      .execute();
+    expect(queued).toEqual([{ status: 'pending' }]);
+    // Settled before the notice is written.
+    const released = await post(t, `/v1/baskets/${reserved.id}/release`, parent.header, {
+      reason: 'changed_plans',
+      expectedRevision: reserved.revision,
+    });
+    expect(released.status, JSON.stringify(released.body)).toBe(200);
+    await drain(t);
+    expect((await noticesAbout(t, id)).map((n) => n.title)).toEqual([
+      expect.stringMatching(/^Reserved: /),
+    ]);
   });
 
   it('SPK-REG-006: a family that gives the place up frees it and gets no notice about its own act; staff releasing it does tell them', async () => {

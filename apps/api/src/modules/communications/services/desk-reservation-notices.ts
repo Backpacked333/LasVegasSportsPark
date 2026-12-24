@@ -11,6 +11,7 @@ import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
 // Types only: enrollment imports this module, so its events are named by type below.
 import type { EnrollmentEvents } from '../../enrollment/enrollment.events';
 import { noticeTitle, uniqueStrings } from '../communications.shared';
+import { DESK_RESERVATION_STATE_PORT, type DeskReservationStatePort } from '../ports';
 import { formatInstant } from './competition-notices';
 import { NotificationsService } from './notifications.service';
 
@@ -30,7 +31,8 @@ const ACTOR = 'communications.desk_reservation_notices';
  * - `communications.notify_desk_reserved`: the code, where to pay and until when, in the
  *   facility's own time (SPK-SCHED-008).
  * - `communications.notify_desk_payment_due_soon`: once before the deadline, only while the place
- *   is still unpaid (enrollment decides; SPK-REG-006).
+ *   is still unpaid (enrollment decides, when the timer runs and again when this is written;
+ *   SPK-REG-006).
  * - `communications.notify_desk_reservation_ended`: the place was released because the deadline
  *   passed, or by staff. A family that gave the place up itself is not told what it just did, and
  *   a paid registration has its own confirmation (enrollment's `registration_outcome` notice).
@@ -42,6 +44,7 @@ export class DeskReservationNotices {
     private readonly notifications: NotificationsService,
     private readonly facilities: FacilityDirectory,
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
+    @Inject(DESK_RESERVATION_STATE_PORT) private readonly reservations: DeskReservationStatePort,
   ) {}
 
   /** Subscribes the notices; the module calls it once at start. */
@@ -78,6 +81,8 @@ export class DeskReservationNotices {
 
   /** SPK-REG-006: the one reminder before the deadline. */
   async onDueSoon(trx: Trx, event: DomainEvent<DueSoon>): Promise<void> {
+    const { organizationId, payload } = event;
+    if (!(await this.reservations.isWaiting(trx, organizationId, payload.reservationId))) return;
     await this.askToPay(
       trx,
       event,

@@ -11,7 +11,11 @@ import {
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import { CompetitionModule, FORMS_CHECK_IMPL, TEAM_PLAYER_COMMITMENTS_IMPL } from '../competition';
-import { CommunicationsModule, SESSION_AUDIENCE_IMPL } from '../communications';
+import {
+  CommunicationsModule,
+  DESK_RESERVATION_STATE_IMPL,
+  SESSION_AUDIENCE_IMPL,
+} from '../communications';
 import { IdentityEvents, IdentityModule } from '../identity';
 import { FacilitiesModule } from '../facilities';
 import { ClosureImpactContributors, EventChanged, SchedulingModule } from '../scheduling';
@@ -180,6 +184,8 @@ const providers: Provider[] = [
   SessionRetimedFollowUp,
   // SPK-AT-009: communications addresses session change notices to the sessions' participants.
   { provide: SESSION_AUDIENCE_IMPL, useExisting: SessionParticipants },
+  // SPK-REG-006: communications asks before it writes the reminder of an unpaid place.
+  { provide: DESK_RESERVATION_STATE_IMPL, useExisting: DeskReservationStore },
   { provide: ENROLLMENT_PORT, useExisting: EnrollmentsService },
   { provide: CAPACITY_PORT, useExisting: CapacityService },
   { provide: BASKET_PORT, useExisting: BasketsService },

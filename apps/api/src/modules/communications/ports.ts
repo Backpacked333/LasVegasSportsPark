@@ -194,3 +194,17 @@ export const noSessionAudience: SessionAudiencePort = {
   participantsOfSchedulingEvent: async () => [],
   participantsOfOffering: async () => [],
 };
+
+/**
+ * Whether a place reserved to be paid at the front desk still waits for its money (SPK-REG-006),
+ * asked when the reminder is written: a family that paid or gave the place up since is not
+ * reminded. Implemented by enrollment (DESK_RESERVATION_STATE_IMPL), resolved lazily so
+ * communications does not import it; without it the event that asked for the reminder decides.
+ */
+export interface DeskReservationStatePort {
+  isWaiting(trx: Trx, organizationId: string, reservationId: string): Promise<boolean>;
+}
+export const DESK_RESERVATION_STATE_PORT = Symbol('DESK_RESERVATION_STATE_PORT');
+export const DESK_RESERVATION_STATE_IMPL = Symbol('DESK_RESERVATION_STATE_IMPL');
+
+export const asTheEventSays: DeskReservationStatePort = { isWaiting: async () => true };

@@ -691,7 +691,9 @@ is not a captain or co-captain is not told.
 - `communications.notify_desk_payment_due_soon` (`enrollment.desk_payment_due_soon`, SPK-REG-006,
   SPK-COMMS-002): one protected `payment_attention` reminder to the same people while the place still
   waits for its payment. Enrollment decides when (a day before the deadline, or three hours before
-  when it is closer) and says nothing once the place is paid or given up. **Verified**,
+  when it is closer) and is asked again when the notice is written (`DESK_RESERVATION_STATE_PORT`,
+  implemented by enrollment as `DESK_RESERVATION_STATE_IMPL` and resolved lazily), so a place that
+  was paid or given up in between is not reminded about. **Verified**,
   `enrollment/__tests__/desk-reservations.spec.ts`.
 - `communications.notify_desk_reservation_ended` (`enrollment.desk_reservation_ended`): one protected
   `registration_outcome` notice when the place was released at the deadline or by staff; a family
