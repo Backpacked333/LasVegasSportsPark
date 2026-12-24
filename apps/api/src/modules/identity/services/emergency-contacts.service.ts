@@ -36,7 +36,11 @@ export interface PersonOnPaper {
   personId: string;
   displayName: string;
   kind: 'adult' | 'child';
-  phones: { name: string; phone: string; relation: 'guardian' | 'emergency_contact' | 'participant' }[];
+  phones: {
+    name: string;
+    phone: string;
+    relation: 'guardian' | 'emergency_contact' | 'participant';
+  }[];
 }
 
 export interface PeopleToCall {

@@ -157,7 +157,9 @@ describe("today's lists for paper (§4.15)", () => {
     expect(screen.getByRole('button', { name: 'Print 1 sheet' })).toBeDisabled();
     fail = false;
     await user.click(screen.getByRole('button', { name: /Try again|Retry/ }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Print 1 sheet' })).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Print 1 sheet' })).toBeEnabled(),
+    );
   });
 
   it('SPK-UX-005: Session attendance links to it, and a role without the read gets neither the link nor the page', async () => {

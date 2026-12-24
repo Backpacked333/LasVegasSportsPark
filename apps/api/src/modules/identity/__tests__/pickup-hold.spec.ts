@@ -130,7 +130,10 @@ describe('disputes that hold pickup (SPK-IAM-005)', () => {
 
   it('SPK-IAM-005, SPK-ENTRY-007: the desk holds pickup for a named adult; the other parent still collects, and the hold ends by itself', async () => {
     const review = await open(desk);
-    const placed = await hold(review.id, { personIds: [father], reason: 'Order shown at the desk' });
+    const placed = await hold(review.id, {
+      personIds: [father],
+      reason: 'Order shown at the desk',
+    });
     expect(placed.status, JSON.stringify(placed.body)).toBe(200);
     expect(placed.body).toMatchObject({
       reviewId: review.id,

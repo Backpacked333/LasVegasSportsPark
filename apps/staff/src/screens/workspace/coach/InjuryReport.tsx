@@ -380,7 +380,8 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
               <div className="coach-callout" data-tone="warning" role="status">
                 <Icon name="warning" size={20} />
                 <p>
-                  {first} sits out for the rest of the session. Tell the adult who comes for {first}.
+                  {first} sits out for the rest of the session. Tell the adult who comes for {first}
+                  .
                 </p>
               </div>
             ) : null}

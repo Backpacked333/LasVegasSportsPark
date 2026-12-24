@@ -120,9 +120,9 @@ describe('Injuries at the front desk', () => {
     expect(first).toHaveTextContent('Serious');
     expect(first).toHaveTextContent('Nobody has phoned the family yet');
     expect(second).toHaveTextContent(/Dana Example answered/);
-    expect(
-      app.fake.requests.find((r) => r.route === '/injury-notices')?.query['facilityId'],
-    ).toBe(FACILITY_A);
+    expect(app.fake.requests.find((r) => r.route === '/injury-notices')?.query['facilityId']).toBe(
+      FACILITY_A,
+    );
   });
 
   it("SPK-COMMS-004: opened from Today, the desk phones with the family's numbers and records the answer", async () => {

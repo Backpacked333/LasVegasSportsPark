@@ -103,12 +103,16 @@ describe('S 2d coach attendance tiles', () => {
     render(app.at('/workspace'));
     await user.click(await screen.findByRole('button', { name: "Call Ava Kim's family" }));
     expect(
-      await screen.findByText(/No parent or emergency contact is on file for Ava Kim. Call the desk/),
+      await screen.findByText(
+        /No parent or emergency contact is on file for Ava Kim. Call the desk/,
+      ),
     ).toBeInTheDocument();
     await user.keyboard('{Escape}');
     missing = true;
     await user.click(await screen.findByRole('button', { name: "Call Noah Brooks's family" }));
-    expect(await screen.findByText(/shown on the day of the activity.*Call the desk/)).toBeVisible();
+    expect(
+      await screen.findByText(/shown on the day of the activity.*Call the desk/),
+    ).toBeVisible();
   });
 
   it('SPK-ENTRY-009 (PA-19): a child the desk was told is not coming reads "Not coming", never "Absent"; a tap still marks them here', async () => {

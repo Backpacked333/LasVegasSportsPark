@@ -762,8 +762,8 @@ function ReleaseForm({
           <p className="error-text" role="alert">
             <span aria-hidden="true">✕ </span>
             {childName} already left at {formatClock(earlier.releasedAt, timezone)}
-            {earlier.collector ? ` with ${earlier.collector}` : ''}. If {childName} is still here, tell
-            the manager now.
+            {earlier.collector ? ` with ${earlier.collector}` : ''}. If {childName} is still here,
+            tell the manager now.
           </p>
         ) : (
           <CommandError error={outcome.error} onRetry={() => void submit()} subject="This child" />

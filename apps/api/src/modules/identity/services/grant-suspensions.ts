@@ -102,9 +102,7 @@ export async function inheritSuspensions(
   const inForce = await trx
     .selectFrom('access_grant_suspensions as s')
     .innerJoin('access_grants as g', (join) =>
-      join
-        .onRef('g.organization_id', '=', 's.organization_id')
-        .onRef('g.id', '=', 's.grant_id'),
+      join.onRef('g.organization_id', '=', 's.organization_id').onRef('g.id', '=', 's.grant_id'),
     )
     .leftJoin('access_review_decisions as d', (join) =>
       join

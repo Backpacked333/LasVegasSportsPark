@@ -152,7 +152,11 @@ export function OpenAccessReviewScreen() {
           error={errors['reason'] ?? apiErrors['reason']}
           maxLength={2000}
         />
-        <HeldAdults subjectPersonId={subject.trim().toLowerCase()} value={held} onChange={setHeld} />
+        <HeldAdults
+          subjectPersonId={subject.trim().toLowerCase()}
+          value={held}
+          onChange={setHeld}
+        />
         <SelectField
           label="Review owner"
           required

@@ -320,10 +320,11 @@ describe('S 4d report an injury', () => {
     render(app.at('/workspace/issues'));
     await sendReport(user);
     const list = await screen.findByRole('list', { name: 'Message to the family' });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'In their app: delivered, not opened yet',
-      'Email: on its way',
-    ]);
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['In their app: delivered, not opened yet', 'Email: on its way']);
   });
 
   it('SPK-DISC-001: the call is recorded with who was phoned; only an answer changes the heading', async () => {

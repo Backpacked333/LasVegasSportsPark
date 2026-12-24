@@ -212,7 +212,11 @@ function CoachNowSession({
         open={flag !== null && flagChild !== undefined}
         onClose={() => setFlag(null)}
         title={
-          flagChild ? (flag?.kind === 'call' ? `Call ${flagChild.name}'s family` : flagChild.name) : ''
+          flagChild
+            ? flag?.kind === 'call'
+              ? `Call ${flagChild.name}'s family`
+              : flagChild.name
+            : ''
         }
         titleId="coach-flag-title"
         testId="coach-flag-sheet"

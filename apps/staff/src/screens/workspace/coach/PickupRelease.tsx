@@ -75,7 +75,9 @@ export function PickupReleaseScreen() {
 
 function Pickup({ item, activity }: { item: WorkspaceAssignment; activity: SessionRef }) {
   const { online } = useApp();
-  const roster = useSessionRoster(activity, { refetchEvery: online ? RELEASE_REFRESH_MS : undefined });
+  const roster = useSessionRoster(activity, {
+    refetchEvery: online ? RELEASE_REFRESH_MS : undefined,
+  });
   const zone = activityZone(item);
   const [childId, setChildId] = useState<string | null>(null);
   // Released from this phone just now, until the attendance read says so itself.
