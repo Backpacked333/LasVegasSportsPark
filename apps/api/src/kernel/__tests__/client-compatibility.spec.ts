@@ -173,6 +173,14 @@ describe('client compatibility gate (K-03, SPK-AT-027, §4.13)', () => {
       expect(String(health.headers['access-control-expose-headers'])).toContain(
         'Idempotent-Replayed',
       );
+      // §4.15 (SPK-AT-018): a dashboard on its own origin reads the service's time from `Date`, so
+      // offline items of a tablet with a wrong clock are dated by the service.
+      expect(
+        String(health.headers['access-control-expose-headers'])
+          .split(',')
+          .map((h) => h.trim()),
+      ).toContain('Date');
+      expect(health.headers['date']).toBeDefined();
 
       const other = await t.http
         .options('/v1/health')

@@ -28,7 +28,8 @@ export const CORS_ALLOWED_HEADERS = [
   'X-Correlation-Id',
   'X-Export-Token',
 ] as const;
-export const CORS_EXPOSED_HEADERS = ['X-Correlation-Id', 'Idempotent-Replayed'] as const;
+/** `Date` lets a dashboard on its own origin correct a tablet's clock for offline items (§4.15). */
+export const CORS_EXPOSED_HEADERS = ['X-Correlation-Id', 'Idempotent-Replayed', 'Date'] as const;
 export const CORS_METHODS = ['GET', 'POST', 'PATCH', 'DELETE'] as const;
 
 /** The body limit when no configuration is given (the `HTTP_BODY_LIMIT_BYTES` default). */
