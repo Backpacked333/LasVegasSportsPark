@@ -100,7 +100,8 @@ the email they used.
   registered for notifications, stored cards, sign-ins, names typed by staff into reasons and notes, and
   names in search columns, records of changes and stored answers. The person's record stays as "Removed person" so
   that rosters, results and money still add up.
-- **Kept, without a name:** payments, refunds, receipts and the ledger; the totals do not change.
+- **Kept, without a name:** payments, refunds, receipts and the ledger; the totals do not change. A removed
+  card's kind, last four digits and expiry stay with them; the card itself cannot be charged any more.
 - **Kept as they were signed or written:** waivers and injury reports. They hold the name typed when
   signing. Nothing erases them when their date passes: that needs its own reviewed step, which is not
   built.
