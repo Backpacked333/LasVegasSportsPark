@@ -291,7 +291,7 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({
       kind: 'schedule_changed',
-      title: 'Schedule changed: 1 canceled, 1 changed, 1 added',
+      title: 'Canceled: lions vs bears, Sat, Jan 16, 10:00 AM. Also 1 changed, 1 added',
     });
     expect(emailsTo('lion')).toHaveLength(1);
     const { body } = emailsTo('lion')[0]!;
@@ -449,14 +449,14 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     const mine = await noticesOf(players.lion, since);
     expect(mine.map((n) => [n.title, n.status, n.suppression_reason])).toEqual([
       ['Schedule changed: 2 changed', 'suppressed', 'obsolete'],
-      ['Schedule changed: 1 canceled, 1 changed', 'dispatched', null],
+      ['Canceled: lions vs bears, Sun, Jul 4, 12:00 PM. Also 1 changed', 'dispatched', null],
     ]);
     expect(mine[1]).toMatchObject({
       supersedes_notification_id: mine[0]!.id,
       subject_type: 'event_group',
     });
     expect(emailsTo('lion').map((m) => m.title)).toEqual([
-      'Schedule changed: 1 canceled, 1 changed',
+      'Canceled: lions vs bears, Sun, Jul 4, 12:00 PM. Also 1 changed',
     ]);
     expect(emailsTo('lion')[0]?.body).toMatch(
       /Canceled: lions vs bears, Sun, Jul 4, .*Reason: Heat warning\nChanged: lions vs bears\. Was Sat, Jul 10, .*Now Sun, Jul 11,/,
@@ -620,7 +620,7 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     await dispatchOutbox(t.app);
     const last = async () => (await noticesOf(players.lion, new Date(0))).at(-1)!;
     let notice = await last();
-    expect(notice.title).toBe('Schedule changed: 1 postponed, 2 changed');
+    expect(notice.title).toBe('Postponed: lions vs bears, Sat, Oct 2, 10:00 AM. Also 2 changed');
     expect(notice.body).toContain('You will be told when a postponed game has a new date.');
 
     // The game got its new date (an event of its own), and the first game was played.

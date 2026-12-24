@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { EventDetails, EventPayload } from '@sportspark/contracts';
 import type { EventsChangedTogether } from '../../scheduling';
+import { noticeTitle } from '../communications.shared';
 import {
   ANSWER_AGAIN,
   asksAgain,
@@ -51,7 +52,8 @@ export function digestKind(items: readonly DigestItem[]): ScheduleNoticeKind {
 /**
  * One message for everything a group of changes means to one person (SPK-COMMS-002,
  * SPK-COMMS-005): how many, the first date, then each event in a line of its own with old and new
- * details for what changed. What was called off or moved comes before what was added.
+ * details for what changed. What was called off or moved comes before what was added, also in the
+ * title: nobody should have to open a message to learn that Saturday's class is off.
  */
 export function describeTogether(
   items: readonly DigestItem[],
@@ -64,14 +66,10 @@ export function describeTogether(
     return describe(only.kind, { ...only, reason: reasonOf(only) }, only.facts);
   }
   const kind = digestKind(items);
-  const first = detailsOf(items[0] as DigestItem);
-  const what = `${items.length} ${noun(items)}`;
   const title =
     kind === 'schedule_published'
-      ? `New on your schedule: ${what}, first ${startWords(first)}`
-      : kind === 'cancellation' && new Set(items.map(wordOf)).size === 1
-        ? `${wordOf(items[0] as DigestItem)}: ${what}, first ${startWords(first)}`
-        : `Schedule changed: ${counts(items)}`;
+      ? `New on your schedule: ${firstOf(items)}`
+      : (calledOffTitle(items) ?? `Schedule changed: ${counts(items)}`);
   const order: readonly ScheduleNoticeKind[] = [
     'cancellation',
     'schedule_changed',
@@ -121,6 +119,30 @@ const startOf = (change: GroupChange): number => {
   const details = change.after ?? change.before;
   return details ? new Date(details.scheduledStart).getTime() : 0;
 };
+
+/** "3 games, first Sat, Nov 7, 10:00 AM" */
+const firstOf = (items: readonly DigestItem[]): string =>
+  `${items.length} ${noun(items)}, first ${startWords(detailsOf(items[0] as DigestItem))}`;
+
+/**
+ * "Canceled: U10 clinic, Sat, Jan 16, 10:00 AM. Also 1 added", or how many when there are several.
+ * Null when nothing was called off, or when some games wait for a new date and others do not.
+ */
+function calledOffTitle(items: readonly DigestItem[]): string | null {
+  const off = items.filter((i) => i.kind === 'cancellation');
+  const [one] = off;
+  if (!one || new Set(off.map(wordOf)).size > 1) return null;
+  const others = counts(items.filter((i) => i.kind !== 'cancellation'));
+  const also = others ? `. Also ${others}` : '';
+  const details = detailsOf(one);
+  return off.length === 1
+    ? noticeTitle(
+        `${wordOf(one)}: `,
+        details?.title ?? 'Activity',
+        `, ${startWords(details)}${also}`,
+      )
+    : `${wordOf(one)}: ${firstOf(off)}${also}`;
+}
 
 function noun(items: readonly DigestItem[]): string {
   return items.every((i) => detailsOf(i)?.kind === 'game') ? 'games' : 'activities';

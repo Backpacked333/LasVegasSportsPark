@@ -254,7 +254,8 @@ dispatch creates the attempts or suppresses the notice.
   off and moved first, with old and new details). Somebody with one event in the group gets the
   ordinary notice about it. What was said of each event is in `notification_events`, which fixture
   readiness (`change-notice-check.ts`), the closure impact and the replacement of older unsent
-  notices read. **Verified**:
+  notices read. When something was called off, the title says so first ("Canceled: U10 clinic, Sat,
+  Jan 16, 10:00 AM. Also 1 added"). **Verified**:
   `__tests__/schedule-digest.spec.ts`, `services/schedule-digest.spec.ts`.
 - **A grouped notice is replaced too** (`services/open-groups.ts`, SPK-COMMS-005): when one of its
   events is moved or canceled again, a person who was not told of the group yet gets one new

@@ -70,7 +70,7 @@ describe('one message for a published schedule (SPK-COMMS-002, SPK-COMMS-005)', 
 
   it('puts what was called off or moved before what was added, with old and new details', () => {
     const { title, body } = read([added(7), moved(14, 15), canceled(21)], 'Rain');
-    expect(title).toBe('Schedule changed: 1 canceled, 1 changed, 1 added');
+    expect(title).toBe('Canceled: Lions vs Tigers, Sat, Nov 21, 10:00 AM. Also 1 changed, 1 added');
     expect(body.split('\n')).toEqual([
       'Canceled: Lions vs Tigers, Sat, Nov 21, 10:00 AM to 11:00 AM at Field 2',
       'Changed: Lions vs Tigers. Was Sat, Nov 14, 10:00 AM to 11:00 AM at Field 2. Now Sun, Nov 15, 10:00 AM to 11:00 AM at Field 3',
@@ -86,6 +86,18 @@ describe('one message for a published schedule (SPK-COMMS-002, SPK-COMMS-005)', 
     expect(read([canceled(7), canceled(14)]).title).toBe(
       'Canceled: 2 games, first Sat, Nov 7, 10:00 AM',
     );
+  });
+
+  it('SPK-COMMS-005: the title says what is off, beside whatever else changed', () => {
+    expect(read([canceled(7), canceled(14), added(21)]).title).toBe(
+      'Canceled: 2 games, first Sat, Nov 7, 10:00 AM. Also 1 added',
+    );
+    expect(read([moved(7, 8), added(21)]).title).toBe('Schedule changed: 1 changed, 1 added');
+    // A long name is shortened, never the date or the rest.
+    const long = { ...canceled(7), before: details(7, { title: 'x'.repeat(200) }) };
+    const { title } = read([long, added(21)]);
+    expect(title.length).toBeLessThanOrEqual(200);
+    expect(title).toMatch(/^Canceled: x+…, Sat, Nov 7, 10:00 AM\. Also 1 added$/);
   });
 
   it('SPK-FIX-002: games that wait for a new date are postponed, not canceled', () => {
