@@ -144,11 +144,13 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('DEC-018: multifactor status waits on the identity provider; the audit is linked', async () => {
+  it('§4.14, DEC-091: says which roles need the second step; the audit is linked', async () => {
     render(app().at('/admin/accounts'));
     const note = await screen.findByTestId('pending-note');
-    expect(note).toHaveTextContent('Multifactor status for privileged staff is not shown');
-    expectDecisions(note, 'DEC-018');
+    expect(note).toHaveTextContent(
+      'finance operators and general managers can work here only after signing in with a second step',
+    );
+    expectDecisions(note, 'DEC-091');
     expect(screen.getByRole('link', { name: 'audit records' })).toHaveAttribute(
       'href',
       '/admin/audit',

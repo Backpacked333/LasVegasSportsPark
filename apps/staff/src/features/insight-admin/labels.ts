@@ -361,7 +361,7 @@ export const GRANT_PERMISSION_LABELS: Record<Schema<'GrantPermission'>, string> 
  */
 export const DECISIONS = {
   providers: { ids: ['DEC-013'], owner: 'Technical lead/account owners' },
-  identityProvider: { ids: ['DEC-018'], owner: 'Technical lead/account owners' },
+  privilegedRoles: { ids: ['DEC-091'], owner: 'Technical lead/account owners' },
   migrationScope: { ids: ['DEC-014'], owner: 'Migration owner/operator' },
   reconciliationSignOff: {
     ids: ['DEC-067'],

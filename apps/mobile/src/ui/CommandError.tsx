@@ -156,6 +156,8 @@ function Outcome(props: OutcomeProps) {
   }
   // K-12, DEC-016: StateView shows a capability turned off as such.
   if (presentation === 'turned_off') return <StateView variant="error" error={error} />;
+  // §4.14: StateView sends staff work to the staff site.
+  if (error.isSecondStepRequired) return <StateView variant="error" error={error} />;
   if (read) {
     if (wording === 'team') return <TeamOutcome {...props} />;
     return onRetry ? (

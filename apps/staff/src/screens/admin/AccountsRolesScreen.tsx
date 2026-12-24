@@ -20,7 +20,8 @@
  * - audited privileged actions: each membership's audit history on request and the audit records
  *   browser (`GET /v1/audit-records`, itself audited); revocation takes effect for exports and
  *   sessions as the API enforces (SPK-IAM-006);
- * - multifactor status for privileged staff waits on the identity provider (DEC-018).
+ * - the API lets some roles work only after a sign-in with the second step (§4.14, DEC-091); whether
+ *   a person has set theirs up is known to the sign-in service alone, so it is said, not shown.
  * A child person record is never named here (§4.14); filters stay in page state, not the address.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -855,11 +856,12 @@ export function AccountsRolesScreen() {
       <AdminNav />
       <YourAccess />
       <PendingNote
-        decisions={DECISIONS.identityProvider.ids}
-        owner={DECISIONS.identityProvider.owner}
+        decisions={DECISIONS.privilegedRoles.ids}
+        owner={DECISIONS.privilegedRoles.owner}
       >
-        Multifactor status for privileged staff is not shown: it is enforced by the managed identity
-        provider, which is not selected, and which roles count as privileged is not decided.
+        Administrators, finance operators and general managers can work here only after signing in
+        with a second step. Whether someone has set theirs up is not shown here. Which roles need it
+        is not decided for good.
       </PendingNote>
       <AccessSummaryLine />
       <ManageAccess>
