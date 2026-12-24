@@ -23,11 +23,10 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   'DEC-003': 'Check the age range on each activity before you register.',
   // Guardian and child-account policy: adding a child, other adults' permissions.
   'DEC-004': 'Ask the front desk to make this change for you.',
-  // Pickup procedure and supervised pickup.
-  'DEC-005':
-    'To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
-  'DEC-075':
-    'To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
+  // Pickup procedure and supervised pickup: read only while the park does not check who collects a
+  // child, so it promises no check and offers no permission.
+  'DEC-005': 'Ask the front desk how your child leaves after a session.',
+  'DEC-075': 'Ask the front desk how your child leaves after a session.',
   // Team billing model and overpayments.
   'DEC-008': 'Ask the front desk how payments for your team work.',
   'POL-015': 'Ask the front desk if you paid more than you owe.',
