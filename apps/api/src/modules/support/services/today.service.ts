@@ -71,6 +71,9 @@ interface SourceResult {
 
 type SourceStatus = Pick<TodaySource, 'status' | 'count' | 'truncated' | 'omitted'>;
 
+/** How many games' readiness one read of Today works out side by side (`readinessItems`). */
+const READINESS_AT_ONCE = 3;
+
 /** One facility's activities of the day, as the schedule source read them. */
 interface FacilitySchedule {
   facility: FacilityDay;
@@ -287,8 +290,7 @@ export class TodayService {
           let readable = 0;
           const fixtures = live.filter(isFixtureEvent);
           const chosen = fixtures.filter((e) => evaluated.has(e.id));
-          for (const event of chosen) {
-            const item = await this.readinessItem(principal, event, now);
+          for (const item of await this.readinessItems(principal, chosen, now)) {
             if (item === 'not_permitted') continue;
             readable += 1;
             if (item) {
@@ -546,6 +548,29 @@ export class TodayService {
         })),
       },
     };
+  }
+
+  /**
+   * The items of the chosen games in their order, a few games at a time (R3-PERFORMANCE-01). One
+   * game is about 75 short reads one after another, so ten in a row kept Today waiting for seconds
+   * as soon as the database was on another machine (measured: 3.2 s at 2 ms a round trip).
+   */
+  private async readinessItems(
+    principal: Principal,
+    events: readonly Event[],
+    now: Date,
+  ): Promise<Array<TodayItem | null | 'not_permitted'>> {
+    const out: Array<TodayItem | null | 'not_permitted'> = [];
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      while (next < events.length) {
+        const index = next;
+        next += 1;
+        out[index] = await this.readinessItem(principal, events[index] as Event, now);
+      }
+    };
+    await Promise.all(Array.from({ length: READINESS_AT_ONCE }, lane));
+    return out;
   }
 
   /** One item per fixture with blocking issues (or unconfirmed evidence, as information). */

@@ -278,6 +278,30 @@ describe('Today workspace bounds (R3-PERFORMANCE-01, SPK-UX-006)', () => {
     });
   });
 
+  it('R3-PERFORMANCE-01: games are evaluated side by side, a few at a time, and stay in their order', async () => {
+    const readiness = t.app.get(ReadinessService);
+    const evaluateOne = readiness.evaluate.bind(readiness);
+    let running = 0;
+    let most = 0;
+    const spy = vi.spyOn(readiness, 'evaluate').mockImplementation(async (...args) => {
+      running += 1;
+      most = Math.max(most, running);
+      try {
+        return await evaluateOne(...args);
+      } finally {
+        running -= 1;
+      }
+    });
+    const feed = await feedOf(`?facilityId=${t.facilityId}`);
+    spy.mockRestore();
+    expect(most).toBe(READINESS_LIMIT);
+    const shown = feed.items.filter((i) => i.id.startsWith('readiness:')).map((i) => i.id);
+    expect(shown).toEqual([
+      `readiness:${fixtures.inProgress!.fixtureId}`,
+      `readiness:${fixtures.next!.fixtureId}`,
+    ]);
+  });
+
   it('R3-PERFORMANCE-01: a read of one facility spends the whole budget on that facility', async () => {
     const evaluate = vi.spyOn(t.app.get(ReadinessService), 'evaluate');
     const feed = await feedOf(`?facilityId=${t.facilityId}`);
