@@ -703,7 +703,7 @@ export interface PaymentDisputeMovementsTable {
   provider: string;
   provider_reference: string | null;
   amount_minor: MinorUnits;
-  fee_minor: Generated<MinorUnits>;
+  fee_minor: GeneratedMinor;
   currency: string;
   recorded_at: Timestamp;
   created_at: GeneratedTimestamp;
