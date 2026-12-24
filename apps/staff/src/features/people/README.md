@@ -47,8 +47,18 @@ Routes: `/today`, `/today/exceptions/:exceptionId`, `/people`, `/people/:personI
 | SCR-S-49: queue with status, category, origin (the customer's own requests, staff, escalated reviews, exceptions) and "assigned to me" filters; customer requests marked; the case with the subject named (a merged subject links to its survivor), related records' own state, history, linked actions; a linked action whose outcome is unknown is recorded (`POST /v1/cases/{id}/actions/{actionId}/settle`: succeeded with the command's operation or audit record, or failed, a reason and the action's revision) by roles holding `exceptions.manage`, and a closing the API refuses with ACTION_OUTCOME_UNKNOWN names those actions; ending a case while records or operations recover needs an acknowledgment with a reason (`acknowledgeOpenRecovery`; the API's RELATED_RECORD_IN_RECOVERY lists the operations); audit history. The refund and resend helpers (`POST /v1/cases/{id}/request-refund`, `/resend-notification`) are served by the API but not built here. | **Verified**; service levels for due times **Pending decision** DEC-015 (the API's); who settles an unknown outcome is the API's (`exceptions.manage` and the outcome's queue)                                                                                                                                                                                                                                                                                                                         | `SupportCaseScreen.test.tsx`                                  |
 | SCR-S-50: optional panel, closed by default; deployment switch off shows "Assistant turned off"; the organization's `assistant` capability (GET /v1/me/permissions) off keeps proposed recommendations listed with Reject only and no Ask, Approve or Apply; while that read fails the panel shows its error code with "Try again" (or the offline state) and offers Reject only, never an endless loading state; CAPABILITY_DISABLED answers show the turned-off state; an apply with unknown outcome is never applied again and is settled (`POST /v1/recommendations/{id}/settle-apply`: outcome, evidence, reason, expected revision) by roles holding `automation.settle_apply`, with the outcome reported at panel level (the settled card can leave the list); settlements are listed.                                                                                                                                                                                     | **Verified**; whether the assistant is used **Pending decision** DEC-016; the provider **Pending decision** DEC-013 (fake adapter only, refused in production); settler roles **Proposed** (automation actions)                                                                                                                                                                                                                                                                                        | `AssistantPanel.test.tsx`                                     |
 
+Words of the support case pages (SPK-UX-010; **Verified**): every word on a case and on the form
+that opens one is plain, and codes and references stay in the requests. "The question was answered"
+is the outcome offered first, and "Something was done for the customer" says what it needs before
+anything is sent. `PersonReferenceField` with `byName` shows the chosen person's name, never the
+reference, to somebody who may search. The page offers four things a person can add as done by
+hand (`CASE_DEEDS` in `screens/support/support.ts`), because the API checks them by the operation
+the same person started.
+
 ## Still open
 
+- No page shows the reference of a finished command, so adding "something you did" by hand needs
+  somebody who can read the audit log. A refund made from its request is added by itself.
 - Per-participant arrival issues (MET-005) are evaluated at check-in by the entry module and are
   not part of the expected-arrivals report; the Today feed itself carries no arrivals or activity
   list (stage 3 did not add them), so both come from their owning reads.
@@ -56,7 +66,7 @@ Routes: `/today`, `/today/exceptions/:exceptionId`, `/people`, `/people/:personI
   reads each record from its owner, and record types without a single-record read
   (`delivery_attempt`, `installment`, `case_action`, `person_merge`, `offline_sync_batch`,
   `release_record`, `package_entitlement`, `access_device`, `visit`, `attendance` and others) say
-  their state is kept by the owning module.
+  that their state is not shown there.
 - A household's members are not listed for staff (the authority read gives the name and member
   count); `GET /v1/me/households` is the customer's own view.
 - Person search sends its term as a query parameter of `GET /v1/people` (the contract's

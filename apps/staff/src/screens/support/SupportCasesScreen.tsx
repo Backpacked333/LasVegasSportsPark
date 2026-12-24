@@ -24,6 +24,7 @@ import {
   CASE_PRIORITY_TONE,
   CASE_STATUSES,
   CASE_STATUS_TONE,
+  CASE_STATUS_WORDS,
   type CaseCategory,
   type CaseOrigin,
   type CaseStatus,
@@ -32,6 +33,8 @@ import {
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 export const CASES_PAGE_SIZE = 25;
+
+const sentence = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 
 interface Filters {
   status: string;
@@ -99,7 +102,10 @@ function CasesPage({
                     </span>
                   </div>
                   <span className="actions-row">
-                    <StatusBadge tone={CASE_STATUS_TONE[c.status]} label={`Status: ${c.status}`} />
+                    <StatusBadge
+                      tone={CASE_STATUS_TONE[c.status]}
+                      label={`Status: ${CASE_STATUS_WORDS[c.status]}`}
+                    />
                     <StatusBadge
                       tone={CASE_PRIORITY_TONE[c.priority]}
                       label={`Priority: ${c.priority}`}
@@ -154,7 +160,7 @@ export function SupportCasesScreen() {
         <SelectField
           label="Status"
           placeholder="Any status"
-          options={CASE_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
+          options={CASE_STATUSES.map((s) => ({ value: s, label: sentence(CASE_STATUS_WORDS[s]) }))}
           value={filters.status}
           onChange={(status) => update({ status })}
         />

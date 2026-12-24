@@ -117,7 +117,7 @@ function StateOfRecord({ state }: { state: string }) {
       {recovery ? (
         <span className="caption">
           {' '}
-          The record itself still needs recovery; closing or resolving here does not change that.
+          Somebody still has to put this right; ending this task or case does not do that.
         </span>
       ) : null}
     </p>
@@ -151,7 +151,7 @@ function ReadFailed({
 }
 
 function KeptByOwner() {
-  return <p className="caption">Its state is kept by its owning module; open it there.</p>;
+  return <p className="caption">Its state is not shown here; open its own page.</p>;
 }
 
 function ReadableRecordState({ recordRead, id }: { recordRead: RecordRead; id: string }) {

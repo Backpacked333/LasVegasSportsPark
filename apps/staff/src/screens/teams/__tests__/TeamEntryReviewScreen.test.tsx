@@ -211,7 +211,7 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     });
 
     it('says it without a number when the team could not be read', async () => {
-      const form = await openForm(fail('ACCESS_DENIED', 403));
+      const form = await openForm(fail(403, 'ACCESS_DENIED', 'contact_support_or_request_access'));
       expect(
         within(form).getByText(
           'Games this team still has ahead stay on the schedule until each one is decided.',

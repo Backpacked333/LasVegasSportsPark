@@ -1,7 +1,9 @@
 /**
  * SCR-S-49 Open a support case (SPK-SUPPORT-002). Category is required (validation failure:
  * "category missing"), the subject person comes from the person record when opened from there,
- * the facility is the one selected in the dashboard, and related records are references only.
+ * the facility is the one selected in the dashboard, and a related record is a reference only: it is
+ * chosen by what it is, and its web address is pasted. Words on this page are the desk's (SPK-UX-010);
+ * the codes the API takes (queue, record type) go into the request only.
  * The command carries an idempotency key per unchanged input; the form keeps its input on
  * failure and opens the new case on success.
  */
@@ -20,7 +22,9 @@ import {
   CASES_KEY,
   CASE_CATEGORIES,
   CASE_PRIORITIES,
-  SLUG_PATTERN,
+  CASE_RECORD_TYPES,
+  referenceInAddress,
+  teamOptions,
   type CaseCategory,
   type CasePriority,
 } from './support';
@@ -39,7 +43,7 @@ export function OpenCaseScreen() {
   const [subject, setSubject] = useState(isUuid(initialSubject) ? initialSubject : '');
   const [queue, setQueue] = useState('');
   const [relatedType, setRelatedType] = useState('');
-  const [relatedId, setRelatedId] = useState('');
+  const [relatedAddress, setRelatedAddress] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const open = useApiCommand('post', '/cases', { invalidate: [CASES_KEY] });
   const apiErrors = fieldErrorsOf(open.error);
@@ -48,15 +52,14 @@ export function OpenCaseScreen() {
     const problems: Record<string, string> = {};
     if (!category) problems['category'] = 'Choose a category.';
     if (!title.trim()) problems['title'] = 'Give the case a title.';
-    const s = referenceError(subject, false);
-    if (s) problems['subject'] = s;
-    if (queue && !SLUG_PATTERN.test(queue)) {
-      problems['queue'] = 'Use lower-case letters, digits and underscores, starting with a letter.';
+    if (referenceError(subject, false)) {
+      problems['subject'] = 'Choose the customer with “Find by name”, or leave this empty.';
     }
-    if ((relatedType && !relatedId.trim()) || (!relatedType && relatedId.trim())) {
-      problems['related'] = 'Give both the record type and its reference, or neither.';
-    } else if (relatedType && !SLUG_PATTERN.test(relatedType)) {
-      problems['related'] = 'The record type is a lower-case name such as payment_attempt.';
+    const relatedId = referenceInAddress(relatedAddress);
+    if (relatedType && !relatedId) {
+      problems['relatedAddress'] = 'Paste the web address of its page.';
+    } else if (!relatedType && relatedAddress.trim()) {
+      problems['relatedType'] = 'Choose what the address is of.';
     }
     setErrors(problems);
     if (Object.keys(problems).length > 0) return;
@@ -70,7 +73,7 @@ export function OpenCaseScreen() {
           ...(subject.trim() ? { subjectPersonId: subject.trim().toLowerCase() } : {}),
           ...(facilityId ? { facilityId } : {}),
           ...(queue ? { ownerQueue: queue } : {}),
-          relatedRecords: relatedType ? [{ type: relatedType, id: relatedId.trim() }] : [],
+          relatedRecords: relatedType && relatedId ? [{ type: relatedType, id: relatedId }] : [],
         },
       })
       .then((created) => navigate(`/support/cases/${created.id}`))
@@ -103,7 +106,7 @@ export function OpenCaseScreen() {
         />
         <SelectField
           label="Priority"
-          hint="The system records normal unless you choose otherwise."
+          hint="Leave it at normal unless it cannot wait."
           options={CASE_PRIORITIES.map((p) => ({ value: p, label: codeLabel(p) }))}
           value={priority}
           onChange={setPriority}
@@ -122,31 +125,44 @@ export function OpenCaseScreen() {
           maxLength={5000}
         />
         <PersonReferenceField
-          label="Customer (person reference)"
-          hint="Optional. Opened from a person record, this is filled in."
+          byName
+          label="Customer"
+          hint="Optional. Opened from the page of a person, this is filled in."
           value={subject}
           onChange={setSubject}
           error={errors['subject'] ?? apiErrors['subjectPersonId']}
         />
         <p className="caption">
-          Facility: {facilityId ? facilities.name(facilityId) : 'none (organization-wide case)'}.
-          Change it with the facility switcher.
+          Facility: {facilityId ? facilities.name(facilityId) : 'all facilities'}. Change it with
+          the facility switcher.
         </p>
-        <TextField
-          label="Owner queue"
-          hint="Optional, for example support_operator."
+        <SelectField
+          label="Team that works on it"
+          hint="Optional. Cases are open to the front desk, support operators and general managers."
+          placeholder="Decide later"
+          options={teamOptions()}
           value={queue}
           onChange={setQueue}
-          error={errors['queue'] ?? apiErrors['ownerQueue']}
+          error={apiErrors['ownerQueue']}
         />
-        <TextField
-          label="Related record type"
-          hint="Optional, for example payment_attempt."
+        <SelectField
+          label="What it is about"
+          hint="Optional, when it is about one registration, payment, rental or game."
+          placeholder="Nothing in particular"
+          options={CASE_RECORD_TYPES}
           value={relatedType}
           onChange={setRelatedType}
-          error={errors['related']}
+          error={errors['relatedType']}
         />
-        <TextField label="Related record reference" value={relatedId} onChange={setRelatedId} />
+        {relatedType || relatedAddress ? (
+          <TextField
+            label="Web address of its page"
+            hint="Open its page, then copy the address from the top of the browser."
+            value={relatedAddress}
+            onChange={setRelatedAddress}
+            error={errors['relatedAddress']}
+          />
+        ) : null}
         <Button type="submit" busy={open.isProcessing} disabled={!online}>
           Open case
         </Button>
