@@ -42,7 +42,8 @@ const key = () => `k-${newId()}`;
 
 /**
  * SPK-COMMS-002 "schedule publication or change", SPK-COMMS-005: publishing a season tells each
- * family once about all of their games, not once per game; later changes are told one by one again.
+ * family once about all of their games, not once per game, and so does a closure that calls
+ * several off; later changes are told one by one again.
  */
 describe('one message per family when a schedule is published (SPK-COMMS-002, SPK-COMMS-005)', () => {
   let t: TestApp;
@@ -412,6 +413,70 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
         throw new Error('undo');
       })
       .catch((error: Error) => expect(error.message).toBe('undo'));
+  });
+
+  it('SPK-COMMS-002, SPK-SCHED-009: a closure that calls off several games tells each person once about their own games', async () => {
+    const { eventIds } = await publish([
+      game('2027-08-07', 'lions', 'tigers'),
+      game('2027-08-14', 'lions', 'bears'),
+      game('2027-08-21', 'tigers', 'bears'),
+    ]);
+    const since = await start();
+    fakes.email.reset();
+    const closure = await t.http
+      .post('/v1/closures')
+      .set(auth)
+      .set('Idempotency-Key', key())
+      .send({
+        facilityId: t.facilityId,
+        resourceId: pitch.pitchId,
+        interval: { start: at('2027-08-02', '00:00'), end: at('2027-08-28', '00:00') },
+        reason: 'Drainage work',
+      });
+    expect(closure.status, JSON.stringify(closure.body)).toBe(201);
+    const applied = await t.http
+      .post(`/v1/closures/${closure.body.id}/apply`)
+      .set(auth)
+      .set('Idempotency-Key', key())
+      .send({ mode: 'cancel_affected', expectedRevision: closure.body.revision });
+    expect(applied.status, JSON.stringify(applied.body)).toBe(200);
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+
+    for (const [name, person, count] of [
+      ['lion', players.lion, 2],
+      ['tiger', players.tiger, 2],
+      ['bear', players.bear, 2],
+      ['parent', parent, 3], // a child on each of two teams: still one message
+    ] as const) {
+      const notices = await noticesOf(person, since);
+      expect(notices, name).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ kind: 'cancellation', subject_type: 'event_group' });
+      expect(emailsTo(name), name).toHaveLength(1);
+      expect(emailsTo(name)[0]?.title).toContain(`Canceled: ${count} games, first `);
+      expect(emailsTo(name)[0]?.body).toContain('Reason: Closure: Drainage work');
+    }
+    // Each canceled game is still its own fact for the records that follow single events, and
+    // what the message said of it is on record.
+    const facts = await t.db
+      .selectFrom('outbox_events')
+      .select('payload')
+      .where('event_type', '=', 'scheduling.event_changed')
+      .where('aggregate_id', 'in', eventIds)
+      .execute();
+    const canceled = facts
+      .map((f) => f.payload as { change: string; closureId: string | null; groupId?: string })
+      .filter((p) => p.change === 'canceled');
+    expect(canceled).toHaveLength(3);
+    expect(canceled.every((p) => p.closureId === closure.body.id)).toBe(true);
+    expect(new Set(canceled.map((p) => p.groupId)).size).toBe(1);
+    const [notice] = await noticesOf(players.bear, since);
+    const said = await t.db
+      .selectFrom('notification_events')
+      .select(['event_id', 'kind'])
+      .where('notification_id', '=', notice!.id)
+      .execute();
+    expect(said.map((s) => s.kind)).toEqual(['cancellation', 'cancellation']);
   });
 
   it('a series is one message when it is made and one when it is called off', async () => {
