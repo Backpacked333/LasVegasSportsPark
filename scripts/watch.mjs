@@ -83,7 +83,8 @@ export const PROBLEMS = {
   },
   unknown_payments: {
     urgent: true,
-    first: 'Do not charge again. Compare with the payment provider, then resolve each one.',
+    first:
+      'Do not charge or refund again. Compare with the payment provider, then resolve each one.',
   },
   failing_jobs: {
     urgent: false,
@@ -144,12 +145,16 @@ export function metricsProblems(text) {
       problem('critical_exceptions', `${critical} critical exception(s) nobody has acknowledged`),
     );
   }
-  const unknown = sum(
-    'sportspark_open_operational_exceptions',
-    'category="finance.payment_outcome_unknown"',
+  // The exceptions the finance module raises when a provider did not answer (§4.11 rule 4).
+  const unknown = ['finance.unknown_payment_outcome', 'finance.unknown_refund_outcome'].reduce(
+    (total, category) =>
+      total + sum('sportspark_open_operational_exceptions', `category="${category}"`),
+    0,
   );
   if (unknown > 0) {
-    found.push(problem('unknown_payments', `${unknown} payment(s) with an unknown outcome`));
+    found.push(
+      problem('unknown_payments', `${unknown} payment(s) or refund(s) with an unknown outcome`),
+    );
   }
   const failing = samples
     .filter((s) => s.name === 'sportspark_periodic_job_consecutive_failures' && s.value >= 3)

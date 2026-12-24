@@ -16,6 +16,15 @@ import {
   sendMail,
   type Problem,
 } from '../../../../../scripts/watch.mjs';
+import {
+  adult,
+  basketFor,
+  financeTestApp,
+  offering,
+  post,
+  quoteFor,
+} from '../../modules/finance/__tests__/support';
+import { FakePaymentTokens } from '../../modules/finance/providers/fake-payment.provider';
 import { createTestApp } from '../../testing/test-app';
 
 const servers: Array<Server | net.Server> = [];
@@ -53,6 +62,35 @@ describe('§5.11 the health watch tells a person', () => {
     }
   });
 
+  it('SPK-PAY-007: a payment whose outcome is unknown reaches a person, with "do not charge again"', async () => {
+    const TOKEN = 'metrics-token-of-32-characters-xx';
+    const t = await financeTestApp({ env: { METRICS_TOKEN: TOKEN } });
+    try {
+      const parent = await adult(t);
+      const program = await offering(t, {
+        basePriceMinor: 10_000,
+        capacityUnits: [{ unit: 'seats', limit: 5 }],
+      });
+      const quote = await quoteFor(t, parent, (await basketFor(t, parent, [program])).basketId);
+      const started = await post(t, '/v1/registration-checkouts', parent.header, {
+        quoteId: quote.id,
+        payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.timeout },
+      });
+      expect(started.body.payment.status).toBe('unknown');
+      const metrics = await t.http.get('/v1/metrics').set('X-Metrics-Token', TOKEN);
+      expect(metricsProblems(metrics.text)).toContainEqual(
+        expect.objectContaining({
+          id: 'unknown_payments',
+          urgent: true,
+          what: '1 payment(s) or refund(s) with an unknown outcome',
+          first: expect.stringContaining('Do not charge or refund again'),
+        }),
+      );
+    } finally {
+      await t.close();
+    }
+  });
+
   it('names what is wrong and never a person or a setting', () => {
     const reasons = {
       'outbox backlog: oldest due event waited 900s': 'queue',
@@ -78,7 +116,8 @@ describe('§5.11 the health watch tells a person', () => {
         'sportspark_queue_dead_events{queue="outbox"} 2',
         'sportspark_queue_dead_events{queue="inbox"} 1',
         'sportspark_critical_exceptions_unacknowledged 1',
-        'sportspark_open_operational_exceptions{category="finance.payment_outcome_unknown",severity="high",owner_queue="finance_operator"} 4',
+        'sportspark_open_operational_exceptions{category="finance.unknown_payment_outcome",severity="critical",owner_queue="finance_operator"} 3',
+        'sportspark_open_operational_exceptions{category="finance.unknown_refund_outcome",severity="critical",owner_queue="finance_operator"} 1',
         'sportspark_periodic_job_consecutive_failures{job="identity.expire"} 3',
         'sportspark_periodic_job_consecutive_failures{job="entry.sweep"} 2',
       ].join('\n'),
@@ -86,7 +125,7 @@ describe('§5.11 the health watch tells a person', () => {
     expect(problems.map((p) => [p.id, p.what])).toEqual([
       ['dead_letters', '3 event(s) failed for good'],
       ['critical_exceptions', '1 critical exception(s) nobody has acknowledged'],
-      ['unknown_payments', '4 payment(s) with an unknown outcome'],
+      ['unknown_payments', '4 payment(s) or refund(s) with an unknown outcome'],
       ['failing_jobs', 'background job(s) keep failing: identity.expire'],
     ]);
   });
