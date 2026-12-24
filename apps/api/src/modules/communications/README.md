@@ -268,7 +268,10 @@ dispatch creates the attempts or suppresses the notice.
   has its new date is not repeated, and only events that still concern the person are. A repeated
   event replaces no reminder about itself. A notice staff write about one event does not replace a
   grouped one. The handler of a group projects its changes into the calendar entries first, so the
-  outcome is the same when the single changes arrive after it. **Verified**:
+  outcome is the same when the single changes arrive after it, and keeps those entries locked until
+  its notices are written, so a newer change handled by another worker replaces them instead of
+  overtaking them. A change that a newer one overtook is left out, unless the newer one was a new
+  name only, which nobody is told of: then it is still told, under the new name. **Verified**:
   `__tests__/schedule-digest.spec.ts`.
 - **Obsolete reminders** (SPK-COMMS-005): queuing a `schedule_changed` or `cancellation` about a
   subject suppresses unsent `schedule_published/schedule_changed` notices about the same subject

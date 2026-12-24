@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { systemPrincipal, type DomainEvent, type EventPayload } from '@sportspark/contracts';
+import {
+  systemPrincipal,
+  type DomainEvent,
+  type EventDetails,
+  type EventPayload,
+} from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel';
 import type {
@@ -13,7 +18,7 @@ import { FIXTURE_PORT, type FixturePort } from '../../competition';
 import { SESSION_AUDIENCE_PORT, type SessionAudiencePort } from '../ports';
 import { uniqueStrings } from '../communications.shared';
 import { AudienceResolver } from './audience-resolver';
-import { CalendarEntriesService } from './calendar-entries.service';
+import { CalendarEntriesService, type CalendarEntryRow } from './calendar-entries.service';
 import { NotificationsService } from './notifications.service';
 import { OpenGroups, type OpenGroup, type SaidOfEvent } from './open-groups';
 import {
@@ -72,6 +77,13 @@ const spacesOf = (resources: ReadonlyArray<{ id: string }>): string =>
     .sort()
     .join();
 
+/** Whether the event takes place, at this time and in these spaces, as far as is known now. */
+const holdsNow = (entry: CalendarEntryRow, details: EventDetails): boolean =>
+  entry.status === 'published' &&
+  new Date(entry.scheduled_start).getTime() === new Date(details.scheduledStart).getTime() &&
+  new Date(entry.scheduled_end).getTime() === new Date(details.scheduledEnd).getTime() &&
+  spacesOf(entry.resources) === spacesOf(details.resources);
+
 /**
  * Outbox consumers for scheduling facts (SPK-COMMS-002 "schedule publication or change",
  * "cancellation"; SPK-COMMS-005). Each notice carries the old and new practical details, is
@@ -117,13 +129,17 @@ export class ScheduleNotices {
   }
 
   async onEventChanged(trx: Trx, event: DomainEvent<EventChangedPayload>): Promise<void> {
+    const outcome = await this.entries.applyEventChange(trx, event);
+    // One of several changes made together: `onEventsChangedTogether` tells people about them all.
+    if (event.payload.groupId) return;
     // SPK-COMMS-005 / §4.12: a newer change of this event was already projected and noticed, and
     // its notice carries the current details; a late older change must neither suppress it nor
-    // follow a cancellation, so it composes nothing.
-    if ((await this.entries.applyEventChange(trx, event)) === 'stale') return;
-    const payload = event.payload;
-    // One of several changes made together: `onEventsChangedTogether` tells people about them all.
-    if (payload.groupId) return;
+    // follow a cancellation, so it composes nothing, unless the newer one was told to nobody.
+    const [payload] =
+      outcome === 'stale'
+        ? await this.untold(trx, event.organizationId, [event.payload])
+        : [event.payload];
+    if (!payload) return;
     const kind = noticeKindFor(payload);
     if (!kind) return;
     // SPK-AT-009, SPK-COMMS-002: a youth session event commits no person or team; the enrolled
@@ -187,11 +203,18 @@ export class ScheduleNotices {
   async onEventsChangedTogether(trx: Trx, event: DomainEvent<GroupPayload>): Promise<void> {
     const { organizationId, payload } = event;
     // A change with a newer one already applied is left out: the newer one's notice has the
-    // current details (SPK-COMMS-005, §4.12).
+    // current details (SPK-COMMS-005, §4.12), unless the newer one was told to nobody.
     const known = await this.entries.applyTogether(trx, event, payload.changes);
-    const items = digestItems(payload.changes).filter(
-      (item) => item.revision >= (known.get(item.eventId) ?? 0),
-    );
+    const isNewest = (c: { eventId: string; revision: number }) =>
+      c.revision >= (known.get(c.eventId) ?? 0);
+    const items = digestItems([
+      ...payload.changes.filter(isNewest),
+      ...(await this.untold(
+        trx,
+        organizationId,
+        payload.changes.filter((c) => !isNewest(c)),
+      )),
+    ]);
     if (items.length === 0) return;
     for (const item of items) item.facts = await this.gameFacts(trx, organizationId, item);
     await this.tell(trx, event, await this.openNaming(trx, organizationId, items), {
@@ -320,14 +343,7 @@ export class ScheduleNotices {
       if (!details || !known || new Date(details.scheduledEnd).getTime() <= now) continue;
       const { entry } = known;
       const canceled = e.kind === 'cancellation';
-      const same = canceled
-        ? entry.status === 'canceled'
-        : entry.status === 'published' &&
-          new Date(entry.scheduled_start).getTime() ===
-            new Date(details.scheduledStart).getTime() &&
-          new Date(entry.scheduled_end).getTime() === new Date(details.scheduledEnd).getTime() &&
-          spacesOf(entry.resources) === spacesOf(details.resources);
-      if (!same) continue;
+      if (canceled ? entry.status !== 'canceled' : !holdsNow(entry, details)) continue;
       if (canceled && e.sourceType === 'fixture' && e.sourceId) {
         const fixture = await this.fixtures.findFixture(organizationId, e.sourceId, trx);
         if (fixture?.schedulingEventId && fixture.schedulingEventId !== e.eventId) continue;
@@ -342,6 +358,64 @@ export class ScheduleNotices {
       items.push(item);
     }
     return items;
+  }
+
+  /**
+   * SPK-COMMS-005, §4.12: the overtaken changes whose news no newer notice brought. A new name is
+   * told to nobody (`noticeKindFor`), so when it was handled first, the change before it is still
+   * news: the event takes place as that change says, and the last notice about it does not say so.
+   * It is told under the name the event has now.
+   */
+  private async untold<
+    C extends Pick<EventChangedPayload, 'eventId' | 'change' | 'before' | 'after'>,
+  >(trx: Trx, organizationId: string, overtaken: readonly C[]): Promise<C[]> {
+    const news = overtaken.filter((c) => c.after && noticeKindFor(c));
+    if (news.length === 0) return [];
+    const eventIds = news.map((c) => c.eventId);
+    const current = await this.entries.currentOf(trx, organizationId, eventIds);
+    const told = await this.lastToldOf(trx, organizationId, eventIds);
+    return news.flatMap((c) => {
+      const entry = current.get(c.eventId)?.entry;
+      const last = told.get(c.eventId);
+      if (!c.after || !entry || !holdsNow(entry, c.after)) return [];
+      if (last && holdsNow(entry, last)) return [];
+      return [{ ...c, after: { ...c.after, title: entry.title } }];
+    });
+  }
+
+  /** What the newest notice about each event says of it; absent when it says nothing. */
+  private async lastToldOf(
+    trx: Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<Map<string, EventDetails>> {
+    const kinds = ['schedule_published', 'schedule_changed', 'cancellation'] as const;
+    const alone = await trx
+      .selectFrom('notifications')
+      .select(['subject_id as event_id', 'details_after', 'created_at'])
+      .where('organization_id', '=', organizationId)
+      .where('subject_type', '=', 'event')
+      .where('subject_id', 'in', [...eventIds])
+      .where('kind', 'in', kinds)
+      .execute();
+    const together = await trx
+      .selectFrom('notification_events as e')
+      .innerJoin('notifications as n', (join) =>
+        join
+          .onRef('n.organization_id', '=', 'e.organization_id')
+          .onRef('n.id', '=', 'e.notification_id'),
+      )
+      .select(['e.event_id', 'e.details_after', 'n.created_at'])
+      .where('e.organization_id', '=', organizationId)
+      .where('e.event_id', 'in', [...eventIds])
+      .execute();
+    const newest = [...alone, ...together].sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+    );
+    const last = new Map(newest.map((n) => [n.event_id as string, n.details_after]));
+    return new Map(
+      [...last].flatMap(([id, d]) => (d ? [[id, d as unknown as EventDetails] as const] : [])),
+    );
   }
 
   /** Every person and team the events are for, each with their events. */

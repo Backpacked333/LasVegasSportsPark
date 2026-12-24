@@ -1,5 +1,5 @@
 import { newId, systemPrincipal, type Principal } from '@sportspark/contracts';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventHandlerRegistry, OutboxDispatcher, UnitOfWork } from '../../../kernel';
 import { createTestApp, type TestApp } from '../../../testing';
 import {
@@ -29,6 +29,7 @@ import {
 } from '../../scheduling';
 import { CommunicationsModule } from '../communications.module';
 import { ChangeNoticeCheck } from '../services/change-notice-check';
+import { OpenGroups } from '../services/open-groups';
 import { ScheduleNotices } from '../services/schedule-notices';
 import {
   attemptsOf,
@@ -505,6 +506,99 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
         [eventIds[1], 'published'],
       ]),
     );
+  });
+
+  it('SPK-COMMS-005, §4.12: a game canceled while another worker writes the message about its new time is told as canceled last', async () => {
+    const { eventIds } = await publish([
+      game('2028-03-04', 'lions', 'bears'),
+      game('2028-03-11', 'lions', 'bears'),
+    ]);
+    const [one, two] = eventIds as [string, string];
+    const since = await start();
+    fakes.email.reset();
+    await publishOnly([moveTo(one, '2028-03-05'), moveTo(two, '2028-03-12')]);
+    const waiting = (type: string, until: Date) =>
+      t.db
+        .updateTable('outbox_events')
+        .set({ available_at: until })
+        .where('event_type', '=', type)
+        .where('status', '=', 'pending')
+        .execute();
+    const later = new Date(t.clock.now().getTime() + 60_000);
+    await waiting('scheduling.events_changed_together', later);
+    await dispatchOutbox(t.app); // the two single changes
+    await events.cancelEvent(system, one, { reason: 'Heat warning' });
+    await waiting('scheduling.event_changed', later);
+    await waiting('scheduling.events_changed_together', t.clock.now());
+
+    // The cancellation reaches a second worker while the first looks for what its message replaces.
+    const dispatcher = t.app.get(OutboxDispatcher);
+    const groups = t.app.get(OpenGroups);
+    const naming = groups.naming.bind(groups);
+    let second: Promise<unknown> | undefined;
+    const spy = vi.spyOn(groups, 'naming').mockImplementationOnce(async (...args) => {
+      second = waiting('scheduling.event_changed', t.clock.now()).then(() => dispatcher.runOnce(1));
+      await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 1_500))]);
+      return naming(...args);
+    });
+    expect((await dispatcher.runOnce(1)).dispatched).toBe(1);
+    await second;
+    spy.mockRestore();
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+
+    expect((await noticesOf(players.lion, since)).map((n) => [n.title, n.status])).toEqual([
+      ['Schedule changed: 2 changed', 'suppressed'],
+      ['Canceled: lions vs bears, Sun, Mar 5, 12:00 PM. Also 1 changed', 'dispatched'],
+    ]);
+    expect(emailsTo('lion')).toHaveLength(1);
+  });
+
+  it('SPK-COMMS-005, §4.12: a new name handled before the change it follows does not silence that change', async () => {
+    const singles = t.db
+      .updateTable('outbox_events')
+      .where('event_type', '=', 'scheduling.event_changed')
+      .where('status', '=', 'pending');
+    const nameFirst = async (published: { eventIds: string[] }) => {
+      const later = new Date(t.clock.now().getTime() + 60_000);
+      const held = t.db.updateTable('outbox_events').where('status', '=', 'pending');
+      await held.set({ available_at: later }).execute();
+      await events.renameEvent(system, published.eventIds[0]!, { title: 'Cup game' });
+      await dispatchOutbox(t.app);
+      await held.set({ available_at: t.clock.now() }).execute();
+      await dispatchOutbox(t.app);
+    };
+    let since = await start();
+    await nameFirst(await publishOnly([game('2028-04-01', 'lions', 'bears')]));
+    expect((await noticesOf(players.lion, since)).map((n) => [n.title, n.status])).toEqual([
+      ['Scheduled: Cup game', 'dispatched'],
+    ]);
+
+    since = await start();
+    const group = await publishOnly([
+      game('2028-04-08', 'lions', 'bears'),
+      game('2028-04-15', 'lions', 'bears'),
+    ]);
+    await nameFirst(group);
+    const [told, ...more] = await noticesOf(players.lion, since);
+    expect(more).toEqual([]);
+    expect(told?.title).toBe('New on your schedule: 2 games, first Sat, Apr 8, 10:00 AM');
+    expect(told?.body).toContain('Cup game, Sat, Apr 8, 10:00 AM to 11:00 AM');
+
+    // Moved twice, the second move handled first: its notice says where the game is now, and the
+    // first one is not told after it.
+    await deliverQueued(t.app);
+    since = await start();
+    const moved = group.eventIds[1]!;
+    await publishOnly([moveTo(moved, '2028-04-16')]);
+    await singles.set({ available_at: new Date(t.clock.now().getTime() + 60_000) }).execute();
+    await publishOnly([moveTo(moved, '2028-04-17')]);
+    await dispatchOutbox(t.app);
+    await singles.set({ available_at: t.clock.now() }).execute();
+    await dispatchOutbox(t.app);
+    const moves = await noticesOf(players.lion, since);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]?.body).toContain('Now: Mon, Apr 17');
   });
 
   it('SPK-COMMS-005: whoever was sent the grouped message, or read it, is told of the new change alone; the others get everything again', async () => {

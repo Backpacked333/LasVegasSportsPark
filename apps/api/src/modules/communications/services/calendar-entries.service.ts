@@ -136,16 +136,30 @@ export class CalendarEntriesService {
    * projection does not know: the next change of one of the events would take the others for
    * changed since and drop them from the notice that replaces this one. Returns the newest revision
    * applied per event.
+   *
+   * The entries stay locked until the caller's transaction ends, the unchanged ones too: a newer
+   * change of one of the events, handled by another worker, waits until the notice about the group
+   * is there to be replaced, instead of being followed by it.
    */
   async applyTogether(
     trx: Trx,
     { id, organizationId }: Pick<DomainEvent<unknown>, 'id' | 'organizationId'>,
     changes: ReadonlyArray<ProjectedChange & { revision: number }>,
   ): Promise<Map<string, number>> {
-    const eventIds = changes.map((c) => c.eventId);
-    const held = await this.revisionsOf(trx, organizationId, eventIds);
     // Always in the same order, so that two groups with the same events do not wait for each other.
-    for (const payload of [...changes].sort((a, b) => a.eventId.localeCompare(b.eventId))) {
+    const inOrder = [...changes].sort((a, b) => (a.eventId < b.eventId ? -1 : 1));
+    const eventIds = inOrder.map((c) => c.eventId);
+    if (eventIds.length === 0) return new Map();
+    const locked = await trx
+      .selectFrom('calendar_entries')
+      .select(['event_id', 'source_revision'])
+      .where('organization_id', '=', organizationId)
+      .where('event_id', 'in', eventIds)
+      .orderBy('event_id')
+      .forUpdate()
+      .execute();
+    const held = new Map(locked.map((r) => [r.event_id, r.source_revision ?? 0]));
+    for (const payload of inOrder) {
       if ((held.get(payload.eventId) ?? 0) >= payload.revision) continue;
       await this.applyEventChange(trx, { id, organizationId, payload });
     }
