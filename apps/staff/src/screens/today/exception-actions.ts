@@ -69,13 +69,19 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
   [/^\/v1\/team-entries\/([^/]+)$/, (id) => `/teams/entries/${id}/roster`],
 ];
 
-/** The teams that applied to a season: the one address whose record is named in its query. */
+/** The teams that applied to a season, and one team's games: addresses named by their query. */
 const TEAMS_THAT_APPLIED = /^\/v1\/team-entries\?seasonId=([^&]+)&status=applied$/;
+const GAMES_OF_A_TEAM = /^\/v1\/seasons\/([^/]+)\/fixtures\?teamEntryId=([^&]+)$/;
 
 export function staffScreenFor(action: NextAction): string | null {
   if (!action.href) return null;
   const season = TEAMS_THAT_APPLIED.exec(action.href)?.[1];
   if (season) return appliedTeamsPath(season);
+  const games = GAMES_OF_A_TEAM.exec(action.href);
+  if (games) {
+    const [seasonId, teamEntryId] = games.slice(1).map((id) => encodeURIComponent(id));
+    return `/leagues/seasons/${seasonId}/fixtures?team=${teamEntryId}`;
+  }
   const path = action.href.split('?')[0] ?? '';
   for (const [pattern, screen] of STAFF_SCREENS) {
     const match = pattern.exec(path);

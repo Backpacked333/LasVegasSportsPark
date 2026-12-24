@@ -379,6 +379,30 @@ describe('SCR-S-10 FixturesScreen (SPK-READY-001, SPK-READY-004)', () => {
     );
   });
 
+  it('SPK-UX-006, SPK-COMP-004: the task about a team that left opens only its games, by name, with a way back to all', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...listRoutes,
+        'GET /seasons/{id}/fixtures': ok(page([fixture()])),
+        'GET /seasons/{id}/readiness': ok(seasonReadiness([])),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}/fixtures?team=${ID.entryBlue}`));
+    expect(await screen.findByText('Only the games of Blue.')).toBeInTheDocument();
+    const asked = () =>
+      app.fake.requests
+        .filter((r) => r.route === '/seasons/{id}/fixtures')
+        .map((r) => [r.query.teamEntryId ?? null, r.query.needsDate ?? null]);
+    expect(asked()).toEqual([[ID.entryBlue, null]]);
+    // Another filter keeps to the team; "Show all games" ends it.
+    await user.selectOptions(screen.getByLabelText('Fixture state'), 'Needs a date');
+    await waitFor(() => expect(asked()).toContainEqual([ID.entryBlue, 'true']));
+    await user.click(screen.getByRole('button', { name: 'Show all games' }));
+    await waitFor(() => expect(asked()).toContainEqual([null, 'true']));
+    expect(screen.queryByText(/Only the games of/)).toBeNull();
+  });
+
   it('shows the empty state when the season has no fixtures', async () => {
     const app = createTestApp({
       routes: {

@@ -4,6 +4,7 @@ import { exceptionCategoryLabel } from '../../../ui/codes';
 import { staffScreenFor } from '../exception-actions';
 
 const ID = '01890a5d-ac96-774b-bcce-b302099a8057';
+const ENTRY = '01890a5d-ac96-774b-bcce-b302099a8058';
 
 const action = (href: string): Schema<'NextAction'> => ({
   action: 'x.y',
@@ -32,6 +33,16 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     // SPK-SCHED-009: the events a closure displaced; SPK-PAY-004: the fee of a team that left.
     [`/v1/closures/${ID}`, `/schedule/closures/${ID}`],
     [`/v1/obligations/${ID}`, `/finance/obligations/${ID}`],
+    // SPK-COMP-004, SPK-SCHED-009: the games of a team that left are decided from its list.
+    [
+      `/v1/seasons/${ID}/fixtures?teamEntryId=${ENTRY}`,
+      `/leagues/seasons/${ID}/fixtures?team=${ENTRY}`,
+    ],
+    // SPK-FIX-002: a season's games without a date.
+    [
+      `/v1/seasons/${ID}/fixtures?needsDate=true`,
+      `/leagues/seasons/${ID}/fixtures?show=needs-date`,
+    ],
     // SPK-COMP-004: a team that applied is decided among the season's applications.
     [`/v1/team-entries?seasonId=${ID}&status=applied`, `/teams/seasons/${ID}/entries?show=applied`],
     [`/v1/team-entries/${ID}`, `/teams/entries/${ID}/roster`],
@@ -58,6 +69,9 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     expect(exceptionCategoryLabel('competition.replay_to_schedule')).toBe('Replay to add');
     expect(exceptionCategoryLabel('competition.team_application_waiting')).toBe(
       'Team application to decide',
+    );
+    expect(exceptionCategoryLabel('competition.withdrawn_team_games')).toBe(
+      'Games of a team that left',
     );
   });
 

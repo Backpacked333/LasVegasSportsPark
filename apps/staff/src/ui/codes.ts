@@ -28,6 +28,7 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'competition.incident_family_contact': 'Injury: phone the family',
   'competition.replay_to_schedule': 'Replay to add',
   'competition.team_application_waiting': 'Team application to decide',
+  'competition.withdrawn_team_games': 'Games of a team that left',
   'enrollment.cancellation_consequence_pending': 'Cancellation money to settle',
   'enrollment.transfer_consequence_pending': 'Transfer money to settle',
   'entry.child_still_on_site': 'Child still here',

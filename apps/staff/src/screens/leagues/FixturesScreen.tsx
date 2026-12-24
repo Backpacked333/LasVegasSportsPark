@@ -7,7 +7,8 @@
  * when it cannot, a row says unknown, never ready. Team names come with each fixture (CMP-01);
  * start times are in the division facility's time zone when known (SPK-SCHED-008). "Needs a date"
  * lists the unscheduled and postponed games (`needsDate`, SPK-FIX-002); the season's follow-up task
- * opens it with `?show=needs-date`. "Add a game" (`AddGameForm.tsx`) adds one by hand. Pages follow the API's cursor (§4.5).
+ * opens it with `?show=needs-date`. The games of one team open with `?team=`: the task about a team
+ * that left the season leads there (SPK-UX-006, SPK-COMP-004). "Add a game" (`AddGameForm.tsx`) adds one by hand. Pages follow the API's cursor (§4.5).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -52,6 +53,7 @@ export function FixturesScreen() {
   const [divisionId, setDivisionId] = useState('');
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState(params.get('show') === NEEDS_DATE ? NEEDS_DATE : '');
+  const teamEntryId = params.get('team');
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors[cursors.length - 1];
   const divisions = useApiQuery({ path: '/divisions', request: { query: { seasonId } } });
@@ -68,6 +70,7 @@ export function FixturesScreen() {
         limit: PAGE_SIZE,
         ...(cursor ? { cursor } : {}),
         ...(divisionId ? { divisionId } : {}),
+        ...(teamEntryId ? { teamEntryId } : {}),
         ...(status === NEEDS_DATE
           ? { needsDate: 'true' as const }
           : status
@@ -79,6 +82,11 @@ export function FixturesScreen() {
   const matches = fixtures.data?.items.filter((f) => f.awayEntryId !== null);
   const readiness = useSeasonReadiness(seasonId, matches);
   const divisionName = new Map((divisions.data ?? []).map((d) => [d.id, d.name]));
+  const ofTeam = fixtures.data?.items.find(
+    (f) => f.homeEntryId === teamEntryId || f.awayEntryId === teamEntryId,
+  );
+  const teamName =
+    ofTeam?.homeEntryId === teamEntryId ? ofTeam?.homeTeamName : ofTeam?.awayTeamName;
 
   return (
     <section aria-labelledby="fixtures-title" className="compete">
@@ -118,12 +126,32 @@ export function FixturesScreen() {
             setStatus(v);
             setCursors([]);
             // The address keeps only the filter it can open with.
-            setParams(v === NEEDS_DATE ? { show: NEEDS_DATE } : {}, { replace: true });
+            setParams(
+              {
+                ...(v === NEEDS_DATE ? { show: NEEDS_DATE } : {}),
+                ...(teamEntryId ? { team: teamEntryId } : {}),
+              },
+              { replace: true },
+            );
           }}
           options={STATUS_OPTIONS}
           placeholder="All states"
         />
       </Toolbar>
+      {teamEntryId ? (
+        <div className="actions">
+          <span>Only the games of {teamName ?? 'one team'}.</span>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setCursors([]);
+              setParams(status === NEEDS_DATE ? { show: NEEDS_DATE } : {}, { replace: true });
+            }}
+          >
+            Show all games
+          </Button>
+        </div>
+      ) : null}
       <QueryBoundary
         query={fixtures}
         label="fixtures"
@@ -134,11 +162,13 @@ export function FixturesScreen() {
                 title: 'Every game has a date',
                 description: 'Postponed games and games without a time appear here.',
               }
-            : {
-                title: 'No fixtures',
-                description:
-                  'Fixtures of this season appear here once created or generated from a division’s fixture specification.',
-              }
+            : teamEntryId
+              ? { title: 'No games', description: 'This team has no such games in the season.' }
+              : {
+                  title: 'No fixtures',
+                  description:
+                    'Fixtures of this season appear here once created or generated from a division’s fixture specification.',
+                }
         }
         unavailableOffline={['re-evaluating readiness']}
       >
