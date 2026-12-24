@@ -165,7 +165,7 @@ describe('Gates and walk times', () => {
       'Removing Gate B also removes the gate from 1 space and every walk time from it.',
     );
     await user.click(within(confirm).getByRole('button', { name: 'Remove the gate' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect(await within(screen.getByRole('main')).findByRole('status')).toHaveTextContent(
       'Gate B was removed, with 1 space link and 0 walk times recorded through it.',
     );
     expect(sent(app, '/facility-gates/{id}/remove')).toEqual([{ expectedRevision: 3 }]);

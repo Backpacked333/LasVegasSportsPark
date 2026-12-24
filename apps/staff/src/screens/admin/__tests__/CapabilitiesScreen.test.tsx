@@ -84,7 +84,9 @@ describe('SCR-S-47 CapabilitiesScreen', () => {
     expect(
       within(installments).getByText(/Shaped by one other decision, which never turn it on/),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('0 of 2 switches turned on.');
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(
+      '0 of 2 switches turned on.',
+    );
     expect(screen.getByText(/Turn on only what the park uses/)).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Administration pages' });
     expect(within(nav).getByRole('link', { name: 'Capability switches' })).toHaveAttribute(

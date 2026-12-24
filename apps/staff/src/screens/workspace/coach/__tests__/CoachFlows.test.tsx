@@ -440,7 +440,7 @@ describe('S 4d report an injury', () => {
     await user.click(screen.getByRole('button', { name: 'Next: concussion check' }));
     expect(screen.getByRole('heading', { name: 'Concussion check' })).toBeInTheDocument();
     await user.click(screen.getByLabelText('Dizzy or off balance'));
-    expect(screen.getByRole('status')).toHaveTextContent(/sits out/);
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(/sits out/);
     expect(document.body).not.toHaveTextContent(/pickup/i);
     await user.click(screen.getByRole('button', { name: 'Next: review' }));
     await user.click(screen.getByRole('button', { name: 'Send report' }));

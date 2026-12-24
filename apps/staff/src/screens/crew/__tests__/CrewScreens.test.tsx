@@ -300,7 +300,7 @@ describe('Phase 8 item 2: Coach · Lineup', () => {
     await userEvent.click(tiles[0]!);
     await userEvent.click(screen.getByRole('button', { name: 'Goalkeeper: empty' }));
     expect(screen.getByRole('button', { name: 'Goalkeeper: Player B' })).toBeInTheDocument();
-    expect(screen.getByText(/placed as/, { selector: '[role="status"]' })).toHaveTextContent(
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(
       'Player B. placed as Goalkeeper.',
     );
 

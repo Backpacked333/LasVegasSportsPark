@@ -97,7 +97,7 @@ describe('S 4a front desk sale: card outcomes', () => {
     });
     render(app.at(`/finance/point-of-sale/desk?household=${HOUSEHOLD}`));
     await chargeCard('pm_fake_timeout');
-    const status = await screen.findByRole('status');
+    const status = await within(screen.getByRole('main')).findByRole('status');
     expect(status).toHaveTextContent('Waiting for the card processor · $2.50');
     expect(status).toHaveTextContent('nothing is paid yet and there is no receipt');
     expect(status).toHaveTextContent('do not charge the card again');
