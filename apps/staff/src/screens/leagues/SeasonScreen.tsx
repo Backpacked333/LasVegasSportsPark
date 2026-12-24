@@ -35,6 +35,7 @@ import { SeasonLinks } from '../../features/competition/nav';
 import { Chip, CompeteHeader, localDay, seasonProgress } from '../../features/competition/page';
 import { RuleSetLabel } from '../../features/competition/names';
 import { PENDING } from '../../features/competition/pending';
+import { useMayManageCompetitions } from '../../features/competition/permissions';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
@@ -177,7 +178,8 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
   const entersTeams = usePermissions().isPermitted(CREATE_ENTRY_ACTION) !== false;
   // The API adds no division to a season that is over, and an archived one stays as it is.
   const adds = season.status !== 'completed' && season.status !== 'archived';
-  const corrects = season.status !== 'archived';
+  const manages = useMayManageCompetitions();
+  const corrects = manages && season.status !== 'archived';
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(opened);
   const [saved, setSaved] = useState<string | null>(null);
@@ -196,14 +198,16 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
                   Add a team
                 </Link>
               ) : null}
-              <Button
-                variant="secondary"
-                className="button-sm"
-                aria-expanded={creating}
-                onClick={() => setCreating((open) => !open)}
-              >
-                {creating ? 'Close the new division form' : 'New division'}
-              </Button>
+              {manages ? (
+                <Button
+                  variant="secondary"
+                  className="button-sm"
+                  aria-expanded={creating}
+                  onClick={() => setCreating((open) => !open)}
+                >
+                  {creating ? 'Close the new division form' : 'New division'}
+                </Button>
+              ) : null}
             </span>
           ) : null
         }
@@ -220,7 +224,9 @@ function Divisions({ season, editing: opened }: { season: Season; editing: strin
           isEmpty={(data) => data.length === 0}
           empty={{
             title: 'No divisions',
-            description: 'Divisions of this season appear here. Use "New division" to add one.',
+            description: manages
+              ? 'Divisions of this season appear here. Use "New division" to add one.'
+              : 'Divisions of this season appear here once a league manager adds one.',
           }}
           unavailableOffline={['creating divisions', 'generating fixtures']}
         >
@@ -364,6 +370,7 @@ function SeasonCorrection({ season, opened }: { season: Season; opened: boolean 
 
 export function SeasonScreen() {
   const { seasonId = '' } = useParams();
+  const manages = useMayManageCompetitions();
   // `?edit=season` or `?edit=<division>` opens that form: the reasons under Public pages link here.
   const [params] = useSearchParams();
   const edit = params.get('edit');
@@ -478,8 +485,12 @@ export function SeasonScreen() {
                   The rule set can change only while the season is a draft. Renewal creates new
                   season records and never rewrites this one.
                 </p>
-                <SeasonCorrection season={data} opened={edit === 'season'} />
-                <SeasonLifecycle season={data} />
+                {manages ? (
+                  <>
+                    <SeasonCorrection season={data} opened={edit === 'season'} />
+                    <SeasonLifecycle season={data} />
+                  </>
+                ) : null}
               </section>
             </aside>
           </div>

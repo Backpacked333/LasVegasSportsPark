@@ -20,6 +20,9 @@ import {
 } from '../../../features/competition/__tests__/fixtures';
 import { findErrorCode } from '../../../testing/error-code';
 
+/** A league manager: the role that creates and changes competitions and seasons. */
+const LEAGUE = mePermissions({ actions: ['competition.manage_competitions'] });
+
 describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
   it('lists competitions with kind, format and status in words', async () => {
     const app = createTestApp({ routes: { 'GET /competitions': ok([competition()]) } });
@@ -90,6 +93,7 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
+        'GET /me/permissions': LEAGUE,
         'GET /competitions': ok([]),
         'POST /competitions': created(competition()),
         'GET /competitions/{id}': ok(competition()),
@@ -127,6 +131,7 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
+        'GET /me/permissions': LEAGUE,
         'GET /competitions': ok([]),
         'POST /competitions': fail(403, 'ACCESS_DENIED', 'contact_support_or_request_access', {
           message: 'Missing competition.manage_competitions.',
@@ -147,6 +152,7 @@ describe('SCR-S-08 LeaguesScreen (SPK-COMP-001)', () => {
 
 describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
   const routes = {
+    'GET /me/permissions': LEAGUE,
     'GET /competitions/{id}': ok(competition()),
     'GET /seasons': ok([season()]),
     'GET /rule-sets': ok([ruleSet()]),
@@ -167,10 +173,36 @@ describe('SCR-S-08 CompetitionScreen (SPK-COMP-001, SPK-COMP-002)', () => {
     expect(patch?.body).toEqual({ expectedRevision: 2, status: 'active' });
   });
 
+  it('SPK-UX-005 / §4.14: a role that may only read competitions is offered no change to one', async () => {
+    const readsOnly = mePermissions({ actions: ['competition.read_competitions'] });
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': readsOnly,
+        'GET /competitions': ok([competition()]),
+        'GET /seasons': ok([]),
+      },
+    });
+    const view = render(app.at(`/leagues/competitions/${ID.competition}`));
+    expect(
+      await screen.findByText(
+        'Seasons of this competition appear here once a league manager adds one.',
+      ),
+    ).toBeInTheDocument();
+    for (const name of ['Edit name and description', 'Activate', 'Archive', 'New season']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    view.unmount();
+    render(app.at('/leagues'));
+    await screen.findByRole('list', { name: 'Competitions' });
+    expect(screen.queryByRole('button', { name: 'New competition' })).toBeNull();
+  });
+
   it('SPK-COMP-001 / §4.9: the competition is renamed with its revision; its description is kept', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
+        'GET /me/permissions': LEAGUE,
         'GET /competitions/{id}': ok(competition({ description: 'Sunday evenings' })),
         'GET /seasons': ok([]),
         'PATCH /competitions/{id}': ok(competition({ name: 'Sunday League', revision: 3 })),

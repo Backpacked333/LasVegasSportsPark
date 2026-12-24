@@ -24,6 +24,7 @@ import {
   SPORT_FORMAT,
 } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
+import { useMayManageCompetitions } from '../../features/competition/permissions';
 import { Button } from '../../ui/Button';
 import { PublicationPanel } from '../../features/competition/PublicationPanel';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -213,18 +214,21 @@ function Seasons({ competition }: { competition: Competition }) {
     request: { query: { competitionId: competition.id } },
   });
   const [creating, setCreating] = useState(false);
+  const manages = useMayManageCompetitions();
   return (
     <section className="panel" aria-labelledby="seasons-title">
       <h3 id="seasons-title">Seasons</h3>
-      <div className="actions">
-        <Button
-          variant="secondary"
-          aria-expanded={creating}
-          onClick={() => setCreating((open) => !open)}
-        >
-          {creating ? 'Close the new season form' : 'New season'}
-        </Button>
-      </div>
+      {manages ? (
+        <div className="actions">
+          <Button
+            variant="secondary"
+            aria-expanded={creating}
+            onClick={() => setCreating((open) => !open)}
+          >
+            {creating ? 'Close the new season form' : 'New season'}
+          </Button>
+        </div>
+      ) : null}
       {creating ? <SeasonForm competition={competition} /> : null}
       <QueryBoundary
         query={seasons}
@@ -232,7 +236,9 @@ function Seasons({ competition }: { competition: Competition }) {
         isEmpty={(data) => data.length === 0}
         empty={{
           title: 'No seasons',
-          description: 'Seasons of this competition appear here. Use "New season" to add one.',
+          description: manages
+            ? 'Seasons of this competition appear here. Use "New season" to add one.'
+            : 'Seasons of this competition appear here once a league manager adds one.',
         }}
         unavailableOffline={['creating seasons']}
       >
@@ -263,6 +269,7 @@ function Seasons({ competition }: { competition: Competition }) {
 
 export function CompetitionScreen() {
   const { competitionId = '' } = useParams();
+  const manages = useMayManageCompetitions();
   const competition = useApiQuery({
     path: '/competitions/{id}',
     request: { path: { id: competitionId } },
@@ -300,8 +307,12 @@ export function CompetitionScreen() {
                   </div>
                 </dl>
                 {data.description ? <p>{data.description}</p> : null}
-                <CompetitionDetails competition={data} />
-                <CompetitionLifecycle competition={data} />
+                {manages ? (
+                  <>
+                    <CompetitionDetails competition={data} />
+                    <CompetitionLifecycle competition={data} />
+                  </>
+                ) : null}
               </div>
               <PublicationPanel competitionId={data.id} />
               <Seasons competition={data} />

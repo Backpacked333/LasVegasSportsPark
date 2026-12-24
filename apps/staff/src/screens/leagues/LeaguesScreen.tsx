@@ -22,6 +22,7 @@ import {
   SPORT_FORMAT,
 } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
+import { useMayManageCompetitions } from '../../features/competition/permissions';
 import { CompeteHeader, localDay, seasonProgress } from '../../features/competition/page';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -186,6 +187,7 @@ function CompetitionCard({
 export function LeaguesScreen() {
   const [status, setStatus] = useState('');
   const [creating, setCreating] = useState(false);
+  const manages = useMayManageCompetitions();
   const now = useNow(60_000);
   const competitions = useApiQuery({
     path: '/competitions',
@@ -207,13 +209,15 @@ export function LeaguesScreen() {
         titleId="leagues-title"
         intro="Every league and tournament with the season it is in. Open one to run its seasons, divisions, fixtures, results and standings."
         actions={
-          <Button
-            variant={creating ? 'secondary' : 'primary'}
-            aria-expanded={creating}
-            onClick={() => setCreating((open) => !open)}
-          >
-            {creating ? 'Close the new competition form' : 'New competition'}
-          </Button>
+          manages ? (
+            <Button
+              variant={creating ? 'secondary' : 'primary'}
+              aria-expanded={creating}
+              onClick={() => setCreating((open) => !open)}
+            >
+              {creating ? 'Close the new competition form' : 'New competition'}
+            </Button>
+          ) : null
         }
       />
       <LeaguesNav />
@@ -240,8 +244,9 @@ export function LeaguesScreen() {
             isEmpty={(data) => data.length === 0}
             empty={{
               title: 'No competitions',
-              description:
-                'Leagues and tournaments appear here once created. Use "New competition" to create the first one.',
+              description: manages
+                ? 'Leagues and tournaments appear here once created. Use "New competition" to create the first one.'
+                : 'Leagues and tournaments appear here once a league manager creates one.',
             }}
             unavailableOffline={['creating or changing competitions']}
           >
