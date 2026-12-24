@@ -452,7 +452,8 @@ Test: `staff-reads.spec.ts` ("… a lookup by person id (ID-10)"), 2026-11-09.
   own revision (STALE_REVISION on a mismatch). A staff read is audited; no audit record, event or
   log carries a name or a number.
 - `EmergencyContactsService.peopleToCallIn` (guardians, then the contacts), `childrenWithContactsIn`
-  and `forPaperIn` are for the entry module, which decides who may read them and when.
+  and `forPaperIn` are for the entry module, which decides who may read them and when. The one
+  guardian on the printed list is somebody who may collect the child, when there is one.
 
 ## A dispute about pickup (SPK-IAM-005, SPK-ENTRY-007) — verified
 
