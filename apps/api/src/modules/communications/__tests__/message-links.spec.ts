@@ -198,7 +198,7 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
 
   it('SPK-COMMS-007: promotional email also needs the address and the secret of its unsubscribe link', () => {
     const links = (config: object, postal?: string) =>
-      new MessageLinks(config as never, { POSTAL_ADDRESS: postal } as never);
+      new MessageLinks(config as never, { POSTAL_ADDRESS: postal } as never, {} as never);
     expect(links(LINKS, ADDRESS).emailAllowed('promotional')).toBe(true);
     expect(links(LINKS).emailAllowed('promotional')).toBe(false);
     for (const missing of Object.keys(LINKS)) {

@@ -1,4 +1,4 @@
-import type { Principal, TodayFeed, TodayItem } from '@sportspark/contracts';
+import type { TodayFeed, TodayItem } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OperationalExceptions } from '../../../kernel';
 import type { TestApp } from '../../../testing';
@@ -412,7 +412,7 @@ describe('Today workspace (SPK-UX-006)', () => {
       dedupeKey: `withdrawn-team:${feeId}`,
       details: {},
     });
-    const linkOf = async (who: Principal, id: string) =>
+    const linkOf = async (who: Parameters<typeof feedOf>[0], id: string) =>
       byId(await feedOf(who), `exception:${id}`)!
         .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
         .map((a) => [a.action, a.verb, a.href]);

@@ -805,7 +805,8 @@ channel approval and the essential/promotional split (DEC-012, DEC-062), the rem
   `team_invitation` notice (the invitee if an adult, a child invitee's guardian through
   `receive_messages`); one addressed to a contact queues it for the adults who proved that contact
   and none when nobody did; `competition.result_published` queues
-  one `result_published` notice to both entries' team audiences.
+  one `result_published` notice to both entries' team audiences, naming the local day of the game
+  (the same teams meet more than once).
 - **COM-04 preference import — verified** (`__tests__/preference-import.spec.ts`):
   `importPreferences` is refused for any principal but the batch's import principal; importing twice
   writes once (same outcome, one record, one audit); different content is
