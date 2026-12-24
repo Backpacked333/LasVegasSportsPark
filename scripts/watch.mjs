@@ -72,6 +72,11 @@ export const PROBLEMS = {
     waitSeconds: 900,
     first: 'An older release runs on a newer database. Finish or repeat the release.',
   },
+  data_interface: {
+    urgent: true,
+    first:
+      "In the database provider's console turn its Data API off. On the server run ./stack.sh run --rm --no-deps migrate.",
+  },
   certificate: {
     urgent: false,
     first: 'The certificate is not being renewed. On the server run ./stack.sh logs web.',
@@ -127,6 +132,7 @@ export function reasonProblem(reason) {
   if (/test restore/.test(text)) return problem('backup_check', text);
   if (/backup/.test(text)) return problem('backup', text);
   if (/missing from this build/.test(text)) return problem('newer_migrations', text);
+  if (/data interface/.test(text)) return problem('data_interface', text);
   return problem('other', text);
 }
 

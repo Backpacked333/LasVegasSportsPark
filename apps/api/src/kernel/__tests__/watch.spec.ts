@@ -5,7 +5,11 @@ import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkSite, requiredHeaders } from '../../../../../scripts/check-staff-headers.mjs';
+import {
+  checkSite,
+  pageProblems,
+  requiredHeaders,
+} from '../../../../../scripts/check-staff-headers.mjs';
 import {
   AlertBook,
   composeMessage,
@@ -444,6 +448,25 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
   it('fails when a source map is served or a missing file answers with the page', async () => {
     expect((await check({ map: true })).join()).toMatch(/the source map is served/);
     expect((await check({ fallback: true })).join()).toMatch(/a missing file must be 404/);
+  });
+
+  it('§4.14: the page has no script inside it, and its own policy names every place it sends data to', () => {
+    const policy = (content: string) =>
+      `<meta http-equiv="Content-Security-Policy" content="${content}">`;
+    expect(pageProblems('<script src="/theme.js"></script>')).toEqual([]);
+    expect(pageProblems('<script type="module">go()</script>')).toHaveLength(1);
+    expect(
+      pageProblems(policy('connect-src &#39;self&#39; https://identity.example.test/auth/v1/')),
+    ).toEqual([]);
+    for (const wide of [
+      "connect-src 'self' https:",
+      'connect-src *',
+      "connect-src 'self' https://*.example.test/",
+      "connect-src 'self' http://identity.example.test/",
+      "script-src 'self'",
+    ]) {
+      expect(pageProblems(policy(wide)), wide).toHaveLength(1);
+    }
   });
 
   it('fails when a browser may keep the answer that a file is missing', async () => {

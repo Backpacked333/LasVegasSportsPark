@@ -20,7 +20,8 @@ production, with made-up families only. Never load real people's data into it.
    `.env.production`; the scripts use `.env.staging` when it is the only one.
 4. In GitHub, the environment `staging` with its own `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY` and
    `DEPLOY_HOST_KEY` ([production.md](production.md) section 2), and the variables `STAGING_VITE_AUTH_ISSUER`,
-   `STAGING_VITE_AUTH_CLIENT_ID` and `STAGING_VITE_ORGANIZATION_SLUG` ([production.md](production.md) section 3a).
+   `STAGING_VITE_AUTH_CLIENT_ID` and `STAGING_VITE_ORGANIZATION_SLUG` ([production.md](production.md) section 3a), or
+   those of section 3d when the site shows its own sign-in page.
 5. Actions, Deploy, Run workflow: environment `staging`, any branch.
 
 Staging runs `NODE_ENV=production` with a staging client at the real identity provider, because that is what

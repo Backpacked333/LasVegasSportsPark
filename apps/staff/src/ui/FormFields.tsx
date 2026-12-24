@@ -4,7 +4,7 @@
  * asterisk alone, hints and errors are linked with `aria-describedby`, and an invalid field is
  * marked `aria-invalid`. Values stay in the caller's state, so a failed command keeps the input.
  */
-import { useId, type ReactNode } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { plainWords } from './StatusBadge';
 import './form-fields.css';
 
@@ -63,10 +63,15 @@ function FieldMessages({
 export interface TextFieldProps extends FieldFrameProps {
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'search' | 'datetime-local' | 'number' | 'date' | 'email' | 'tel';
+  type?: 'text' | 'search' | 'datetime-local' | 'number' | 'date' | 'email' | 'tel' | 'password';
   disabled?: boolean;
   autoComplete?: string;
   placeholder?: string;
+  /** What a password manager, a phone's keyboard or a one-time code offer reads of the field. */
+  input?: Pick<
+    InputHTMLAttributes<HTMLInputElement>,
+    'name' | 'inputMode' | 'autoCapitalize' | 'spellCheck' | 'enterKeyHint' | 'maxLength'
+  >;
 }
 
 export function TextField({
@@ -80,6 +85,7 @@ export function TextField({
   disabled,
   autoComplete = 'off',
   placeholder,
+  input,
 }: TextFieldProps) {
   const ids = useFieldIds(hint, error);
   return (
@@ -88,6 +94,7 @@ export function TextField({
         <LabelText label={label} required={required} />
       </label>
       <input
+        {...input}
         id={ids.id}
         type={type}
         value={value}

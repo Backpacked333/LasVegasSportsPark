@@ -73864,12 +73864,12 @@ export type components = {
         };
         ErrorResponse: {
             /** @enum {string} */
-            code: "AUTHENTICATION_REQUIRED" | "ACCESS_DENIED" | "PARTICIPANT_AUTHORITY_REQUIRED" | "NOT_FOUND" | "VALIDATION_FAILED" | "ELIGIBILITY_FAILED" | "MISSING_ACKNOWLEDGMENT" | "CAPACITY_UNAVAILABLE" | "DUPLICATE_ENTITLEMENT" | "RESOURCE_CONFLICT" | "STALE_REVISION" | "INVALID_TRANSITION" | "QUOTE_EXPIRED" | "IDEMPOTENCY_CONFLICT" | "IDEMPOTENCY_IN_PROGRESS" | "IDEMPOTENCY_OUTCOME_UNAVAILABLE" | "IDEMPOTENCY_SECRET_WITHHELD" | "PAYMENT_OUTCOME_UNKNOWN" | "REFUND_PENDING" | "INTEGRATION_UNAVAILABLE" | "RATE_LIMITED" | "CLIENT_UPDATE_REQUIRED" | "INTERNAL_ERROR";
+            code: "AUTHENTICATION_REQUIRED" | "ACCESS_DENIED" | "SECOND_STEP_REQUIRED" | "PARTICIPANT_AUTHORITY_REQUIRED" | "NOT_FOUND" | "VALIDATION_FAILED" | "ELIGIBILITY_FAILED" | "MISSING_ACKNOWLEDGMENT" | "CAPACITY_UNAVAILABLE" | "DUPLICATE_ENTITLEMENT" | "RESOURCE_CONFLICT" | "STALE_REVISION" | "INVALID_TRANSITION" | "QUOTE_EXPIRED" | "IDEMPOTENCY_CONFLICT" | "IDEMPOTENCY_IN_PROGRESS" | "IDEMPOTENCY_OUTCOME_UNAVAILABLE" | "IDEMPOTENCY_SECRET_WITHHELD" | "PAYMENT_OUTCOME_UNKNOWN" | "REFUND_PENDING" | "INTEGRATION_UNAVAILABLE" | "RATE_LIMITED" | "CLIENT_UPDATE_REQUIRED" | "INTERNAL_ERROR";
             correlationId: string;
             details?: unknown;
             message: string;
             /** @enum {string} */
-            nextAction: "authenticate" | "contact_support_or_request_access" | "request_participant_authority" | "verify_reference" | "correct_input" | "review_eligibility_reasons" | "complete_acknowledgment" | "join_waitlist_or_choose_alternative" | "review_existing_participation" | "resolve_conflict" | "reload_and_retry" | "reload_current_state" | "request_new_quote" | "use_new_idempotency_key" | "retry_later_with_same_key" | "revoke_and_reissue" | "await_reconciliation" | "await_refund_resolution" | "retry_later" | "update_app" | "retry_or_contact_support" | "see_code" | "write_in_authoritative_system" | "settle_case_action" | "link_authorized_action";
+            nextAction: "authenticate" | "contact_support_or_request_access" | "complete_second_step" | "request_participant_authority" | "verify_reference" | "correct_input" | "review_eligibility_reasons" | "complete_acknowledgment" | "join_waitlist_or_choose_alternative" | "review_existing_participation" | "resolve_conflict" | "reload_and_retry" | "reload_current_state" | "request_new_quote" | "use_new_idempotency_key" | "retry_later_with_same_key" | "revoke_and_reissue" | "await_reconciliation" | "await_refund_resolution" | "retry_later" | "update_app" | "retry_or_contact_support" | "see_code" | "write_in_authoritative_system" | "settle_case_action" | "link_authorized_action";
         };
         EvaluateDiscountsRequest: {
             /** Format: date-time */
@@ -75735,6 +75735,7 @@ export type components = {
                 organizationId: string | null;
                 /** Format: uuid */
                 personId: string | null;
+                secondStepRequired?: boolean;
                 staffRoles: ("front_desk" | "league_manager" | "program_manager" | "scheduler" | "finance_operator" | "facilities_operator" | "general_manager" | "system_administrator" | "support_operator" | "coach" | "official")[];
             };
             staffMemberships: components["schemas"]["StaffMembership"][];

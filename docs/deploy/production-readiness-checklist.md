@@ -26,7 +26,7 @@ Checked 2026-11-09 against commit `a856709` (`main`, the merge of pull request B
 The ordered list with a command and a check for each step is [the launch runbook](../runbooks/launch.md); this is what must be true at its end.
 
 - [ ] DEC-021 answered: accounts in the facility's business name, the server and its web address, the database on the paid plan, and point-in-time recovery bought before real money is taken.
-- [ ] DEC-018 answered: identity provider project configured (asymmetric signing keys, return addresses, a second factor for the DEC-091 roles).
+- [ ] DEC-018 answered: identity provider project configured ([production.md](production.md) section 3d), `node scripts/check-sign-in-provider.mjs` finds nothing wrong with a test account, and the first administrator has set up the second step (DEC-091).
 - [ ] The environment file on the server filled in from `deploy/.env.production.example`; `release.sh --dry-run` accepts it. It covers `DATABASE_SSL`, `DATABASE_POOL_MAX`, `DATABASE_STATEMENT_TIMEOUT_MS`, `TRUST_PROXY`, `METRICS_TOKEN` and every provider selector ([production.md](production.md) section 3).
 - [ ] GitHub environments `staging` and `production` with the four `DEPLOY_*` secrets; production requires a reviewer; `main` requires a pull request, one review and the CI and Security checks. (GitHub secret scanning is already on.)
 - [ ] The first release made by the Deploy workflow; `GET /v1/ready` is 200 with `"status":"ready"` and the released commit as `version`.

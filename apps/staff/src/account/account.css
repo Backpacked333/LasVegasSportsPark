@@ -1,0 +1,151 @@
+/*
+ * Signing in on this site's own page: the forms (`AccountSteps`), the customer's page around them
+ * (`AccountPage`) and the key of an authenticator app. Colours are tokens, so the same rules serve
+ * both themes and the night card of the staff sign-in (`.on-night`).
+ */
+.account-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.account-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.account-title:focus {
+  outline: none;
+}
+.account-form.form {
+  width: 100%;
+  max-width: none;
+  gap: 12px;
+}
+.account-form > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* 16 px: a smaller field makes a phone zoom the page when it is entered. */
+.account-form.form.signin-form input:not([type='checkbox'], .visually-hidden) {
+  width: 100%;
+  min-height: 48px;
+  font-family: inherit;
+  font-size: 16px;
+}
+.account-form.form.signin-form input[name='code'] {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+.account-form .button {
+  min-height: 48px;
+  width: 100%;
+  font-size: 15px;
+}
+.account-form .account-show.choice {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.account-form .account-show.choice input {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+}
+.account-problem {
+  margin: 0;
+}
+.account-problem:empty,
+.account-form .caption:empty {
+  display: none;
+}
+.account-other {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The key of an authenticator app. */
+.account-key {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.account-key > p {
+  margin: 0;
+}
+.account-key .qr-code {
+  width: min(100%, 220px);
+  align-self: center;
+  border-radius: 8px;
+}
+.account-key-text {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.account-key-text code {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  user-select: all;
+}
+.account-key .button {
+  min-height: 48px;
+}
+.account-lost summary {
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.account-lost p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The customer's page. */
+.account-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 24px 16px 32px;
+  background: var(--color-page);
+  color: var(--color-text);
+}
+.account-park {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.account-park .icon {
+  color: var(--pitch);
+}
+.account-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.account-card .account-title {
+  font-size: 26px;
+}
+.account-card p {
+  margin: 0;
+}
+.account-card a.button {
+  min-height: 48px;
+  justify-content: center;
+}

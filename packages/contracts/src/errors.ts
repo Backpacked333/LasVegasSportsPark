@@ -6,6 +6,11 @@
 export const ErrorCodes = {
   AUTHENTICATION_REQUIRED: { httpStatus: 401, nextAction: 'authenticate' },
   ACCESS_DENIED: { httpStatus: 403, nextAction: 'contact_support_or_request_access' },
+  /**
+   * §4.14: the caller holds a staff role for this, but signed in without the second step that role
+   * needs (DEC-091). Signing in again with it is the way on, not asking for access.
+   */
+  SECOND_STEP_REQUIRED: { httpStatus: 403, nextAction: 'complete_second_step' },
   PARTICIPANT_AUTHORITY_REQUIRED: { httpStatus: 403, nextAction: 'request_participant_authority' },
   NOT_FOUND: { httpStatus: 404, nextAction: 'verify_reference' },
   VALIDATION_FAILED: { httpStatus: 400, nextAction: 'correct_input' },
@@ -74,6 +79,11 @@ export interface DomainErrorOptions {
   /** Defaults to the code's next action; any other value must be listed in NEXT_ACTIONS. */
   nextAction?: ErrorNextAction;
   cause?: unknown;
+  /**
+   * The more precise code the client is told, with the same HTTP status. Code inside the API that
+   * asks "was this refused?" keeps seeing the error's own `code`.
+   */
+  reportedAs?: ErrorCode;
 }
 
 export class DomainError extends Error {
@@ -82,18 +92,20 @@ export class DomainError extends Error {
   readonly httpStatus: number;
   readonly nextAction: ErrorNextAction;
   readonly details: unknown;
+  readonly reportedAs: ErrorCode;
 
   constructor(code: ErrorCode, message: string, options: DomainErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.code = code;
     this.httpStatus = ErrorCodes[code].httpStatus;
-    this.nextAction = options.nextAction ?? ErrorCodes[code].nextAction;
+    this.reportedAs = options.reportedAs ?? code;
+    this.nextAction = options.nextAction ?? ErrorCodes[this.reportedAs].nextAction;
     this.details = options.details;
   }
 
   toResponseBody(correlationId: string): ErrorResponseBody {
     const body: ErrorResponseBody = {
-      code: this.code,
+      code: this.reportedAs,
       message: this.message,
       correlationId,
       nextAction: this.nextAction,
@@ -113,6 +125,10 @@ export const errors = {
     new DomainError('AUTHENTICATION_REQUIRED', message),
   accessDenied: (message = 'You are not permitted to perform this action.', details?: unknown) =>
     new DomainError('ACCESS_DENIED', message, { details }),
+  /** §4.14: an ACCESS_DENIED that a sign-in with the second step would settle; the client is told. */
+  secondStepRequired: (
+    message = 'This needs a sign-in with the second step (the code from your authenticator app).',
+  ) => new DomainError('ACCESS_DENIED', message, { reportedAs: 'SECOND_STEP_REQUIRED' }),
   participantAuthorityRequired: (message = 'Authority over this participant is required.') =>
     new DomainError('PARTICIPANT_AUTHORITY_REQUIRED', message),
   /**

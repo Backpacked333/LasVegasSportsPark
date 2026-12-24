@@ -26,9 +26,13 @@ function kindOf(request) {
   return null;
 }
 
-/** The built files a page names, so that they are there the first time they are needed offline. */
+/**
+ * The built files a page names, so that they are there the first time they are needed offline: those
+ * it loads itself, and those of the staff site, listed with a space between them (vite.config.ts).
+ */
 function filesOf(html) {
-  return [...new Set([...html.matchAll(/["'](\/assets\/[^"'?#\s]+)["']/g)].map((m) => m[1]))];
+  const named = html.matchAll(/(?<=["'\s])(\/assets\/[^"'?#\s]+)(?=["'\s])/g);
+  return [...new Set([...named].map((m) => m[1]))];
 }
 
 /** A rewrite answers an unknown address with the page: that is never the file that was asked for. */

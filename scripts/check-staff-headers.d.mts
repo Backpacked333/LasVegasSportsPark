@@ -8,3 +8,4 @@ export declare function checkSite(
     headers?: Array<{ key: string; value: string }>;
   },
 ): Promise<string[]>;
+export declare function pageProblems(html: string): string[];

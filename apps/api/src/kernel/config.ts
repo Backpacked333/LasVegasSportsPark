@@ -1,12 +1,19 @@
 import { isIP } from 'node:net';
 import os from 'node:os';
 import type { FactoryProvider } from '@nestjs/common';
-import { CLIENT_APPS, CLIENT_PLATFORMS, ProviderGateSchema, z } from '@sportspark/contracts';
+import {
+  CLIENT_APPS,
+  CLIENT_PLATFORMS,
+  ProviderGateSchema,
+  StaffRole,
+  z,
+} from '@sportspark/contracts';
 import {
   DATABASE_SSL_MODES,
   databaseTransportProtected,
   UNPROTECTED_DATABASE_MESSAGE,
 } from '@sportspark/db';
+import { SECOND_STEP_ROLES_DEFAULT, type SecondStepClaim } from './auth/second-step';
 import { APP_CONFIG } from './tokens';
 
 /**
@@ -150,6 +157,24 @@ export const ConfigSchema = z
       .transform((value, ctx) => parseAlgorithms(value, ctx)),
     /** Tolerated clock difference when checking token times (technical value). */
     AUTH_CLOCK_SKEW_SECONDS: z.coerce.number().int().min(0).max(300).default(30),
+    /**
+     * Staff roles that need a second step at sign-in (§4.14 multifactor authentication for
+     * privileged staff; which roles is DEC-091, pending), comma-separated; `none` asks nobody for
+     * one. A token without the second step does not carry a staff membership that holds one of them:
+     * the person keeps their other roles and their own family's records.
+     */
+    AUTH_SECOND_STEP_ROLES: blankIsUnset(z.string()).transform((value, ctx) =>
+      parseSecondStepRoles(value, ctx),
+    ),
+    /**
+     * How the provider's token says that the second step was done: `<claim>=<value>` entries,
+     * comma-separated, any one of which is enough (`aal=aal2,amr=mfa`). A list claim matches when
+     * it holds the value. Unset, nobody is asked, so production refuses to start without either
+     * this or `AUTH_SECOND_STEP_ROLES=none`.
+     */
+    AUTH_SECOND_STEP_CLAIMS: blankIsUnset(z.string()).transform((value, ctx) =>
+      parseSecondStepClaims(value, ctx),
+    ),
     /**
      * The provider-selection decisions this deployment runs under (§5.2), as `<gate>=DEC-###`
      * entries, for example `identity=DEC-018`. A real provider adapter registers only when its
@@ -497,6 +522,17 @@ export const ConfigSchema = z
             "AUTH_ISSUER must name the managed identity provider's issuer when AUTH_MODE=oidc (it is still the local default)",
         });
       }
+    }
+    if (
+      cfg.NODE_ENV === 'production' &&
+      cfg.AUTH_SECOND_STEP_ROLES.length > 0 &&
+      cfg.AUTH_SECOND_STEP_CLAIMS.length === 0
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_SECOND_STEP_CLAIMS'],
+        message: `AUTH_SECOND_STEP_CLAIMS must say how the identity provider's token shows that the second sign-in step was done (for example aal=aal2,amr=mfa), because ${cfg.AUTH_SECOND_STEP_ROLES.join(', ')} need it. AUTH_SECOND_STEP_ROLES=none runs without a second step for anyone.`,
+      });
     }
     if (cfg.NODE_ENV === 'production') {
       for (const [key, selector] of Object.entries(PROVIDER_SELECTORS) as Array<
@@ -1071,6 +1107,54 @@ function parseAlgorithms(value: string, ctx: z.RefinementCtx): readonly OidcAlgo
     }
   }
   return algorithms as OidcAlgorithm[];
+}
+
+function parseSecondStepRoles(
+  value: string | undefined,
+  ctx: z.RefinementCtx,
+): readonly StaffRole[] {
+  if (value === undefined) return SECOND_STEP_ROLES_DEFAULT;
+  if (value.trim() === 'none') return [];
+  const names = value
+    .split(',')
+    .map((role) => role.trim())
+    .filter(Boolean);
+  const roles: StaffRole[] = [];
+  for (const name of names) {
+    const role = StaffRole.safeParse(name);
+    if (role.success) roles.push(role.data);
+    else {
+      ctx.addIssue({
+        code: 'custom',
+        message: `AUTH_SECOND_STEP_ROLES entry "${name}" is not a staff role (${StaffRole.options.join(', ')}); none, on its own, asks nobody for a second step`,
+      });
+    }
+  }
+  if (names.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'AUTH_SECOND_STEP_ROLES names no role' });
+  }
+  return [...new Set(roles)];
+}
+
+function parseSecondStepClaims(
+  value: string | undefined,
+  ctx: z.RefinementCtx,
+): readonly SecondStepClaim[] {
+  return (value ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const at = entry.indexOf('=');
+      const claim = { name: entry.slice(0, at).trim(), value: entry.slice(at + 1).trim() };
+      if (at < 1 || !claim.name || !claim.value) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `AUTH_SECOND_STEP_CLAIMS entry "${entry}" must be <claim>=<value>, for example aal=aal2`,
+        });
+      }
+      return claim;
+    });
 }
 
 const DECISION_REF = /^DEC-\d{3}$/;

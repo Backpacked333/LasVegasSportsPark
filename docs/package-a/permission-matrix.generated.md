@@ -3,7 +3,7 @@
 > Generated from code by `apps/api/scripts/emit-permission-matrix.ts`; do not edit by hand.
 > Regenerate with `pnpm build && pnpm permission-matrix` from the repository root.
 
-Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 400 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
+Every action registered with `defineActions` in the kernel action registry (`apps/api/src/kernel/authorization/actions.ts`) when the application module is loaded: 405 actions. This file is **Verified** in the sense of §6.7: each row is what `AuthorizationService` evaluates today. Proposed actions that are not registered, and pending decisions about who should hold an action, are in [`permission-matrix.md`](permission-matrix.md).
 
 Columns: **Staff roles** may perform the action within their organization or facility scope; **Self** means a customer may act on themselves as the subject person; **Subject permission** is the grant a customer must hold over every subject person; **Team role** is the role a customer must hold on the target team entry; **Requirements** are the specification ids the action declares.
 
@@ -23,14 +23,14 @@ The namespace is the prefix of the action id: a domain module, or `exceptions` a
 | `exceptions`     | 3       |
 | `facilities`     | 11      |
 | `finance`        | 44      |
-| `identity`       | 50      |
+| `identity`       | 55      |
 | `migration`      | 14      |
 | `operations`     | 2       |
 | `reporting`      | 11      |
 | `scheduling`     | 13      |
 | `support`        | 11      |
 | `workforce`      | 20      |
-| **Total**        | **400** |
+| **Total**        | **405** |
 
 ## Actions
 

@@ -29,6 +29,7 @@ import { Button } from '../../ui/Button';
 import { CommandError, fieldErrorsOf } from '../../ui/CommandFeedback';
 import { TextField } from '../../ui/FormFields';
 import { StateView } from '../../ui/StateView';
+import { DirectSignInPanel } from './DirectSignInPanel';
 import { ManagedSignInPanel } from './ManagedSignInPanel';
 import { SignInFrame } from './SignInFrame';
 
@@ -126,6 +127,7 @@ export function AcceptInvitationScreen() {
   const { session, services } = useApp();
   const open = useInvitation();
   const managedSignIn = services.managedSignIn ?? null;
+  const directSignIn = services.directSignIn ?? null;
   if (session.status === 'loading') {
     return (
       <SignInFrame title="Staff invitation">
@@ -137,10 +139,14 @@ export function AcceptInvitationScreen() {
     return (
       <SignInFrame title="Staff invitation">
         <p className="signin-intro">
-          Sign in with the email address the invitation was sent to. If you have no sign-in yet, you
-          can create one on the next page.
+          Sign in with the email address the invitation was sent to.{' '}
+          {directSignIn
+            ? 'If you have no account yet, create one with that address.'
+            : 'If you have no sign-in yet, you can create one on the next page.'}
         </p>
-        {managedSignIn ? (
+        {directSignIn ? (
+          <DirectSignInPanel directSignIn={directSignIn} returnTo={ACCEPT_INVITATION_PATH} />
+        ) : managedSignIn ? (
           <ManagedSignInPanel managedSignIn={managedSignIn} returnTo={ACCEPT_INVITATION_PATH} />
         ) : (
           <Link

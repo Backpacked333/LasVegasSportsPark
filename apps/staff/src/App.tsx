@@ -38,6 +38,7 @@ import { publicRoutes } from './screens/public/routes';
 import { RelationshipsScreen } from './screens/people/RelationshipsScreen';
 import { ScheduleArea } from './screens/schedule/ScheduleArea';
 import { AcceptInvitationScreen } from './screens/sign-in/AcceptInvitationScreen';
+import { SecondStepScreen } from './screens/sign-in/SecondStepScreen';
 import { SignInCallbackScreen } from './screens/sign-in/SignInCallbackScreen';
 import { SignInScreen } from './screens/sign-in/SignInScreen';
 import { OpenCaseScreen } from './screens/support/OpenCaseScreen';
@@ -45,6 +46,7 @@ import { SupportCaseScreen } from './screens/support/SupportCaseScreen';
 import { SupportCasesScreen } from './screens/support/SupportCasesScreen';
 import { ExceptionDetailScreen } from './screens/today/ExceptionDetailScreen';
 import { TodayScreen } from './screens/today/TodayScreen';
+import { SECOND_STEP_PATH } from './session/paths';
 import { ACCEPT_INVITATION_PATH } from './session/pending-invitation';
 import { RequireSession } from './session/RequireSession';
 
@@ -55,6 +57,7 @@ export function AppRoutes() {
       {/* SPK-SCHED-010: the lobby display and the public pages need no sign-in. */}
       {publicRoutes()}
       <Route path="/sign-in/callback" element={<SignInCallbackScreen />} />
+      <Route path={SECOND_STEP_PATH} element={<SecondStepScreen />} />
       {/* SPK-IAM-004: open to a signed-in account that has no staff role yet. */}
       <Route path={ACCEPT_INVITATION_PATH} element={<AcceptInvitationScreen />} />
       <Route

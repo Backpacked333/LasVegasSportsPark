@@ -15,6 +15,21 @@ export interface StaffAuthConfig {
   bearer?: 'access_token' | 'id_token';
 }
 
+/**
+ * Sign-in on this site's own page (§4.14; DEC-018, pending), for an identity provider that shows
+ * none. Staff then hold a session of the service itself, which keeps the proof of their second
+ * step; the customer app still uses the redirect, and `/sign-in/provider` is the page it opens.
+ */
+export interface OwnSignInConfig {
+  /** The provider's issuer, which is also where its calls go. */
+  issuer: string;
+  publicKey?: string;
+  /** Our apps' client ids: the page approves these by itself and refuses every other one. */
+  appClientIds: readonly string[];
+}
+
+export const DEFAULT_PARK_NAME = 'Las Vegas Sports Park';
+
 export interface StaffConfig {
   apiBaseUrl: string;
   appVersion: string;
@@ -27,6 +42,10 @@ export interface StaffConfig {
   offlineRosterMaxAgeMs?: number | null;
   /** Unset (`null`): no managed sign-in in this build; the sign-in page says so. */
   auth?: StaffAuthConfig | null;
+  /** Set when people sign in on this site's own page (`VITE_SIGN_IN_PAGE=own`); then `auth` is not. */
+  ownSignIn?: OwnSignInConfig | null;
+  /** The facility's name where a page speaks for it; `DEFAULT_PARK_NAME` when absent. */
+  parkName?: string;
   /**
    * The organization a person who signs in for the first time registers a login account in
    * (`POST /v1/accounts/register`). Unset: only people who already have an account can sign in.
@@ -46,9 +65,23 @@ export function readConfig(env: ImportMetaEnv = import.meta.env): StaffConfig {
   const clientId = env.VITE_AUTH_CLIENT_ID?.trim();
   const audience = env.VITE_AUTH_AUDIENCE?.trim();
   const scope = env.VITE_AUTH_SCOPE?.trim();
+  const publicKey = env.VITE_AUTH_PUBLIC_KEY?.trim();
+  const own = env.VITE_SIGN_IN_PAGE?.trim() === 'own';
   return {
+    ownSignIn:
+      own && issuer
+        ? {
+            issuer,
+            ...(publicKey ? { publicKey } : {}),
+            appClientIds: (env.VITE_AUTH_APP_CLIENT_IDS ?? '')
+              .split(',')
+              .map((id) => id.trim())
+              .filter(Boolean),
+          }
+        : null,
+    parkName: env.VITE_PARK_NAME?.trim() || DEFAULT_PARK_NAME,
     auth:
-      issuer && clientId
+      !own && issuer && clientId
         ? {
             issuer,
             clientId,

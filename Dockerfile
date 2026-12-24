@@ -72,6 +72,9 @@ ARG SPORTSPARK_IOS_BUNDLE_ID= SPORTSPARK_APPLE_TEAM_ID=
 ARG SPORTSPARK_ANDROID_PACKAGE= SPORTSPARK_ANDROID_CERT_FINGERPRINTS=
 ARG SPORTSPARK_IOS_STORE_URL= SPORTSPARK_ANDROID_STORE_URL=
 ARG SPORTSPARK_SUPPORT_PHONE= SPORTSPARK_SUPPORT_EMAIL=
+# Whose sign-in page: the identity provider's (provider), or this site's own (own), which needs the
+# provider's public key and the app's client id (docs/deploy/production.md section 3d).
+ARG VITE_SIGN_IN_PAGE= VITE_AUTH_PUBLIC_KEY= VITE_AUTH_APP_CLIENT_IDS= VITE_PARK_NAME=
 # A protected staging site with the passcode sign-in; or a build that nobody can sign in to (tests).
 ARG VITE_STAGING= VITE_ALLOW_NO_SIGN_IN=
 RUN pnpm exec tsc -b packages/contracts && pnpm --filter @sportspark/staff build
@@ -102,7 +105,7 @@ COPY --from=prod-deps /app /app
 COPY --from=build /app/packages/contracts/dist /app/packages/contracts/dist
 COPY --from=build /app/packages/db/dist /app/packages/db/dist
 COPY --from=build /app/packages/db/migrations /app/packages/db/migrations
-COPY scripts/watch.mjs scripts/check-staff-headers.mjs /app/scripts/
+COPY scripts/watch.mjs scripts/check-staff-headers.mjs scripts/check-sign-in-provider.mjs /app/scripts/
 COPY apps/staff/vercel.json /app/apps/staff/vercel.json
 RUN mkdir -p /backups /scratch && chown postgres:postgres /backups /scratch && chmod 700 /backups /scratch
 USER postgres

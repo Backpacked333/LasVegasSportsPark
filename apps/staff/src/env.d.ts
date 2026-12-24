@@ -20,9 +20,21 @@ interface ImportMetaEnv {
    * Written by `pnpm demo` from the seed's output; ignored by real builds.
    */
   readonly VITE_DEMO_ACCOUNTS?: string;
+  /**
+   * Whose page people sign in on. `provider` (default): the identity provider shows its own, and
+   * this site only sends people there and back. `own`: the provider has none, so this site shows
+   * it (`/sign-in` for staff, `/sign-in/provider` for the customer app).
+   */
+  readonly VITE_SIGN_IN_PAGE?: string;
+  /** With `own`: the public key a hosted service asks for with every call. Never a secret key. */
+  readonly VITE_AUTH_PUBLIC_KEY?: string;
+  /** With `own`: the client ids of our apps at the provider, comma separated; no other is approved. */
+  readonly VITE_AUTH_APP_CLIENT_IDS?: string;
+  /** The facility's name on the sign-in page. */
+  readonly VITE_PARK_NAME?: string;
   /** Managed sign-in (DEC-018): the identity provider's issuer, as the API's `AUTH_ISSUER`. */
   readonly VITE_AUTH_ISSUER?: string;
-  /** This site's public client id at the identity provider (no secret exists). */
+  /** With `provider`: this site's public client id at the identity provider (no secret exists). */
   readonly VITE_AUTH_CLIENT_ID?: string;
   /** The API audience, for providers that issue an API access token only when asked. */
   readonly VITE_AUTH_AUDIENCE?: string;

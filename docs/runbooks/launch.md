@@ -52,10 +52,14 @@ run in a checkout of this repository.
 
 ### Step 4. Sign-in
 
-- [ ] At the sign-in provider: a client for the staff site and one for the customer app, the return addresses of
-      [production.md](../deploy/production.md) section 3a, and a second factor for the roles DEC-091 names.
-- [ ] The first administrator's user, and a note of their user id.
-- **Check:** the issuer's address with `/.well-known/openid-configuration` behind it opens in a browser.
+- [ ] At the sign-in provider: the twelve lines of [production.md](../deploy/production.md) section 3d, in their
+      order, with the site's real address. Line 3, a real sender, needs the mail service first.
+- [ ] The first administrator's user, and a note of their user id
+      ([first-run-setup.md](first-run-setup.md) section 1).
+- [ ] The five sign-in lines of the environment file (step 5) and the five variables of the web image (step 6), as
+      that section lists them.
+- **Check:** `node scripts/check-sign-in-provider.mjs` with the values of section 3d says "nothing wrong was
+  found", once now and once after step 7 with a test account in `CHECK_EMAIL` and `CHECK_PASSWORD`.
 
 ### Step 5. The settings on the server
 

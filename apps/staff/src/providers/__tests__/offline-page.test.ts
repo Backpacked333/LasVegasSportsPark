@@ -11,7 +11,7 @@ import { setUpOfflinePage } from '../offline-page';
 const ORIGIN = 'https://desk.example';
 const SOURCE = readFileSync(resolve(__dirname, '../../../public/sw.js'), 'utf8');
 const page = (release: string) =>
-  `<!doctype html><script src="/theme-init.js"></script><script type="module" src="/assets/index-${release}.js"></script><link rel="stylesheet" href="/assets/index-${release}.css"><div id="root"></div>`;
+  `<!doctype html><script src="/theme-init.js"></script><script type="module" src="/assets/index-${release}.js"></script><link rel="stylesheet" href="/assets/index-${release}.css"><meta name="site-files" content="/assets/site-${release}.js /assets/shared-${release}.js /assets/site-${release}.css"><div id="root"></div>`;
 
 type Handler = (event: Record<string, unknown>) => void;
 
@@ -105,6 +105,10 @@ describe('the stored page (§4.15)', () => {
     expect(await (await w.request('/assets/index-aaa.js'))?.text()).toBe(
       'built /assets/index-aaa.js',
     );
+    // The staff site itself, which the page loads on its own and only names (vite.config.ts).
+    for (const file of ['/assets/site-aaa.js', '/assets/shared-aaa.js', '/assets/site-aaa.css']) {
+      expect(await (await w.request(file))?.text()).toBe(`built ${file}`);
+    }
     expect(await (await w.request('/theme-init.js'))?.text()).toBe('theme');
   });
 
@@ -124,6 +128,9 @@ describe('the stored page (§4.15)', () => {
     expect(before).toEqual([
       '/assets/index-aaa.css',
       '/assets/index-aaa.js',
+      '/assets/shared-aaa.js',
+      '/assets/site-aaa.css',
+      '/assets/site-aaa.js',
       '/index.html',
       '/theme-init.js',
     ]);
@@ -137,6 +144,9 @@ describe('the stored page (§4.15)', () => {
     expect(w.stored()).toEqual([
       '/assets/index-bbb.css',
       '/assets/index-bbb.js',
+      '/assets/shared-bbb.js',
+      '/assets/site-bbb.css',
+      '/assets/site-bbb.js',
       '/index.html',
       '/theme-init.js',
     ]);

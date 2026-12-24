@@ -123,7 +123,9 @@ jobs:
           target: ${{ matrix.target }}
           push: true
           # SOURCE_COMMIT becomes the `version` GET /v1/health and GET /v1/ready report (spec §5.8).
-          # The staff site refuses to build without an address to sign in at.
+          # The staff site refuses to build without an address to sign in at. VITE_SIGN_IN_PAGE=own
+          # with VITE_AUTH_PUBLIC_KEY and VITE_AUTH_APP_CLIENT_IDS: this site shows the sign-in page
+          # itself (docs/deploy/production.md section 3d).
           build-args: |
             SOURCE_COMMIT=${{ github.sha }}
             VITE_AUTH_ISSUER=${{ vars[format('{0}_VITE_AUTH_ISSUER', inputs.environment)] }}
@@ -131,6 +133,10 @@ jobs:
             VITE_AUTH_AUDIENCE=${{ vars[format('{0}_VITE_AUTH_AUDIENCE', inputs.environment)] }}
             VITE_AUTH_SCOPE=${{ vars[format('{0}_VITE_AUTH_SCOPE', inputs.environment)] }}
             VITE_AUTH_BEARER=${{ vars[format('{0}_VITE_AUTH_BEARER', inputs.environment)] }}
+            VITE_SIGN_IN_PAGE=${{ vars[format('{0}_VITE_SIGN_IN_PAGE', inputs.environment)] }}
+            VITE_AUTH_PUBLIC_KEY=${{ vars[format('{0}_VITE_AUTH_PUBLIC_KEY', inputs.environment)] }}
+            VITE_AUTH_APP_CLIENT_IDS=${{ vars[format('{0}_VITE_AUTH_APP_CLIENT_IDS', inputs.environment)] }}
+            VITE_PARK_NAME=${{ vars[format('{0}_VITE_PARK_NAME', inputs.environment)] }}
             VITE_STAGING=${{ inputs.environment == 'staging' && vars.STAGING_PASSCODE_SIGN_IN || '' }}
             VITE_ORGANIZATION_SLUG=${{ vars[format('{0}_VITE_ORGANIZATION_SLUG', inputs.environment)] }}
             VITE_LINK_HOST=${{ vars[format('{0}_VITE_LINK_HOST', inputs.environment)] }}

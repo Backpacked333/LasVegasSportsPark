@@ -87,6 +87,7 @@
             "enum": [
               "AUTHENTICATION_REQUIRED",
               "ACCESS_DENIED",
+              "SECOND_STEP_REQUIRED",
               "PARTICIPANT_AUTHORITY_REQUIRED",
               "NOT_FOUND",
               "VALIDATION_FAILED",
@@ -121,6 +122,7 @@
             "enum": [
               "authenticate",
               "contact_support_or_request_access",
+              "complete_second_step",
               "request_participant_authority",
               "verify_reference",
               "correct_input",
@@ -14954,6 +14956,9 @@
                   "type": "string",
                   "format": "uuid"
                 }
+              },
+              "secondStepRequired": {
+                "type": "boolean"
               }
             },
             "required": [

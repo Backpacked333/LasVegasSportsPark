@@ -143,10 +143,12 @@ describe('SCR-S-46 AccountsRolesScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('DEC-018: says where two-step sign-in is set; the audit is linked', async () => {
+  it('§4.14, DEC-091: says which roles need the second step; the audit is linked', async () => {
     render(app().at('/admin/accounts'));
     expect(
-      await screen.findByText(/Two-step sign-in is set in the sign-in service, not here/),
+      await screen.findByText(
+        /finance operators and general managers can work here only after signing in with a second step/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'audit records' })).toHaveAttribute(
       'href',

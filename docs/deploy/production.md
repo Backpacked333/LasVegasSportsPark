@@ -121,6 +121,7 @@ The API refuses to start, and a release stops before it changes anything, unless
 | `DATABASE_SSL`                                        | `require`, or `verify-full` (below)                                                                                                                     |
 | `AUTH_MODE`                                           | `oidc`                                                                                                                                                  |
 | `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`       | the identity provider's key set (https), issuer and access-token audience                                                                               |
+| `AUTH_SECOND_STEP_CLAIMS`                             | how a token shows the second step of signing in: `aal=aal2,amr=mfa` (section 3d)                                                                        |
 | `PROVIDER_DECISIONS`                                  | `identity=DEC-018`; one more entry for each gate whose provider adapter runs, `identity=DEC-018,messaging=DEC-020` with email or push                   |
 | `PAYMENT_PROVIDER`                                    | `none`, or `stripe` with everything under "Cards in the app" below                                                                                      |
 | `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER`       | `none` until the gate's adapter exists (production refuses `fake`)                                                                                      |
@@ -257,7 +258,7 @@ nobody in.
 | `VITE_API_SAME_ORIGIN`                                      | one of       | `true`: the site's own address serves `/v1`, as the stack does (the image's default)                                                                                                                                                                                  |
 | `VITE_API_BASE_URL`                                         | these        | `https://<api>/v1`, for a site on another address than the API                                                                                                                                                                                                        |
 | `VITE_AUTH_ISSUER`                                          | yes          | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`                                                                                                                                                                                      |
-| `VITE_AUTH_CLIENT_ID`                                       | yes          | the client id of the staff site at the identity provider                                                                                                                                                                                                              |
+| `VITE_AUTH_CLIENT_ID`                                       | yes          | the client id of the staff site at the identity provider; empty with section 3d                                                                                                                                                                                       |
 | `VITE_ORGANIZATION_SLUG`                                    | yes          | the short name the organization got in the first-run setup (`--org-slug`). A person who signs in for the first time gets a login account in this organization; without it only people who already have an account can sign in, so no staff invitation can be accepted |
 | `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider     | when the identity provider needs them                                                                                                                                                                                                                                 |
 | `VITE_LINK_HOST`                                            | with the app | the host in the invitation links staff hand out, without `https://`; equal to `SPORTSPARK_LINK_HOST` of the app's build and to the API's `IDENTITY_APP_LINK_HOST`. Unset, staff hand out links that only an installed app opens                                       |
@@ -338,6 +339,129 @@ force).
 A test keeps this table, the example file and the settings the API reads in step
 (`apps/api/src/__tests__/production-settings.spec.ts`): a new setting fails it until it is explained here or
 named there as one that has no place on a server.
+
+### 3d. Setting the sign-in service up
+
+**Status (§6.7).** The choice of the service is a **Pending decision** (DEC-018), and so is the list of roles
+that need the second step (DEC-091; the values below are **Proposed**). **Verified** with the software the
+proposed service runs, started from its public image: lines 1, 2 and 4 to 9 below, both apps' sign-in and the
+second step (`pnpm --filter @sportspark/staff e2e:sign-in`). **Not verified**, because nobody has opened an
+account yet: the names of the menus, which are from the service's documentation, a real sender (line 3), the
+Data API's switch (line 10; that our tables answer it nothing is verified), and the session limits (line 12).
+
+Any OpenID Connect provider with sign-in pages of its own works with `VITE_AUTH_CLIENT_ID` and the addresses
+in section 3a. The rest of this section is for the proposed service, which has no such pages: people sign in
+on the site's own address, `https://<site>/sign-in/provider` for the app and `https://<site>/sign-in` for
+staff. Nobody can sign in until every line is done, so do them in this order, in the project that also holds
+the database.
+
+| #   | In the service's console               | Set it to                                                                                                                                                                                                          | Without it                                                                                            |
+| --- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 1   | Project settings, JWT keys             | An asymmetric signing key (ES256), made the **current** key; then revoke the old shared secret                                                                                                                     | The API refuses every sign-in: it never accepts a secret both sides share                             |
+| 2   | Authentication, Sign in and providers  | New users may sign up: on. Anonymous sign-ins: off. Email: on, with **Confirm email on**. Smallest password 10 characters, email code 6 digits, valid for one hour. Refuse leaked passwords: on. Phone: off        | With confirmation off anyone could take over a family's records by typing their address               |
+| 3   | Authentication, Emails, SMTP settings  | A real sender: the mail service of DEC-020, with the park's own address. Then Rate limits: at least 100 emails an hour                                                                                             | The built-in sender sends only a few messages an hour, so on the first evening nobody gets their code |
+| 4   | Authentication, Emails, Templates      | "Confirm signup" and "Reset password": the first two texts below. "Magic link", "Change email address" and "Invite user": the third                                                                                | The standard texts hold a link and no code. Anybody can have the last three sent to anybody           |
+| 5   | Authentication, URL configuration      | Site URL: `https://<site>`, without anything behind it                                                                                                                                                             | The app's sign-in opens another page                                                                  |
+| 6   | Authentication, OAuth server           | On. Authorization path: `/sign-in/provider`. Dynamic client registration: **off**                                                                                                                                  | The app cannot sign in; with registration on, anybody could add an app                                |
+| 7   | Authentication, OAuth apps             | One app: the customer app, **public** client, return address `sportspark://sign-in`. Its client id goes into `VITE_AUTH_APP_CLIENT_IDS` below and into the app's build ([app release](../runbooks/app-release.md)) | The page approves no app that is not in the list                                                      |
+| 8   | SQL editor, then Authentication, Hooks | Run `deploy/sign-in/access-token-hook.sql` once. Then "Customize access token": Postgres, schema `identity_hooks`, function `verified_contacts`                                                                    | Every address counts as not confirmed, so no parent can take up a record the desk made for them       |
+| 9   | Authentication, Multi-factor           | Authenticator app (TOTP): enrol and verify on                                                                                                                                                                      | Administrators, finance operators and general managers cannot work                                    |
+| 10  | Project settings, Data API             | **Off**                                                                                                                                                                                                            | The key in line 11 is public. Our tables answer it nothing, but nothing of ours needs that door open  |
+| 11  | Project settings, API keys             | Copy the **publishable** key. Never the secret one: it is not used anywhere in this product, and no server of ours may hold it                                                                                     | The build stops                                                                                       |
+| 12  | Authentication, Sessions               | **Proposed:** access token one hour; a session ends after 30 days without use. Staff are signed out when they close the tab in any case                                                                            | Sessions never end by themselves                                                                      |
+
+The text of "Confirm signup" (`deploy/sign-in/email-confirm-address.html`; subject "Your code"):
+
+```html
+<h2>Your code</h2>
+<p>Type this code on the sign-in page to confirm your email address:</p>
+<p style="font-size: 28px; font-weight: bold; letter-spacing: 4px">{{ .Token }}</p>
+<p>
+  It works for one hour and only once. If you did not create an account, ignore this email: nothing
+  happens without the code. Nobody from the park will ever ask you for it.
+</p>
+```
+
+The text of "Reset password" (`deploy/sign-in/email-new-password.html`; subject "Your code for a new password"):
+
+```html
+<h2>Your code for a new password</h2>
+<p>Type this code on the sign-in page, then choose a new password:</p>
+<p style="font-size: 28px; font-weight: bold; letter-spacing: 4px">{{ .Token }}</p>
+<p>
+  It works for one hour and only once. If you did not ask for this, ignore this email: your password
+  stays as it is. Nobody from the park will ever ask you for the code.
+</p>
+```
+
+The text of "Magic link", "Change email address" and "Invite user" (`deploy/sign-in/email-not-used.html`;
+subject "Nothing for you to do"). The product uses none of the three:
+
+```html
+<h2>Nothing for you to do</h2>
+<p>
+  Somebody asked for a way to sign in that the park does not use, or wanted to use this email
+  address for another account. Nothing was changed, and this email holds no code and no link.
+</p>
+<p>
+  Was it you? Sign in with your email address and password, or choose "Forgot your password?" on the
+  sign-in page.
+</p>
+```
+
+**The settings on our side.** In the server's file; `<project>` is the address the console shows:
+
+| Variable                  | Value                                                                                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AUTH_ISSUER`             | `https://<project>/auth/v1`, without a `/` at the end                                                                                                                                                                                                                    |
+| `AUTH_JWKS_URL`           | `https://<project>/auth/v1/.well-known/jwks.json`                                                                                                                                                                                                                        |
+| `AUTH_AUDIENCE`           | `authenticated`                                                                                                                                                                                                                                                          |
+| `AUTH_SECOND_STEP_CLAIMS` | Required in production: how a token shows the second step, as `claim=value`, separated by commas; one of them is enough. `aal=aal2,amr=mfa` fits this service and most others. It may be empty only with `AUTH_SECOND_STEP_ROLES=none`                                   |
+| `AUTH_SECOND_STEP_ROLES`  | **Proposed** (DEC-091): `system_administrator,finance_operator,general_manager`, also when it is not set. Without the second step these roles do nothing: the API answers `SECOND_STEP_REQUIRED`, and the person keeps what they have as a customer. `none` turns it off |
+
+And for the web image (section 3a), as repository variables with `PRODUCTION_` in front:
+
+| Variable                   | Value                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SIGN_IN_PAGE`        | `own`. Not set, or `provider`: the provider shows its own page. The build refuses settings of one way together with the other |
+| `VITE_AUTH_ISSUER`         | the same as `AUTH_ISSUER`. `VITE_AUTH_CLIENT_ID` stays empty: the staff site needs no client                                  |
+| `VITE_AUTH_PUBLIC_KEY`     | the publishable key of line 11. The build refuses a secret key                                                                |
+| `VITE_AUTH_APP_CLIENT_IDS` | the client id of line 7; several separated by commas                                                                          |
+| `VITE_PARK_NAME`           | the name on the page and in the authenticator app. Not set: Las Vegas Sports Park                                             |
+
+**Check it** after the first release and after every change in the console. It reads only what the service
+tells everyone, and changes nothing:
+
+```bash
+node scripts/check-sign-in-provider.mjs --issuer https://<project>/auth/v1 \
+  --jwks https://<project>/auth/v1/.well-known/jwks.json --audience authenticated \
+  --key <publishable key> --app-client <client id> --page https://<site>/sign-in/provider
+```
+
+With `CHECK_EMAIL` and `CHECK_PASSWORD` of a test account made for this, it also signs in once: only that
+shows whether the hook of line 8 and the authenticator app of line 9 work. The command is on the server too:
+`./stack.sh run --rm --no-deps watch node /app/scripts/check-sign-in-provider.mjs …`.
+
+**What to know.**
+
+- The second step holds in the staff site only. The app signs in without it, so an administrator who uses the
+  app as a parent has no staff rights there. Neither renewing a session nor the app's way of signing in adds
+  the step.
+- Signing out ends the session at the service, and no new token is given. A token already given stays valid
+  until it runs out, at most the hour of line 12. To put somebody out at once, end their staff membership:
+  the API reads it on every request.
+- Whoever loses the phone with the authenticator app: [first-run setup](../runbooks/first-run-setup.md)
+  section 5.
+- The page tells a stranger nothing about who has an account. The service itself does: asked directly, with
+  the public key, it answers differently for a known and an unknown address. That cannot be turned off from
+  here.
+- The standard texts of the three emails nobody uses (line 4) hold a link that puts a whole session into the
+  address of a page, where the browser keeps it, or gives a stranger's account the reader's address.
+- Our file of line 8 ends the password an account was opened with when its address is confirmed by a code. Did
+  somebody lose the page right after the code, or did you confirm their address in the console? Then "Forgot
+  your password?" is their way on. An account you make in the console with a password keeps it. The file puts a
+  trigger on the service's own table: **verified** as a role that does not own that table, **not verified** in a
+  hosted project.
 
 ## 4. Watching it (§5.11)
 
@@ -425,8 +549,15 @@ and a general manager resumes operation (recovery runbook, sections 5.2 and 7).
   server's firewall needs only 80, 443 and SSH; nothing else is published.
 - The processes run as ordinary users without extra privileges (`cap_drop: ALL`, `no-new-privileges`). The API
   and worker do not receive the backup key, the storage keys or the alert addresses.
-- Identity: managed provider tokens only; multifactor authentication for the roles DEC-091 names is configured
-  at the provider.
+- Identity: managed provider tokens only. For the roles in `AUTH_SECOND_STEP_ROLES` (**Proposed**, DEC-091)
+  the API itself asks for the second step: a token without it carries none of them (**Verified**:
+  `apps/api/src/modules/identity/__tests__/second-step.spec.ts`; section 3d). An email address or phone
+  number counts as proven only when the provider says so at the top level of the token.
+- A database host's own data interface has no rights here: every run of the migrate command, and every
+  restore, takes every right on schema `public` away from the roles `anon`, `authenticated` and
+  `service_role`, also for tables made later (**Verified**: `packages/db/src/data-interface.spec.ts`), and
+  `GET /v1/ready` and the health watch (`data_interface`) report it when one of them has a right again. Turn
+  that interface off all the same.
 - Rate limits on token minting, claim and invitation acceptance, account relink, the public
   schedule, the public catalog (1200 a minute for each address) and calendar feeds (120 a minute).
 - CI: dependency advisories (`scripts/audit-gate.mjs`), Dependabot, secret scanning (gitleaks). GitHub's own

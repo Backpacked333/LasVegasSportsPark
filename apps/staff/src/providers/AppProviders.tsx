@@ -80,6 +80,9 @@ export function createQueryClient(): QueryClient {
   });
 }
 
+/** Every read of who is signed in (`GET /v1/me`). */
+const ME_QUERY_PREFIX = ['api', '/me'] as const;
+
 /** Where the chosen facility is kept (`PreferenceStore`); the value is the facility's id. */
 export const FACILITY_KEY = 'sportspark.facility';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -170,6 +173,11 @@ export function AppProviders({
         onCapabilityDisabled: () => {
           void client.invalidateQueries({ queryKey: PERMISSIONS_QUERY_PREFIX });
         },
+        // §4.14: a role that needs the second step was held back. Reading `/me` again tells
+        // `RequireSession`, which opens the page where the person does it.
+        onSecondStepRequired: () => {
+          void client.invalidateQueries({ queryKey: ME_QUERY_PREFIX });
+        },
       }),
     [services, client],
   );
@@ -185,6 +193,7 @@ export function AppProviders({
   );
 
   const signOut = useCallback(async () => {
+    const held = await services.directSignIn?.held();
     await services.sessionStore.clear();
     client.clear();
     setFacilityId(null);
@@ -192,7 +201,8 @@ export function AppProviders({
     // §4.14: on a shared desk device the identity provider's own session ends too, so the next
     // person is asked to sign in rather than being let in as the last one.
     await services.managedSignIn?.signOut();
-  }, [services.sessionStore, services.managedSignIn, client, setFacilityId]);
+    if (held) await services.directSignIn?.end(held);
+  }, [services.sessionStore, services.managedSignIn, services.directSignIn, client, setFacilityId]);
 
   const value = useMemo<AppContextValue>(
     () => ({

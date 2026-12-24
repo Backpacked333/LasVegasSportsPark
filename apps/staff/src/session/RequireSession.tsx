@@ -1,7 +1,8 @@
 /**
  * Routes inside the shell need a session; otherwise the sign-in page (§4.13 session expiry). An
  * account that holds no staff role has nothing to open here (every read would be refused), so it
- * goes to the page where a staff invitation is accepted (SPK-IAM-004, §4.14). Until `GET /v1/me`
+ * goes to the page where a staff invitation is accepted (SPK-IAM-004, §4.14). An account whose
+ * staff role counts only after the second step goes to the page for that. Until `GET /v1/me`
  * answers, or when it cannot, the screen itself says what is known.
  */
 import type { ReactNode } from 'react';
@@ -9,6 +10,7 @@ import { Navigate, useLocation } from 'react-router';
 import { useApiQuery } from '../api/useApiQuery';
 import { useApp } from '../providers/AppProviders';
 import { StateView } from '../ui/StateView';
+import { SECOND_STEP_PATH } from './paths';
 import { ACCEPT_INVITATION_PATH } from './pending-invitation';
 
 export function RequireSession({ children }: { children: ReactNode }) {
@@ -22,6 +24,15 @@ export function RequireSession({ children }: { children: ReactNode }) {
         to="/sign-in"
         replace
         state={{ from: location.pathname, expired: session.expired }}
+      />
+    );
+  }
+  if (me.data?.principal.secondStepRequired) {
+    return (
+      <Navigate
+        to={SECOND_STEP_PATH}
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
       />
     );
   }

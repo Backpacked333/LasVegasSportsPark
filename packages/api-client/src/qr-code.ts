@@ -2,16 +2,18 @@
  * A QR Code symbol made on the device with no network and no library, for both apps: the pass
  * reference in the customer app (SPK-ENTRY-010 **Proposed**, amendment PA-22, capability
  * `pass_symbol`, DEC-127; SPK-ENTRY-002), and the claim code the front desk hands over on the staff
- * site (SPK-IAM-002), so a customer scans it instead of typing it.
+ * site (SPK-IAM-002), so a customer scans it instead of typing it. The staff site also draws the key
+ * of an authenticator app with it (§4.14 multifactor authentication for privileged staff).
  *
- * What it encodes is exactly the text it is given and nothing else: byte mode, error correction level M, versions 1 to 6 (21 to 41 modules a side,
- * up to 106 bytes), the mask chosen by the standard's penalty rules. Versions 7 and above (which
- * need a version block) are not built: a longer text is refused rather than drawn wrongly.
+ * What it encodes is exactly the text it is given and nothing else: byte mode, error correction
+ * level M, versions 1 to 10 (21 to 57 modules a side, up to 213 bytes), the mask chosen by the
+ * standard's penalty rules. A longer text is refused rather than drawn wrongly.
  *
  * Follows ISO/IEC 18004: data codewords, Reed-Solomon error correction over GF(256) (polynomial
  * 0x11D), block interleaving, function patterns, zigzag placement, masking and format information
- * (BCH 15,5 with mask 0x5412). `qr-code.test.ts` checks it against symbols made independently and
- * decodes its output back to the text.
+ * (BCH 15,5 with mask 0x5412) and, from version 7, version information (BCH 18,6). The app's
+ * `qr-code.test.ts` checks versions 1 to 6 against symbols made independently and decodes them back
+ * to the text; `qr-code-large.spec.ts` compares versions 7 to 10 with symbols made independently.
  */
 
 /** A square of modules: `true` is dark. `modules[row][column]`. */
@@ -22,22 +24,28 @@ interface VersionSpec {
   ecPerBlock: number;
   /** Data codewords of each block, in order (level M). */
   blocks: readonly number[];
-  /** Centre of the one alignment pattern (row and column), or null for version 1. */
-  alignment: number | null;
+  /** Row and column coordinates of the alignment patterns' centres; none for version 1. */
+  alignment: readonly number[];
 }
 
-/** ISO/IEC 18004 table 9, level M, versions 1 to 6. */
+/** ISO/IEC 18004 table 9 and annex E, level M, versions 1 to 10. */
 const VERSIONS: readonly VersionSpec[] = [
-  { ecPerBlock: 10, blocks: [16], alignment: null },
-  { ecPerBlock: 16, blocks: [28], alignment: 18 },
-  { ecPerBlock: 26, blocks: [44], alignment: 22 },
-  { ecPerBlock: 18, blocks: [32, 32], alignment: 26 },
-  { ecPerBlock: 24, blocks: [43, 43], alignment: 30 },
-  { ecPerBlock: 16, blocks: [27, 27, 27, 27], alignment: 34 },
+  { ecPerBlock: 10, blocks: [16], alignment: [] },
+  { ecPerBlock: 16, blocks: [28], alignment: [6, 18] },
+  { ecPerBlock: 26, blocks: [44], alignment: [6, 22] },
+  { ecPerBlock: 18, blocks: [32, 32], alignment: [6, 26] },
+  { ecPerBlock: 24, blocks: [43, 43], alignment: [6, 30] },
+  { ecPerBlock: 16, blocks: [27, 27, 27, 27], alignment: [6, 34] },
+  { ecPerBlock: 18, blocks: [31, 31, 31, 31], alignment: [6, 22, 38] },
+  { ecPerBlock: 22, blocks: [38, 38, 39, 39], alignment: [6, 24, 42] },
+  { ecPerBlock: 22, blocks: [36, 36, 36, 37, 37], alignment: [6, 26, 46] },
+  { ecPerBlock: 26, blocks: [43, 43, 43, 43, 44], alignment: [6, 28, 50] },
 ];
 
-/** The most bytes a symbol built here can carry (version 6, level M, byte mode). */
-export const QR_MAX_BYTES = 106;
+/** The most bytes a symbol built here can carry (version 10, level M, byte mode). */
+export const QR_MAX_BYTES = 213;
+/** From this version on the length of the text takes two bytes, below it one. */
+const LONG_COUNT_VERSION = 10;
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
@@ -103,21 +111,24 @@ export function errorCorrection(data: readonly number[], count: number): number[
   return remainder;
 }
 
-/** The smallest version (1 to 6) that holds `byteCount` bytes at level M. */
+/** The smallest version (1 to 10) that holds `byteCount` bytes at level M. */
 export function versionFor(byteCount: number): number {
-  const index = VERSIONS.findIndex((v) => byteCount + 2 <= sum(v.blocks));
+  // Four bits of mode, the length, the bytes: a byte and a half or two and a half beside the text.
+  const index = VERSIONS.findIndex(
+    (v, i) => byteCount + (i + 1 < LONG_COUNT_VERSION ? 2 : 3) <= sum(v.blocks),
+  );
   if (index < 0) throw new RangeError('The text is too long for this symbol.');
   return index + 1;
 }
 
 /** The data codewords: mode, length, the bytes, terminator and padding. */
-function dataCodewords(bytes: readonly number[], capacity: number): number[] {
+function dataCodewords(bytes: readonly number[], capacity: number, countBits: number): number[] {
   const bits: number[] = [];
   const push = (value: number, length: number) => {
     for (let i = length - 1; i >= 0; i -= 1) bits.push((value >> i) & 1);
   };
   push(0b0100, 4); // byte mode
-  push(bytes.length, 8); // character count (8 bits for versions 1 to 9)
+  push(bytes.length, countBits); // character count
   for (const byte of bytes) push(byte, 8);
   push(0, Math.min(4, capacity * 8 - bits.length)); // terminator
   while (bits.length % 8 !== 0) bits.push(0);
@@ -130,8 +141,8 @@ function dataCodewords(bytes: readonly number[], capacity: number): number[] {
 }
 
 /** Data and error correction codewords, interleaved block by block. */
-function finalCodewords(bytes: readonly number[], spec: VersionSpec): number[] {
-  const data = dataCodewords(bytes, sum(spec.blocks));
+function finalCodewords(bytes: readonly number[], spec: VersionSpec, countBits: number): number[] {
+  const data = dataCodewords(bytes, sum(spec.blocks), countBits);
   const blocks: number[][] = [];
   let offset = 0;
   for (const size of spec.blocks) {
@@ -169,6 +180,15 @@ export function formatBits(mask: number): number {
     if ((remainder >> i) & 1) remainder ^= 0b10100110111 << (i - 10);
   }
   return ((data << 10) | remainder) ^ 0b101010000010010;
+}
+
+/** The 18 version bits a symbol of version 7 or more carries twice (most significant first). */
+export function versionBits(version: number): number {
+  let remainder = version << 12;
+  for (let i = 17; i >= 12; i -= 1) {
+    if ((remainder >> i) & 1) remainder ^= 0b1111100100101 << (i - 12);
+  }
+  return (version << 12) | remainder;
 }
 
 const FINDER_LIKE: readonly boolean[] = [true, false, true, true, true, false, true];
@@ -270,12 +290,27 @@ export function qrMatrix(text: string, options: { mask?: number } = {}): QrMatri
     set(6, i, i % 2 === 0);
     set(i, 6, i % 2 === 0);
   }
-  // The alignment pattern (versions 2 to 6 have one).
-  if (spec.alignment !== null) {
-    for (let r = -2; r <= 2; r += 1) {
-      for (let c = -2; c <= 2; c += 1) {
-        set(spec.alignment + r, spec.alignment + c, Math.max(Math.abs(r), Math.abs(c)) !== 1);
+  // The alignment patterns: at every crossing of their coordinates that no finder pattern covers.
+  for (const row of spec.alignment) {
+    for (const column of spec.alignment) {
+      const finders = [row, column].filter((at) => at === 6).length;
+      if (finders === 2 || (finders === 1 && (row === size - 7 || column === size - 7))) continue;
+      for (let r = -2; r <= 2; r += 1) {
+        for (let c = -2; c <= 2; c += 1) {
+          set(row + r, column + c, Math.max(Math.abs(r), Math.abs(c)) !== 1);
+        }
       }
+    }
+  }
+  // Version information, from version 7: left of the top-right finder and above the bottom-left.
+  if (version >= 7) {
+    const bits = versionBits(version);
+    for (let i = 0; i < 18; i += 1) {
+      const dark = ((bits >> i) & 1) === 1;
+      const along = Math.floor(i / 3);
+      const across = size - 11 + (i % 3);
+      set(along, across, dark);
+      set(across, along, dark);
     }
   }
   // The format information areas (filled once the mask is chosen) and the dark module.
@@ -292,7 +327,7 @@ export function qrMatrix(text: string, options: { mask?: number } = {}): QrMatri
   set(size - 8, 8, true);
 
   // Data: two columns at a time from the right, upwards then downwards, skipping column 6.
-  const codewords = finalCodewords(bytes, spec);
+  const codewords = finalCodewords(bytes, spec, version < LONG_COUNT_VERSION ? 8 : 16);
   const data: [number, number][] = [];
   let bit = 0;
   let upward = true;

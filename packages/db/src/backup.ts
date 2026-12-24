@@ -24,7 +24,13 @@ import {
 } from './backup-crypto';
 import { pgToolEnvironment, type DatabaseConnection } from './connection-options';
 import { json } from './helpers';
-import { migrationStatus, type MigrationFile, type MigrationStatus } from './migrate';
+import {
+  closeToDataInterface,
+  migrationStatus,
+  type DataInterfaceAccess,
+  type MigrationFile,
+  type MigrationStatus,
+} from './migrate';
 import { pgTool, runPgTool, serverMajorVersion } from './pg-tools';
 import type { Database } from './schema';
 
@@ -374,12 +380,16 @@ export function restorableEntries(list: string): string {
  * Restores a backup file into the database behind `connection` in one transaction (§5.8): either
  * everything is there afterwards or nothing is. The target must not hold the application's tables.
  * The caller compares the result with the manifest (`verifyRestore`).
+ *
+ * The new tables come with the default rights of the database they are created in, which at a host
+ * with a data interface of its own means open to it, so those rights are taken away before this
+ * returns (§4.14). Answers what stays open all the same.
  */
 export async function restoreBackup(
   db: Kysely<Database>,
   connection: DatabaseConnection,
   options: { file: string; key?: Buffer; manifest: BackupManifest },
-): Promise<void> {
+): Promise<DataInterfaceAccess[]> {
   const { file, key, manifest } = options;
   const major = await serverMajorVersion(db);
   const command = pgTool('pg_restore', major);
@@ -411,4 +421,5 @@ export async function restoreBackup(
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+  return closeToDataInterface(db);
 }

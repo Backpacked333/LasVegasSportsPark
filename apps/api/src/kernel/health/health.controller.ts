@@ -3,6 +3,7 @@ import type { ReadyResponseValue } from '@sportspark/contracts';
 import {
   loadMigrationFiles,
   migrationStatus,
+  openToDataInterface,
   type Db,
   type MigrationFile,
   type MigrationStatus,
@@ -36,7 +37,8 @@ type BackupActivity = NonNullable<ReadyResponseValue['backups']> & {
  *   migration status cannot be read, or while the process drains for a stop.
  * - 200 `degraded` while it serves but an operator should look: a backlog in the outbox or inbox,
  *   a worker that has not finished a periodic job recently (or never did since this process
- *   started), a missing or old backup, or migrations applied by a newer release. The last one is
+ *   started), a missing or old backup, tables a database host's own data interface can open
+ *   (§4.14), or migrations applied by a newer release. The last one is
  *   every release: migrations run before the new processes start, and every migration must keep
  *   working with the release before it (docs/deploy/production.md §2), so the running release must
  *   not leave rotation, and the previous image can be put back without touching the database.
@@ -118,12 +120,15 @@ export class HealthController {
         this.logger.error(`migration status unreadable: ${String(error)}`);
         reasons.push('migration status unreadable (see the log of the API)');
       }
-      [outbox, inbox, worker, backups] = await Promise.all([
+      let exposed: string | null;
+      [outbox, inbox, worker, backups, exposed] = await Promise.all([
         this.backlog('outbox'),
         this.backlog('inbox'),
         this.workerActivity(),
         this.backupActivity(),
+        this.dataInterfaceReason(),
       ]);
+      if (exposed) reasons.push(exposed);
     }
     if (this.readiness.draining) reasons.push('draining for shutdown');
     const notReady =
@@ -175,6 +180,21 @@ export class HealthController {
       draining: this.readiness.draining,
       reasons,
     };
+  }
+
+  /** The names go to the log only: anyone may read this answer (§4.14). */
+  private async dataInterfaceReason(): Promise<string | null> {
+    try {
+      const open = await openToDataInterface(this.db);
+      if (open.length === 0) return null;
+      this.logger.error(
+        `open to the database host's data interface: ${open.map((o) => `${o.kind} ${o.name} (${o.role})`).join(', ')}`,
+      );
+      return "the database host's data interface has rights on this application's tables: run the migrate command and turn that interface off (names in the log of the API)";
+    } catch (error) {
+      this.logger.error(`database rights unreadable: ${String(error)}`);
+      return 'database rights unreadable (see the log of the API)';
+    }
   }
 
   private async backlog(queue: 'outbox' | 'inbox'): Promise<QueueBacklog | null> {

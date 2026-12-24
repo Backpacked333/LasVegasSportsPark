@@ -1,10 +1,8 @@
 /**
  * Where the identity provider returns the person (§4.13, §4.14; DEC-018; SPK-IAM-002). The code in
- * the address is exchanged once for a bearer token, the login account is found (or, where the build
- * names an organization, registered: `POST /v1/accounts/register`, which gives no access), and a
- * person with a staff role continues to the page they first asked for. Somebody whose account has no
- * staff role continues to `/accept-invitation`, where they say who they are and accept the
- * invitation that gives them one (SPK-IAM-004): signing in never ends in a page that only says no.
+ * the address is exchanged once for a bearer token; what follows is the same for every sign-in
+ * (`finish-sign-in.tsx`): a person with a staff role continues to the page they first asked for, and
+ * signing in never ends in a page that only says no.
  *
  * The code and state are removed from the address bar before anything else, so they are not left
  * in the browser history of a shared desk device.
@@ -14,65 +12,24 @@
  * (the identity is verified but has no account here, in a build that registers none: said plainly,
  * nothing is kept in this browser, and the person can sign in as someone else).
  */
-import { ApiError, OidcError, type Session } from '@sportspark/api-client';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useApp } from '../../providers/AppProviders';
-import { ACCEPT_INVITATION_PATH } from '../../session/pending-invitation';
-import { Button } from '../../ui/Button';
-import { StateView } from '../../ui/StateView';
+import {
+  describeSignInProblem,
+  SignInOutcomeView,
+  useFinishSignIn,
+  type SignInOutcome,
+} from './finish-sign-in';
 import { SignInFrame } from './SignInFrame';
 
-type Outcome =
-  | { kind: 'working' }
-  /** `verified`: the provider signed this person in, so trying again would sign in the same one. */
-  | { kind: 'failed'; title: string; description: string; verified?: boolean }
-  | { kind: 'error'; error: ApiError };
-
-const START_AGAIN = 'Start again from the sign-in page. Nothing was changed.';
-
-function describe(error: unknown): Outcome {
-  if (error instanceof ApiError) {
-    return error.code === 'AUTHENTICATION_REQUIRED'
-      ? {
-          kind: 'failed',
-          title: 'No staff account for this sign-in',
-          description:
-            'You signed in, but no active account here matches. Ask an administrator to set up your access.',
-          verified: true,
-        }
-      : { kind: 'error', error };
-  }
-  if (error instanceof OidcError) {
-    if (error.code === 'provider_unavailable') {
-      return {
-        kind: 'failed',
-        title: 'Sign-in service not available',
-        description: `The sign-in service could not be reached. ${START_AGAIN}`,
-      };
-    }
-    if (error.code === 'sign_in_refused') {
-      return {
-        kind: 'failed',
-        title: 'Sign-in was not completed',
-        description: `It was cancelled or refused. ${START_AGAIN}`,
-      };
-    }
-  }
-  return {
-    kind: 'failed',
-    title: 'This sign-in could not be completed',
-    description: `The answer did not belong to a sign-in started in this tab. ${START_AGAIN}`,
-  };
-}
-
 export function SignInCallbackScreen() {
-  const { services, api, signIn } = useApp();
+  const { services } = useApp();
   const navigate = useNavigate();
+  const finish = useFinishSignIn();
   const started = useRef(false);
-  const [outcome, setOutcome] = useState<Outcome>({ kind: 'working' });
+  const [outcome, setOutcome] = useState<SignInOutcome>({ kind: 'working' });
   const managedSignIn = services.managedSignIn ?? null;
-  const organizationSlug = services.config.organizationSlug ?? null;
 
   useEffect(() => {
     // One answer, one exchange: an effect that runs twice must not spend the code twice.
@@ -81,43 +38,18 @@ export function SignInCallbackScreen() {
     const callbackUrl = window.location.href;
     window.history.replaceState(window.history.state, '', window.location.pathname);
     if (!managedSignIn) {
-      setOutcome(describe(null));
+      setOutcome(describeSignInProblem(null));
       return;
     }
     void (async () => {
       try {
         const { tokens, returnTo } = await managedSignIn.complete(callbackUrl);
-        const session: Session = {
-          token: tokens.bearerToken,
-          expiresAt: tokens.expiresAt,
-          accountId: null,
-          refreshToken: tokens.refreshToken,
-        };
-        // Stored first so the requests below carry the token; cleared again if they fail.
-        await services.sessionStore.save(session);
-        let isStaff: boolean;
-        try {
-          if (organizationSlug) {
-            const body = { organizationSlug };
-            await api.post('/accounts/register', {
-              body,
-              intent: api.intentTracker().current({ body }),
-            });
-          }
-          const { principal } = await api.get('/me');
-          session.accountId = principal.accountId;
-          isStaff = principal.kind === 'staff';
-        } catch (error) {
-          await services.sessionStore.clear();
-          throw error;
-        }
-        await signIn(session);
-        navigate(isStaff ? returnTo : ACCEPT_INVITATION_PATH, { replace: true });
+        await finish(tokens, returnTo);
       } catch (error) {
-        setOutcome(describe(error));
+        setOutcome(describeSignInProblem(error));
       }
     })();
-  }, [api, managedSignIn, navigate, organizationSlug, services.sessionStore, signIn]);
+  }, [finish, managedSignIn]);
 
   const back = () => navigate('/sign-in', { replace: true });
   // The provider still remembers this person: its session ends first, where it can be ended.
@@ -127,30 +59,11 @@ export function SignInCallbackScreen() {
 
   return (
     <SignInFrame title={outcome.kind === 'working' ? 'Signing you in' : 'Not signed in'}>
-      {outcome.kind === 'working' ? (
-        <StateView variant="loading" label="your sign-in" />
-      ) : (
-        <div className="signin-return">
-          {outcome.kind === 'error' ? (
-            <StateView variant="error" error={outcome.error} />
-          ) : (
-            <StateView
-              variant="unavailable"
-              title={outcome.title}
-              description={outcome.description}
-            />
-          )}
-          {outcome.kind === 'failed' && outcome.verified ? (
-            <Button variant="secondary" onClick={() => void switchAccount()}>
-              Sign in with another account
-            </Button>
-          ) : (
-            <Button variant="secondary" onClick={back}>
-              Back to sign-in
-            </Button>
-          )}
-        </div>
-      )}
+      <SignInOutcomeView
+        outcome={outcome}
+        onBack={back}
+        onOtherAccount={() => void switchAccount()}
+      />
     </SignInFrame>
   );
 }
