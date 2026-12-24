@@ -1116,6 +1116,13 @@ not start otherwise. Production refuses test keys and every other environment re
   `PAYMENT_PAGE_NOT_CLOSED` refuses the other payment when the page could not be closed;
   `PAID_BY_CARD_MEANWHILE` when the family had just paid. `__tests__/card-races.spec.ts`
   (PostgreSQL).
+- **A player's share of a team fee.** Shares are paid side by side, so each is guarded by itself: the
+  desk closes the page of the share it takes money for (the one named, else what the payer was asked
+  for) and is refused with `PAYMENT_OUTCOME_UNKNOWN` while that share's card payment is on its way.
+  Once the whole fee is paid the worker closes the pages of shares nobody owes any more. The fee is
+  locked before its shares everywhere. `__tests__/card-team-shares.spec.ts` (PostgreSQL).
+- **Until when.** `actionRequired.expiresAt` is when the page really closes: the end of the held
+  place where there is one, which is sooner than the provider would close it.
 - **Late fees (SPK-PAY-011).** A fee the processor names after the capture is one more fact with its
   own journal (`services/payment-fees.service.ts`), asked for by the worker and booked once.
 - **A change of provider.** Attempts and refunds of another adapter than the selected one are never
@@ -1132,9 +1139,12 @@ customer's bank may question a payment, take the money while it decides, and giv
 provider's events; each movement of money is booked once (`disputed_funds`, `dispute_losses`,
 `processor_fees`), also when events arrive twice or out of order. While a dispute is undecided no
 refund of that payment is accepted (`PAYMENT_DISPUTED`, and a trigger in the database), because the
-bank already holds the money. A dispute that needs an answer, and a lost one, is a task of the
-finance operator (`finance.payment_disputed` with the reply-by time, `finance.dispute_lost`). The reconciliation report shows
-what is held, lost and paid in fees, and a processor settlement expects those movements.
+bank already holds the money. The same holds for a compensation credit (0620,
+`__tests__/finalization.spec.ts`): none is given while the bank holds the money, and what a lost
+dispute returned is not given back again. `refundableMinor` of a payment leaves both out. A dispute
+that needs an answer, and a lost one, is a task of the finance operator (`finance.payment_disputed`
+with the reply-by time, `finance.dispute_lost`). The reconciliation report shows what is held, lost
+and paid in fees, and a processor settlement expects those movements.
 
 ## Money at the point of paying (PA-16, PA-17): implemented behind capability switches
 
