@@ -92,7 +92,7 @@ export function lastPlaceModel(input: {
           : `${fullNames || 'This activity'} is full`,
     what: whilePaying
       ? 'Another family took the last place while you were paying.'
-      : 'It filled up before a place could be held for you.',
+      : 'No place is free to hold for you right now.',
     options,
     best: options[0]?.value ?? 'start_over',
     droppedNote:

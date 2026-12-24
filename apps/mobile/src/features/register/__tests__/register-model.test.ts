@@ -190,7 +190,7 @@ describe('last place (4e)', () => {
     expect(single.best).toBe('wait');
     // Tour issue 3: full when the hold was asked for, before any payment.
     expect(single.title).toBe('League is full');
-    expect(single.what).toBe('It filled up before a place could be held for you.');
+    expect(single.what).toBe('No place is free to hold for you right now.');
     const paying = lastPlaceModel({
       full: ['League'],
       free: [],

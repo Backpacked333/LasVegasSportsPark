@@ -258,7 +258,8 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(screen.queryByText(/proposed/i)).toBeNull();
   });
 
-  it('SPK-REG-011, SPK-REG-002: a waiver whose rule blocks does not stop the parent at Who: the child is chosen, Review asks to sign it and nothing is held before', async () => {
+  /** A child whose blocking waiver is still to sign: the API holds nothing before. */
+  function waiverToSign() {
     const T = inMinutes(0);
     const WAIVER_MISSING = {
       code: 'waiver_missing',
@@ -277,7 +278,7 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
       alternatives: [{ kind: 'complete_acknowledgment', message: 'Accept the waiver.' }],
       overridden: false,
     };
-    const { routes: r } = routes({
+    return {
       'GET /me/permissions': mePermissions({ enabled: ['liability_waivers'] }),
       'GET /offerings/{id}/registration-options': optionsHandler({
         availableIntents: ['youth'],
@@ -320,7 +321,11 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
             },
           ],
         }),
-    });
+    };
+  }
+
+  it('SPK-REG-011, SPK-REG-002: a waiver whose rule blocks does not stop the parent at Who: the child is chosen, Review asks to sign it and nothing is held before', async () => {
+    const { routes: r } = routes(waiverToSign());
     const app = createRegistrationTestApp({ routes: r });
     render(<RegisterFlowScreen offeringId={IDS.offering} personId={IDS.childA} />, {
       wrapper: app.wrapper,
@@ -339,6 +344,33 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(within(forms).getByRole('button', { name: 'Sign Youth waiver' })).toBeEnabled();
     // It is something to sign, not a failure.
     expect(screen.queryByText(/not eligible/i)).toBeNull();
+  });
+
+  it('SPK-REG-008, SPK-UX-003: a full activity with a waiver to sign says it is full; it never offers to hold a place', async () => {
+    const { routes: r } = routes({
+      ...waiverToSign(),
+      'GET /offering-availability': {
+        status: 200,
+        body: {
+          items: [
+            { offeringId: IDS.offering, status: 'full', unit: 'seats', capacity: 12, remaining: 0 },
+          ],
+          unavailableOfferingIds: [],
+        },
+      },
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    render(<RegisterFlowScreen offeringId={IDS.offering} personId={IDS.childA} />, {
+      wrapper: app.wrapper,
+    });
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Ada/ })).toBeChecked());
+    fireEvent.press(screen.getByRole('button', { name: 'Continue with Ada' }));
+    expect(
+      await screen.findByText(
+        'This activity is full. Sign the form below, then you can join the waitlist',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/to hold Ada's place/)).toBeNull();
   });
 
   it('SPK-PAY-003 (1f row 6): a code is re-quoted and shown in green with ✕; an unknown code reads "That code isn\'t valid for this activity."', async () => {
@@ -492,9 +524,7 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(await screen.findByText("You weren't charged.")).toBeOnTheScreen();
     // Nothing was being paid: the sheet never says "while you were paying".
     expect(screen.queryByText(/while you were paying/)).toBeNull();
-    expect(
-      screen.getByText(/It filled up before a place could be held for you\./),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(/No place is free to hold for you right now\./)).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: /^Join the waitlist/ })).toBeChecked();
     expect(app.fake.requests.some((q) => q.route === '/registration-checkouts')).toBe(false);
     fireEvent.press(screen.getByTestId('last-place-go'));
