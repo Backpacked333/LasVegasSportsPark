@@ -29,6 +29,8 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
   let staffHeader: { Authorization: string };
   let seasonId: string;
   let league: string;
+  /** A season with free divisions: the waiting list test needs the other one full. */
+  let roomy: { seasonId: string; league: string };
   let keys = 0;
 
   beforeAll(async () => {
@@ -49,6 +51,12 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
       .where('id', '=', season.competitionId)
       .executeTakeFirstOrThrow();
     league = `${competition.name}, Winter 2027`;
+    const other = await createSeasonFixture(t, {
+      competitionId: season.competitionId,
+      status: 'open',
+      name: 'Spring 2027',
+    });
+    roomy = { seasonId: other.seasonId, league: `${competition.name}, Spring 2027` };
   });
   afterAll(async () => {
     await t.close();
@@ -67,15 +75,15 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
     return personId;
   }
 
-  async function team(name: string, status: 'applied' | 'waiting' = 'applied') {
+  async function team(name: string, inSeason = seasonId) {
     const captain = await adult();
     const coCaptain = await adult();
     const player = await adult();
     const { teamEntryId } = await createTeamEntryFixture(t, {
-      seasonId,
+      seasonId: inSeason,
       captainPersonId: captain,
       teamName: name,
-      status,
+      status: 'applied',
     });
     await assignTeamRoleFixture(t, { teamEntryId, personId: coCaptain, role: 'co_captain' });
     await addRosterMemberFixture(t, { teamEntryId, personId: player });
@@ -155,6 +163,87 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
       },
     ]);
     expect(JSON.stringify(notices)).not.toContain('Unpaid balance');
+  });
+
+  it('SPK-COMP-004: an accepted team’s captains are told once when it gets its division, and once when it moves; the staff reason stays out', async () => {
+    const first = await createDivisionFixture(t, {
+      seasonId: roomy.seasonId,
+      name: 'Division 2',
+      facilityId: t.facilityId,
+    });
+    const second = await createDivisionFixture(t, { seasonId: roomy.seasonId, name: 'Division 3' });
+    const golf = await team('Golf FC', roomy.seasonId);
+    const place = async (divisionId: string, reason?: string) => {
+      const res = await post(`/team-entries/${golf.teamEntryId}/division`, {
+        divisionId,
+        expectedRevision: await revision(golf.teamEntryId),
+        ...(reason ? { reason } : {}),
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    const approved = await post(`/team-entries/${golf.teamEntryId}/approve`, {
+      expectedRevision: await revision(golf.teamEntryId),
+    });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    await dispatch();
+    await place(first);
+    await dispatch();
+    await place(second, 'Too strong for Division 2');
+    await dispatch();
+
+    const notices = await noticesAbout(golf.teamEntryId);
+    expect(notices.map((n) => [n.title, n.body])).toEqual([
+      [
+        'Team accepted: Golf FC',
+        `Golf FC is accepted for ${roomy.league}. Open the team in the app to invite players and see what is still needed.`,
+      ],
+      [
+        'Division set: Golf FC',
+        `Golf FC will play in Division 2 of ${roomy.league}. Open the team in the app to see its games once they are published.`,
+      ],
+      [
+        'New division: Golf FC',
+        `Golf FC was moved to Division 3 of ${roomy.league}. Its games will be in Division 3. Open the team in the app to see them once they are published.`,
+      ],
+    ]);
+    for (const notice of notices.slice(1)) {
+      expect(notice).toMatchObject({
+        kind: 'registration_outcome',
+        category: 'operational',
+        protected: true,
+      });
+      const recipients = await recipientsOf(t.db, t.organizationId, notice.id);
+      expect(recipients.map((r) => r.person_id).sort()).toEqual(golf.captains);
+    }
+
+    await t.db
+      .updateTable('outbox_events')
+      .set({ status: 'pending', locked_until: null, dispatched_at: null })
+      .where('event_type', '=', CompetitionEvents.teamEntryPlaced.type)
+      .execute();
+    await dispatch();
+    expect(await noticesAbout(golf.teamEntryId)).toHaveLength(3);
+  });
+
+  it('SPK-COMP-004: a team moved twice before anyone was told hears its last division once, and a division named by the acceptance is not told again', async () => {
+    const first = await createDivisionFixture(t, { seasonId: roomy.seasonId, name: 'Division 4' });
+    const second = await createDivisionFixture(t, { seasonId: roomy.seasonId, name: 'Division 5' });
+    const hotel = await team('Hotel FC', roomy.seasonId);
+    for (const step of [
+      { path: 'approve', body: {} },
+      { path: 'division', body: { divisionId: first } },
+      { path: 'division', body: { divisionId: second, reason: 'Balance' } },
+    ]) {
+      const res = await post(`/team-entries/${hotel.teamEntryId}/${step.path}`, {
+        ...step.body,
+        expectedRevision: await revision(hotel.teamEntryId),
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    }
+    await dispatch();
+    const bodies = (await noticesAbout(hotel.teamEntryId)).map((n) => n.body);
+    expect(bodies.filter((body) => body.includes('Division 5'))).toHaveLength(1);
+    expect(bodies.some((body) => body.includes('Division 4'))).toBe(false);
   });
 
   it('SPK-COMP-006: a team declined from the waiting list is told once, by the waiting list notice', async () => {

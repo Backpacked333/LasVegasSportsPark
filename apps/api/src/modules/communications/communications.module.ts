@@ -169,7 +169,8 @@ const providers: Provider[] = [
   SuspensionNotices,
   TeamWaitingNotices,
   DeskReservationNotices,
-  // SPK-COMP-004: registers its own handler (`communications.notify_team_entry_decision`).
+  // SPK-COMP-004: registers its own handlers (`communications.notify_team_entry_decision`,
+  // `communications.notify_team_placed`).
   TeamEntryNotices,
   PersonMergeFollowUp,
   ActivityReminders,

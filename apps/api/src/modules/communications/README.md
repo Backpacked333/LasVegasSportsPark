@@ -708,6 +708,10 @@ and the outbox):
   staff accept an applied team (the league, the season, the division when it has one, the next
   step) and one when they do not. The staff reason is not put into the message (§4.14): the team's
   page in the app shows it. A team that joins or leaves the waiting list is told by the notices above.
+- `communications.notify_team_placed` (`competition.team_entry_placed`): one such notice when an
+  accepted team gets its division afterwards or moves to another one. It names the division the
+  team has when the notice is composed, so a team moved twice in a row is told once, and a division
+  the acceptance already named is not told again.
 - The provider registers its own handler, so `communications.module.ts` only lists the class.
 - The fee a team is asked to pay afterwards is told by finance
   (`finance.notify_obligation_created`), when finance staff record it.
