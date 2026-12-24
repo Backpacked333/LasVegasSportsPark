@@ -177,6 +177,46 @@ describe('league players at the arrival desk (SPK-ENTRY-003, SPK-ENTRY-006)', ()
     expect(checkin.body.status).not.toBe('admitted');
   });
 
+  it('SPK-IAM-007 / SPK-ENTRY-003: a player whose roster row is held under a person merged into them still has their game', async () => {
+    const duplicate = await adultCustomer(t);
+    const survivor = await adultCustomer(t);
+    const rowId = await addRosterMemberFixture(t, {
+      teamEntryId: homeEntryId,
+      personId: duplicate.personId,
+      effectiveFrom: new Date('2027-01-01T00:00:00Z'),
+    });
+    await createAcknowledgmentFixture(t, {
+      policyVersionId: formId,
+      subjectPersonId: survivor.personId,
+      signedByPersonId: survivor.personId,
+    });
+    const admin = await staffMember(t, ['system_administrator']);
+    const flagged = await post(t, '/v1/duplicate-candidates', admin, {
+      personAId: survivor.personId,
+      personBId: duplicate.personId,
+      reasons: ['same name and birthday'],
+      score: 90,
+    });
+    expect(flagged.status, JSON.stringify(flagged.body)).toBe(201);
+    const merged = await post(t, `/v1/duplicate-candidates/${flagged.body.id}/merge`, admin, {
+      survivorPersonId: survivor.personId,
+      reason: 'Confirmed by phone',
+    });
+    expect(merged.status, JSON.stringify(merged.body)).toBe(201);
+    await drainOutbox(t);
+
+    const found = await lookup(survivor.personId);
+    expect(found.activities).toMatchObject([
+      { activity: { type: 'event', id: eventId }, basis: { kind: 'roster_membership', id: rowId } },
+    ]);
+    expect(found.activities[0]!.issues.filter((i) => i.severity === 'blocking')).toEqual([]);
+    const checkin = await post(t, '/v1/session-checkins', desk, {
+      personId: survivor.personId,
+      activity: { type: 'event', eventId },
+    });
+    expect(checkin.body).toMatchObject({ status: 'admitted' });
+  });
+
   it('SPK-ENTRY-006: a coach or captain who is not on the roster has no game to be checked in to', async () => {
     expect((await lookup(coach.personId)).activities).toEqual([]);
   });
