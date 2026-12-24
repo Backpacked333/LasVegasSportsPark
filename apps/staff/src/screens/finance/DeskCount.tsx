@@ -39,15 +39,30 @@ type Count = Schema<'SettlementReconciliation'>;
 type Kind = Schema<'CashTenderKind'>;
 
 const KINDS: readonly { kind: Kind; label: string; hint: string }[] = [
-  { kind: 'cash', label: 'Cash in the drawer', hint: 'Without the change you started with.' },
+  {
+    kind: 'cash',
+    label: 'Cash in the drawer',
+    hint: 'Without the change you started with. With a minus sign when more was handed back than taken.',
+  },
   { kind: 'check', label: 'Checks', hint: 'The checks added together.' },
   {
     kind: 'external_terminal',
     label: 'Card terminal total',
-    hint: 'The day total the terminal prints, after refunds.',
+    hint: 'The day total the terminal prints, after refunds. With a minus sign when it is below zero.',
   },
 ];
 const CURRENCY = 'USD';
+
+/** What was counted, in minor units; "-600" on a day that gave back more than it took. */
+function countedMinor(text: string): number | null {
+  const [, minus, amount] = /^([-\u2212]?)(.*)$/.exec(text.trim()) as unknown as [
+    string,
+    string,
+    string,
+  ];
+  const minor = parseMoneyInput(amount, CURRENCY, true);
+  return minus && minor ? -minor : minor;
+}
 
 /** Each kind of payment on its own line, as the API compared them. */
 export function CountedKinds({ count }: { count: Count }) {
@@ -155,7 +170,7 @@ export function DeskCount() {
       errors.to = 'The last day is before the first.';
     const amounts = {} as Record<Kind, number>;
     for (const { kind } of KINDS) {
-      const minor = parseMoneyInput(counted[kind], CURRENCY, true);
+      const minor = countedMinor(counted[kind]);
       if (minor === null) errors[kind] = 'Enter what you counted; 0 when there is none.';
       else amounts[kind] = minor;
     }
