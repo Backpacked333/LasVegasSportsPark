@@ -648,6 +648,7 @@ p.facility-switcher > span {
   .jump-button kbd,
   .menu-button > span,
   .live-pill .live-time,
+  .live-pill > [role='status'],
   .shell-header .facility-switcher label {
     position: absolute;
     width: 1px;
