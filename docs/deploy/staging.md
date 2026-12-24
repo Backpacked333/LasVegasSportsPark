@@ -1,116 +1,62 @@
-# Protected staging deployment
+# Staging
 
-**Status (§6.7):** **Verified** to boot and answer locally through the Vercel entry
-(`apps/api/api/index.js`), and the database half exists: the Supabase project
-`las-vegas-sports-park` carries the migrations and the synthetic seed. The hosted API and staff
-projects are **Proposed** until their first deployment is checked with the list in section 6.
-Hosting (DEC-021) and identity (DEC-018) remain **Pending decision**: this is a demo environment
-with synthetic data, not production. Production is described in [production.md](production.md).
+**Status (§6.7).** Staging is the production stack with another environment file. **Verified:** that stack,
+its releases, roll back, backup and restore on a local machine (`deploy/rehearse.sh`,
+[production.md](production.md)). **Does not exist yet:** a staging server, its web address and a running
+staging database. The database project used for the first trials is paused, and its schema is older than this
+repository's; `--status` below lists what it lacks. Everything here waits on the hosting account (**Pending
+decision** DEC-021) and is **Proposed** until the first release is checked with the list in section 4.
 
-## 1. Shape
+Staging is where the release, the managed sign-in, the connection pooler and the restore are tried before
+production, with made-up families only. Never load real people's data into it.
 
-| Piece           | Where                                                | Notes                                                                                                                                                                                                                                                                                                                                  |
-| --------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Database        | Supabase project `las-vegas-sports-park` (us-west-1) | All migrations in `packages/db/migrations`, recorded in `schema_migrations` with the runner's checksums. Supabase's Data API roles (`anon`, `authenticated`) have no grants and every table has row level security on (the migration runner turns it on, `packages/db/src/migrate.ts`): only the API's own connection reads or writes. |
-| API             | Vercel project with root `apps/api`                  | `api/index.js` boots the Nest application once per instance. `STAGING_INLINE_WORKER=true` runs the worker loops (`kernel/workers/inline-worker.ts`) inside warm instances, because a function host has no worker process.                                                                                                              |
-| Staff dashboard | Vercel project with root `apps/staff`                | `VITE_STAGING=true` keeps the development sign-in in the bundle (the release-bundle check is skipped for that build only); `VITE_API_BASE_URL` points at the API. `vercel.json` sends the dashboard's security headers.                                                                                                                |
+## 1. Set it up
 
-## 2. Database: migrations and seed
+1. A second small server (or the same provider's smallest), Docker installed, and a name of its own, for
+   example `staging.<site>`, pointing at it.
+2. A second database project. Never share one with production.
+3. On the server: `/opt/sportspark/.env.staging` from `deploy/.env.production.example`, with staging's own
+   address, database, keys and alert destination. `STACK_NAME=sportspark-staging`. Leave out
+   `.env.production`; the scripts use `.env.staging` when it is the only one.
+4. In GitHub, the environment `staging` with its own `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY` and
+   `DEPLOY_HOST_KEY` ([production.md](production.md) section 2), and the variables `STAGING_VITE_AUTH_ISSUER` and
+   `STAGING_VITE_AUTH_CLIENT_ID`.
+5. Actions, Deploy, Run workflow: environment `staging`, any branch.
 
-Use the **Session pooler** connection string (Supabase: Project → Connect → Session pooler). A
-transaction pooler cannot hold the migration lock or a backup snapshot.
+Staging runs `NODE_ENV=production` with a staging client at the real identity provider, because that is what
+it is there to try. Emptying the database for another round needs no new server: make a new database, change
+`DATABASE_URL`, release again.
+
+### Until an identity provider is chosen (DEC-018)
+
+Staging can sign in with a passcode instead. It then runs in development mode with the fake providers, so it
+proves the release and the screens, not the sign-in:
+
+| Where                      | Setting                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.env.staging`             | `NODE_ENV=development`, `AUTH_MODE=local`, `AUTH_LOCAL_SECRET` and `DEV_TOKENS_PASSCODE` (at least 16 characters); no `AUTH_JWKS_URL`, no `PROVIDER_DECISIONS`, no `*_PROVIDER` lines                                                                                                                                                                              |
+| `.env.staging`             | `FINANCE_FAKE_WEBHOOK_SECRET`, `COMMUNICATIONS_FAKE_WEBHOOK_SECRET`, `ENTRY_FAKE_WEBHOOK_SECRET`: at least 32 random characters each (`openssl rand -hex 32`). Without them the fakes accept webhooks signed with their published test constants, so anyone who has read the source could post a payment outcome, a delivery receipt or a facility arrival (§4.14) |
+| GitHub repository variable | `STAGING_PASSCODE_SIGN_IN=true`: the staging site keeps the passcode sign-in                                                                                                                                                                                                                                                                                       |
+
+`POST /v1/dev/tokens` then gives a token only with the passcode, is rate limited for each address, and
+answers 404 without `DEV_TOKENS_PASSCODE`. The staff sign-in page asks for the account id and the passcode.
+
+## 2. The database
+
+Migrations are part of every release. To look, or to load the made-up data once into a fresh staging
+database:
 
 ```bash
-export DATABASE_URL='<session pooler connection string>'
-export DATABASE_SSL=require
-pnpm db:migrate --status     # applied, pending, changed, missing; exit 1 unless current
-pnpm db:migrate --dry-run    # what would be applied
-pnpm db:migrate              # applies pending files under the migration lock
+./stack.sh run --rm migrate node /app/packages/db/dist/cli/migrate.js --status   # exit 1 unless current
 ```
 
-Apply migrations **before** deploying an API build that contains them: `GET /v1/ready` answers
-503 while the schema does not match the build (pending, changed or missing files). On 2026-11-09,
-the last time it was compared, the staging database held 171 migrations (0001 to 1480 without
-`0019_core_rate_limit_buckets.sql` and `1104_support_customer_replies.sql`); the repository holds
-226 (counted on 2026-12-23), up to `0026_core_database_restores.sql` in the core range (the restore
-ledger, `docs/runbooks/recovery.md` section 5.3). `--status` lists what is pending: all of it must
-be applied before the API build that carries it serves, and row level security turned on for every
-table it creates, as for every other (section 1).
-
-The synthetic seed is already loaded. To load it into a fresh staging database (never one with
-real data):
-
 ```bash
+# From a checkout, with the session pooler address of the staging database:
 psql "$DATABASE_URL" -f docs/deploy/staging-seed.sql
 ```
 
-## 3. API project (Vercel)
-
-1. Vercel → Add New → Project → import `Backpacked333/LasVegasSportsPark`.
-2. Root directory `apps/api`; framework preset **Other**. `apps/api/vercel.json` already sets the
-   install command, the build, the output directory, the function (`maxDuration` 60 s) and the
-   rewrite of every path to the function.
-3. Environment variables (Production environment of the project; secrets marked \*):
-
-| Variable                                | Value                                                                                                                                                                                                                                                 |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                              | `development`                                                                                                                                                                                                                                         |
-| `AUTH_MODE`                             | `local`                                                                                                                                                                                                                                               |
-| `AUTH_LOCAL_SECRET` \*                  | 64 random hex characters (`openssl rand -hex 32`)                                                                                                                                                                                                     |
-| `DEV_TOKENS_PASSCODE` \*                | a passphrase of at least 16 characters, shared only with staging users (required: without it the route answers 404 on a named host)                                                                                                                   |
-| `DATABASE_URL` \*                       | Supabase **Session pooler** connection string                                                                                                                                                                                                         |
-| `DATABASE_SSL`                          | `require`                                                                                                                                                                                                                                             |
-| `DB_AUTO_MIGRATE`                       | `false` (migrations are applied ahead of deploys, section 2)                                                                                                                                                                                          |
-| `CORS_ALLOWED_ORIGINS`                  | the staff project's https origin                                                                                                                                                                                                                      |
-| `STAGING_INLINE_WORKER`                 | `true`                                                                                                                                                                                                                                                |
-| `TRUST_PROXY`                           | `1` (one proxy, the host's, is in front and terminates TLS; rate limits key on the address it reports). Never `true`: see below                                                                                                                       |
-| `LOG_FORMAT`                            | `json`                                                                                                                                                                                                                                                |
-| `RATE_LIMIT_STORE`                      | `postgres` (instances share one count)                                                                                                                                                                                                                |
-| `METRICS_TOKEN` \*                      | optional: at least 24 characters, enables `GET /v1/metrics` for a scraper                                                                                                                                                                             |
-| `APP_VERSION`                           | not set: `GET /v1/health` reports the deployed commit from Vercel's system variable `VERCEL_GIT_COMMIT_SHA` (Project → Settings → Environment Variables → "Automatically expose System Environment Variables" must be on)                             |
-| `FINANCE_FAKE_WEBHOOK_SECRET` \*        | at least 32 random characters (`openssl rand -hex 32`); required on a named host: without it the fake payment provider accepts webhooks signed with its published test constant, so anyone who has read the source can post a payment outcome (§4.14) |
-| `COMMUNICATIONS_FAKE_WEBHOOK_SECRET` \* | same, for the fake messaging providers' delivery receipts                                                                                                                                                                                             |
-| `ENTRY_FAKE_WEBHOOK_SECRET` \*          | same, for the fake access-control provider's device events (facility arrivals)                                                                                                                                                                        |
-
-4. Deploy. Note the API's https origin.
-
-**The proxy trust setting (`TRUST_PROXY`).** The rate limits of the public views
-(`public_views`), invitations, claims and the development sign-in count per client address, and
-the address is the one the trusted proxy reports. The value says how many proxies are in front
-(`1` here) or which addresses they have (`10.0.0.0/8`, `loopback`, comma-separated); `false`
-means none. Two settings are wrong and look harmless:
-
-- **Unset or `false` behind a proxy:** every visitor has the proxy's address, so they share one
-  bucket; one scraper, or a few lobby displays refreshing, makes every other display show "Please
-  wait a moment".
-- **`true`** (and a subnet that covers every address, `0.0.0.0/0`): the left-most
-  `X-Forwarded-For` entry is believed, so on a host that appends to the header a caller chooses
-  its own key and the limit does nothing.
-
-With `NODE_ENV=production` the API refuses to boot in both cases and says what to set; this
-staging project runs `NODE_ENV=development`, where the value is not enforced, so set it as above.
-**Verified** in the kernel tests (`config.spec.ts`, `rate-limit.spec.ts`): the accepted values,
-the production refusals, and that with a hop count a forged `X-Forwarded-For` entry does not
-change the key. **Not verified** on the host: that exactly one proxy is in front of the function.
-Check it once after deploying: read any public view more often than its limit from one network
-and confirm that a second network is still served.
-
-## 4. Staff project (Vercel)
-
-1. Add another project from the same repository, root directory `apps/staff`, framework preset
-   **Vite**. `apps/staff/vercel.json` sets the build, the single-page rewrite and the headers.
-2. Environment variables: `VITE_STAGING=true`, `VITE_API_BASE_URL=https://<api host>/v1`.
-3. Deploy, then set the API project's `CORS_ALLOWED_ORIGINS` to this project's https origin and
-   redeploy the API.
-
-## 5. Sign-in
-
-The API runs `NODE_ENV=development` with the local identity provider. `DEV_TOKENS_PASSCODE` makes
-`POST /v1/dev/tokens` mint a token only with the passcode, so an account id alone signs nobody in,
-and the route is rate limited per client address. The staff sign-in page asks for the account id
-and the staging passcode.
-
-Demo accounts (synthetic, from `docs/deploy/staging-seed.sql`):
+The seed is synthetic. Its demo day is fixed to the day it was generated; add activities on the Schedule
+screen. Its accounts, for the passcode sign-in:
 
 | Account                          | Account id                             |
 | -------------------------------- | -------------------------------------- |
@@ -120,28 +66,38 @@ Demo accounts (synthetic, from `docs/deploy/staging-seed.sql`):
 | dev-coach (coach)                | `01a1b21d-6128-7381-8ac7-ae7f77b45590` |
 | dev-official (official)          | `01a1b21d-613f-7b07-8d6d-f801ea4dacf4` |
 
-## 6. Check the deployment
+With managed sign-in, make the first administrator as in production instead
+([../runbooks/launch.md](../runbooks/launch.md) step 8).
+
+## 3. What to rehearse there, in this order
+
+1. A release, and `./release.sh --previous`, and a release again.
+2. A backup, its check, and a restore into a second empty database ([recovery
+   runbook](../runbooks/recovery.md) section 5.3), with the time each took.
+3. Turn the API off for three minutes and see the alert arrive at the right person.
+4. The pooler: with 20 people clicking, `GET /v1/admin/metrics` and the log show no connection time-outs.
+5. The staff acceptance tasks (§6.3) and a customer app build on a real phone (§6.2).
+
+Record each in the release evidence ledger with the commit, the image digests and the date.
+
+## 4. Check a release
 
 ```bash
-API=https://<api host>
-curl -s "$API/v1/health"                  # {"status":"ok","version":"<deployed commit>","database":"ok"}
-curl -s "$API/v1/ready"                   # 200 with "migrations":{"current":true,...}
-curl -sI "$API/v1/health" | grep -i content-security-policy
-curl -s -X POST "$API/v1/dev/tokens" -H 'Content-Type: application/json' \
-  -d '{"accountId":"01a1b21d-60d9-7f51-b3f7-88b995319799","passcode":"<passcode>"}'
+SITE=https://staging.<site>
+node scripts/check-staff-headers.mjs "$SITE"      # certificate, every header, the page, the API
+curl -s "$SITE/v1/health"                         # {"status":"ok","version":"<commit>",...}
+curl -s "$SITE/v1/ready"                          # "status":"ready", "migrations":{"current":true,...}
 ```
 
-Then sign in to the staff dashboard as dev-admin, open Today, and open Administration →
-Integrations (every provider gate shows "Waiting on a decision"). Record the deployment in the
-release evidence ledger: commit, the two Vercel deployment URLs, the `GET /v1/ready` answer (its
-`version` must equal the commit; `0.1.0` means the system variable is not exposed) and the date.
+Then sign in to the staff dashboard, open Today, and open Administration, Integrations: every provider
+without an adapter shows "Waiting on a decision".
 
-## 7. Limits
+## 5. The earlier set-up on a function host
 
-- Workers run only while an API instance is warm: notices and projections catch up on the next
-  request after an idle period. Production runs the worker as its own process.
-- The seed's demo day is fixed to the day it was generated; add activities on the Schedule screen.
-- Payments, messaging and access hardware use the fake providers (`NODE_ENV=development`), which
-  sign and verify webhooks with the `*_FAKE_WEBHOOK_SECRET` values of section 3; without them the
-  published test constants apply and anyone who has read the source can post a payment outcome, a
-  delivery receipt or a facility arrival (§4.14).
+`apps/api/vercel.json`, `apps/staff/vercel.json` and `STAGING_INLINE_WORKER` were made for a demonstration
+on a host that runs functions. It has no process that runs all the time, so notices, reports and backups
+stop when nobody uses the site, and the release, roll back and restore above cannot be tried on it. It is
+not a staging environment for the pilot. The files stay: `apps/staff/vercel.json` is also the list of the
+security headers every host must send. On such a host `APP_VERSION` stays unset and the API reports the
+commit from the host's own variable, `TRUST_PROXY` is `1`, and `VITE_STAGING=true` with `VITE_API_BASE_URL`
+builds the site.

@@ -1,11 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "if [ \"$VITE_STAGING\" = \"true\" ]; then npx tsc -p tsconfig.json && npx vite build && node scripts/build-link-site.mjs dist; else pnpm run build; fi",
+  "buildCommand": "pnpm run build",
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|.well-known/).*)",
+      "source": "/((?!assets/|v1/|.well-known/).*)",
       "destination": "/index.html"
     }
   ],

@@ -1,4 +1,5 @@
 import { newId } from '@sportspark/contracts';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { RECOVERY_EXCEPTION_CATEGORY, RecoveryMode } from '../recovery/recovery-mode.service';
@@ -87,5 +88,15 @@ describe('recovery mode reads the restore record (§5.8, SPK-AT-028, runbook §5
     expect(audit.reason).toBe('Database restored (ticket-4711)');
     // A restart with the same reference does not re-enter.
     expect(await t.app.get(RecoveryMode).enterAll('ticket-4711')).toBe(0);
+  });
+
+  it('SPK-AT-028: a restored copy from before the restore ledger enters recovery instead of stopping the process', async () => {
+    const old = await createTestApp();
+    try {
+      await sql`drop table database_restores`.execute(old.db);
+      expect(await old.app.get(RecoveryMode).enterAll('backup-old')).toBe(1);
+    } finally {
+      await old.close();
+    }
   });
 });

@@ -85,9 +85,10 @@ describe('SCR-C-01 OnboardingScreen', () => {
 
     expect(await screen.findByLabelText('Step 2 of 3, Your record, Linked')).toBeOnTheScreen();
     const claim = app.fake.requests.find((r) => r.method === 'POST');
+    // §4.14: the code is a secret, so it travels in the body and never in the address.
     expect(claim?.route).toBe('/claims/accept');
-    // §4.14: the code travels in the body, never in an address a server may log.
     expect(claim?.body).toEqual({ token: TOKEN });
+    expect(claim?.path).not.toContain(TOKEN);
     expect(claim?.headers['idempotency-key']).toBe('key-00000001');
     expect(await screen.findByRole('header', { name: 'Email or phone' })).toBeOnTheScreen();
     // The code that linked the account is used up: it is not offered again as a guardian claim.

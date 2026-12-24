@@ -35,8 +35,15 @@ jobs:
         run: |
           pnpm api-client:generate
           git diff --exit-code -- packages/api-client/src/generated/paths.ts
-      - name: Staff dashboard build (fails if the development sign-in is in the bundle)
+      - name: The counts the documents state are current
+        run: node scripts/status-counts.mjs
+      - name: Staff dashboard build (fails without its settings, or with development code in it)
         run: pnpm build:staff
+        env:
+          # A build to test with, for no real address; a release takes its own from deploy.yml.
+          VITE_API_SAME_ORIGIN: 'true'
+          VITE_AUTH_ISSUER: https://identity.example.test
+          VITE_AUTH_CLIENT_ID: continuous-integration
       - name: Expo export smoke check (bundles only; not native acceptance, spec §6.2)
         run: pnpm export:mobile
         env:
@@ -89,6 +96,11 @@ jobs:
           docker restart ${{ job.services.postgres.id }}
           for i in $(seq 1 60); do pg_isready -h localhost -U sportspark -d sportspark_test && break; sleep 1; done
           PGPASSWORD=sportspark psql -h localhost -U sportspark -d sportspark_test -tAc "SHOW max_locks_per_transaction"
+      # The backup tests run the real pg_dump and pg_restore, which must fit the server's version.
+      - name: Install the PostgreSQL 18 client tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
       - run: pnpm test
         env:
           TEST_DATABASE_URL: postgres://sportspark:sportspark@localhost:5432/sportspark_test
@@ -139,7 +151,7 @@ jobs:
             -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
             -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
             -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
-            "$IMAGE"
+            -e BACKUP_ARRANGEMENT=managed "$IMAGE"
           for i in $(seq 1 30); do curl -sf localhost:3000/v1/ready && break; sleep 2; done
           curl -sf localhost:3000/v1/ready | tee ready.json
           grep -q '"status":"ready"' ready.json
@@ -147,20 +159,47 @@ jobs:
           grep -q "\"version\":\"${{ github.sha }}\"" ready.json
           curl -sf localhost:3000/v1/health | grep -q "\"version\":\"${{ github.sha }}\""
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/v1/dev/tokens -H 'Content-Type: application/json' -d '{}')" = 404
+          # §5.11: a managed database restarts for maintenance; the API stays up and recovers.
+          PGPASSWORD=sportspark psql -h localhost -U sportspark -d sportspark -tAc \
+            "select count(pg_terminate_backend(pid)) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend'"
+          for i in $(seq 1 10); do curl -sf localhost:3000/v1/ready >/dev/null && break; sleep 1; done
+          curl -sf localhost:3000/v1/ready
+          test "$(docker inspect --format '{{.State.Running}}' api)" = true
           docker stop --time 20 api
           docker logs api | tail -3
           docker logs api | grep -q '"message":"stopped"'
-      - name: The worker starts from the same image
+      - name: The worker starts from the same image and its container becomes healthy (spec §5.11)
         run: |
-          docker run -d --name worker --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
+          docker run -d --name worker --network host \
+            --health-cmd 'node dist/cli/worker-health.js' --health-interval 5s --health-timeout 10s \
+            --health-start-period 5s --health-retries 30 -e NODE_ENV=production -e AUTH_MODE=oidc \
             -e AUTH_JWKS_URL=https://identity.example.test/jwks.json -e AUTH_ISSUER=https://identity.example.test \
             -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
             -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
             -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
             "$IMAGE" node dist/worker.js
-          sleep 10
+          for i in $(seq 1 60); do
+            test "$(docker inspect --format '{{.State.Health.Status}}' worker)" = healthy && break
+            sleep 3
+          done
+          test "$(docker inspect --format '{{.State.Health.Status}}' worker)" = healthy
           docker logs worker | grep -q 'started'
           docker stop --time 25 worker
+
+  server-stack:
+    name: Server stack (release, roll back, back up, restore, over TLS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the three images
+        run: |
+          docker build --target runtime -t sportspark-api:rehearsal .
+          docker build --target web --build-arg VITE_ALLOW_NO_SIGN_IN=true -t sportspark-web:rehearsal .
+          docker build --target operations -t sportspark-operations:rehearsal .
+      # From an empty database that refuses unencrypted connections, with a $ in its password.
+      - name: Rehearse a server (spec §4.12, §5.8, §5.11, SPK-AT-028)
+        run: ./deploy/rehearse.sh
 
   e2e-staff:
     name: Staff dashboard in a browser (smoke; not §6.3 acceptance)

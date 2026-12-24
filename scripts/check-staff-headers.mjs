@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * Checks what a deployed staff site really sends (spec §4.14, SPK-UX-014): run it after every
+ * deployment, whatever serves the site.
+ *
+ *   node scripts/check-staff-headers.mjs https://staff.example.org
+ *   --no-api         the API is on another address, so the site itself has no /v1
+ *   --wait <seconds> keep trying (a first certificate takes a moment)
+ *
+ * It fails when a security header listed in apps/staff/vercel.json is missing or different on the
+ * page, a deep link or a script; when a source map or the page is served in place of a missing
+ * file, or a browser may keep the answer that it is missing; and, unless --no-api is given, when /v1/ready is not answered by the API.
+ */
+import { readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+/** The headers every answer of the site must carry. */
+export function requiredHeaders(file = new URL('../apps/staff/vercel.json', import.meta.url)) {
+  const site = JSON.parse(readFileSync(file, 'utf8'));
+  return site.headers.find((h) => h.source === '/(.*)').headers;
+}
+
+/** Every difference between the site and what it must be; empty when all is well. */
+export async function checkSite(address, { api = true, headers = requiredHeaders() } = {}) {
+  const base = new URL(address);
+  const wrong = [];
+  const get = async (path) => {
+    const response = await fetch(new URL(path, base), {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20_000),
+    });
+    return { response, text: await response.text() };
+  };
+  const compare = (path, response) => {
+    for (const { key, value } of headers) {
+      const sent = response.headers.get(key);
+      if (sent !== value) {
+        wrong.push(`${path}: ${key} is ${sent === null ? 'missing' : `"${sent}"`}, not "${value}"`);
+      }
+    }
+  };
+  if (base.protocol !== 'https:') wrong.push('the site must be served over https');
+
+  const page = await get('/');
+  if (page.response.status !== 200 || !/<div id="root"/.test(page.text)) {
+    wrong.push(`/: answers ${page.response.status} and not the staff site`);
+    return wrong;
+  }
+  compare('/', page.response);
+
+  const deep = '/a-link-into-the-site';
+  const link = await get(deep);
+  if (link.response.status !== 200 || link.text !== page.text) {
+    wrong.push(
+      `${deep}: a link into the site must open the site (answers ${link.response.status})`,
+    );
+  }
+  compare(deep, link.response);
+
+  const scripts = [...page.text.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+  if (!scripts.some((script) => script.startsWith('/assets/'))) {
+    wrong.push('/: the page loads none of the built scripts');
+  }
+  for (const script of scripts) {
+    const file = await get(script);
+    if (
+      file.response.status !== 200 ||
+      !/javascript/.test(file.response.headers.get('content-type') ?? '')
+    ) {
+      wrong.push(`${script}: the site's own script is not served (${file.response.status})`);
+    }
+    compare(script, file.response);
+    if (/sourceMappingURL=/.test(file.text)) wrong.push(`${script}: names its source map`);
+    const map = await get(`${script}.map`);
+    if (map.response.status === 200 && /"mappings"/.test(map.text)) {
+      wrong.push(`${script}.map: the source map is served`);
+    }
+  }
+  // The page in place of a script of an earlier build would be a blank screen after a release.
+  const missing = '/assets/no-such-file.js';
+  const absent = await get(missing);
+  if (absent.response.status !== 404) {
+    wrong.push(`${missing}: a missing file must be 404, not ${absent.response.status}`);
+  }
+  // Going back and forward again brings a file back; a browser that kept the 404 stays blank.
+  if (/immutable|max-age=[1-9]/.test(absent.response.headers.get('cache-control') ?? '')) {
+    wrong.push(`${missing}: a browser is told to keep the answer that the file is missing`);
+  }
+
+  if (api) {
+    const ready = await get('/v1/ready');
+    let status = null;
+    try {
+      status = JSON.parse(ready.text).status;
+    } catch {
+      // Reported below.
+    }
+    if (ready.response.status !== 200 || !['ready', 'degraded'].includes(status)) {
+      wrong.push(`/v1/ready: the API does not answer through the site (${ready.response.status})`);
+    }
+  }
+  return wrong;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const waitAt = args.indexOf('--wait');
+  const waitSeconds = waitAt >= 0 ? Number(args.splice(waitAt, 2)[1]) : 0;
+  const api = !args.includes('--no-api');
+  const address = args.find((a) => !a.startsWith('--'));
+  if (!address) {
+    console.error('usage: check-staff-headers.mjs <https address> [--no-api] [--wait <seconds>]');
+    process.exit(2);
+  }
+  const deadline = Date.now() + waitSeconds * 1000;
+  for (;;) {
+    let wrong;
+    try {
+      wrong = await checkSite(address, { api });
+    } catch (error) {
+      wrong = [`${address} does not answer: ${error.cause?.message ?? error.message}`];
+    }
+    if (wrong.length === 0) {
+      console.log(
+        `${address}: every security header is there and the site is served as it must be.`,
+      );
+      return;
+    }
+    if (Date.now() >= deadline) {
+      console.error(`${address} is not right:\n  ${wrong.join('\n  ')}`);
+      process.exit(1);
+    }
+    await sleep(3_000);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

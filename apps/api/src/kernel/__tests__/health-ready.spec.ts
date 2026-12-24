@@ -43,6 +43,8 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
       // §5.11: a worker that has not succeeded yet is reported as null, not as a readiness reason
       // (the first periodic job may not have run on a fresh deployment).
       worker: { lastSucceededAt: null, secondsSinceSuccess: null },
+      // A developer's database has no backups, and that is no reason to look.
+      backups: { arrangement: 'none', lastSucceededAt: null, secondsSinceSuccess: null },
       draining: false,
       reasons: [],
     });
@@ -100,6 +102,7 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
         direct,
         t.config,
         new ReadinessState(),
+        t.clock,
       ).readinessReport();
       expect(report).toMatchObject({ status: 'not_ready', database: 'unavailable' });
     } finally {
@@ -152,19 +155,47 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
     }
   });
 
-  it('§5.8: a schema with a migration this build does not have is not ready (deploy behind its database)', async () => {
+  it('§5.8: a release keeps serving while a newer release has already added migrations (degraded, 200); a pending migration of its own still takes it out', async () => {
     await sql`insert into schema_migrations (version, name, checksum) values ('9999', 'from_a_newer_build', 'x')`.execute(
       t.db,
     );
     try {
       const res = await t.http.get('/v1/ready');
-      expect(res.status).toBe(503);
-      expect(res.body.status).toBe('not_ready');
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('degraded');
       expect(res.body.migrations).toMatchObject({ current: false, missingOnDisk: 1 });
-      expect(res.body.reasons).toContain('migrations applied but missing from this build: 9999');
+      expect(res.body.reasons).toEqual(['migrations applied but missing from this build: 9999']);
+      const own = await sql<{ version: string; name: string; checksum: string }>`
+        delete from schema_migrations where version = (
+          select max(version) from schema_migrations where version <> '9999'
+        ) returning version, name, checksum
+      `.execute(t.db);
+      const row = own.rows[0];
+      if (!row) throw new Error('no applied migration');
+      const both = await t.http.get('/v1/ready');
+      expect(both.status).toBe(503);
+      expect(both.body.migrations).toMatchObject({ pending: 1, missingOnDisk: 1 });
+      await sql`insert into schema_migrations (version, name, checksum) values (${row.version}, ${row.name}, ${row.checksum})`.execute(
+        t.db,
+      );
     } finally {
       await sql`delete from schema_migrations where version = '9999'`.execute(t.db);
     }
+  });
+
+  it('§4.14 / §5.11: a migration table that cannot be read is not ready, and the public answer does not repeat what the database said', async () => {
+    await sql`alter table schema_migrations rename column checksum to checksum_moved`.execute(t.db);
+    try {
+      const res = await t.http.get('/v1/ready');
+      expect(res.status).toBe(503);
+      expect(res.body.reasons).toEqual(['migration status unreadable (see the log of the API)']);
+      expect(JSON.stringify(res.body)).not.toContain('checksum');
+    } finally {
+      await sql`alter table schema_migrations rename column checksum_moved to checksum`.execute(
+        t.db,
+      );
+    }
+    expect((await t.http.get('/v1/ready')).status).toBe(200);
   });
 
   it('§5.11 worker age and retries: an outbox event due longer than READY_QUEUE_LAG_SECONDS reads degraded, still serving (200)', async () => {
@@ -231,6 +262,73 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
     } finally {
       await sql`delete from periodic_job_leases where job_name = 'kerneltest.stale'`.execute(t.db);
     }
+  });
+
+  it('§5.11 / §4.12: a worker that never succeeded reads degraded once the process has been up longer than READY_WORKER_STALE_SECONDS', async () => {
+    const own = await createTestApp();
+    try {
+      expect((await own.http.get('/v1/ready')).body.status).toBe('ready');
+      own.clock.advance(901_000);
+      const res = await own.http.get('/v1/ready');
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('degraded');
+      expect(res.body.reasons).toEqual([
+        'no periodic job has ever succeeded: is the worker running?',
+      ]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('§5.8: production without backups says so in readiness; a scheduled backup is reported by age, a failed test restore as a reason', async () => {
+    const report = (env: Record<string, unknown>) =>
+      new HealthController(
+        t.db,
+        { ...t.config, NODE_ENV: 'production', ...env },
+        new ReadinessState(),
+        t.clock,
+      ).readinessReport();
+    expect(await report({})).toMatchObject({
+      status: 'degraded',
+      backups: { arrangement: 'none' },
+      reasons: ['no database backups are configured'],
+    });
+    expect(await report({ BACKUP_ARRANGEMENT: 'managed' })).toMatchObject({
+      status: 'ready',
+      backups: { arrangement: 'managed', lastSucceededAt: null },
+    });
+    const scheduled = { BACKUP_DIR: '/backups' };
+    expect(await report(scheduled)).toMatchObject({
+      status: 'degraded',
+      backups: { arrangement: 'scheduled', lastSucceededAt: null, secondsSinceSuccess: null },
+      reasons: ['no database backup has succeeded yet'],
+    });
+    const backup = (age: string) => {
+      const id = newId();
+      return sql`
+        insert into database_backups
+          (id, backup_id, taken_at, file_name, size_bytes, sha256, encrypted, destinations, migrations_digest)
+        values (${id}, ${`backup-${id}`}, now() - ${age}::interval, 'x', 1, ${'a'.repeat(64)}, true,
+                '{directory}', 'digest')
+      `.execute(t.db);
+    };
+    await backup('27 hours');
+    expect(await report(scheduled)).toMatchObject({
+      status: 'degraded',
+      reasons: ['the last database backup succeeded 27h ago'],
+    });
+    await backup('1 hour');
+    const fresh = await report(scheduled);
+    expect(fresh).toMatchObject({ status: 'ready', reasons: [] });
+    expect(fresh.backups?.secondsSinceSuccess).toBeGreaterThanOrEqual(3600);
+    await sql`
+      insert into database_backup_checks (id, backup_id, checked_at, passed)
+      values (${newId()}, 'backup-x', now(), false)
+    `.execute(t.db);
+    expect(await report(scheduled)).toMatchObject({
+      status: 'degraded',
+      reasons: ['the last test restore of a database backup failed'],
+    });
   });
 
   it('§5.11: dead letters are counted in the report but do not change readiness (they are owned operational exceptions)', async () => {

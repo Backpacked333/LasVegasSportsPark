@@ -11,7 +11,14 @@
 .env
 .env.*
 !.env.example
+**/dist-demo
+**/dist-maps
+**/playwright-report
+**/test-results
 apps/mobile
-apps/staff
-packages/api-client
 docs
+# A server's own settings must never enter an image.
+deploy/*.env
+deploy/.env*
+deploy/releases
+deploy/backups

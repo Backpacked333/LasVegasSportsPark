@@ -8,6 +8,7 @@ import {
   type RecoveryStatus,
 } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
+import { sql } from 'kysely';
 import { AuditWriter } from '../audit/audit.writer';
 import { defineActions } from '../authorization/actions';
 import { AuthorizationService } from '../authorization/authorization.service';
@@ -137,22 +138,28 @@ export class RecoveryMode implements OnApplicationBootstrap {
   /**
    * What `db:restore` recorded for this reference (the latest `database_restores` row naming it
    * as its backup id), or null. A missing record does not stop recovery: the reference may be a
-   * ticket id, or the backup may predate migration 0026; the decision log is then the record.
+   * ticket id, or the backup may predate migration 0026 (the table is then not there until the
+   * pending migrations are applied); the decision log is then the record.
    */
   async restoreRecord(restoreReference: string): Promise<RestoreRecordDetails | null> {
-    const row = await this.db
-      .selectFrom('database_restores')
-      .select([
-        'id',
-        'backup_taken_at',
-        'restored_at',
-        'restored_by',
-        'app_version',
-        'schema_current',
-      ])
-      .where('backup_id', '=', restoreReference)
-      .orderBy('restored_at', 'desc')
-      .executeTakeFirst();
+    const ledger = await sql<{ present: string | null }>`
+      select to_regclass('database_restores')::text as present
+    `.execute(this.db);
+    const row = ledger.rows[0]?.present
+      ? await this.db
+          .selectFrom('database_restores')
+          .select([
+            'id',
+            'backup_taken_at',
+            'restored_at',
+            'restored_by',
+            'app_version',
+            'schema_current',
+          ])
+          .where('backup_id', '=', restoreReference)
+          .orderBy('restored_at', 'desc')
+          .executeTakeFirst()
+      : undefined;
     if (!row) {
       this.logger.warn(
         `no database_restores row names restore "${restoreReference}": recovery is entered from the configured reference alone; record the restore instant and backup id in the decision log (recovery runbook §5.3)`,

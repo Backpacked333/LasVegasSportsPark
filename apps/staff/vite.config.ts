@@ -2,9 +2,10 @@
  * Staff dashboard build and development server (spec §4.1). In development the API is reached
  * through the `/v1` proxy, so the browser talks to one origin and the API needs no CORS setup.
  */
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -14,10 +15,31 @@ const proxy = { '/v1': { target: apiOrigin, changeOrigin: false } };
 // The development port; `pnpm demo` moves it with DEMO_PORT_OFFSET so two checkouts can run at once.
 const devPort = Number(process.env.SPORTSPARK_STAFF_PORT ?? 5173);
 
+/**
+ * Source maps turn a stack trace from a browser back into source lines, so a release keeps them;
+ * they also hold the whole source, so they are never served. They are moved out of the folder a
+ * web server publishes, into `dist-maps`, and the bundles do not name them (`hidden`).
+ */
+function keepSourceMapsPrivate(outDir: string, mapsDir: string): Plugin {
+  return {
+    name: 'keep-source-maps-private',
+    apply: 'build',
+    closeBundle() {
+      rmSync(mapsDir, { recursive: true, force: true });
+      const entries = readdirSync(outDir, { recursive: true, encoding: 'utf8' });
+      for (const file of entries.filter((f) => f.endsWith('.map'))) {
+        const target = path.join(mapsDir, file);
+        mkdirSync(path.dirname(target), { recursive: true });
+        renameSync(path.join(outDir, file), target);
+      }
+    },
+  };
+}
+
 // `--mode demo` builds the demo mode (src/demo): role picker, sample-data banner, guided tours.
 // Every other mode is the real dashboard, and the demo code is dropped from its bundle.
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), ...(mode === 'demo' ? [] : [keepSourceMapsPrivate('dist', 'dist-maps')])],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     // A literal at transform time, so a real build drops the demo imports before chunking.
@@ -25,5 +47,8 @@ export default defineConfig(({ mode }) => ({
   },
   server: { port: devPort, strictPort: true, proxy },
   preview: { port: 4173, strictPort: true, proxy },
-  build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist', sourcemap: true },
+  build:
+    mode === 'demo'
+      ? { outDir: 'dist-demo', sourcemap: true }
+      : { outDir: 'dist', sourcemap: 'hidden' },
 }));

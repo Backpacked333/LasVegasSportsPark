@@ -5,6 +5,15 @@ coverage/
 .env
 .env.*
 !.env.example
+!deploy/.env.production.example
+# What a server keeps beside the deployment files (deploy/release.sh)
+deploy/*.env
+deploy/current.yml
+deploy/previous.yml
+deploy/next.yml
+deploy/releases/
+deploy/backups/
+deploy/.release.lock
 .DS_Store
 *.log
 .pglite/
@@ -31,6 +40,8 @@ apps/mobile/screenshots/
 *.hbc
 # Vite (apps/staff): build output is dist/ above (demo builds: dist-demo/); local env files are .env.* above
 dist-demo/
+# Source maps of a release build, kept out of what is served (apps/staff/vite.config.ts)
+dist-maps/
 # Demo database (pnpm demo)
 .pglite-demo/
 .vite/

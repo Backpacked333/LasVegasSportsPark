@@ -1,0 +1,162 @@
+import { spawn } from 'node:child_process';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+/**
+ * §5.8 deploy/release.sh against a stand-in for Docker that writes down what it is asked. The whole
+ * stack with real containers is deploy/rehearse.sh; here are the ways back that need no containers
+ * to be proven, so they are checked with every test run.
+ */
+const DEPLOY = path.resolve(__dirname, '../../../../../deploy');
+
+/** Images are "here" when images.txt names them; the registry answers while registry-open exists. */
+const DOCKER = `#!/usr/bin/env bash
+echo "$*" >>calls.log
+case "$*" in
+  'compose version --short') echo 2.40.0 ;;
+  'image inspect '*) grep -qxF "$3" images.txt ;;
+  'pull '*) [ -f registry-open ] ;;
+  'inspect --format {{.State.Running}} '*) echo true ;;
+  'inspect --format {{.RestartCount}} '*) echo 0 ;;
+  'exec '*) echo "ready $(sed -n 's/^RELEASE_VERSION=//p' next.env)" ;;
+  'compose '*' --dry-run') echo 'dry run: 0 migration(s) would be applied; 5 already applied' ;;
+  'compose '*' up '*)
+    [ ! -f slow ] || sleep 2
+    ! grep -q broken "$5" ;;
+esac
+`;
+
+const digest = (c: string): string => `registry.example.test/park@sha256:${c.repeat(64)}`;
+
+describe.skipIf(process.platform !== 'linux')('§5.8 putting a release on a server', () => {
+  let server: string;
+  const file = (name: string): string => path.join(server, name);
+  const read = (name: string): string => readFileSync(file(name), 'utf8');
+
+  function run(
+    args: string[],
+    hangUpAfterFirstLine = false,
+  ): Promise<{ code: number | null; said: string }> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(file('release.sh'), args, {
+        cwd: server,
+        env: { PATH: `${file('bin')}:${process.env['PATH'] ?? ''}`, READY_SECONDS: '5' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let said = '';
+      const hear = (chunk: Buffer): void => {
+        said += chunk.toString();
+        if (hangUpAfterFirstLine) {
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }
+      };
+      child.stdout.on('data', hear);
+      child.stderr.on('data', hear);
+      child.once('error', reject);
+      child.once('exit', (code) => setTimeout(() => resolve({ code, said }), 50));
+    });
+  }
+
+  function release(name: string, image: string): string {
+    const lines = ['API', 'WEB', 'OPERATIONS'].map((n) => `${n}_IMAGE=${digest(image)}`);
+    writeFileSync(file(`${name}.env`), [`RELEASE_VERSION=${name}`, ...lines, ''].join('\n'));
+    writeFileSync(file('images.txt'), `${digest(image)}\n`, { flag: 'a' });
+    writeFileSync(file('registry-open'), '');
+    return `${name}.env`;
+  }
+
+  beforeEach(() => {
+    server = mkdtempSync(path.join(tmpdir(), 'spk-server-'));
+    mkdirSync(file('bin'));
+    writeFileSync(file('bin/docker'), DOCKER);
+    chmodSync(file('bin/docker'), 0o755);
+    for (const name of ['release.sh', 'stack.sh'])
+      copyFileSync(path.join(DEPLOY, name), file(name));
+    writeFileSync(file('docker-compose.production.yml'), 'services: one\n');
+    writeFileSync(
+      file('.env.production'),
+      'DATABASE_URL=postgres://db\nSITE_ADDRESS=park.example.test\nACME_EMAIL=a@example.test\nBACKUP_ARRANGEMENT=managed\n',
+    );
+  });
+  afterEach(() => rmSync(server, { recursive: true, force: true }));
+
+  it('goes back without the registry: the images of the release before are on the server', async () => {
+    expect((await run([release('one', 'a')])).code).toBe(0);
+    expect((await run([release('two', 'b')])).code).toBe(0);
+    // What the workflow does after every release: docker logout.
+    rmSync(file('registry-open'));
+    const back = await run(['--previous']);
+    expect(back.said).toContain('released one');
+    expect(back.code).toBe(0);
+  }, 30_000);
+
+  it('goes back to the services of the release before, not only to its images', async () => {
+    expect((await run([release('one', 'a')])).code).toBe(0);
+    // The next release brings a compose file that cannot run.
+    writeFileSync(file('docker-compose.production.yml'), 'services: broken\n');
+    const second = await run([release('two', 'b')]);
+    expect(second.said).toContain('the previous release one serves again');
+    expect(second.code).toBe(1);
+    // ./stack.sh keeps speaking about what runs.
+    expect(read('current.env')).toContain('RELEASE_VERSION=one');
+    await new Promise((resolve) =>
+      spawn(file('stack.sh'), ['ps'], {
+        env: { PATH: `${file('bin')}:${process.env['PATH'] ?? ''}` },
+        stdio: 'ignore',
+      }).once('exit', resolve),
+    );
+    const asked = read('calls.log').trim().split('\n').at(-1) ?? '';
+    const compose = /--file (\S+)/.exec(asked)?.[1] ?? '';
+    expect(read(compose)).toBe('services: one\n');
+  }, 30_000);
+
+  it('finishes when the connection that started it is lost', async () => {
+    expect((await run([release('one', 'a')])).code).toBe(0);
+    writeFileSync(file('slow'), '');
+    await run([release('two', 'b')], true);
+    await expect
+      .poll(() => existsSync(file('releases/two.env')) && read('current.env'), { timeout: 15_000 })
+      .toContain('RELEASE_VERSION=two');
+    expect(read('releases/history.log').trim().split('\n').at(-1)).toMatch(/two released$/);
+  }, 30_000);
+
+  it('refuses a settings file with invisible characters, and never prints a value', async () => {
+    writeFileSync(file('.env.production'), read('.env.production').replaceAll('\n', '\r\n'));
+    const refused = await run([release('one', 'a')]);
+    expect(refused.code).toBe(2);
+    expect(refused.said).toMatch(/Windows line ending .*1:DATABASE_URL/);
+    expect(refused.said).not.toContain('postgres://');
+    expect(existsSync(file('current.env'))).toBe(false);
+  }, 30_000);
+
+  it('the workflow changes nothing on the server but the release when it goes back', () => {
+    const workflow = readFileSync(path.join(DEPLOY, '../.github/workflows/deploy.yml'), 'utf8');
+    const steps = workflow.slice(workflow.indexOf('\n  deploy:')).split(/\n {6}- /);
+    const writes = steps.filter((step) => /tar -C|docker login|docker logout/.test(step));
+    expect(writes).toHaveLength(3);
+    for (const step of writes) expect(step).toMatch(/\n {8}if: .*inputs\.action == 'release'/);
+  });
+
+  it('staging: the API never migrates by itself, so an older build starts on a newer database', () => {
+    const compose = readFileSync(path.join(DEPLOY, 'docker-compose.production.yml'), 'utf8');
+    const app = compose.slice(compose.indexOf('x-app:'), compose.indexOf('\nservices:'));
+    expect(app).toMatch(/\n {4}DB_AUTO_MIGRATE: 'false'\n/);
+    for (const service of ['api', 'worker']) {
+      const block = compose.slice(compose.indexOf(`\n  ${service}:\n`)).split('\n\n')[0];
+      expect(block, service).toContain('<<: *app-environment');
+      expect(block, service).not.toContain('DB_AUTO_MIGRATE');
+    }
+  });
+});

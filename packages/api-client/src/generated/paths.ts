@@ -48894,7 +48894,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Deployment readiness: database, schema against this build, queue backlog, worker activity (§5.11) */
+        /** Deployment readiness: database, schema against this build, queue backlog, worker activity, backups (§5.11) */
         get: {
             parameters: {
                 query?: never;
@@ -48907,7 +48907,7 @@ export type paths = {
             };
             requestBody?: never;
             responses: {
-                /** @description Ready (or degraded: serving, background work behind) */
+                /** @description Ready, or degraded: serving while an operator looks (background work behind, no recent backup, or migrations of a newer release already applied) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -48916,7 +48916,7 @@ export type paths = {
                         "application/json": components["schemas"]["Readiness"];
                     };
                 };
-                /** @description Not ready: database unavailable, schema not current for this build, or draining */
+                /** @description Not ready: database unavailable, migrations of this build pending or changed, or draining */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -72272,6 +72272,8 @@ export type components = {
             items: components["schemas"]["MetricDefinition"][];
         };
         MetricsSnapshot: {
+            criticalExceptionsUnacknowledged: number;
+            databaseConnectionsLost: number;
             failedHandlerAttemptsLastHour: number;
             inbox: {
                 dead: number;
@@ -75050,6 +75052,13 @@ export type components = {
             rateReference?: string;
         };
         Readiness: {
+            backups: {
+                /** @enum {string} */
+                arrangement: "scheduled" | "managed" | "none";
+                /** Format: date-time */
+                lastSucceededAt: string | null;
+                secondsSinceSuccess: number | null;
+            } | null;
             /** @enum {string} */
             database: "ok" | "unavailable";
             draining: boolean;

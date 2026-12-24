@@ -2,6 +2,11 @@ import { isIP } from 'node:net';
 import os from 'node:os';
 import type { FactoryProvider } from '@nestjs/common';
 import { CLIENT_APPS, CLIENT_PLATFORMS, ProviderGateSchema, z } from '@sportspark/contracts';
+import {
+  DATABASE_SSL_MODES,
+  databaseTransportProtected,
+  UNPROTECTED_DATABASE_MESSAGE,
+} from '@sportspark/db';
 import { APP_CONFIG } from './tokens';
 
 /**
@@ -100,9 +105,11 @@ export const ConfigSchema = z
     /**
      * Transport encryption to the database (§4.14 encrypted transport): `require` encrypts,
      * `verify-full` also verifies the server certificate (against DATABASE_SSL_CA_PATH when set).
-     * Unset leaves it to the connection string's `sslmode`.
+     * When set it replaces the connection string's own `sslmode`. Unset leaves it to the string,
+     * where the driver reads `sslmode=require` as "verify the certificate", which fails on a
+     * managed database with its own certificate authority: set DATABASE_SSL.
      */
-    DATABASE_SSL: z.enum(['disable', 'require', 'verify-full']).optional(),
+    DATABASE_SSL: z.enum(DATABASE_SSL_MODES).optional(),
     DATABASE_SSL_CA_PATH: z.string().min(1).optional(),
     /** Server-side statement timeout for every pooled connection, in ms (unset: none). */
     DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),
@@ -217,6 +224,17 @@ export const ConfigSchema = z
     READY_QUEUE_LAG_SECONDS: z.coerce.number().int().min(10).default(300),
     /** `degraded` once no periodic job has succeeded for this long (worker stopped or stuck). */
     READY_WORKER_STALE_SECONDS: z.coerce.number().int().min(60).default(900),
+    /**
+     * How the database is backed up (§5.8), for `GET /v1/ready`: `scheduled` when the deployment's
+     * backup service has a destination (BACKUP_DIR or BACKUP_S3_ENDPOINT; assumed when either is
+     * set), `managed` when the database provider makes the backups. Unset without a destination
+     * reads `degraded` in production: nobody is making backups.
+     */
+    BACKUP_ARRANGEMENT: z.enum(['scheduled', 'managed']).optional(),
+    BACKUP_DIR: z.string().optional(),
+    BACKUP_S3_ENDPOINT: z.string().optional(),
+    /** `degraded` once the last scheduled backup is older than this: a daily one plus two hours. */
+    BACKUP_MAX_AGE_HOURS: z.coerce.number().int().min(1).default(26),
     /**
      * Enables `GET /v1/metrics` (Prometheus text, global counts) for a scraper that sends this
      * value in `X-Metrics-Token` (§5.11). Unset: the route does not exist.
@@ -523,12 +541,11 @@ export const ConfigSchema = z
       !databaseTransportProtected(cfg.DATABASE_URL)
     ) {
       // §4.14 encrypted transport: without DATABASE_SSL the URL decides; a remote database must
-      // be reached over TLS (sslmode in the URL, or DATABASE_SSL), never plaintext by default.
+      // be reached over TLS, never plaintext by default. The database commands refuse the same.
       ctx.addIssue({
         code: 'custom',
         path: ['DATABASE_SSL'],
-        message:
-          'DATABASE_SSL must be require or verify-full in production for a database on another host (or DATABASE_URL must set sslmode=require, verify-ca or verify-full) (§4.14 encrypted transport)',
+        message: UNPROTECTED_DATABASE_MESSAGE,
       });
     }
     if (cfg.NODE_ENV === 'production' && cfg.DATABASE_SSL === 'disable') {
@@ -829,6 +846,8 @@ export const RATE_LIMIT_NAMES = [
   'public_views',
   'account_registration',
   'client_reports',
+  'public_catalog',
+  'calendar_feeds',
 ] as const;
 type RateLimitOverrides = Readonly<
   Partial<Record<(typeof RATE_LIMIT_NAMES)[number], { limit: number; windowSeconds: number }>>
@@ -981,24 +1000,12 @@ export function providerSelection(config: AppConfig, key: ProviderSelector): Pro
   return 'fake';
 }
 
-/**
- * Whether a database URL already protects its transport: it names a TLS sslmode, or the database
- * is on this host (a loopback address or a Unix socket), so the traffic crosses no network.
- */
-function databaseTransportProtected(url: string): boolean {
-  // A Unix socket (`?host=/var/run/postgresql`, or `socket:/path`) is local by definition; such
-  // URLs often have an empty host, which the URL parser rejects.
-  if (/^socket:/i.test(url) || /[?&]host=(?:\/|%2F)/i.test(url)) return true;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  const sslmode = parsed.searchParams.get('sslmode');
-  if (sslmode === 'require' || sslmode === 'verify-ca' || sslmode === 'verify-full') return true;
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
+/** Who makes the database backups (§5.8); see `BACKUP_ARRANGEMENT`. */
+export function backupArrangement(
+  config: Pick<AppConfig, 'BACKUP_ARRANGEMENT' | 'BACKUP_DIR' | 'BACKUP_S3_ENDPOINT'>,
+): 'scheduled' | 'managed' | 'none' {
+  if (config.BACKUP_ARRANGEMENT) return config.BACKUP_ARRANGEMENT;
+  return config.BACKUP_DIR || config.BACKUP_S3_ENDPOINT ? 'scheduled' : 'none';
 }
 
 /**
@@ -1020,8 +1027,13 @@ export function buildVersion(env: NodeJS.ProcessEnv): string | undefined {
   );
 }
 
+/**
+ * Reads and checks the whole configuration. An empty value counts as unset (an environment file
+ * may list a variable without a value), so it gets its default or its "must be set" message.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = ConfigSchema.safeParse({ ...env, APP_VERSION: buildVersion(env) });
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const parsed = ConfigSchema.safeParse({ ...present, APP_VERSION: buildVersion(env) });
   const modules = parseModuleSettings(env);
   const lines = [
     ...(parsed.success

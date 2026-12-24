@@ -1,0 +1,368 @@
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  recordRestore,
+  REQUIRED_EXTENSIONS,
+  restorableEntries,
+  restoreBackup,
+  verifyRestore,
+  writeBackup,
+  type BackupManifest,
+} from './backup';
+import { parseBackupKey } from './backup-crypto';
+import { createPgDatabase, createPgliteDatabase, type Db } from './client';
+import { loadMigrationFiles, migrateToLatest } from './migrate';
+import { runPgTool } from './pg-tools';
+import {
+  backupDue,
+  backupFileName,
+  backupTakenAt,
+  checkLatestBackup,
+  expiredBackups,
+  lastScheduledTime,
+  listBackups,
+  readBackupLedger,
+  readBackupSettings,
+  runScheduledBackup,
+} from './scheduled-backup';
+
+const KEY = 'ab'.repeat(32);
+const at = (iso: string): Date => new Date(iso);
+
+describe('§5.8 scheduled backup settings', () => {
+  it('is off only when no destination is configured', () => {
+    expect(readBackupSettings({})).toBeNull();
+    expect(readBackupSettings({ BACKUP_ENCRYPTION_KEY: KEY })).toBeNull();
+    expect(readBackupSettings({ BACKUP_DIR: '/b', BACKUP_ENCRYPTION_KEY: KEY })).toMatchObject({
+      directory: '/b',
+      storage: null,
+      atMinuteUtc: 10 * 60 + 30,
+      retentionDays: 30,
+      minimumKept: 7,
+      checkEveryDays: 30,
+    });
+  });
+
+  it('§4.14: a destination without an encryption key is refused, never written in the clear', () => {
+    expect(() => readBackupSettings({ BACKUP_DIR: '/b' })).toThrow(/BACKUP_ENCRYPTION_KEY must be/);
+  });
+
+  it('names the setting that is missing or wrong', () => {
+    const base = { BACKUP_DIR: '/b', BACKUP_ENCRYPTION_KEY: KEY };
+    expect(() => readBackupSettings({ ...base, BACKUP_AT_UTC: '24:00' })).toThrow(/BACKUP_AT_UTC/);
+    expect(() => readBackupSettings({ ...base, BACKUP_RETENTION_DAYS: '0' })).toThrow(
+      /BACKUP_RETENTION_DAYS must be a whole number of at least 1/,
+    );
+    expect(() =>
+      readBackupSettings({ ...base, BACKUP_S3_ENDPOINT: 'https://storage.example.test' }),
+    ).toThrow(/BACKUP_S3_BUCKET is required/);
+  });
+});
+
+describe('§5.8 when a backup is due and which copies are removed', () => {
+  it('is due once per day after the scheduled time, and at once after an outage', () => {
+    const minute = 10 * 60 + 30;
+    expect(lastScheduledTime(at('2026-12-23T10:29:59Z'), minute)).toEqual(
+      at('2026-12-22T10:30:00Z'),
+    );
+    expect(lastScheduledTime(at('2026-12-23T10:30:00Z'), minute)).toEqual(
+      at('2026-12-23T10:30:00Z'),
+    );
+    expect(backupDue(null, at('2026-12-23T00:00:00Z'), minute)).toBe(true);
+    const yesterday = at('2026-12-22T10:31:00Z');
+    expect(backupDue(yesterday, at('2026-12-23T10:29:00Z'), minute)).toBe(false);
+    expect(backupDue(yesterday, at('2026-12-23T10:30:00Z'), minute)).toBe(true);
+    // The server was off at the scheduled time.
+    expect(backupDue(at('2026-12-20T10:31:00Z'), at('2026-12-23T03:00:00Z'), minute)).toBe(true);
+  });
+
+  it('removes copies older than the retention, never the newest ones, never another file', () => {
+    const name = (iso: string): string => backupFileName(at(iso), 'abc123');
+    const old = ['2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z', '2026-10-03T00:00:00Z'].map(name);
+    const recent = name('2026-12-22T00:00:00Z');
+    const names = ['notes.txt', recent, ...old, `${old[0]}.manifest.json`];
+    const now = at('2026-12-23T00:00:00Z');
+    expect(expiredBackups(names, now, 30, 1).sort()).toEqual(old);
+    expect(expiredBackups(names, now, 30, 2)).toEqual(old.slice(0, 2).reverse());
+    // Backups stopped months ago: the last ones stay.
+    expect(expiredBackups(old, now, 30, 7)).toEqual([]);
+    expect(backupTakenAt(old[0] as string)).toEqual(at('2026-10-01T00:00:00Z'));
+    expect(backupTakenAt('sportspark.dump')).toBeNull();
+  });
+});
+
+describe('SPK-AT-028: what a restore leaves out', () => {
+  it('skips the schema and the extensions a managed database already has, and nothing else', () => {
+    const list = [
+      ';',
+      '; Archive created at 2026-12-23',
+      '5; 2615 2200 SCHEMA - public pg_database_owner',
+      '9999; 0 0 COMMENT - SCHEMA public pg_database_owner',
+      '9998; 0 0 ACL - SCHEMA public pg_database_owner',
+      '2; 3079 16385 EXTENSION - btree_gist ',
+      '9997; 0 0 COMMENT - EXTENSION btree_gist ',
+      '300; 1255 1 FUNCTION public forbid_mutation() postgres',
+      '301; 1259 2 TABLE public organizations postgres',
+      '9000; 0 0 COMMENT public TABLE organizations postgres',
+      '400; 0 2 TABLE DATA public organizations postgres',
+    ].join('\n');
+    expect(restorableEntries(list).split('\n')).toEqual([
+      ';',
+      '; Archive created at 2026-12-23',
+      '300; 1255 1 FUNCTION public forbid_mutation() postgres',
+      '301; 1259 2 TABLE public organizations postgres',
+      '9000; 0 0 COMMENT public TABLE organizations postgres',
+      '400; 0 2 TABLE DATA public organizations postgres',
+    ]);
+  });
+
+  it('knows every extension the migrations create', async () => {
+    const created = (await loadMigrationFiles()).flatMap((f) =>
+      [...f.sql.matchAll(/create extension (?:if not exists )?"?(\w+)/gi)].map((m) => m[1]),
+    );
+    expect([...new Set(created)]).toEqual([...REQUIRED_EXTENSIONS]);
+  });
+});
+
+describe('§5.11 the backup records in the database (migration 0027)', () => {
+  let ctx: Awaited<ReturnType<typeof createPgliteDatabase>>;
+  beforeAll(async () => {
+    ctx = await createPgliteDatabase();
+    await migrateToLatest(ctx.db);
+  });
+  afterAll(() => ctx.close());
+
+  it('the database refuses changed records, unencrypted backups and empty destinations', async () => {
+    const insert = (id: string, encrypted: boolean, destinations: string) =>
+      sql`insert into database_backups
+            (id, backup_id, taken_at, file_name, size_bytes, sha256, encrypted, destinations, migrations_digest)
+          values (${id}::uuid, ${`backup-${id}`}, now(), 'x.dump.enc', 10, ${'a'.repeat(64)}, ${encrypted},
+                  ${destinations}::text[], 'digest')`.execute(ctx.db);
+    const id = '01a1c000-0000-7000-8000-0000000000b1';
+    await insert(id, true, '{directory}');
+    await expect(
+      insert('01a1c000-0000-7000-8000-0000000000b2', false, '{directory}'),
+    ).rejects.toThrow(/database_backups_encrypted_check/);
+    await expect(insert('01a1c000-0000-7000-8000-0000000000b3', true, '{}')).rejects.toThrow(
+      /database_backups_destinations_check/,
+    );
+    await expect(sql`update database_backups set size_bytes = 11`.execute(ctx.db)).rejects.toThrow(
+      /append-only|forbid/i,
+    );
+    await expect(sql`delete from database_backups`.execute(ctx.db)).rejects.toThrow(
+      /append-only|forbid/i,
+    );
+    await sql`insert into database_backup_checks (id, backup_id, checked_at, passed)
+              values (${id}::uuid, 'backup-1', now(), false)`.execute(ctx.db);
+    await expect(sql`delete from database_backup_checks`.execute(ctx.db)).rejects.toThrow(
+      /append-only|forbid/i,
+    );
+    const ledger = await readBackupLedger(ctx.db);
+    expect(ledger.lastBackupAt).toBeInstanceOf(Date);
+    // A failed check is not a check that passed.
+    expect(ledger.lastCheckAt).toBeNull();
+  });
+
+  it('SPK-AT-028: a copy that cannot be restored at all is a failed check, not a missing one', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-damaged-'));
+    const settings = readBackupSettings({ BACKUP_DIR: directory, BACKUP_ENCRYPTION_KEY: KEY });
+    if (!settings) throw new Error('settings expected');
+    const name = backupFileName(at('2026-12-22T10:30:00Z'), 'abc123');
+    writeFileSync(path.join(directory, name), 'the disk returned something else');
+    writeFileSync(path.join(directory, `${name}.manifest.json`), '{"backupId":"damaged-1"');
+    const checkedAt = at('2026-12-23T11:00:00Z');
+    const result = await checkLatestBackup(ctx.db, settings, { now: () => checkedAt });
+    expect(result).toMatchObject({ file: name, passed: false });
+    const rows = await ctx.db
+      .selectFrom('database_backup_checks')
+      .select(['backup_id', 'passed', 'detail'])
+      .where('checked_at', '=', checkedAt)
+      .execute();
+    // GET /v1/ready reads this row; without it nobody is told (alerts.md: backup_check).
+    expect(rows).toEqual([
+      {
+        backup_id: name,
+        passed: false,
+        detail: expect.objectContaining({ file: name, error: expect.any(String) }),
+      },
+    ]);
+  });
+});
+
+describe('§4.14 what a PostgreSQL program says reaches the log without the rows it was reading', () => {
+  it('keeps the error and drops the lines that quote a row', async () => {
+    const said = [
+      'pg_restore: error: COPY failed for table "persons": ERROR:  duplicate key value',
+      'DETAIL:  Key (given_name, date_of_birth)=(Robin, 2017-04-05) already exists.',
+      'CONTEXT:  COPY persons, line 7: "Robin 2017-04-05"',
+    ].join('\n');
+    const failure = runPgTool('sh', ['-c', 'printf "%s" "$SAID" >&2; exit 1'], {
+      env: { ...process.env, SAID: said },
+    });
+    await expect(failure).rejects.toThrow(/COPY failed for table "persons"/);
+    await expect(failure).rejects.not.toThrow(/Robin|2017/);
+  });
+});
+
+const url = process.env['TEST_DATABASE_URL'];
+
+describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools', () => {
+  const suffix = `${process.pid}_${Math.floor(Number(process.hrtime.bigint() % 1_000_000n))}`;
+  const names = { source: `spk_backup_src_${suffix}`, target: `spk_backup_dst_${suffix}` };
+  const connection = (name: string): { connectionString: string } => {
+    const u = new URL(url as string);
+    u.pathname = `/${name}`;
+    return { connectionString: u.toString() };
+  };
+  let admin: ReturnType<typeof createPgDatabase>;
+  let source: ReturnType<typeof createPgDatabase>;
+  let target: ReturnType<typeof createPgDatabase>;
+
+  /** What a managed project holds beside the application's schema. */
+  async function providerObjects(db: Db): Promise<void> {
+    await sql.raw(`create schema auth; create table auth.users (id int primary key);`).execute(db);
+    await sql`insert into auth.users values (1)`.execute(db);
+  }
+
+  beforeAll(async () => {
+    admin = createPgDatabase({ connectionString: url as string, max: 1 });
+    for (const name of Object.values(names)) {
+      await sql.raw(`create database ${name}`).execute(admin.db);
+    }
+    source = createPgDatabase({ ...connection(names.source), max: 2 });
+    target = createPgDatabase({ ...connection(names.target), max: 2 });
+    await migrateToLatest(source.db);
+    await providerObjects(source.db);
+    await providerObjects(target.db);
+    await sql`insert into organizations (id, slug, name)
+              values ('01a1c000-0000-7000-8000-0000000000c1', 'park', 'The Park')`.execute(
+      source.db,
+    );
+  }, 120_000);
+  afterAll(async () => {
+    await source?.close();
+    await target?.close();
+    for (const name of Object.values(names)) {
+      await sql.raw(`drop database if exists ${name} with (force)`).execute(admin.db);
+    }
+    await admin.close();
+  });
+
+  it('the daily run writes an encrypted copy, records it, and it restores beside a provider’s schemas', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-daily-'));
+    const settings = readBackupSettings({ BACKUP_DIR: directory, BACKUP_ENCRYPTION_KEY: KEY });
+    if (!settings) throw new Error('settings expected');
+    const expired = path.join(directory, backupFileName(at('2026-01-01T00:00:00Z'), 'abc123'));
+    writeFileSync(expired, 'old');
+    writeFileSync(`${expired}.manifest.json`, '{}');
+    const result = await runScheduledBackup(
+      source.db,
+      connection(names.source),
+      { ...settings, minimumKept: 1 },
+      { now: () => at('2026-12-23T10:30:00Z'), appVersion: 'build-a' },
+    );
+    expect(result).toMatchObject({ recorded: true, removed: [path.basename(expired)] });
+    expect(readdirSync(directory).sort()).toEqual([result.file, `${result.file}.manifest.json`]);
+    expect((await listBackups(settings)).map((b) => b.name)).toEqual([result.file]);
+    const file = path.join(directory, result.file);
+    expect(readFileSync(file).toString('latin1')).not.toContain('The Park');
+
+    const { rows } = await sql<Record<string, unknown>>`
+      select backup_id, encrypted, app_version, destinations from database_backups
+    `.execute(source.db);
+    expect(rows).toEqual([
+      {
+        backup_id: result.backupId,
+        encrypted: true,
+        app_version: 'build-a',
+        destinations: [`directory ${directory}`],
+      },
+    ]);
+    expect((await readBackupLedger(source.db)).lastBackupAt).toBeInstanceOf(Date);
+
+    const manifest = JSON.parse(readFileSync(`${file}.manifest.json`, 'utf8')) as BackupManifest;
+    // Without the key, or with a damaged file, nothing is written to the target.
+    await expect(
+      restoreBackup(target.db, connection(names.target), { file, manifest }),
+    ).rejects.toThrow(/BACKUP_ENCRYPTION_KEY/);
+    await restoreBackup(target.db, connection(names.target), {
+      file,
+      manifest,
+      key: parseBackupKey(KEY),
+    });
+    const verification = await verifyRestore(target.db, manifest);
+    expect(verification).toMatchObject({ ok: true, faithful: true, rowCountDifferences: [] });
+    await recordRestore(target.db, { manifest, verification, operator: 'test' });
+    const park = await sql<{ name: string }>`select name from organizations`.execute(target.db);
+    expect(park.rows).toEqual([{ name: 'The Park' }]);
+    // The restored database refuses what the original refuses.
+    await expect(sql`delete from database_restores`.execute(target.db)).rejects.toThrow();
+    // The provider's own table was neither dumped nor touched.
+    const auth = await sql<{ n: string }>`select count(*) as n from auth.users`.execute(target.db);
+    expect(Number(auth.rows[0]?.n)).toBe(1);
+  }, 120_000);
+
+  it('§5.8: a copy whose upload failed is sent again, not taken again until the disk is full', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-upload-'));
+    const stored = new Map<string, number>();
+    let refuse = true;
+    const server = createServer((request, response) => {
+      let size = 0;
+      request.on('data', (chunk: Buffer) => (size += chunk.length));
+      request.on('end', () => {
+        if (request.method === 'PUT' && refuse) response.statusCode = 503;
+        else if (request.method === 'PUT') stored.set(path.basename(request.url ?? ''), size);
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const settings = readBackupSettings({
+        BACKUP_DIR: directory,
+        BACKUP_ENCRYPTION_KEY: KEY,
+        BACKUP_S3_ENDPOINT: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        BACKUP_S3_BUCKET: 'copies',
+        BACKUP_S3_ACCESS_KEY_ID: 'id',
+        BACKUP_S3_SECRET_ACCESS_KEY: 'secret',
+      });
+      if (!settings) throw new Error('settings expected');
+      const run = (time: string) =>
+        runScheduledBackup(source.db, connection(names.source), settings, {
+          now: () => at(time),
+          resume: true,
+        });
+      await expect(run('2026-12-24T10:30:00Z')).rejects.toThrow(/answered 503/);
+      await expect(run('2026-12-24T10:45:00Z')).rejects.toThrow(/answered 503/);
+      const waiting = readdirSync(directory).sort();
+      expect(waiting).toHaveLength(2);
+      refuse = false;
+      const done = await run('2026-12-24T11:00:00Z');
+      expect(done).toMatchObject({ file: waiting[0], recorded: true });
+      expect([...stored.keys()].sort()).toEqual(waiting);
+      // The next day has a copy of its own. Damaged on the disk while it waits, it is not sent.
+      refuse = true;
+      await expect(run('2026-12-25T10:30:00Z')).rejects.toThrow(/answered 503/);
+      const next = readdirSync(directory).filter((n) => /^sportspark-20261225.*\.enc$/.test(n));
+      expect(next).toHaveLength(1);
+      writeFileSync(path.join(directory, next[0] as string), 'damaged');
+      refuse = false;
+      expect((await run('2026-12-25T10:45:00Z')).file).not.toBe(next[0]);
+    } finally {
+      server.close();
+    }
+  }, 120_000);
+
+  it('a failed dump leaves no file with the name of a backup', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-failed-'));
+    const file = path.join(directory, 'x.dump');
+    await expect(
+      writeBackup(source.db, { connectionString: 'postgres://nobody@127.0.0.1:1/none' }, { file }),
+    ).rejects.toThrow(/pg_dump failed/);
+    expect(readdirSync(directory)).toEqual([]);
+  }, 30_000);
+});

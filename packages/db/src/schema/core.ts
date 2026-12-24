@@ -294,6 +294,34 @@ export interface DatabaseRestoresTable {
   created_at: GeneratedTimestamp;
 }
 
+/**
+ * Every scheduled backup that reached its destinations (migration 0027, §5.8, §5.11). Platform-wide
+ * (no organization); append-only (forbid_mutation).
+ */
+export interface DatabaseBackupsTable {
+  id: string;
+  backup_id: string;
+  taken_at: Timestamp;
+  file_name: string;
+  size_bytes: number;
+  sha256: string;
+  encrypted: boolean;
+  destinations: string[];
+  migrations_digest: string;
+  app_version: string | null;
+  created_at: GeneratedTimestamp;
+}
+
+/** Every test restore of a backup into a throwaway database (migration 0027); append-only. */
+export interface DatabaseBackupChecksTable {
+  id: string;
+  backup_id: string;
+  checked_at: Timestamp;
+  passed: boolean;
+  detail: GeneratedJson<Record<string, unknown>>;
+  created_at: GeneratedTimestamp;
+}
+
 export interface CoreTables {
   organizations: OrganizationsTable;
   facilities: FacilitiesTable;
@@ -308,6 +336,8 @@ export interface CoreTables {
   periodic_job_leases: PeriodicJobLeasesTable;
   rate_limit_buckets: RateLimitBucketsTable;
   database_restores: DatabaseRestoresTable;
+  database_backups: DatabaseBackupsTable;
+  database_backup_checks: DatabaseBackupChecksTable;
   organization_capabilities: OrganizationCapabilitiesTable;
   organization_capability_changes: OrganizationCapabilityChangesTable;
   schema_migrations: SchemaMigrationsTable;

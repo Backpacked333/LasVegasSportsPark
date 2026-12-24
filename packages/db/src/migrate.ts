@@ -14,6 +14,8 @@ export interface MigrationFile {
 export interface MigrationResult {
   applied: MigrationFile[];
   alreadyApplied: number;
+  /** A dry run of an older build: the versions a newer build applied. */
+  newer?: string[];
 }
 
 const FILE_RE = /^(\d{4})_([a-z0-9_]+)\.sql$/;
@@ -251,6 +253,15 @@ export async function migrateToLatest<DB>(
     try {
       if (!options.dryRun) await ensureMigrationsTable(conn);
       const status = await migrationStatus(conn, { files });
+      // Going back to the release before (§5.8): this build is older than the database and brings
+      // nothing itself, so a dry run says so. Applying anything on a newer schema stays refused.
+      const onlyNewer =
+        status.missingOnDisk.length > 0 &&
+        status.pending.length === 0 &&
+        status.mismatched.length === 0;
+      if (options.dryRun && onlyNewer) {
+        return { applied: [], alreadyApplied: status.applied, newer: status.missingOnDisk };
+      }
       if (status.missingOnDisk.length > 0) {
         throw new Error(
           `migration ${status.missingOnDisk[0]} is applied in the database but missing from disk`,

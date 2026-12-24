@@ -1177,3 +1177,24 @@ describe('demo dataset late on a Sunday evening', () => {
     }
   }, 300_000);
 });
+
+describe('demo dataset in December', () => {
+  it('SPK-REG-002: every child still fits the age range of what they are registered for', async () => {
+    // Children born on a fixed December day were a year too old from that day on, so the seed
+    // stopped at the first registration ("is 9; requires at least 5 and at most 8").
+    const t = await createTestApp({
+      imports: DOMAIN_MODULES,
+      principalResolver: 'module',
+      capabilities: [],
+      clockStart: '2026-12-23T18:20:00Z',
+    });
+    try {
+      const summary = await seedDemo(t.app);
+      expect(summary.demo.notCreated).toEqual([]);
+      const enrollments = await t.db.selectFrom('enrollments').select('id').execute();
+      expect(enrollments.length).toBeGreaterThan(10);
+    } finally {
+      await t.close();
+    }
+  }, 300_000);
+});

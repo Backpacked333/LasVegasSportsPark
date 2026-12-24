@@ -1,16 +1,21 @@
 # syntax=docker/dockerfile:1.7
 #
-# Sportspark API and durable worker (spec §4.1, §4.12, §5.12). One image, two processes:
-#   api     node dist/main.js     (default command; listens on PORT, default 3000)
-#   worker  node dist/worker.js   (outbox, inbox, background workers, periodic jobs)
-#   migrate node /app/packages/db/dist/cli/migrate.js [--status | --dry-run]
-# Hosting is pending DEC-021; the image is host-agnostic and configured only by environment
-# variables (apps/api/src/kernel/config.ts, docs/deploy/production.md).
+# Everything a server runs (spec §4.1, §4.12, §5.8, §5.12), in three images built from one commit:
+#   (default)            the API, the durable worker and the migration command
+#     api     node dist/main.js     (default command; listens on PORT, default 3000)
+#     worker  node dist/worker.js   (outbox, inbox, background workers, periodic jobs)
+#     migrate node /app/packages/db/dist/cli/migrate.js [--status | --dry-run]
+#   --target web         the built staff site behind a reverse proxy that terminates TLS
+#   --target operations  backups, restores and the health watch (PostgreSQL 16, 17 and 18 tools)
+# deploy/docker-compose.production.yml runs them on any Linux server with Docker, and
+# docs/deploy/production.md describes it. The API image is host-agnostic and configured only by
+# environment variables (apps/api/src/kernel/config.ts).
 # The build it reports (§5.8 rollback evidence, §6.8 item 11): pass --build-arg SOURCE_COMMIT=<sha>
 # (the CI and deploy workflows do) and GET /v1/health and GET /v1/ready answer that commit as
 # `version` (apps/api/src/kernel/config.ts `buildVersion`); APP_VERSION names a release instead.
 
 ARG NODE_VERSION=22.22.0
+ARG PROXY_IMAGE=caddy:2.10-alpine
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
@@ -42,6 +47,60 @@ COPY apps/api/package.json apps/api/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod --filter "@sportspark/api..."
 
+# The staff site. Its settings are fixed when it is built; none of them is a secret (a browser reads
+# them). By default it talks to the API on its own origin, as deploy/Caddyfile serves it.
+FROM base AS staff
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
+COPY patches patches
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/api-client/package.json packages/api-client/
+COPY apps/staff/package.json apps/staff/
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --filter "@sportspark/staff..."
+COPY packages/contracts packages/contracts
+COPY packages/api-client packages/api-client
+COPY apps/staff apps/staff
+ARG VITE_API_BASE_URL= VITE_API_SAME_ORIGIN=true VITE_ORGANIZATION_SLUG=
+ARG VITE_AUTH_ISSUER= VITE_AUTH_CLIENT_ID= VITE_AUTH_SCOPE= VITE_AUTH_AUDIENCE= VITE_AUTH_BEARER=
+# A protected staging site with the passcode sign-in; or a build that nobody can sign in to (tests).
+ARG VITE_STAGING= VITE_ALLOW_NO_SIGN_IN=
+RUN pnpm exec tsc -b packages/contracts && pnpm --filter @sportspark/staff build
+
+FROM ${PROXY_IMAGE} AS web
+ARG SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.title="sportspark-web" \
+      org.opencontainers.image.revision="${SOURCE_COMMIT}"
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=staff /app/apps/staff/dist /srv/staff
+
+# PostgreSQL's own tools must fit the server's major version, so each supported one is carried
+# (packages/db/src/pg-tools.ts); the newest also runs the throwaway server a backup is checked in.
+FROM postgres:16-bookworm AS postgres16
+FROM postgres:17-bookworm AS postgres17
+FROM postgres:18-bookworm AS operations
+ARG APP_VERSION=
+ARG SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.title="sportspark-operations" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${SOURCE_COMMIT}"
+ENV NODE_ENV=production APP_VERSION=${APP_VERSION} SOURCE_COMMIT=${SOURCE_COMMIT}
+COPY --from=postgres16 /usr/lib/postgresql/16/bin/pg_dump /usr/lib/postgresql/16/bin/pg_restore /usr/lib/postgresql/16/bin/psql /usr/lib/postgresql/16/bin/
+COPY --from=postgres17 /usr/lib/postgresql/17/bin/pg_dump /usr/lib/postgresql/17/bin/pg_restore /usr/lib/postgresql/17/bin/psql /usr/lib/postgresql/17/bin/
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app/packages/db
+COPY --from=prod-deps /app /app
+COPY --from=build /app/packages/contracts/dist /app/packages/contracts/dist
+COPY --from=build /app/packages/db/dist /app/packages/db/dist
+COPY --from=build /app/packages/db/migrations /app/packages/db/migrations
+COPY scripts/watch.mjs scripts/check-staff-headers.mjs /app/scripts/
+COPY apps/staff/vercel.json /app/apps/staff/vercel.json
+RUN mkdir -p /backups /scratch && chown postgres:postgres /backups /scratch && chmod 700 /backups /scratch
+USER postgres
+# The base image's entrypoint starts a database server; this image runs one command and ends.
+ENTRYPOINT []
+CMD ["node", "dist/cli/backup-service.js"]
+
+# The default image: the API and the worker. Keep it last.
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ARG APP_VERSION=
 ARG SOURCE_COMMIT=unknown

@@ -53086,6 +53086,41 @@
               "oldestDueSeconds"
             ]
           },
+          "backups": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "arrangement": {
+                "type": "string",
+                "enum": [
+                  "scheduled",
+                  "managed",
+                  "none"
+                ]
+              },
+              "lastSucceededAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "secondsSinceSuccess": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "required": [
+              "arrangement",
+              "lastSucceededAt",
+              "secondsSinceSuccess"
+            ]
+          },
           "worker": {
             "type": [
               "object",
@@ -53129,6 +53164,7 @@
           "migrations",
           "outbox",
           "inbox",
+          "backups",
           "worker",
           "draining",
           "reasons"
@@ -53273,6 +53309,14 @@
                 "count"
               ]
             }
+          },
+          "criticalExceptionsUnacknowledged": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "databaseConnectionsLost": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -53282,7 +53326,9 @@
           "inbox",
           "periodicJobs",
           "failedHandlerAttemptsLastHour",
-          "openExceptions"
+          "openExceptions",
+          "criticalExceptionsUnacknowledged",
+          "databaseConnectionsLost"
         ]
       },
       "RecoveryBlocker": {
@@ -124390,14 +124436,14 @@
     },
     "/ready": {
       "get": {
-        "summary": "Deployment readiness: database, schema against this build, queue backlog, worker activity (§5.11)",
+        "summary": "Deployment readiness: database, schema against this build, queue backlog, worker activity, backups (§5.11)",
         "tags": [
           "Operations"
         ],
         "security": [],
         "responses": {
           "200": {
-            "description": "Ready (or degraded: serving, background work behind)",
+            "description": "Ready, or degraded: serving while an operator looks (background work behind, no recent backup, or migrations of a newer release already applied)",
             "content": {
               "application/json": {
                 "schema": {
@@ -124407,7 +124453,7 @@
             }
           },
           "503": {
-            "description": "Not ready: database unavailable, schema not current for this build, or draining",
+            "description": "Not ready: database unavailable, migrations of this build pending or changed, or draining",
             "content": {
               "application/json": {
                 "schema": {
