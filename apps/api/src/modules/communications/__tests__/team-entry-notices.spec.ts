@@ -165,6 +165,32 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
     expect(JSON.stringify(notices)).not.toContain('Unpaid balance');
   });
 
+  it('SPK-COMP-004, SPK-COMMS-002: the captains of an accepted team taken out of the season are told once, without the staff reason', async () => {
+    const lima = await team('Lima FC');
+    const approved = await post(`/team-entries/${lima.teamEntryId}/approve`, {
+      expectedRevision: await revision(lima.teamEntryId),
+    });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    await dispatch();
+    const withdrawn = await post(`/team-entries/${lima.teamEntryId}/withdraw`, {
+      expectedRevision: await revision(lima.teamEntryId),
+      reason: 'Two players moved away',
+    });
+    expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(200);
+    await dispatch();
+    await dispatch();
+    const notices = await noticesAbout(lima.teamEntryId);
+    expect(notices.map((n) => n.title)).toEqual([
+      'Team accepted: Lima FC',
+      'Team withdrawn: Lima FC',
+    ]);
+    expect(notices[1]).toMatchObject({
+      kind: 'registration_outcome',
+      body: `Lima FC was taken out of ${league} and plays no more games in it. Ask the front desk about anything that was paid for the team, or if you did not expect this.`,
+    });
+    expect(JSON.stringify(notices)).not.toContain('moved away');
+  });
+
   it('SPK-COMP-004: an accepted team’s captains are told once when it gets its division, and once when it moves; the staff reason stays out', async () => {
     const first = await createDivisionFixture(t, {
       seasonId: roomy.seasonId,

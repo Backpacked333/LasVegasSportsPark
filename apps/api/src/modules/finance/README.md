@@ -600,6 +600,11 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   `refund`) in its details, so the app does not list it as a payment. Each is keyed by its source event,
   so a replay queues nothing new. Kind `payment_attention`; the wording is not a policy value
   (communication policy DEC-012 **Pending decision**).
+- **A team that leaves the season** (SPK-PAY-004, SPK-UX-006; `services/withdrawn-team-money.service.ts`,
+  `__tests__/desk-money-notices.spec.ts`): when an entry is withdrawn or not accepted, each fee of
+  the team that was paid, wholly or in part, or is still open raises one
+  `finance.withdrawn_team_money` exception in the `finance_operator` queue, naming the team, the
+  league and both amounts. Nothing is refunded or canceled by itself (DEC-009 **Pending decision**).
 
 ### Point of sale (FIN-06) — verified, behind capability `point_of_sale`
 

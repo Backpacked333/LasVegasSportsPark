@@ -735,7 +735,8 @@ and the outbox):
   protected, operational `registration_outcome` notice to the captain and co-captains when league
   staff accept an applied team (the league, the season, the division when it has one, the next
   step) and one when they do not. The staff reason is not put into the message (§4.14): the team's
-  page in the app shows it. A team that joins or leaves the waiting list is told by the notices above.
+  page in the app shows it. One notice, too, when an applied or accepted team is withdrawn: it plays
+  no more games, and what was paid for it is a question for the front desk (nothing is promised). A team that joins or leaves the waiting list is told by the notices above.
 - `communications.notify_team_placed` (`competition.team_entry_placed`): one such notice when an
   accepted team gets its division afterwards or moves to another one. It names the division the
   team has when the notice is composed, so a team moved twice in a row is told once, and a division

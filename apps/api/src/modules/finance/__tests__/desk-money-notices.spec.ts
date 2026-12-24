@@ -308,6 +308,76 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
       detailsAfter: { refund: 'made' },
     });
   });
+
+  it('SPK-PAY-004, SPK-UX-006: finance is asked once about the money of a team that was withdrawn, paid or still open; a team without a fee asks nothing', async () => {
+    const asked = async (obligationId: string) => {
+      await drain(t);
+      return t.db
+        .selectFrom('operational_exceptions')
+        .select(['title', 'owner_queue', 'status', 'affected_type'])
+        .where('category', '=', 'finance.withdrawn_team_money')
+        .where('affected_id', '=', obligationId)
+        .execute();
+    };
+    const withdraw = async (teamEntryId: string) => {
+      const { revision } = await t.db
+        .selectFrom('team_entries')
+        .select('revision')
+        .where('id', '=', teamEntryId)
+        .executeTakeFirstOrThrow();
+      const res = await post(t, `/v1/team-entries/${teamEntryId}/withdraw`, league.header, {
+        expectedRevision: revision,
+        reason: 'Two players moved away',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    const entryOf = async (obligationId: string) =>
+      (
+        await t.db
+          .selectFrom('obligations')
+          .select('debtor_team_entry_id')
+          .where('id', '=', obligationId)
+          .executeTakeFirstOrThrow()
+      ).debtor_team_entry_id as string;
+
+    const paid = await team();
+    await pay(paid.obligationId, 60_000, { payerPersonId: paid.captain.personId });
+    expect(await asked(paid.obligationId)).toEqual([]);
+    await withdraw(await entryOf(paid.obligationId));
+    await drain(t);
+    expect(await asked(paid.obligationId)).toEqual([
+      {
+        title: expect.stringMatching(
+          / was withdrawn from .+\. \$600\.00 was paid: decide what is returned$/,
+        ) as string,
+        owner_queue: 'finance_operator',
+        status: 'open',
+        affected_type: 'obligation',
+      },
+    ]);
+
+    const partly = await team();
+    await pay(partly.obligationId, 25_000, { payerPersonId: partly.captain.personId });
+    await withdraw(await entryOf(partly.obligationId));
+    expect((await asked(partly.obligationId)).map((e) => e.title)).toEqual([
+      expect.stringMatching(
+        /\$250\.00 was paid: decide what is returned; \$350\.00 is still asked for: collect or cancel it$/,
+      ),
+    ]);
+
+    const { teamEntryId } = await createTeamEntryFixture(t, {
+      seasonId,
+      captainPersonId: (await adult(t)).personId,
+    });
+    await withdraw(teamEntryId);
+    await drain(t);
+    const all = await t.db
+      .selectFrom('operational_exceptions')
+      .select('id')
+      .where('category', '=', 'finance.withdrawn_team_money')
+      .execute();
+    expect(all).toHaveLength(2);
+  });
 });
 
 describe('SPK-PAY-012: how to pay, when a card provider is connected', () => {

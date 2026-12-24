@@ -123,6 +123,32 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(within(other).getByText(/A refund needs review/)).toBeInTheDocument();
   });
 
+  it('SPK-PAY-004: the fee of a team that left the season is listed with a link to the fee, where money is returned or canceled', async () => {
+    const feeId = '0192f1a0-0000-7000-8000-00000000fee1';
+    const app = createTestApp({
+      routes: routes({
+        'GET /exceptions': ok({
+          items: [
+            exception({
+              id: '0192f1a0-0000-7000-8000-00000000e9ea',
+              category: 'finance.withdrawn_team_money',
+              title: 'Delta FC was withdrawn from Adult league, Winter. $600.00 was paid',
+              affected: { type: 'obligation', id: feeId },
+            }),
+          ],
+          nextCursor: null,
+        }),
+      }),
+    });
+    render(app.at('/finance/payments'));
+    const left = await screen.findByRole('region', { name: 'Fees of teams that left a season' });
+    expect(within(left).getByText(/Delta FC was withdrawn/)).toBeInTheDocument();
+    expect(within(left).getByRole('link', { name: /Open the fee/ })).toHaveAttribute(
+      'href',
+      `/finance/obligations/${feeId}`,
+    );
+  });
+
   it('says plainly when there are no unknown outcomes', async () => {
     const app = createTestApp({
       routes: routes({ 'GET /exceptions': ok({ items: [], nextCursor: null }) }),
