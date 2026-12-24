@@ -249,7 +249,10 @@ Draft events and drafts themselves never produce customer notices (SPK-SCHED-005
   Occurrence indexes are stable, and occurrences that already ended are never changed by an edit.
 - Closure application either cancels affected published events (notices carry the closure id) or
   leaves them for staff resolution as an operational exception in the `scheduler` queue
-  (`scheduling.closure_resolution_required`, dedupe `closure:<id>`). A lift (the HTTP route, or the
+  (`scheduling.closure_resolution_required`, dedupe `closure:<id>`). Once none of the events the
+  exception names still holds the closed area, because each was canceled or moved, it is resolved
+  with `{ outcome: 'events_settled', closureId }` (handler `scheduling.settle_closure_work` on the
+  module's own `scheduling.event_changed`). A lift (the HTTP route, or the
   facilities release through `CLOSURE_PORT`, SPK-AT-021) reopens the area from the lift onward
   only, so in the lift's transaction it settles that exception, if still open or acknowledged, by
   what the closure actually blocked. An event it left for resolution is _displaced_ when it still

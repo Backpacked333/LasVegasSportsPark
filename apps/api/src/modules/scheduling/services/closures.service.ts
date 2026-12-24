@@ -632,6 +632,51 @@ export class ClosuresService implements ClosurePort {
   }
 
   /**
+   * SPK-SCHED-009, SPK-UX-006: an event was canceled or moved. When it was one a closure left for
+   * resolution and none of those the closure's Today item names is left in the closed area, the
+   * item is resolved: nothing about it is left to do. Read after the change committed (the event's
+   * own outbox event), so of several events settled side by side the last one resolves the item;
+   * replaying it finds the item resolved.
+   */
+  async settleAfterEventChange(
+    trx: Trx,
+    organizationId: string,
+    eventId: string,
+    correlationId?: string,
+  ): Promise<void> {
+    const open = await this.exceptions.list(
+      organizationId,
+      {
+        statuses: ['open', 'acknowledged'],
+        category: CLOSURE_RESOLUTION_REQUIRED,
+        affectedType: 'closure',
+        limit: 200,
+      },
+      trx,
+    );
+    for (const exception of open.items) {
+      const named = eventIdsOf(exception.details);
+      if (!exception.affected_id || !named.includes(eventId)) continue;
+      const closure = await this.load(trx, organizationId, exception.affected_id);
+      if (!closure) continue;
+      const until = closure.lifted_at ?? closure.end;
+      const left = await this.displacedAtLift(trx, organizationId, closure, new Date(until));
+      if (left.some((id) => named.includes(id))) continue;
+      await this.resolveIfStillOpen(
+        trx,
+        organizationId,
+        exception.id,
+        {
+          reason: 'Every event the closure left was canceled or moved out of the closed area.',
+          resolution: { outcome: 'events_settled', closureId: closure.id },
+          correlationId,
+        },
+        'scheduling.closure_events_settled',
+      );
+    }
+  }
+
+  /**
    * The events the closure left for resolution that still hold the closed area (an active
    * reservation, so neither cancelled nor moved out) during [closure start, min(lift, closure end)),
    * in the order the closure listed them. Empty when the lift came before the closure started.
@@ -661,7 +706,7 @@ export class ClosuresService implements ClosurePort {
 
   /**
    * Resolves the exception as the scheduling system actor, or answers false when it was resolved
-   * or closed by someone else after the lift listed it (§4.9: `transition` locks the row, so under
+   * or closed by someone else after it was listed (§4.9: `transition` locks the row, so under
    * READ COMMITTED it sees the concurrent settlement and refuses `resolved -> resolved`).
    */
   private async resolveIfStillOpen(
@@ -669,11 +714,12 @@ export class ClosuresService implements ClosurePort {
     organizationId: string,
     exceptionId: string,
     options: { reason: string; resolution: Record<string, unknown>; correlationId?: string },
+    actor = 'scheduling.closure_lifted',
   ): Promise<boolean> {
     try {
       await this.exceptions.transition(
         trx,
-        systemPrincipal(organizationId, 'scheduling.closure_lifted'),
+        systemPrincipal(organizationId, actor),
         exceptionId,
         'resolved',
         options,
