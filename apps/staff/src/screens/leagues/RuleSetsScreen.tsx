@@ -4,8 +4,8 @@
  * version, never an edit. A new version starts from the version it supersedes, a copy from the rule
  * set it copies, and a new rule set from the values the API serves for its format, which the form
  * says are to be checked (DEC-002): nothing is stored before the league manager saves. Validation
- * failures (a rule set incomplete for its format) show each field message next to its field and
- * keep the input.
+ * failures (a rule set incomplete for its format) show each field message next to its field, name
+ * those fields at the button and keep the input.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -20,6 +20,7 @@ import { SPORT_FORMAT, humanizeCode } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
 import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
+import { ErrorReference } from '../../ui/ErrorReference';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { FORMAT_OPTIONS } from './LeaguesScreen';
@@ -30,6 +31,7 @@ import {
   contentFieldErrors,
   draftFromContent,
   emptyDraft,
+  labelOf,
   type RuleDraft,
   type SportFormat,
 } from './rule-set-form';
@@ -46,6 +48,9 @@ const titleOf = (start: Start): string =>
     : start.from === 'copy'
       ? `Copy of ${start.ruleSet.name}`
       : `New version of ${start.ruleSet.name}`;
+
+const sameName = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function RuleSetEditor({
   start,
@@ -99,7 +104,7 @@ function RuleSetEditor({
   const submit = () => {
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = 'Enter the rule set name.';
-    else if (nextVersion === null && known.some((r) => r.name === name.trim()))
+    else if (nextVersion === null && known.some((r) => sameName(r.name, name)))
       next.name =
         'A rule set with this name exists. Choose another name, or use its New version button.';
     const built = buildContent(format, draft);
@@ -111,7 +116,10 @@ function RuleSetEditor({
       .catch(() => undefined);
   };
 
-  const missing = Object.keys(errors).length;
+  // The answers to look at again, in the words of the form: it is too long to search for them.
+  const attention = Object.keys(shown);
+  const named = attention.flatMap((path) => labelOf(path) ?? []);
+  const refused = create.error && Object.keys(apiErrors).length > 0 ? create.error : null;
   return (
     <form
       className="form rule-set-form"
@@ -206,9 +214,11 @@ function RuleSetEditor({
           {[...changes.values()].map((c) => c.label).join(', ')}.
         </p>
       ) : null}
-      {missing > 0 ? (
+      {attention.length > 0 && named.length === attention.length ? (
         <p className="error-text" role="alert">
-          {missing === 1 ? 'One answer needs attention.' : `${missing} answers need attention.`}
+          {attention.length === 1
+            ? `One answer needs attention: ${named[0]}.`
+            : `${attention.length} answers need attention: ${named.join(', ')}.`}
         </p>
       ) : null}
       <div className="actions">
@@ -222,7 +232,11 @@ function RuleSetEditor({
       {create.status === 'success' && create.data ? (
         <SuccessNote>{`${create.data.name}, version ${create.data.version} saved`}</SuccessNote>
       ) : null}
-      <CommandError error={create.error} onRetry={submit} />
+      {refused && named.length === attention.length ? (
+        <ErrorReference error={refused} />
+      ) : (
+        <CommandError error={create.error} onRetry={submit} />
+      )}
     </form>
   );
 }

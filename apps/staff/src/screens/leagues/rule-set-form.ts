@@ -432,30 +432,18 @@ export function changedFrom(
     changes.set(leaf.path, { path: leaf.path, label: leaf.label, from: shownValue(leaf, from) });
   }
   const lists = [
-    ['tiebreakers', 'Tiebreakers', start.tiebreakers, draft.tiebreakers, TIEBREAKERS],
-    [
-      'resultApproval.submitRoles',
-      'Roles that submit results',
-      start.submitRoles,
-      draft.submitRoles,
-      STAFF_ROLES,
-    ],
-    [
-      'resultApproval.approveRoles',
-      'Roles that publish results',
-      start.approveRoles,
-      draft.approveRoles,
-      STAFF_ROLES,
-    ],
+    ['tiebreakers', start.tiebreakers, draft.tiebreakers, TIEBREAKERS],
+    ['resultApproval.submitRoles', start.submitRoles, draft.submitRoles, STAFF_ROLES],
+    ['resultApproval.approveRoles', start.approveRoles, draft.approveRoles, STAFF_ROLES],
   ] as const;
-  for (const [path, label, before, after, names] of lists) {
+  for (const [path, before, after, names] of lists) {
     // The order of tiebreakers is the rule; the order roles were ticked in is not.
     const key = (list: readonly string[]) =>
       (path === 'tiebreakers' ? [...list] : [...list].sort()).join('|');
     if (key(before) === key(after)) continue;
     changes.set(path, {
       path,
-      label,
+      label: LIST_LABELS[path],
       from: listed(before.map((v) => names.find((n) => n.value === v)?.label ?? v)),
     });
   }
@@ -489,6 +477,22 @@ export interface BuildResult {
   content: RuleSetContent | null;
   errors: Record<string, string>;
 }
+
+const LIST_LABELS = {
+  tiebreakers: 'Tiebreakers',
+  'resultApproval.submitRoles': 'Roles that submit results',
+  'resultApproval.approveRoles': 'Roles that publish results',
+} as const;
+
+const LABELS = new Map<string, string>([
+  ['name', 'Rule set name'],
+  ['format', 'Format'],
+  ...ALL_LEAVES.map((leaf) => [leaf.path, leaf.label] as const),
+  ...Object.entries(LIST_LABELS),
+]);
+
+/** What the form calls the answer at a path; undefined for a path it does not ask about. */
+export const labelOf = (path: string): string | undefined => LABELS.get(path);
 
 /** Builds the content the API takes, or field errors when an answer is missing or not valid. */
 export function buildContent(format: SportFormat | '', draft: RuleDraft): BuildResult {
@@ -541,6 +545,8 @@ export function buildContent(format: SportFormat | '', draft: RuleDraft): BuildR
     if (jerseys.min === null && jerseys.max === null) delete roster.jerseyNumbers;
     else if (jerseys.min === null) errors['roster.jerseyNumbers.min'] = 'Enter the lowest number.';
     else if (jerseys.max === null) errors['roster.jerseyNumbers.max'] = 'Enter the highest number.';
+    else if (jerseys.max < jerseys.min)
+      errors['roster.jerseyNumbers.max'] = 'The highest number cannot be below the lowest.';
   }
   // The eligibility reference date is a tagged union: the date exists only for a fixed date.
   const refRule = values['eligibilityReferenceDate.rule'];

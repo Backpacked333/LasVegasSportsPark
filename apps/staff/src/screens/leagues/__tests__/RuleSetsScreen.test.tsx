@@ -62,6 +62,11 @@ describe('SCR-S-08 rule-set form model (SPK-COMP-002)', () => {
     expect(buildContent('indoor_boarded', draft).errors).toEqual({
       'roster.jerseyNumbers.max': 'Enter the highest number.',
     });
+    draft.values['roster.jerseyNumbers.min'] = '50';
+    draft.values['roster.jerseyNumbers.max'] = '9';
+    expect(buildContent('indoor_boarded', draft).errors).toEqual({
+      'roster.jerseyNumbers.max': 'The highest number cannot be below the lowest.',
+    });
   });
 
   it('says which answers differ from the start, in the words of the form', () => {
@@ -308,6 +313,29 @@ describe('SCR-S-08 RuleSetsScreen (SPK-COMP-002, SPK-RESULT-003)', () => {
     );
     expect(within(form).getByLabelText(/^Roster minimum/)).toHaveAttribute('aria-invalid', 'true');
     expect(getErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
+    // The form is long: the button says which question it is, in the words of the form.
+    expect(
+      within(form).getByText('One answer needs attention: Roster minimum.'),
+    ).toBeInTheDocument();
+    expect(form).not.toHaveTextContent('content.rosterMin');
+  });
+
+  it('SPK-UX-008: names the answers that are missing, and refuses a name in use however it is written', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: { 'GET /rule-sets': ok([ruleSet()]) } });
+    render(app.at('/leagues/rule-sets'));
+    await user.click(await screen.findByRole('button', { name: 'Copy Indoor 6v6, version 1' }));
+    const form = screen.getByRole('form', { name: 'Copy of Indoor 6v6' });
+    const name = within(form).getByLabelText(/^Rule set name/);
+    await user.clear(name);
+    await user.type(name, 'indoor 6V6 ');
+    await user.clear(within(form).getByLabelText(/^Match length/));
+    await user.click(within(form).getByRole('button', { name: 'Create rule set' }));
+    expect(
+      within(form).getByText('2 answers need attention: Rule set name, Match length (minutes).'),
+    ).toBeInTheDocument();
+    expect(name).toHaveAccessibleDescription(/A rule set with this name exists/);
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
   it('orders tiebreakers with keyboard-operable Move buttons', async () => {
