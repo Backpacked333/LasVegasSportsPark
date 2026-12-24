@@ -13,9 +13,10 @@ import {
   CurrentVerifiedIdentity,
   Idempotent,
   RateLimited,
+  RecordAuthority,
+  type VerifiedIdentity,
   ZodBody,
   ZodParams,
-  type VerifiedIdentity,
 } from '../../../kernel';
 import { CorrelationId } from '../identity.shared';
 import { ClaimsService, type ClaimAccepted } from '../services/claims.service';
@@ -57,6 +58,7 @@ export class ClaimsController {
 
   /** "Send again": the code of an earlier email stops working. The new code is never returned. */
   @Post(':id/email')
+  @RecordAuthority('account')
   @HttpCode(200)
   @Idempotent()
   email(

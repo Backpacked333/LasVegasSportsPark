@@ -26,6 +26,7 @@ import {
   Idempotent,
   Public,
   RateLimited,
+  RecordAuthority,
   ZodBody,
   ZodParams,
   ZodQuery,
@@ -207,6 +208,7 @@ export class OfferingsController {
 
   /** SPK-CAT-002, SPK-SCHED-001: a program's dates at once, with their space, all or nothing. */
   @Post('offerings/:id/sessions/batch')
+  @RecordAuthority('program')
   @Idempotent()
   addSessions(
     @CurrentPrincipal() principal: Principal,
@@ -229,6 +231,7 @@ export class OfferingsController {
 
   /** SPK-AT-009: a new time, name or space for a session that has not started. */
   @Patch('sessions/:id')
+  @RecordAuthority('program')
   @Idempotent()
   updateSession(
     @CurrentPrincipal() principal: Principal,

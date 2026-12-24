@@ -12,7 +12,7 @@ import {
   type DeskReservationOption,
   type Principal,
 } from '@sportspark/contracts';
-import { CurrentPrincipal, Idempotent, ZodBody, ZodParams } from '../../../kernel';
+import { CurrentPrincipal, Idempotent, RecordAuthority, ZodBody, ZodParams } from '../../../kernel';
 import { CorrelationId } from '../enrollment.shared';
 import { BasketsService } from '../services/baskets.service';
 import { DeskReservationsService } from '../services/desk-reservations.service';
@@ -103,6 +103,7 @@ export class BasketsController {
   }
 
   @Post(':id/reserve-for-desk')
+  @RecordAuthority('program')
   @HttpCode(200)
   @Idempotent()
   reserveForDesk(

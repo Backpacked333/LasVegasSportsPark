@@ -35,6 +35,7 @@ import {
   AllowedDuringRecovery,
   CurrentPrincipal,
   Idempotent,
+  RecordAuthority,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
@@ -244,6 +245,7 @@ export class ReconciliationController {
   }
 
   @Post('cash-tenders/:id/void')
+  @RecordAuthority('open_obligation')
   @Idempotent()
   voidTender(
     @CurrentPrincipal() principal: Principal,
@@ -255,6 +257,7 @@ export class ReconciliationController {
   }
 
   @Post('cash-tenders/:id/refunds')
+  @RecordAuthority('refund')
   @Idempotent()
   refundTender(
     @CurrentPrincipal() principal: Principal,

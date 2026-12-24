@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { Public, RateLimited } from '../../../kernel';
+import { NoRecordAuthority, Public, RateLimited } from '../../../kernel';
 import { escapeHtml } from '../providers/email-content';
 import { MessageLinks, readLinkTarget } from '../services/message-links';
 import { UnsubscribeService } from '../services/unsubscribe.service';
@@ -53,6 +53,10 @@ export class PublicLinksController {
 
   @Public()
   @RateLimited('public_views')
+  // Also while another system owns the preferences (§5.6): we sent the email, so we stop it.
+  @NoRecordAuthority(
+    'Stops the news emails this software sends; a request to stop is never refused.',
+  )
   @Post('unsubscribe')
   @HttpCode(200)
   async optOut(

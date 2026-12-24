@@ -12,7 +12,14 @@ import {
   type TeamEntryCreated,
   type TeamEntryWorkspace,
 } from '@sportspark/contracts';
-import { CurrentPrincipal, Idempotent, ZodBody, ZodParams, ZodQuery } from '../../../kernel';
+import {
+  CurrentPrincipal,
+  Idempotent,
+  RecordAuthority,
+  ZodBody,
+  ZodParams,
+  ZodQuery,
+} from '../../../kernel';
 import { CorrelationId } from '../competition.shared';
 import { TeamEntriesService } from '../services/team-entries.service';
 
@@ -65,6 +72,7 @@ export class TeamEntriesController {
 
   /** The division of an approved entry: placed after the approval, or moved (SPK-COMP-004). */
   @Post('team-entries/:id/division')
+  @RecordAuthority('team')
   @HttpCode(200)
   @Idempotent()
   place(
