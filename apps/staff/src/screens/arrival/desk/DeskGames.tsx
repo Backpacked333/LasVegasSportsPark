@@ -67,9 +67,12 @@ function GameRow({
     path: '/attendance',
     request: { query: attendanceQuery(activity) },
   });
-  const expected = attendance.data?.expected?.length ?? 0;
+  const expected = new Set((attendance.data?.expected ?? []).map((e) => e.personId));
+  // "1 of 12 here" counts the players expected; a coach who checked in is not one of them.
   const here = attendance.data?.people.filter(
-    (p) => p.effectiveState === 'present' || p.effectiveState === 'late',
+    (p) =>
+      (p.effectiveState === 'present' || p.effectiveState === 'late') &&
+      (expected.size === 0 || expected.has(p.personId)),
   ).length;
   return (
     <li className="desk-session">
@@ -79,7 +82,7 @@ function GameRow({
         </b>
         {here === undefined ? null : (
           <span className="desk-session-count">
-            {expected > 0 ? `${here} of ${expected} here` : `${here} here`}
+            {expected.size > 0 ? `${here} of ${expected.size} here` : `${here} here`}
           </span>
         )}
       </span>

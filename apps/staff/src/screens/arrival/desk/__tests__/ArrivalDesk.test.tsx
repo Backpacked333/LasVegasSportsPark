@@ -290,7 +290,11 @@ describe('S 2a arrival desk', () => {
         'GET /attendance': {
           status: 200,
           body: {
-            people: [{ personId: CHILD_1, effectiveState: 'present' }],
+            // a coach who checked in is on neither roster: not one of the two players expected
+            people: [
+              { personId: CHILD_1, effectiveState: 'present' },
+              { personId: FIELD, effectiveState: 'present' },
+            ],
             notComing: [],
             expected: [{ personId: CHILD_1 }, { personId: ADULT }],
           },
