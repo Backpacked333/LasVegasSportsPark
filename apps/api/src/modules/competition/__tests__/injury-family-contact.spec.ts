@@ -141,6 +141,31 @@ describe('an injury and the family (SPK-DISC-001, SPK-COMMS-004, §4.14)', () =>
     ).toContain(`/v1/injury-notices/${incidentId}`);
   });
 
+  it('SPK-DISC-001: an adult player has no family to phone: the desk gets no such item, the manager still reviews', async () => {
+    const adult = await createPersonFixture(t, { kind: 'adult', givenName: 'Noor' });
+    const res = await post('/v1/incidents', coach, {
+      kind: 'injury',
+      offeringId,
+      sessionId,
+      subjectPersonId: adult,
+      severity: 'medium',
+      summary: 'Ankle: ice and rest',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect((await cards(res.body.id)).map((c) => c.category)).toEqual([
+      'competition.injury_incident',
+    ]);
+    const list = await t.http
+      .get('/v1/injury-notices')
+      .query({ facilityId: t.facilityId })
+      .set(desk.header);
+    const listed = list.body.items.map((i: { incidentId: string }) => i.incidentId);
+    expect(listed).toContain(incidentId);
+    expect(listed).not.toContain(res.body.id);
+    // The reporter still follows their own report up.
+    expect((await notice(coach, res.body.id)).status).toBe(200);
+  });
+
   it('SPK-DISC-004, §4.14: the desk reads who, when, how serious and who phoned; never the narrative', async () => {
     const one = await notice(desk);
     expect(one.status, JSON.stringify(one.body)).toBe(200);

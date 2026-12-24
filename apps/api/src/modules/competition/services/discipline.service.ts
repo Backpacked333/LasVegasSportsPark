@@ -943,7 +943,11 @@ export class DisciplineService implements SuspensionCheckPort {
           severity: input.severity,
         },
       });
-      if (input.subjectPersonId) {
+      // Only a child has a family to phone: an adult answers for themselves and has no such list.
+      const hurt = input.subjectPersonId
+        ? await this.directory.findPerson(input.organizationId, input.subjectPersonId, trx)
+        : null;
+      if (hurt?.kind === 'child') {
         await this.exceptions.raise(trx, {
           organizationId: input.organizationId,
           facilityId:

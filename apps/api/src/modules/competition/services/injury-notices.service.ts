@@ -69,8 +69,8 @@ const FACILITY_OF_INCIDENT = sql<string | null>`coalesce(
 /**
  * Reported injuries for the people who look after the family (SPK-DISC-001, SPK-DISC-004,
  * SPK-COMMS-004, §4.14). The front desk, the managers and the reporter read who is hurt, when, how
- * serious, the safe summary, and the phone calls made; a coach or an official only their own
- * reports. Nothing else about an incident is readable here, and another kind of incident is not
+ * serious, the safe summary, and the phone calls made (the facility's list holds children only: an
+ * adult has no family to phone); a coach or an official only their own reports. Nothing else about an incident is readable here, and another kind of incident is not
  * found. A recorded call that somebody answered takes "Phone the family" off the desk's list; a
  * call nobody answered leaves it there.
  */
@@ -106,7 +106,15 @@ export class InjuryNoticesService {
       .orderBy('i.id')
       .limit(200)
       .execute();
-    return { items: await this.present(this.db, organizationId, rows) };
+    // An adult answers for themselves: there is no family to phone, so the desk does not follow it.
+    const names = await this.persons.displayNames(
+      organizationId,
+      rows.flatMap((r) => r.subject_person_id ?? []),
+    );
+    const children = rows.filter(
+      (r) => r.subject_person_id !== null && names.get(r.subject_person_id)?.kind === 'child',
+    );
+    return { items: await this.present(this.db, organizationId, children) };
   }
 
   async get(principal: Principal, id: string): Promise<InjuryNotice> {
