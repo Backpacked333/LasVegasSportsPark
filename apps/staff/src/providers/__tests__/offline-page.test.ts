@@ -13,6 +13,15 @@ const SOURCE = readFileSync(resolve(__dirname, '../../../public/sw.js'), 'utf8')
 const page = (release: string) =>
   `<!doctype html><script src="/theme-init.js"></script><script type="module" src="/assets/index-${release}.js"></script><link rel="stylesheet" href="/assets/index-${release}.css"><meta name="site-files" content="/assets/site-${release}.js /assets/shared-${release}.js /assets/site-${release}.css"><div id="root"></div>`;
 
+/** A browser's response remembers the address it came from, and so does a copy of it. */
+function from(address: string, response: Response): Response {
+  const copy = response.clone.bind(response);
+  return Object.defineProperties(response, {
+    url: { value: address },
+    clone: { value: () => from(address, copy()) },
+  });
+}
+
 type Handler = (event: Record<string, unknown>) => void;
 
 function worker() {
@@ -51,7 +60,8 @@ function worker() {
     }
     if (path === '/link') return new Response('<!doctype html><h1>Open the app</h1>', html);
     // Every other address answers with the page, as the site's rewrite does.
-    return new Response(page(site.release), html);
+    const address = new URL(typeof input === 'string' ? input : input.url, ORIGIN).href;
+    return from(address, new Response(page(site.release), html));
   };
   const handlers = new Map<string, Handler>();
   runInNewContext(SOURCE, {
@@ -152,6 +162,16 @@ describe('the stored page (§4.15)', () => {
     ]);
     w.site.online = false;
     expect(await (await w.request('/today', navigate))?.text()).toBe(page('bbb'));
+  });
+
+  it('§4.14: the address a page was opened with, a sign-in answer for one, is not kept with it', async () => {
+    const w = worker();
+    await w.lifecycle('install');
+    w.site.release = 'bbb';
+    await w.request('/sign-in/callback?code=one-time&state=s', navigate);
+    const kept = [...w.stores.values()].map((files) => files.get('/index.html'));
+    expect(await kept[0]?.clone().text()).toBe(page('bbb'));
+    expect(kept.map((response) => response?.url)).toEqual(['']);
   });
 
   it('another page of the site (an invitation link) never takes the place of the dashboard', async () => {
