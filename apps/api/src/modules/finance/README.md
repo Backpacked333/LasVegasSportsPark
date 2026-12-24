@@ -31,35 +31,41 @@ another module's tables (§4.2); composite foreign keys reference their rows rea
 `TEST_DATABASE_URL` PostgreSQL; stage-5 review fixes in `money-guards.spec.ts`,
 `pos-money.spec.ts` and the specs named in each note) and the unit specs next to the code
 (`pricing/quote-calculator.spec.ts`, `ledger/ledger.service.spec.ts`,
-`providers/fake-payment.provider.spec.ts`, `providers/fake-accounting.provider.spec.ts`,
+`providers/fake-payment.provider.spec.ts`, `providers/stripe-payment.provider.spec.ts`,
+`providers/fake-accounting.provider.spec.ts`,
 `services/pos/pos-charges.spec.ts`, `services/customer-scope.spec.ts`). Statements below are
 verified unless marked proposed or pending. Stage-3 work items FIN-01..FIN-07 are summarized in
 [Stage 3 (FIN-01..FIN-07)](#stage-3-fin-01fin-07).
 
 ## Tables (migration `0600_finance_core.sql`, indexes added in `0601`)
 
-| Table                           | Purpose                                                                                                                                                                                                                                                                                         |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quotes`                        | Basket, payer, subtotal/discount/tax/fee/included tax/total, credits applied, due now, future obligations, payment plan, applied credits, discounts with explanations, finance policy references, expiry, `active/expired/consumed`                                                             |
-| `quote_lines`                   | Participant, offering, quantity, price rule, unit and base amount, discount, tax, fee, total, currency, discount and charge lines, line policies, equivalence key, enrollment — append-only                                                                                                     |
-| `orders` / `order_lines`        | The purchase with its price and policy basis (lines append-only); `payment_status` (`awaiting_payment/paid/canceled`) and `fulfillment_status` (`pending/fulfilled/recovery_required/compensated/canceled`) are independent facts                                                               |
-| `obligations`                   | Debtor person or team entry; mode `individual/single_team_payer/team_with_contributions`; responsible payer; source; amount, allocated, currency, due date; `open/settled/written_off/canceled`                                                                                                 |
-| `contribution_requests`         | A player asked to contribute toward ONE team obligation (composite key carries the obligation's mode); amount asked, status `requested/paid/canceled`, paying receipt                                                                                                                           |
-| `installment_plans`             | Order, payer, total, count, payment authorization (opaque method reference, never returned), retry policy, notice policy, policy version, `active/completed/defaulted/canceled`; hold time and reason (`0613`, MONEY-04)                                                                        |
-| `installments`                  | One obligation each; amount, due date and original due date, `scheduled/paid/failed/canceled`, attempts, failure reason, next retry, extensions, notice sent                                                                                                                                    |
-| `checkouts`                     | CheckoutMachine status, payment kind (`provider/cash/none`), holds, enrollments, current payment attempt or tender, operation, failure and recovery details (plan, refund, credit, exception)                                                                                                   |
-| `payment_attempts`              | PaymentAttemptMachine status, purpose (`checkout/obligation/contribution/installment`), provider, opaque payment-method reference, provider reference, action payload, failure reason, fee, evidence source/inbox event/sequence, submitted, unknown                                            |
-| `receipts`                      | Money actually received (one per payment attempt or tender): amount = allocated + visible excess, processor fee, journal — append-only                                                                                                                                                          |
-| `payment_refundables`           | Per captured payment: captured, refunded, reserved, compensated (`0612`)                                                                                                                                                                                                                        |
-| `refund_attempts`               | RefundMachine status, reservation status (`reserved/settled/released`), purpose (`customer_refund/compensation`), provider reference, evidence, operation                                                                                                                                       |
-| `credits`                       | Owner, currency, original and remaining, permitted uses, source (`overpayment/compensation/goodwill/adjustment`), expiry, `pending_approval/active/exhausted/expired/revoked`                                                                                                                   |
-| `credit_redemptions`            | Append-only `redeem` and `reversal` rows per consuming reference                                                                                                                                                                                                                                |
-| `journals` / `journal_entries`  | Append-only subledger: one journal per fact and purpose; entries debit or credit one of eight accounts (`customer_receivable`, `cash_processor`, `deferred_revenue`, `credits_payable`, `processor_fees`, `refunds`, `cash_on_hand`, `overpayment_liability`); reversals name what they reverse |
-| `payment_allocations`           | Append-only: receipts and credit redemptions → obligations                                                                                                                                                                                                                                      |
-| `cash_tenders`                  | Facility, tender kind, payer, amount, obligation or checkout, evidence (a reference at least), the team fee share it names (0692), recorder, `recorded/reconciled` with its reconciliation                                                                                                      |
-| `cash_tender_reversals` (0688)  | What put a desk payment right: `void`, `returned_check` or `refund`, amount, what was reopened, reason, evidence, actor, journal, its effect on the desk count — append-only                                                                                                                    |
-| `drawer_count_reversals` (0689) | Which money handed back a desk count already holds — append-only                                                                                                                                                                                                                                |
-| `settlement_reconciliations`    | Processor settlement or cash drawer: period, expected, reported, difference, breakdown, `balanced/discrepancy`, external reference — append-only                                                                                                                                                |
+| Table                               | Purpose                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quotes`                            | Basket, payer, subtotal/discount/tax/fee/included tax/total, credits applied, due now, future obligations, payment plan, applied credits, discounts with explanations, finance policy references, expiry, `active/expired/consumed`                                                                                                               |
+| `quote_lines`                       | Participant, offering, quantity, price rule, unit and base amount, discount, tax, fee, total, currency, discount and charge lines, line policies, equivalence key, enrollment — append-only                                                                                                                                                       |
+| `orders` / `order_lines`            | The purchase with its price and policy basis (lines append-only); `payment_status` (`awaiting_payment/paid/canceled`) and `fulfillment_status` (`pending/fulfilled/recovery_required/compensated/canceled`) are independent facts                                                                                                                 |
+| `obligations`                       | Debtor person or team entry; mode `individual/single_team_payer/team_with_contributions`; responsible payer; source; amount, allocated, currency, due date; `open/settled/written_off/canceled`                                                                                                                                                   |
+| `contribution_requests`             | A player asked to contribute toward ONE team obligation (composite key carries the obligation's mode); amount asked, status `requested/paid/canceled`, paying receipt                                                                                                                                                                             |
+| `installment_plans`                 | Order, payer, total, count, payment authorization (opaque method reference, never returned), retry policy, notice policy, policy version, `active/completed/defaulted/canceled`; hold time and reason (`0613`, MONEY-04)                                                                                                                          |
+| `installments`                      | One obligation each; amount, due date and original due date, `scheduled/paid/failed/canceled`, attempts, failure reason, next retry, extensions, notice sent                                                                                                                                                                                      |
+| `checkouts`                         | CheckoutMachine status, payment kind (`provider/cash/none`), holds, enrollments, current payment attempt or tender, operation, failure and recovery details (plan, refund, credit, exception)                                                                                                                                                     |
+| `payment_attempts`                  | PaymentAttemptMachine status, purpose (`checkout/obligation/contribution/installment`), provider, opaque payment-method reference, provider reference, action payload, failure reason, fee, evidence source/inbox event/sequence, submitted, unknown                                                                                              |
+| `receipts`                          | Money actually received (one per payment attempt or tender): amount = allocated + visible excess, processor fee, journal — append-only                                                                                                                                                                                                            |
+| `payment_refundables`               | Per captured payment: captured, refunded, reserved, compensated (`0612`)                                                                                                                                                                                                                                                                          |
+| `payment_processor_fees` (0618)     | A processor's fee that became known after the capture: one per payment, with its own journal, append-only                                                                                                                                                                                                                                         |
+| `payment_provider_customers` (0618) | The processor's customer record a person's saved cards are kept under: the pair of ids and nothing else, append-only                                                                                                                                                                                                                              |
+| `payment_method_setup_pages` (0618) | Which provider page belongs to which card set-up, so its outcome can be asked for; never the page's address, append-only                                                                                                                                                                                                                          |
+| `payment_disputes` (0619)           | A payment the customer's bank questioned: PaymentDisputeMachine status, amount, reason, reply-by time, provider reference, revision                                                                                                                                                                                                               |
+| `payment_dispute_movements` (0619)  | Each movement of money and each write-off of a dispute, booked once with its journal, append-only                                                                                                                                                                                                                                                 |
+| `refund_attempts`                   | RefundMachine status, reservation status (`reserved/settled/released`), purpose (`customer_refund/compensation`), provider reference, evidence, operation                                                                                                                                                                                         |
+| `credits`                           | Owner, currency, original and remaining, permitted uses, source (`overpayment/compensation/goodwill/adjustment`), expiry, `pending_approval/active/exhausted/expired/revoked`                                                                                                                                                                     |
+| `credit_redemptions`                | Append-only `redeem` and `reversal` rows per consuming reference                                                                                                                                                                                                                                                                                  |
+| `journals` / `journal_entries`      | Append-only subledger: one journal per fact and purpose; entries debit or credit one account (`customer_receivable`, `cash_processor`, `deferred_revenue`, `credits_payable`, `processor_fees`, `refunds`, `cash_on_hand`, `overpayment_liability`, the point-of-sale ones, `disputed_funds`, `dispute_losses`); reversals name what they reverse |
+| `payment_allocations`               | Append-only: receipts and credit redemptions → obligations                                                                                                                                                                                                                                                                                        |
+| `cash_tenders`                      | Facility, tender kind, payer, amount, obligation or checkout, evidence (a reference at least), the team fee share it names (0692), recorder, `recorded/reconciled` with its reconciliation                                                                                                                                                        |
+| `cash_tender_reversals` (0688)      | What put a desk payment right: `void`, `returned_check` or `refund`, amount, what was reopened, reason, evidence, actor, journal, its effect on the desk count — append-only                                                                                                                                                                      |
+| `drawer_count_reversals` (0689)     | Which money handed back a desk count already holds — append-only                                                                                                                                                                                                                                                                                  |
+| `settlement_reconciliations`        | Processor settlement or cash drawer: period, expected, reported, difference, breakdown, `balanced/discrepancy`, external reference — append-only                                                                                                                                                                                                  |
 
 Every table carries `organization_id`; references use composite `(organization_id, …)` keys
 (including references into identity, catalog, competition and enrollment tables); editable records
@@ -130,25 +136,30 @@ carry `revision` and `touch_updated_at`.
 
 ## Endpoints (`/v1`, contracts in `packages/contracts/src/api/finance.ts`)
 
-| Method   | Path                                                                                        | Who (action)                                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| POST/GET | `/registration-quotes`, `/registration-quotes/{id}`                                         | the payer holding `pay` over every participant (adult self) or desk staff (`finance.create_quote`)                                               |
-| POST/GET | `/registration-checkouts`, `/registration-checkouts/{id}`                                   | same (`finance.checkout`); cash tenders only by desk/finance staff (`finance.record_tender`)                                                     |
-| POST     | `/registration-checkouts/{id}/payments`, `/abort`                                           | the payer or desk staff; `tender` (cash, check, card terminal) only by `finance.record_tender`                                                   |
-| POST     | `/registration-checkouts/{id}/recover`, `/compensate`                                       | finance operator, general manager, system administrator (`finance.recover_checkout`)                                                             |
-| GET      | `/orders/{id}`, `/payments/{id}`, `/refunds/{id}`, `/installment-plans/{id}`                | the payer or finance readers (`finance.read_checkout`)                                                                                           |
-| POST     | `/payments/{id}/refunds`, `/payments/{id}/reconcile`, `/refunds/{id}/reconcile`             | finance roles (`finance.refund`, `finance.reconcile_payment`)                                                                                    |
-| POST/GET | `/obligations`, `/obligations/{id}`                                                         | create: finance operator, league manager, GM; read: debtor (`view`), team captain, responsible payer, readers                                    |
-| POST     | `/obligations/{id}/payments`                                                                | debtor with `pay` (individual), the responsible payer (single payer), the captain (contributions)                                                |
-| POST/GET | `/obligations/{id}/contribution-requests`, `/contribution-requests/{id}`, `/{id}/pay`       | request: captain or finance staff; read: the requested player, captain, staff; pay: the requested player                                         |
-| POST/GET | `/credits`, `/credits/{id}`, `/credits/{id}/redeem`, `/credits/{id}/approve`                | issue/approve: finance roles; redeem: the owner (and entitled to pay the obligation) or desk staff                                               |
-| POST     | `/installments/{id}/collect`, `/installments/{id}/extend`                                   | finance roles (`finance.manage_installments`)                                                                                                    |
-| POST     | `/cash-tenders`                                                                             | front desk, finance operator, GM, sysadmin within their facility scope (`finance.record_tender`)                                                 |
-| GET      | `/cash-tenders`, `/cash-tenders/{id}`                                                       | desk and finance staff (`finance.read_tenders`); by balance, order, payer, or facility and time                                                  |
-| POST     | `/cash-tenders/{id}/void`                                                                   | finance operator, GM, sysadmin (`finance.void_tender`), with a reason                                                                            |
-| POST     | `/cash-tenders/{id}/refunds`                                                                | finance operator, GM, sysadmin (`finance.refund`), with a reason and evidence                                                                    |
-| POST/GET | `/settlement-reconciliations`, `/finance/reconciliation-report`, `/finance/ledger-balances` | finance roles (`finance.reconcile`)                                                                                                              |
-| POST     | `/webhooks/payments/{provider}`                                                             | public; signature verified with the host's `FINANCE_FAKE_WEBHOOK_SECRET`, else the published test constant (§4.14); recorded in the kernel inbox |
+| Method   | Path                                                                                        | Who (action)                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST/GET | `/registration-quotes`, `/registration-quotes/{id}`                                         | the payer holding `pay` over every participant (adult self) or desk staff (`finance.create_quote`)                                                                         |
+| POST/GET | `/registration-checkouts`, `/registration-checkouts/{id}`                                   | same (`finance.checkout`); cash tenders only by desk/finance staff (`finance.record_tender`)                                                                               |
+| POST     | `/registration-checkouts/{id}/payments`, `/abort`                                           | the payer or desk staff; `tender` (cash, check, card terminal) only by `finance.record_tender`                                                                             |
+| POST     | `/registration-checkouts/{id}/recover`, `/compensate`                                       | finance operator, general manager, system administrator (`finance.recover_checkout`)                                                                                       |
+| GET      | `/orders/{id}`, `/payments/{id}`, `/refunds/{id}`, `/installment-plans/{id}`                | the payer or finance readers (`finance.read_checkout`)                                                                                                                     |
+| POST     | `/payments/{id}/refunds`, `/payments/{id}/reconcile`, `/refunds/{id}/reconcile`             | finance roles (`finance.refund`, `finance.reconcile_payment`)                                                                                                              |
+| POST/GET | `/obligations`, `/obligations/{id}`                                                         | create: finance operator, league manager, GM; read: debtor (`view`), team captain, responsible payer, readers                                                              |
+| POST     | `/obligations/{id}/payments`                                                                | debtor with `pay` (individual), the responsible payer (single payer), the captain (contributions)                                                                          |
+| POST/GET | `/obligations/{id}/contribution-requests`, `/contribution-requests/{id}`, `/{id}/pay`       | request: captain or finance staff; read: the requested player, captain, staff; pay: the requested player                                                                   |
+| POST/GET | `/credits`, `/credits/{id}`, `/credits/{id}/redeem`, `/credits/{id}/approve`                | issue/approve: finance roles; redeem: the owner (and entitled to pay the obligation) or desk staff                                                                         |
+| POST     | `/installments/{id}/collect`, `/installments/{id}/extend`                                   | finance roles (`finance.manage_installments`)                                                                                                                              |
+| POST     | `/cash-tenders`                                                                             | front desk, finance operator, GM, sysadmin within their facility scope (`finance.record_tender`)                                                                           |
+| GET      | `/cash-tenders`, `/cash-tenders/{id}`                                                       | desk and finance staff (`finance.read_tenders`); by balance, order, payer, or facility and time                                                                            |
+| POST     | `/cash-tenders/{id}/void`                                                                   | finance operator, GM, sysadmin (`finance.void_tender`), with a reason                                                                                                      |
+| POST     | `/cash-tenders/{id}/refunds`                                                                | finance operator, GM, sysadmin (`finance.refund`), with a reason and evidence                                                                                              |
+| POST/GET | `/settlement-reconciliations`, `/finance/reconciliation-report`, `/finance/ledger-balances` | finance roles (`finance.reconcile`)                                                                                                                                        |
+| GET      | `/payment-configuration`, `/payment-return`                                                 | public: whether cards are taken here and on which page; the browser's way back to the app, which proves nothing                                                            |
+| POST     | `/payments/{id}/check`                                                                      | the payer alone (`finance.check_payment`): asks the provider what became of a payment that waited for its page or bank                                                     |
+| POST     | `/payments/{id}/close-page`                                                                 | the payer or desk staff (`finance.close_card_page`): closes an open card page so the payment can be made another way                                                       |
+| POST     | `/me/payment-methods/{id}/check`                                                            | the owner of the card: asks whether the card typed on the provider's page was saved                                                                                        |
+| GET      | `/payment-disputes`, `/payment-disputes/{id}`                                               | desk, finance and support staff (`finance.read_disputes`)                                                                                                                  |
+| POST     | `/webhooks/payments/{provider}`                                                             | public; the selected adapter checks the signature (401 when missing, wrong or old), 202 for every signed event, one it does not use included; recorded in the kernel inbox |
 
 Every consequential POST is `@Idempotent()` and zod-validated; quote and checkout bodies are
 strict and carry no amounts. Customer-private records (quotes, checkouts, orders, payments,
@@ -175,17 +186,19 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
 ## Ports
 
 - `PAYMENT_PROVIDER_PORT` (`PaymentProviderPort`, `finance.ports.ts`): `createPayment`,
-  `retrievePayment`, `cancelPayment` (abandoned challenges), `createRefund`, `retrieveRefund`,
-  `verifyWebhook`; every call carries the
-  attempt id as idempotency key; a thrown error is an unknown outcome. Only
-  `FakePaymentProvider` exists (deterministic by payment-method token: succeed, require action,
-  decline, asynchronous processing, timeout after capture, timeout after decline, timeout after
-  opening a challenge, unreachable;
-  scriptable payments, cancels and refunds; signed webhooks for duplicates and reordering). It
-  signs and verifies webhooks with `FINANCE_FAKE_WEBHOOK_SECRET` when set (a staging host), else
-  the published constant (`finance.settings.ts`; `__tests__/webhook-secret.spec.ts`). An
-  adapter must bound `createRefund` below the reconciliation threshold. The port refuses
-  to start in production (DEC-019 pending).
+  `retrievePayment`, `cancelPayment` (abandoned challenges, open card pages), `createRefund`,
+  `retrieveRefund`, `readWebhook`, the saved-method operations below, and `clientConfiguration`
+  (what the apps are told). Every call carries the attempt id as idempotency key and every lookup
+  the provider reference when one is known; `null` from a lookup means the provider surely has no
+  such record, a thrown error an unknown outcome. `PAYMENT_PROVIDER` selects the adapter
+  (`providers/payment-provider.ts`): `none` (the default: every payment surface says to pay at the
+  front desk), `fake`, or the real one ([Cards on the provider's page](#cards-on-the-providers-page)).
+- `FakePaymentProvider` (deterministic by payment-method token: succeed, require action, decline,
+  asynchronous processing, timeout after capture, timeout after decline, timeout after opening a
+  challenge, unreachable; hosted pages, one-time tokens, late fees and disputes; scriptable payments,
+  cancels and refunds; signed webhooks for duplicates and reordering). It signs and verifies webhooks
+  with `FINANCE_FAKE_WEBHOOK_SECRET` when set (a staging host), else the published constant
+  (`finance.settings.ts`; `__tests__/webhook-secret.spec.ts`), and is refused in production.
 - Registers `FINANCE_POLICY_IMPL` for enrollment (`FinancePolicyAdapter`): cancellation
   consequences from the approved cancellation policy content (`refundBasisPoints` /
   `creditBasisPoints`, else `review_required`); transfers charge a higher price and credit a lower
@@ -221,10 +234,12 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
   All are idempotent under replay. A change to the payload of `finance.refund_settled` reaches three
   of them (compensation, POS returns and the payer's notice).
 
-- Inbox handler `finance.apply_payment_event` for provider `fake-payments`.
+- Inbox handler `finance.apply_payment_event` for every payment adapter that exists
+  (`PAYMENT_ADAPTERS`), so events recorded before a change of adapter are still applied.
 - `FinanceWorker` (outside any transaction; started in non-test processes, `runOnce()` in tests):
-  executes requested refunds (customer and compensation), cancels abandoned payment challenges at
-  the provider, reconciles stale or unknown payment and refund attempts with the provider, collects
+  executes requested refunds (customer and compensation), cancels abandoned payment challenges and
+  closes card pages whose time is up at the provider, reconciles stale or unknown payment and refund
+  attempts with the provider, asks for processor fees that were not known at the capture, collects
   due installments and retries (only for plans whose checkout was paid and fulfilled).
 
 ## Events (`finance.events.ts`)
@@ -454,7 +469,8 @@ compensation of an unfulfillable paid checkout by refund (POL-009, DEC-009); ins
 at most three, every 30 days, three attempts 72 hours apart, notice three days before (POL-016,
 DEC-008); finance-issued credits without expiry (POL-010); unknown outcomes reconciled after 15
 minutes; a payment challenge abandoned 60 minutes after submission is canceled at the provider
-(DEC-019); a credit is applied to a given obligation once, with the amount chosen in that one
+(DEC-019); a card page takes a payment for 30 minutes (`cardPageMinutes`), or as long as the held
+place of a registration if that is shorter; a missing processor fee is asked for during 30 days; a credit is applied to a given obligation once, with the amount chosen in that one
 application (whether repeated partial use is allowed is pending, POL-010 / DEC-058); percentage
 taxes and fees rounded half up per line (DEC-007).
 
@@ -539,8 +555,9 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   under "Payment needs your action"; the correction is outside this module's files and is left
   to the documentation refresh.
 - `CashTendersService.listForPersons` (IF-08, without evidence) for other modules' reads; the
-  fake payment adapter is listed in the integration register as `finance.payment_provider`
-  (gate `payments`, production not allowed).
+  payment adapter in use is listed in the integration register as `finance.payment_provider`
+  (gate `payments`; the fake is not allowed in production, the real one needs `PROVIDER_DECISIONS`
+  to record the decision everywhere).
 - Migration `0606_finance_customer_read_indexes.sql`: payer indexes on checkouts, payment
   attempts and receipts; `(requested_person_id, status)` on contribution requests; created-at
   indexes for the staff lists.
@@ -748,8 +765,9 @@ Verified by `__tests__/desk.spec.ts` and `__tests__/pos-line-quantity.spec.ts`:
 
 ## Known gaps
 
-- Disputes and chargebacks are not modelled: the fake provider reports none and the dispute flow
-  depends on the processor (DEC-019); the report shows zero with that note.
+- Evidence for a dispute is sent on the provider's own site, not from here; a lost dispute does not
+  make the family owe the fee again and cancels no registration: finance decides
+  (`finance.dispute_lost`, [Disputes](#disputes)).
 - A refund released after the reconciliation threshold ("no provider record") that the provider
   later reports as succeeded is not re-reserved or re-booked: it stays visible as the critical
   exception `finance.refund_evidence_conflict` (a design decision against the refundable check is
@@ -1068,11 +1086,59 @@ DEC-101, and DEC-007 for the tax treatment of an add-on or a uniform).
 **Pending decision**, not built: whether a uniform is refunded with a canceled registration, and
 what a transfer means for add-ons and a uniform (DEC-009, DEC-101); finance reviews both.
 
+## Cards on the provider's page
+
+**Verified** against a stub of the service on 127.0.0.1 (`testing/card-service-stub.ts`), which
+behaves as its public documentation says; never against the service itself. **Pending decision**
+DEC-019: which provider is used. The adapter (`providers/stripe-payment.provider.ts`, plain HTTPS
+through `providers/form-http.ts`, no SDK) runs only where `PAYMENT_PROVIDER` selects it,
+`PROVIDER_DECISIONS` records the decision and every setting it needs is present; the process does
+not start otherwise. Production refuses test keys and every other environment refuses live ones
+(`kernel/config.ts`, `kernel/__tests__/payment-config.spec.ts`,
+`src/__tests__/production-boot.spec.ts`).
+
+- **The page.** `{ cardPage: true }` (or `{ method: 'card_page' }` at checkout) opens the provider's
+  own page for that attempt. The card is typed there: no number reaches this system (§4.14). The
+  attempt is `action_required`; its `provider_reference` is the page, its `charge_reference` the
+  payment behind it, which refunds and disputes name. `__tests__/card-page.spec.ts`,
+  `__tests__/card-adapter.spec.ts`.
+- **What the payer alone receives.** `actionRequired` (the address of the page, or of the bank's
+  confirmation) is in an answer only when the caller is the payer; every other reader gets
+  `waitingFor: 'card_page' | 'bank'`. It is in no audit record, event, log line or error.
+- **What decides.** A signed webhook, `POST /payments/{id}/check` or the worker's sweep; never the
+  return address (`GET /payment-return` only hands over to the app). An older event never moves a
+  payment back, a second one changes nothing, and an event about a payment nobody here knows is
+  recorded and raised to the finance operator (`finance.unmatched_provider_event`).
+- **One charge.** Every request carries the attempt id as idempotency key and is repeated only with
+  it. A lost answer stays `unknown` until a lookup finds the record or proves there is none. A page
+  is closed at the provider before the payment is made another way: at the desk
+  (`PaymentsService.closeForAnotherPayment`), with another card, or when the held place runs out.
+  `PAYMENT_PAGE_NOT_CLOSED` refuses the other payment when the page could not be closed;
+  `PAID_BY_CARD_MEANWHILE` when the family had just paid. `__tests__/card-races.spec.ts`
+  (PostgreSQL).
+- **Late fees (SPK-PAY-011).** A fee the processor names after the capture is one more fact with its
+  own journal (`services/payment-fees.service.ts`), asked for by the worker and booked once.
+- **A change of provider.** Attempts and refunds of another adapter than the selected one are never
+  looked up or canceled; they stay for the finance operator.
+
+### Disputes
+
+**Verified** by `__tests__/payment-disputes.spec.ts` (SPK-PAY-008, SPK-PAY-010, SPK-PAY-011). A
+customer's bank may question a payment, take the money while it decides, and give it back or not.
+`services/payment-disputes.service.ts` follows it through `PaymentDisputeMachine` from the
+provider's events; each movement of money is booked once (`disputed_funds`, `dispute_losses`,
+`processor_fees`), also when events arrive twice or out of order. While a dispute is undecided no
+refund of that payment is accepted (`PAYMENT_DISPUTED`, and a trigger in the database), because the
+bank already holds the money. A dispute that needs an answer, and a lost one, is a task of the
+finance operator (`finance.payment_disputed` with the reply-by time, `finance.dispute_lost`). The reconciliation report shows
+what is held, lost and paid in fees, and a processor settlement expects those movements.
+
 ## Money at the point of paying (PA-16, PA-17): implemented behind capability switches
 
 **Proposed** requirements, each behind its own capability (off for every organization until its
 decision); what the code does is **Verified** by the tests named. The payment provider is not
-selected (DEC-019): everything here runs against the port and its fake adapter.
+selected (DEC-019): everything here runs against the port, its fake adapter and, for the card page,
+the real adapter with a stub of its service.
 
 ### Saved payment methods (SPK-PAY-017, capability `saved_payment_methods`, DEC-116)
 
@@ -1086,9 +1152,11 @@ tests `__tests__/payment-methods.spec.ts`, `__tests__/payment-methods-schema.spe
   partial unique index), `revision`. No card number exists in this system (§4.14): the check
   `payment_methods_no_card_data` refuses a run of 12 to 19 digits in any text column, and the
   set-up token schema refuses one in the request. Rows are never deleted.
-- **Port** (`finance.ports.ts`): `saveMethod` (idempotent on the record id; takes the hosted
-  fields' one-time set-up token and an opaque customer key), `retrieveSavedMethod`,
-  `listSavedMethods`, `removeSavedMethod`, and `createPayment` with `savedMethod.customerKey`.
+- **Port** (`finance.ports.ts`): `saveMethod` (idempotent on the record id; opens the provider's
+  page, or takes the fake's one-time set-up token, with an opaque customer key; may answer that the
+  person has to act), `retrieveSavedMethod`, `listSavedMethods`, `removeSavedMethod`, and
+  `createPayment` with `savedMethod` and `offSession` (the worker's collection, with nobody there to
+  answer a bank).
   `FakePaymentProvider` vaults by set-up scenario (`FakeSetupTokens`: saved, refused, timeout,
   unreachable, and a card whose every charge is declined) and refuses a reference that is unknown,
   removed or vaulted under another customer. Its references name their card and are bound to
@@ -1120,12 +1188,12 @@ owner_person_id)`) makes a charge of another person's method impossible in the d
   collectable (`payment_method_unavailable`) through the existing failure path.
 - **Worker** (`FinanceWorker.runOnce` → `PaymentMethodsService.sweep`): asks the provider about
   set-ups left `unknown` or `pending` past the reconciliation delay, and repeats removals the
-  provider has not confirmed.
+  provider has not confirmed. A set-up whose page was closed without a card ends `failed`.
 - **Limits** (`finance.policy.ts` `savedMethods`, proposed defaults): 5 methods a person, 5 set-ups
   an hour.
 - **Not built**: a staff charge of a customer's saved method ("card on file" at the desk); moving
   saved methods when two person records are merged (the methods stay with the record that saved
-  them); any real provider.
+  them); saving the card typed for one payment (a plan asks for a saved card first).
 
 ### An installment plan chosen when paying (SPK-PAY-018, capability `pay_time_installments`, DEC-117)
 
