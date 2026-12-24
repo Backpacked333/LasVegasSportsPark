@@ -105,7 +105,7 @@ export class InboxService {
     const rows = await q.execute();
     const items: InboxItem[] = [];
     for (const row of rows.slice(0, query.limit)) {
-      if (await this.stillEntitled(organizationId, personId, row)) items.push(toInboxItem(row));
+      if (await this.stillEntitled(principal, personId, row)) items.push(toInboxItem(row));
     }
     // The cursor follows the rows read, so paging moves past items withheld above.
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
@@ -142,7 +142,7 @@ export class InboxService {
       if (cursor) q = q.where(afterCursor('a.created_at', 'a.id', cursor));
       const rows = await q.execute();
       for (const row of rows) {
-        if (!(await this.stillEntitled(organizationId, personId, row))) continue;
+        if (!(await this.stillEntitled(principal, personId, row))) continue;
         unread += 1;
         if (unread > INBOX_UNREAD_CAP) {
           return { unread: INBOX_UNREAD_CAP, capped: true, cap: INBOX_UNREAD_CAP };
@@ -167,7 +167,7 @@ export class InboxService {
       const personIds = await this.inboxPersons(trx, organizationId, personId);
       const attempt = await this.loadMine(trx, organizationId, personIds, attemptId);
       await this.authorize(principal, organizationId, personId, CommunicationsActions.acknowledge);
-      await this.assertEntitled(trx, organizationId, personId, personIds, attemptId);
+      await this.assertEntitled(trx, principal, personId, personIds, attemptId);
       // Reading twice is not an error, even from a device that saw an older revision: nothing is
       // overwritten (§4.9 refuses only a stale edit), so the current item is returned.
       if (attempt.status === 'read' || attempt.status === 'acknowledged') {
@@ -226,7 +226,7 @@ export class InboxService {
       const personIds = await this.inboxPersons(trx, organizationId, personId);
       const attempt = await this.loadMine(trx, organizationId, personIds, attemptId);
       await this.authorize(principal, organizationId, personId, CommunicationsActions.acknowledge);
-      await this.assertEntitled(trx, organizationId, personId, personIds, attemptId);
+      await this.assertEntitled(trx, principal, personId, personIds, attemptId);
       // Recorded once per recipient: an acknowledgment already recorded is returned as it stands,
       // whatever revision the caller saw (nothing is overwritten, §4.9).
       if (attempt.status === 'acknowledged') {
@@ -411,18 +411,28 @@ export class InboxService {
    * notice addressed to a person merged into the reader is re-checked for the reader (the survivor
    * holds the merged person's re-pointed grants; COM-05): the merged person stands for the reader
    * as recipient and as their own subject.
+   *
+   * One addressed to a staff role is part of that role: a sign-in that does not carry the role
+   * (its second step is missing, §4.14, DEC-091) is not served it. The membership itself is
+   * checked with the rest below.
    */
   private async stillEntitled(
-    organizationId: string,
+    principal: Principal,
     readerPersonId: string,
     row: EntitlementRow,
     trx?: Trx,
   ): Promise<boolean> {
     if (!row.protected) return true;
+    if (
+      row.resolved_basis === 'staff_role' &&
+      !principal.staffRoles.some((role) => role === row.basis_detail)
+    ) {
+      return false;
+    }
     const audience = AudienceSchema.parse(row.audience);
     const merged = row.recipient_person_id !== readerPersonId ? row.recipient_person_id : null;
     return this.resolver.isStillAuthorized(
-      organizationId,
+      organizationOf(principal),
       {
         personId: readerPersonId,
         basis: row.resolved_basis,
@@ -438,15 +448,15 @@ export class InboxService {
   /** Read and acknowledge act only on a notice the person may still be served (§4.10 not found). */
   private async assertEntitled(
     trx: Trx,
-    organizationId: string,
+    principal: Principal,
     personId: string,
     personIds: readonly string[],
     attemptId: string,
   ): Promise<void> {
-    const row = await this.inboxQuery(trx, organizationId, personIds)
+    const row = await this.inboxQuery(trx, organizationOf(principal), personIds)
       .where('a.id', '=', attemptId)
       .executeTakeFirst();
-    if (!row || !(await this.stillEntitled(organizationId, personId, row, trx))) {
+    if (!row || !(await this.stillEntitled(principal, personId, row, trx))) {
       throw errors.protectedNotFound('notice');
     }
   }

@@ -147,6 +147,11 @@ export const DEFAULT_RATE_LIMITS = {
   payment_checks: { limit: 300, windowSeconds: 60 },
   /** Private calendar feeds, whose address is the credential: against token guessing. */
   calendar_feeds: { limit: 120, windowSeconds: 60 },
+  /**
+   * Promo codes asked for in a price (SPK-PAY-003). People choose these words, so they can be
+   * guessed: this one counts per login, not per address.
+   */
+  discount_codes: { limit: 60, windowSeconds: 600 },
 } as const satisfies Record<string, RateLimitRule>;
 export type RateLimitName = keyof typeof DEFAULT_RATE_LIMITS;
 
@@ -156,9 +161,10 @@ const RATE_LIMIT_KEY = 'sportspark:rate-limit';
 export const RateLimited = (name: RateLimitName) => SetMetadata(RATE_LIMIT_KEY, name);
 
 /**
- * Counts one request under a named rule per client address, and refuses it past the limit with 429
- * RATE_LIMITED (`Retry-After` is written by the exception filter). For a command that counts only
- * some of its requests; a route that counts every one uses `@RateLimited`.
+ * Counts one request under a named rule per client address (`discount_codes`: per login), and
+ * refuses it past the limit with 429 RATE_LIMITED (`Retry-After` is written by the exception
+ * filter). For a command that counts only some of its requests; a route that counts every one uses
+ * `@RateLimited`.
  */
 @Injectable()
 export class RateLimits {
@@ -169,9 +175,9 @@ export class RateLimits {
   ) {}
 
   /** Never inside a transaction: the count is kept whatever becomes of the command. */
-  async enforce(name: RateLimitName, address: string): Promise<void> {
+  async enforce(name: RateLimitName, caller: string): Promise<void> {
     const rule = this.config.RATE_LIMITS[name] ?? DEFAULT_RATE_LIMITS[name];
-    const decision = await this.limiter.consume(`${name}:${address}`, rule, this.clock.now());
+    const decision = await this.limiter.consume(`${name}:${caller}`, rule, this.clock.now());
     if (!decision.allowed) throw errors.rateLimited(decision.retryAfterSeconds);
   }
 }

@@ -227,6 +227,14 @@ describe('configuration security boundaries', () => {
     }
   });
 
+  it('§4.14, DEC-091: what a password alone already says is no second step, beside a right one too', () => {
+    for (const claim of ['aal=aal1', 'amr=password', 'amr=pwd']) {
+      expect(() =>
+        loadConfig({ ...PRODUCTION_CONFIG_ENV, AUTH_SECOND_STEP_CLAIMS: `aal=aal2,${claim}` }),
+      ).toThrow(new RegExp(`"${claim}" is what a sign-in with a password alone says`));
+    }
+  });
+
   it('§5.2: PROVIDER_DECISIONS names one decision record per gate', () => {
     const env = { NODE_ENV: 'test', AUTH_LOCAL_SECRET: 'x'.repeat(40) };
     expect(loadConfig(env).PROVIDER_DECISIONS).toEqual({});

@@ -7,6 +7,7 @@ export declare function checkProvider(
     key?: string;
     page?: string;
     appClient?: string;
+    secondStep?: string;
     email?: string;
     password?: string;
   },

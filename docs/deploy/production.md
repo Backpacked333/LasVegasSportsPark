@@ -219,6 +219,7 @@ that looks generous for one phone shuts out a registration evening. `RATE_LIMITS
 | `public_views`         | 120 a minute      | lobby screens and the public schedule                                                                  |
 | `calendar_feeds`       | 120 a minute      | phones reading private calendars                                                                       |
 | `payment_checks`       | 300 a minute      | the app asking whether a card payment went through                                                     |
+| `discount_codes`       | 60 in 10 minutes  | promo codes one login tries; the only limit that is per login and not per address                      |
 | `client_reports`       | 60 in 10 minutes  | the app or the staff site telling that a page failed; past it reports are dropped, which costs nothing |
 | `dev_tokens`           | 10 a minute       | staging only                                                                                           |
 
@@ -440,11 +441,13 @@ tells everyone, and changes nothing:
 ```bash
 node scripts/check-sign-in-provider.mjs --issuer https://<project>/auth/v1 \
   --jwks https://<project>/auth/v1/.well-known/jwks.json --audience authenticated \
-  --key <publishable key> --app-client <client id> --page https://<site>/sign-in/provider
+  --key <publishable key> --app-client <client id> --page https://<site>/sign-in/provider \
+  --second-step aal=aal2,amr=mfa
 ```
 
 With `CHECK_EMAIL` and `CHECK_PASSWORD` of a test account made for this, it also signs in once: only that
-shows whether the hook of line 8 and the authenticator app of line 9 work. The command is on the server too:
+shows whether the hook of line 8 and the authenticator app of line 9 work, and that a password alone does not
+pass for the second step. The command is on the server too:
 `./stack.sh run --rm --no-deps watch node /app/scripts/check-sign-in-provider.mjs …`.
 
 **What to know.**

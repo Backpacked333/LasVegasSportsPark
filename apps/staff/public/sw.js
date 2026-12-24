@@ -67,8 +67,9 @@ async function keepPage(response) {
     }
   }
   await store(files);
-  // Last, so that a stored page always has its files.
-  await cache.put(PAGE, response);
+  // Last, so that a stored page always has its files. A new response, because the browser would keep
+  // the address with the one it got: a sign-in answer's holds a code (§4.14).
+  await cache.put(PAGE, new Response(html, { status: 200, headers: response.headers }));
 }
 
 self.addEventListener('install', (event) => {

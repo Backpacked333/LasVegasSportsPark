@@ -71,6 +71,7 @@ owner.
    | -------------------------------------------------- | ------------------------------------------------------------------------------- |
    | Money is owed; a payment plan is running           | Collect it, cancel it or write it off                                           |
    | A payment or a refund has no final answer          | Wait for it, or finish the reconciliation                                       |
+   | A bank is still deciding about a card payment      | Answer it on the payment provider's site and wait for the decision              |
    | They have credit left                              | Pay it back, or revoke it if they agree in writing                              |
    | Registered, on a waitlist, applied, booked, rented | Cancel it as the family wants; the refund rules are the usual ones              |
    | On a roster, or captain or manager of a team       | Take them off, or give the team to someone else                                 |
@@ -99,7 +100,8 @@ the email they used.
   registered for notifications, stored cards, sign-ins, names typed by staff into reasons and notes, and
   names in search columns, records of changes and stored answers. The person's record stays as "Removed person" so
   that rosters, results and money still add up.
-- **Kept, without a name:** payments, refunds, receipts and the ledger; the totals do not change.
+- **Kept, without a name:** payments, refunds, receipts and the ledger; the totals do not change. A removed
+  card's kind, last four digits and expiry stay with them; the card itself cannot be charged any more.
 - **Kept as they were signed or written:** waivers and injury reports. They hold the name typed when
   signing. Nothing erases them when their date passes: that needs its own reviewed step, which is not
   built.

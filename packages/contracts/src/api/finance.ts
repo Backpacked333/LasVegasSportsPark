@@ -1547,7 +1547,13 @@ const ok = (description: string, schema: z.ZodType) => ({
 });
 const idempotencyHeader = z.object({ 'Idempotency-Key': z.string().min(8).max(128) });
 
-function command(path: string, summary: string, body: z.ZodType | null, response: z.ZodType) {
+function command(
+  path: string,
+  summary: string,
+  body: z.ZodType | null,
+  response: z.ZodType,
+  tooMany?: string,
+) {
   openApiRegistry.registerPath({
     method: 'post',
     path,
@@ -1566,6 +1572,7 @@ function command(path: string, summary: string, body: z.ZodType | null, response
       409: err(
         'Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)',
       ),
+      ...(tooMany ? { 429: err(tooMany) } : {}),
       503: err('Integration unavailable'),
     },
   });
@@ -1599,6 +1606,7 @@ command(
   'Evaluate an authorized basket and price it from server-side price rules (SPK-PAY-001/002/003)',
   CreateQuoteBody,
   QuoteSchema,
+  'Too many promo codes tried by this login (RATE_LIMITED)',
 );
 query('/registration-quotes/{id}', 'Read a quote', null, QuoteSchema);
 command(

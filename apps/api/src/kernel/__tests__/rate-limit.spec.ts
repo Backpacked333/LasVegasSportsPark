@@ -114,6 +114,13 @@ describe('rate-limited recovery (§4.14)', () => {
     });
   });
 
+  it('§4.14: RATE_LIMITS can change every named limit', () => {
+    for (const name of Object.keys(DEFAULT_RATE_LIMITS)) {
+      const { RATE_LIMITS } = loadConfig({ ...TEST_CONFIG_ENV, RATE_LIMITS: `${name}=7/60` });
+      expect(RATE_LIMITS).toEqual({ [name]: { limit: 7, windowSeconds: 60 } });
+    }
+  });
+
   it('SPK-SCHED-010: `public_views` is one of the named limits, with a default and a RATE_LIMITS override', () => {
     expect(DEFAULT_RATE_LIMITS.public_views).toEqual({ limit: 120, windowSeconds: 60 });
     expect(

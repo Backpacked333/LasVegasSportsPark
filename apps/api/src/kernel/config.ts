@@ -996,6 +996,7 @@ export const RATE_LIMIT_NAMES = [
   'public_catalog',
   'calendar_feeds',
   'payment_checks',
+  'discount_codes',
 ] as const;
 type RateLimitOverrides = Readonly<
   Partial<Record<(typeof RATE_LIMIT_NAMES)[number], { limit: number; windowSeconds: number }>>
@@ -1136,6 +1137,9 @@ function parseSecondStepRoles(
   return [...new Set(roles)];
 }
 
+/** What a token says after a password alone; as proof of the second step it would turn it off. */
+const PASSWORD_ALONE: readonly string[] = ['aal=aal1', 'amr=password', 'amr=pwd'];
+
 function parseSecondStepClaims(
   value: string | undefined,
   ctx: z.RefinementCtx,
@@ -1151,6 +1155,11 @@ function parseSecondStepClaims(
         ctx.addIssue({
           code: 'custom',
           message: `AUTH_SECOND_STEP_CLAIMS entry "${entry}" must be <claim>=<value>, for example aal=aal2`,
+        });
+      } else if (PASSWORD_ALONE.includes(`${claim.name}=${claim.value}`)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `AUTH_SECOND_STEP_CLAIMS entry "${entry}" is what a sign-in with a password alone says; name what only the second step adds, for example aal=aal2`,
         });
       }
       return claim;
