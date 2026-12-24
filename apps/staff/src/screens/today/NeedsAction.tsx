@@ -26,6 +26,7 @@ import { useApi, useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError } from '../../ui/CommandFeedback';
 import { StatusBadge, type HandoffTone } from '../../ui/StatusBadge';
+import { formatMinutes } from '../../ui/time';
 import { useToast } from '../../ui/Toast';
 import { facilityLabel } from '../../layout/FacilitySwitcher';
 import { NextActionLink } from './NextActionLink';
@@ -267,7 +268,7 @@ function GenericBody({ card, context }: { card: IssueCard; context: IssueContext
   } else if (card.kind === 'readiness') {
     text = card.messages.join(' ');
   } else if (item.facilityId) {
-    text = `${facilityLabel(item.facilityId, context.facilityNames)}${item.ageMinutes !== null ? ` · open ${item.ageMinutes} min` : ''}`;
+    text = `${facilityLabel(item.facilityId, context.facilityNames)}${item.ageMinutes !== null ? ` · open ${formatMinutes(item.ageMinutes)}` : ''}`;
   }
   const restrictionId =
     typeof item.details['restrictionId'] === 'string'

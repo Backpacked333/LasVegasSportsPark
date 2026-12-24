@@ -949,7 +949,8 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     expect(list.getByText('Ready to use')).toBeInTheDocument();
     expect(
       list.getByText(
-        /^Can be used until .* in any activity of the same program\. Reason: Was ill$/,
+        // SPK-YOUTH-004: the last day staff chose, as the family reads it, not the midnight after it.
+        /^Can be used until the end of .*2026 in any activity of the same program\. Reason: Was ill$/,
       ),
     ).toBeInTheDocument();
     const sent = (route: string) =>

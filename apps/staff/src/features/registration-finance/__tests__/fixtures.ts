@@ -638,7 +638,13 @@ export function cancellationPreview(permitted = true): Model<'CancellationPrevie
     status: 'confirmed',
     existing: summary(OFFERING_ID, 'Spring academy U10'),
     affectedDates: { startsOn: '2026-11-02', endsOn: '2026-12-14' },
-    capacity: { released: [{ poolId: POOL_ID, unit: 'seats', quantity: 1 }] },
+    // One place under two limits: the seats sold and the staffing ratio (SPK-REG-008).
+    capacity: {
+      released: [
+        { poolId: POOL_ID, unit: 'seats', quantity: 1 },
+        { poolId: POLICY_FORM_ID, unit: 'seats', quantity: 1 },
+      ],
+    },
     cancellationPolicyVersionId: POLICY_CANCELLATION_ID,
     financialConsequence: {
       kind: 'credit',

@@ -23,6 +23,7 @@ import { minorDigits } from '../../features/registration-finance/format';
 import { Flash } from '../../ui/Flash';
 import { Kpi, KpiRow } from '../../ui/Page';
 import { Skeleton } from '../../ui/Skeleton';
+import { formatMinutes } from '../../ui/time';
 import { localClock, type IssueCard, type TodayFacility } from './today-model';
 
 type Report = Schema<'ReportResponse'>;
@@ -231,7 +232,7 @@ export function TodayKpis({
           }
           footer={
             cards.length > 0 && oldest > 0 ? (
-              <span className="kpi-foot">Oldest open {oldest} min</span>
+              <span className="kpi-foot">Oldest open {formatMinutes(oldest)}</span>
             ) : null
           }
         />
