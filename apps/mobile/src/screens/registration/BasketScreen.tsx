@@ -37,7 +37,7 @@ import { View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../ui/CommandError';
-import { IN_APP_PAYMENT } from '../../features/money/pay-methods';
+import { takesCards, useCardOffer } from '../../features/money/cards/useCardOffer';
 import { DeskReservedCard } from '../../features/register/DeskReservation';
 import { waitingReservation } from '../../features/registration/desk-words';
 import { ExpiryNotice } from '../../features/registration/ExpiryNotice';
@@ -323,6 +323,8 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
   });
 
   const reserved = waitingReservation(basket);
+  // A reserved cart can be paid in the app instead only while the API takes cards.
+  const payInApp = takesCards(useCardOffer(reserved !== null));
   const [givingUp, setGivingUp] = useState(false);
   const status = basketStatus(basket, now, zone);
   const ended = basket.status === 'expired' || basket.status === 'released';
@@ -456,7 +458,7 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
             onPress={() => router.push(registrationRoutes.review(basket.id))}
           />
         ) : null}
-        {priceable && !(reserved && !IN_APP_PAYMENT) ? (
+        {priceable && !(reserved && !payInApp) ? (
           <Button
             label={reserved ? 'Pay in the app instead' : 'Review and pay'}
             variant={reserved ? 'secondary' : 'primary'}

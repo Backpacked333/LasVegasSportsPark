@@ -250,6 +250,28 @@ describe('the identity provider’s return address (§4.14, SCR-C-01)', () => {
   });
 });
 
+describe('the way back from the card page (§4.11, SPK-PAY-007)', () => {
+  const RETURN = 'sportspark://payment-return?session=x&result=paid';
+
+  it('says nothing about a payment: a running app stays where it is, a start from it opens the payments', () => {
+    expect(redirectSystemPath({ path: RETURN, initial: false })).toBe('');
+    expect(redirectSystemPath({ path: RETURN, initial: true })).toBe('/payments');
+    expect(redirectSystemPath({ path: 'sportspark:/payment-return/', initial: true })).toBe(
+      '/payments',
+    );
+  });
+
+  it('only the app’s own scheme returns there, and the app’s own links to the payments still open', () => {
+    expect(
+      safeSystemPath('https://app.example/payment-return', {
+        development: false,
+        verifiedHosts: ['app.example'],
+      }),
+    ).toBe('/link?problem=unsupported');
+    expect(redirectSystemPath({ path: '/payments', initial: false })).toBe('/payments');
+  });
+});
+
 describe('link secrets (§4.14: tokens in memory only)', () => {
   afterEach(clearLinkSecrets);
 

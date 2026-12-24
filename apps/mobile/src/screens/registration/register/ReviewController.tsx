@@ -16,7 +16,9 @@ import { View } from 'react-native';
 import { useApiCommand } from '../../../api/useApiCommand';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { detailCodeOf } from '../../../api/error-details';
-import { PAY_METHODS } from '../../../features/money/PaySheet';
+import { openPageOf } from '../../../features/money/cards/card-entry';
+import { useMethodChoice } from '../../../features/money/cards/MethodPicker';
+import { checkoutPaymentOf } from '../../../features/money/pay-methods';
 import type { DesiredLine } from '../../../features/register/basket-plan';
 import { lastPlaceModel, type LastPlaceChoice } from '../../../features/register/last-place';
 import { useDeskReservation } from '../../../features/register/DeskReservation';
@@ -98,7 +100,10 @@ export function ReviewController(props: ReviewControllerProps) {
     ownerPersonId: null,
     onBasket: props.onBasket,
   });
-  const [method, setMethod] = useState<string | null>(PAY_METHODS[0]?.token ?? null);
+  // The booking terms can split the price: the later payments are charged to a saved card.
+  const inParts = prep.quote?.paymentPlan === 'installments';
+  const choice = useMethodChoice(true, inParts);
+  const { method } = choice;
   const [payAfterPrepare, setPayAfterPrepare] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -117,6 +122,8 @@ export function ReviewController(props: ReviewControllerProps) {
   const payment = useRegistrationPayment({
     quoteId: prep.quote?.id ?? null,
     onCheckout: (checkout) => {
+      // "Pay" with a card page: the outcome screen opens it as soon as it shows the payment.
+      if (checkout.payment) openPageOf(checkout.payment);
       onPaid?.();
       router.replace(registrationRoutes.outcome(checkout.id));
     },
@@ -171,15 +178,17 @@ export function ReviewController(props: ReviewControllerProps) {
   const pay = useCallback(() => {
     const quote = prep.quote;
     if (!quote) return;
-    void payment.pay(
-      quote.dueNowMinor === 0
-        ? { quoteId: quote.id, authorizeFutureInstallments: false }
-        : {
-            quoteId: quote.id,
-            payment: { method: 'provider', paymentMethodToken: method ?? '' },
-            authorizeFutureInstallments: false,
-          },
-    );
+    if (quote.dueNowMinor === 0) {
+      void payment.pay({ quoteId: quote.id, authorizeFutureInstallments: false });
+      return;
+    }
+    if (!method) return;
+    void payment.pay({
+      quoteId: quote.id,
+      payment: checkoutPaymentOf(method),
+      // Review lists the later payments and says that paying agrees to them (SPK-PAY-006).
+      authorizeFutureInstallments: quote.paymentPlan === 'installments',
+    });
   }, [prep.quote, payment, method]);
 
   // 4e "Pay $116.00 and join the list": pay once the new price is ready.
@@ -351,8 +360,7 @@ export function ReviewController(props: ReviewControllerProps) {
           setReserveFailure(null);
           void runPrepare();
         }}
-        method={method}
-        onMethod={setMethod}
+        choice={choice}
         onPay={pay}
         notice={
           <>

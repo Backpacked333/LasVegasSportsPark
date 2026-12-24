@@ -9,28 +9,28 @@
  *   (`POST /v1/me/payment-methods/{id}/remove`, with the revision read; confirmed in a sheet that
  *   is locked while it runs). A card a payment plan charges cannot be removed until the plan names
  *   another card: the row says so and the API refuses it (`PAYMENT_METHOD_IN_USE`).
- * - **Add a card**: the provider's hosted card fields are not selected (DEC-019), so release
- *   builds say "Pay at the front desk for now." Development builds offer the fake provider's
- *   set-up scenarios (`features/money/dev`). A card whose set-up has no answer yet is listed as
- *   "Being confirmed" and cannot be charged.
+ * - **Add a card** (`features/money/cards/AddCard.tsx`): on the provider's own page where the API
+ *   takes cards; while it takes none (DEC-019) the screen says "Pay at the front desk for now."
+ *   Development builds offer the fake provider's set-up scenarios (`features/money/dev`). A card
+ *   whose set-up has no answer yet is listed as "Being confirmed" and cannot be charged.
  * - While the capability is off the list stays readable and a card can still be removed (reads
  *   and removals are never gated, §1.6); adding is not offered.
  */
-import type { ApiError, Schema } from '@sportspark/api-client';
+import type { ApiError } from '@sportspark/api-client';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
-import { DEV_CARD_SETUPS } from '../../features/money/dev';
+import { AddCard, AddCardNote, useAddCard } from '../../features/money/cards/AddCard';
+import { takesCards, useCardOffer } from '../../features/money/cards/useCardOffer';
 import {
   expiresCaption,
   SAVED_METHOD_KEYS,
   savedMethodLabel,
-  setupOutcomeText,
   type SavedMethod,
 } from '../../features/money/saved-methods';
-import { PAY_AT_DESK_MESSAGE, PAY_AT_DESK_SUPPORT } from '../../features/money/surfaces';
+import { NoCardHere } from '../../features/money/surfaces';
 import { useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { LiveRegion, sentences } from '../../ui/announce';
@@ -43,7 +43,6 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { Sheet } from '../../ui/Sheet';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { elevation, fonts, layout, makeStyles, radius, spacing, useTheme } from '../../ui/theme';
 
@@ -125,12 +124,13 @@ function SavedCards() {
   const remove = useApiCommand('post', '/me/payment-methods/{id}/remove', {
     invalidate: SAVED_METHOD_KEYS,
   });
-  const add = useApiCommand('post', '/me/payment-methods', { invalidate: SAVED_METHOD_KEYS });
+  const offer = useCardOffer(capabilityOn);
+  const adding = useAddCard(offer, (saved) => setNote(`${savedMethodLabel(saved)} was saved.`));
   const [removing, setRemoving] = useState<SavedMethod | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [removeFailure, setRemoveFailure] = useState<ApiError | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const busy = makeDefault.isProcessing || remove.isProcessing || add.isProcessing;
+  const busy = makeDefault.isProcessing || remove.isProcessing || adding.busy;
 
   const run = async (work: () => Promise<unknown>) => {
     setFailure(null);
@@ -195,46 +195,17 @@ function SavedCards() {
       <CommandError error={failure} what="the change to your saved cards" />
 
       {capabilityOn ? (
-        DEV_CARD_SETUPS ? (
-          <View style={styles.setup} testID="saved-cards-entry">
+        takesCards(offer) ? (
+          <View style={styles.add} testID="saved-cards-entry">
             <Text variant="callout" style={styles.bold} accessibilityRole="header">
               Add a card
             </Text>
-            <Text variant="footnote" tone="muted">
-              {DEV_CARD_SETUPS.caption}
-            </Text>
-            {DEV_CARD_SETUPS.scenarios.map((scenario) => (
-              <Button
-                key={scenario.token}
-                label={scenario.label}
-                accessibilityLabel={`Save ${scenario.label}`}
-                variant="secondary"
-                block
-                disabled={busy || offline}
-                onPress={() =>
-                  void run(async () => {
-                    const saved = (await add.submit({
-                      body: { setupToken: scenario.token, makeDefault: false },
-                    })) as Schema<'SavedPaymentMethod'>;
-                    setNote(setupOutcomeText(saved) ?? `${savedMethodLabel(saved)} was saved.`);
-                  })
-                }
-              />
-            ))}
+            <AddCard offer={offer} adding={adding} disabled={busy} />
+            <AddCardNote adding={adding} testID="saved-cards-add-note" />
           </View>
         ) : (
-          // DEC-019: no hosted card entry exists in a release build.
-          <InfoCard
-            tone="info"
-            icon="storefront"
-            message={PAY_AT_DESK_MESSAGE}
-            testID="saved-cards-at-desk"
-          >
-            <SupportDetails
-              decisions={PAY_AT_DESK_SUPPORT.decisions}
-              owner={PAY_AT_DESK_SUPPORT.owner}
-            />
-          </InfoCard>
+          // DEC-019: while the API takes no card, none can be entered.
+          <NoCardHere offer={offer} testID="saved-cards-at-desk" />
         )
       ) : null}
 
@@ -311,13 +282,6 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   bold: { ...fonts.bold },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  setup: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-  },
+  add: { gap: spacing.sm },
   sheet: { gap: spacing.md },
 }));

@@ -15,9 +15,12 @@
  *   Aug 2027", ▲ "Needed before paying") and Sign, which opens the sign sheet on this screen, so
  *   Pay never sends anyone elsewhere. Once signed the places are held.
  * - **Paying** behaves like the Pay sheet (2b): never optimistic, a spinner and "Paying…", one
- *   Idempotency-Key per intent, an unknown outcome is "Do not pay again" (SPK-PAY-007). Development
- *   builds pay with the API's fake provider; release builds cannot pay in the app (**Pending
- *   decision** DEC-019).
+ *   Idempotency-Key per intent, an unknown outcome is "Do not pay again" (SPK-PAY-007). The
+ *   methods are the Pay sheet's (`features/money/pay-methods.ts`: saved cards, the provider's own
+ *   card page); while the API takes no card there is no Pay button (**Pending decision** DEC-019),
+ *   and when that could not be read the screen says so with "Try again".
+ * - **Paid in parts** (a booking's deposit terms, SPK-PAY-006): the later payments are listed with
+ *   their dates, only a saved card can be chosen, and paying agrees that it is charged for them.
  * - **Reserve and pay at the desk** (SPK-REG-006, SPK-PAY-012): the held place is kept until the
  *   deadline the API gives, said before reserving, and the cart then shows the code for the front
  *   desk. It is the main button where the app cannot take a payment and the second one where it
@@ -31,7 +34,10 @@ import { useInsets } from '../../../ui/insets';
 import { detailCodeOf } from '../../../api/error-details';
 import { usePermissions } from '../../../api/permissions';
 import { artworkFor } from '../../../artwork/artworkFor';
-import { PAY_METHODS } from '../../../features/money/PaySheet';
+import { MethodPicker, type MethodChoice } from '../../../features/money/cards/MethodPicker';
+import { NoCardHere } from '../../../features/money/surfaces';
+import { formatDay } from '../../../features/money/format';
+import { useKnownFacilityZone } from '../../../features/today/known-zone';
 import { formatMoney } from '../../../features/registration/format';
 import { quoteLineBasisLines } from '../../../features/registration/price-basis';
 import { formWording, useFormsStatus } from '../../../features/registration/forms';
@@ -257,16 +263,14 @@ export function ReviewStep({
   onBack,
   onEdit,
   onRetry,
-  method,
-  onMethod,
+  choice,
   onPay,
   notice,
 }: {
   /** Shown first, above the hold line (a payment already started, the offer ended). */
   notice?: ReactNode;
-  /** The payment method token chosen (development builds); null in release builds. */
-  method: string | null;
-  onMethod: (token: string) => void;
+  /** What can be paid with here, and what is chosen (the controller's). */
+  choice: MethodChoice;
   /** Pays the current price with the chosen method (the controller's). */
   onPay: () => void;
   prep: ReturnType<typeof useRegisterBasket>;
@@ -322,7 +326,12 @@ export function ReviewStep({
   const due = quote?.dueNowMinor ?? 0;
   const credit = prep.credits.reduce((sum, c) => sum + c.remainingMinor, 0);
   const formsMissing = forms.rows.some((r) => !r.done);
-  const payInApp = due === 0 || PAY_METHODS.length > 0;
+  const zone = useKnownFacilityZone().zone;
+  const { method } = choice;
+  const { offer, canPay: cardsTaken, savedOn } = choice.pay;
+  const inParts = quote?.paymentPlan === 'installments';
+  // Paid in parts, the later payments are charged to a saved card: without one there is no way to.
+  const payInApp = due === 0 || (cardsTaken && (!inParts || savedOn));
   const { reserved, option } = desk;
   const places = basket?.lines.filter((l) => l.outcome === 'held').length ?? 1;
   // Offered while the place is held, or while a form still has to be signed to hold it.
@@ -639,7 +648,35 @@ export function ReviewStep({
           </Card>
         ) : null}
 
-        {due > 0 && PAY_METHODS.length > 0 ? (
+        {quote && inParts && quote.futureObligations.length > 0 ? (
+          <Card style={styles.methodCard} testID="review-parts">
+            <Text variant="callout" style={styles.bold}>
+              Paid in parts
+            </Text>
+            <Row label="Today" value={money(due)} />
+            {quote.futureObligations.map((part) => (
+              <Row
+                key={part.sequence}
+                label={formatDay(part.dueAt, zone)}
+                value={money(part.amountMinor)}
+              />
+            ))}
+            {payInApp ? (
+              <Text variant="footnote" tone="muted">
+                {method
+                  ? `Paying today agrees that ${method.label} is charged on those dates.`
+                  : 'The later payments are charged to a saved card. Add one to pay here.'}
+              </Text>
+            ) : cardsTaken ? (
+              <Text variant="footnote" tone="muted" testID="review-parts-desk">
+                The later payments need a saved card, and cards can’t be saved here yet. Pay at the
+                front desk.
+              </Text>
+            ) : null}
+          </Card>
+        ) : null}
+
+        {due > 0 && payInApp ? (
           <Card style={styles.methodCard} testID="review-method">
             <View style={styles.methodRow}>
               <View style={styles.methodIcon}>
@@ -647,8 +684,13 @@ export function ReviewStep({
               </View>
               <View style={styles.formWords}>
                 <Text variant="callout" style={styles.bold}>
-                  {PAY_METHODS.find((m) => m.token === method)?.label ?? 'Choose how to pay'}
+                  {method?.label ?? 'Choose how to pay'}
                 </Text>
+                {method && offer.kind === 'page' && method.caption ? (
+                  <Text variant="footnote" tone="muted">
+                    {method.caption}
+                  </Text>
+                ) : null}
                 <Text variant="footnote" tone="muted">
                   Or pay at the front desk
                 </Text>
@@ -658,34 +700,19 @@ export function ReviewStep({
                 variant="text"
                 onPress={() => setChoosing((v) => !v)}
                 disabled={payment.processing}
+                accessibilityHint="Shows the other ways to pay"
               />
             </View>
-            {choosing ? (
-              <View
-                accessibilityRole="radiogroup"
-                accessibilityLabel="Payment method"
-                style={styles.methods}
-              >
-                {PAY_METHODS.map((m) => (
-                  <Pressable
-                    key={m.token}
-                    accessibilityRole="radio"
-                    accessibilityLabel={m.label}
-                    accessibilityState={{ checked: method === m.token }}
-                    onPress={() => {
-                      onMethod(m.token);
-                      setChoosing(false);
-                    }}
-                    style={styles.methodChoice}
-                    testID={`method-${m.token}`}
-                  >
-                    <View style={[styles.radio, method === m.token ? styles.radioOn : null]} />
-                    <Text variant="callout">{m.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
+            {choosing || method === null ? (
+              <MethodPicker
+                choice={choice}
+                disabled={payment.processing}
+                onPicked={() => setChoosing(false)}
+              />
             ) : null}
           </Card>
+        ) : due > 0 && offer.kind === 'unreachable' ? (
+          <NoCardHere offer={offer} />
         ) : null}
 
         {reserved ? (
@@ -989,10 +1016,6 @@ const useStyles = makeStyles(({ colors, toneBackgrounds }) => ({
     justifyContent: 'center',
     backgroundColor: colors.surface,
   },
-  methods: { gap: spacing.xs },
-  methodChoice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.control },
-  radioOn: { borderWidth: 7, borderColor: colors.primary },
   link: { ...fonts.semibold, color: colors.primary },
   unknown: { gap: spacing.sm },
   footer: {

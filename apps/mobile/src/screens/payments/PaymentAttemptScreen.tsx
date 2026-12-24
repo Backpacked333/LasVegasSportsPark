@@ -5,8 +5,8 @@
  *
  * - the state in the journeys.md words: "Payment processing" (`created` and `processing`) and
  *   "Payment outcome being confirmed. Do not pay again." are never success or failure; "Check
- *   again" reads the attempt again and never pays; a step the provider asks for
- *   (`action_required` only) waits on DEC-019 and says "Pay at the front desk for now." (PA-11);
+ *   again" reads the attempt again and never pays; a step that waits for the payer
+ *   (`action_required`: the card page or their bank) is `features/money/cards/CardStep.tsx`;
  * - what it paid for, with links to the amount due, the order, the team share (never the team's
  *   own amount due behind it, which a player may not read) or the registration outcome;
  * - its refunds (SPK-PAY-008), each with its own state; an unknown refund outcome is never
@@ -41,14 +41,13 @@ import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { NotFoundScreen } from '../not-found/NotFoundScreen';
 import { Text } from '../../ui/Text';
 import { FieldValue as Field } from '../../ui/Field';
 import { Section } from '../../ui/Section';
-import { Actions, PAY_AT_DESK_SUPPORT, usePullToRefresh } from '../../features/money/surfaces';
-import { pendingMessage } from '../../copy/pending';
+import { CardStep } from '../../features/money/cards/CardStep';
+import { Actions, usePullToRefresh } from '../../features/money/surfaces';
 
 /** What a settled payment can change (the same list as paying a balance). */
 export const PAYMENT_SETTLED_KEYS = PAYMENT_EFFECT_KEYS;
@@ -155,15 +154,9 @@ function PaymentDetailView({
           <Text variant="body">{failureWords(payment.failureReason)}</Text>
         ) : null}
         {payment.status === 'action_required' ? (
-          <StateView
-            variant="pending-decision"
-            subject="Completing the payment provider’s step in the app"
-            decisions={[...PAY_AT_DESK_SUPPORT.decisions]}
-            owner={PAY_AT_DESK_SUPPORT.owner}
-            message={pendingMessage('DEC-019')}
-          />
+          <CardStep payment={payment} onChanged={onCheck} />
         ) : null}
-        {unresolved ? (
+        {unresolved && payment.actionRequired === null ? (
           <Actions>
             <Button
               label="Check again"

@@ -391,6 +391,7 @@ export function payment(
     provider: 'fake-payments',
     providerReference: 'ref-1',
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: 'sync_response',
     payerPersonId: IDS.parent,

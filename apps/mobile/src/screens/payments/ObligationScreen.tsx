@@ -13,7 +13,8 @@
  *   it was moved from), state, failure reason and notice, plus the authorization and the notice
  *   and retry rules as the API states them. A failed installment reads "Payment attention needed";
  *   retrying it is a facility action (`POST /v1/installments/{id}/collect` is finance staff only).
- * - Pay: `POST /v1/obligations/{id}/payments` with a provider payment-method token and one
+ * - Pay: `POST /v1/obligations/{id}/payments` with the chosen method
+ *   (`features/money/pay-methods.ts`: a saved card or the provider's own card page) and one
  *   idempotency key per intent. "Payment processing" and "Payment outcome being confirmed. Do not
  *   pay again." are never shown as success or failure (SPK-PAY-007): no answer means the outcome
  *   is unknown, "Check again" repeats the same intent with the same key, and the API refuses a
@@ -37,12 +38,11 @@
  *   "Check again" reads the balance again and "Open the payment" shows the attempt when the
  *   account's own payments list it (another payer's attempt says it may be someone else's).
  *
- * The payment provider and its card entry are not selected (DEC-019, Technical lead/account
- * owners): release builds say "Paying in the app isn't available yet. Pay at the front desk for
- * now." (PA-11) with the decision in the "Details for support" fold, instead of a payment method;
- * development builds use the API's fake provider (features/money/dev), gated by `__DEV__` and the
- * release-bundle check. A step the provider asks for (`action_required`) also says to pay at the
- * front desk for now.
+ * While the API takes no card (DEC-019, Technical lead/account owners) the screen says "Paying in
+ * the app isn't available yet. Pay at the front desk for now." (PA-11) with the decision in the
+ * "Details for support" fold, instead of a payment method. Development builds use the API's fake
+ * provider (features/money/dev), gated by `__DEV__` and the release-bundle check. A step that waits
+ * for the payer (`action_required`) is `features/money/cards/CardStep.tsx`.
  *
  * States: loading; empty: not applicable; ready; validation failure (the API's message, e.g. a
  * payment above the balance); permission restriction (not available; only the payer sees payment
@@ -85,25 +85,20 @@ import {
   type Receipt,
   failureWords,
 } from '../../features/money/status';
-import {
-  Actions,
-  PAY_AT_DESK_MESSAGE,
-  PAY_AT_DESK_SUPPORT,
-  usePullToRefresh,
-} from '../../features/money/surfaces';
-import { pendingMessage } from '../../copy/pending';
+import { Actions, NoCardHere, usePullToRefresh } from '../../features/money/surfaces';
+import { openPageOf } from '../../features/money/cards/card-entry';
+import { CardStep } from '../../features/money/cards/CardStep';
+import { MethodPicker, useMethodChoice } from '../../features/money/cards/MethodPicker';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { LiveRegion, sentences } from '../../ui/announce';
 import { Button } from '../../ui/Button';
 import { FieldValue as Field } from '../../ui/Field';
-import { InfoCard } from '../../ui/InfoCard';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { RefusedBeforeRunning } from '../../ui/RefusedBeforeRunning';
 import { Screen } from '../../ui/Screen';
 import { Section } from '../../ui/Section';
 import { StatTile } from '../../ui/StatTile';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
@@ -195,11 +190,14 @@ function PaymentResult({
   outcome,
   attempt,
   onCheck,
+  onStep,
   checking,
 }: {
   outcome: PaymentOutcome;
   attempt: PaymentAttempt;
   onCheck: () => void;
+  /** The API's answer after the card page, the bank's page or "Check now". */
+  onStep: (payment: PaymentAttempt) => void;
   checking: boolean;
 }) {
   const status = paymentStatus(attempt.status);
@@ -242,15 +240,9 @@ function PaymentResult({
         ) : null}
       </LiveRegion>
       {attempt.status === 'action_required' ? (
-        <StateView
-          variant="pending-decision"
-          subject="Completing the payment provider’s step in the app"
-          decisions={[...PAY_AT_DESK_SUPPORT.decisions]}
-          owner={PAY_AT_DESK_SUPPORT.owner}
-          message={pendingMessage('DEC-019')}
-        />
+        <CardStep payment={attempt} onChanged={onStep} />
       ) : null}
-      {unresolved ? (
+      {unresolved && !attempt.actionRequired ? (
         <Actions>
           <Button label="Check again" variant="secondary" onPress={onCheck} busy={checking} />
         </Actions>
@@ -288,7 +280,18 @@ function PaySection({
   const reread = () => {
     for (const queryKey of PAYMENT_EFFECT_KEYS) void queryClient.invalidateQueries({ queryKey });
   };
+  const choice = useMethodChoice();
+  const { offer, canPay, savedOn } = choice.pay;
+  // The development stand-in's scenarios are picked one by one; nothing is chosen beforehand.
+  const Scenarios = offer.kind === 'test' && !savedOn ? DevPaymentMethodPicker : null;
   const [token, setToken] = useState<string | null>(null);
+  const body: PayBody | null = Scenarios
+    ? token
+      ? { paymentMethodToken: token }
+      : null
+    : canPay
+      ? (choice.method?.body ?? null)
+      : null;
   const [failure, setFailure] = useState<ApiError | null>(null);
   /**
    * The last attempt that got no definite answer (`mayHaveTakenEffect`): no response, still running
@@ -304,7 +307,12 @@ function PaySection({
     setFailure(null);
     setSent(body);
     try {
-      onOutcome((await pay.submit({ path: { id: obligation.id }, body })) as PaymentOutcome);
+      const outcome = (await pay.submit({
+        path: { id: obligation.id },
+        body,
+      })) as PaymentOutcome;
+      openPageOf(outcome.payment);
+      onOutcome(outcome);
       setToken(null);
       setUnanswered(null);
     } catch (error) {
@@ -337,31 +345,28 @@ function PaySection({
   // An earlier attempt under this key committed and its answer was lost
   // (IDEMPOTENCY_OUTCOME_UNAVAILABLE): the payment may have been made, so paying stays blocked.
   const lost = failure !== null && tookEffectOutcomeLost(failure);
-  const disabled = !token || offline || blocked || unknown || inProgressElsewhere || lost;
+  const disabled = !body || offline || blocked || unknown || inProgressElsewhere || lost;
 
   return (
     <Section title="Pay" testID="pay-section">
-      {DevPaymentMethodPicker ? (
-        <DevPaymentMethodPicker value={token} onChange={setToken} />
-      ) : (
+      {Scenarios ? (
+        <Scenarios value={token} onChange={setToken} />
+      ) : !canPay ? (
         // DEC-019 (PA-11): what to do instead, in words; the decision is in the fold.
-        <InfoCard tone="info" icon="storefront" message={PAY_AT_DESK_MESSAGE} testID="pay-at-desk">
-          <SupportDetails
-            decisions={PAY_AT_DESK_SUPPORT.decisions}
-            owner={PAY_AT_DESK_SUPPORT.owner}
-          />
-        </InfoCard>
+        <NoCardHere offer={offer} />
+      ) : blocked || unknown || inProgressElsewhere || lost ? null : (
+        <MethodPicker choice={choice} disabled={pay.isProcessing} />
       )}
       {offline ? (
         <Text variant="caption" tone="muted">
           Needs a connection.
         </Text>
       ) : null}
-      {DevPaymentMethodPicker ? (
+      {canPay ? (
         <Actions>
           <Button
             label={`Pay ${formatMoney(t.remainingMinor, t.currency)}`}
-            onPress={() => token && void submit({ paymentMethodToken: token })}
+            onPress={() => body && void submit(body)}
             disabled={disabled}
             busy={pay.isProcessing}
             accessibilityHint="Pays the amount left to pay"
@@ -461,14 +466,8 @@ function LiveAttemptSection({
           the balance is not paid twice.
         </Text>
       ) : null}
-      {live.status === 'action_required' ? (
-        <StateView
-          variant="pending-decision"
-          subject="Completing the payment provider’s step in the app"
-          decisions={[...PAY_AT_DESK_SUPPORT.decisions]}
-          owner={PAY_AT_DESK_SUPPORT.owner}
-          message={pendingMessage('DEC-019')}
-        />
+      {live.status === 'action_required' && openable ? (
+        <Text variant="body">Open the payment to finish it, or to pay another way.</Text>
       ) : null}
       <Actions>
         <Button
@@ -549,6 +548,7 @@ function ObligationDetail({
           outcome={outcome}
           attempt={attempt}
           onCheck={() => void latest.refetch()}
+          onStep={(payment) => setOutcome({ ...outcome, payment })}
           checking={latest.fetchStatus === 'fetching'}
         />
       ) : null}

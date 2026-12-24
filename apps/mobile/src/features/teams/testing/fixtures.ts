@@ -572,6 +572,7 @@ export function paymentAttempt(
     provider: 'fake',
     providerReference: 'fake_ref_1',
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: 'sync_response',
     payerPersonId: IDS.me,

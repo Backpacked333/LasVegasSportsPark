@@ -23,6 +23,7 @@ import { act, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { AppConfig } from '../config/app-config';
+import type { CardEntry } from '../features/money/cards/card-entry';
 import { createManualSources, type Reachability } from '../connectivity/sources';
 import { AppProviders, MUTATION_DEFAULTS } from '../providers/AppProviders';
 import { RecordingHaptics } from '../providers/haptics';
@@ -56,6 +57,26 @@ export function mePermissions(options: FakePermissionsOptions = {}) {
   };
 }
 
+/**
+ * `GET /v1/payment-configuration` (SPK-PAY-007, §5.2). `test`: the API runs its stand-in provider,
+ * as a development installation does (the default here); `page`: the provider's own card page;
+ * `none`: no payment provider is selected.
+ */
+export const TEST_PAGE_ORIGIN = 'https://pay.example.test';
+export function paymentConfiguration(entry: 'test' | 'page' | 'none') {
+  return {
+    status: 200,
+    body: {
+      cards: {
+        accepted: entry !== 'none',
+        entry: entry === 'none' ? null : entry === 'page' ? 'hosted_page' : 'test_token',
+        publishableKey: null,
+        pageOrigin: entry === 'page' ? TEST_PAGE_ORIGIN : null,
+      },
+    },
+  };
+}
+
 export interface TestAppOptions {
   routes?: Record<string, FakeHandler>;
   /** `null` for a signed-out app. */
@@ -73,6 +94,8 @@ export interface TestAppOptions {
   toasts?: boolean;
   /** A managed sign-in double; absent as in a build that names no identity provider. */
   managedSignIn?: ManagedSignIn;
+  /** The browser that shows a card page; absent: a test that opens one fails to open it. */
+  cardEntry?: CardEntry;
   /** Notices on this phone (`src/push/testing.ts`); absent as in a build without them. */
   push?: DevicePush;
   /** The remembered choice about notices; none by default. */
@@ -81,7 +104,11 @@ export interface TestAppOptions {
 
 export function createTestApp(options: TestAppOptions = {}) {
   // A default for the permissions read (only screens that need it read it).
-  const fake = createFakeFetch({ 'GET /me/permissions': mePermissions(), ...options.routes });
+  const fake = createFakeFetch({
+    'GET /me/permissions': mePermissions(),
+    'GET /payment-configuration': paymentConfiguration('test'),
+    ...options.routes,
+  });
   // TanStack's managers are process-wide: start every test from the state it asks for.
   onlineManager.setOnline(options.reachable !== false);
   focusManager.setFocused(undefined);
@@ -113,6 +140,9 @@ export function createTestApp(options: TestAppOptions = {}) {
     personFilterStore,
     haptics,
     ...(options.managedSignIn ? { managedSignIn: options.managedSignIn } : {}),
+    cardEntry: options.cardEntry ?? {
+      open: () => Promise.reject(new Error('This test opens no browser.')),
+    },
     push: options.push ?? null,
     pushChoiceStore,
   };
