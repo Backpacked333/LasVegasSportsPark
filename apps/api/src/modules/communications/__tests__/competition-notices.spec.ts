@@ -341,6 +341,9 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       seasonId,
       homeEntryId: home.teamEntryId,
       awayEntryId: away.teamEntryId,
+      status: 'played',
+      scheduledStart: new Date('2026-11-10T03:00:00Z'),
+      scheduledEnd: new Date('2026-11-10T04:00:00Z'),
     });
     const resultRevisionId = newId();
     const eventId = await announce(MatchEvents.resultPublished, resultRevisionId, {
@@ -364,6 +367,8 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       subject_type: 'fixture',
       subject_id: fixtureId,
       title: 'Result published: Owls vs Ravens',
+      // The local day: the same teams meet more than once.
+      body: 'The official result of Owls vs Ravens on Mon, Nov 9 is published.',
       status: 'dispatched',
     });
     const recipients = (await recipientsOf(t.db, org, notices[0]?.id as string)).map(

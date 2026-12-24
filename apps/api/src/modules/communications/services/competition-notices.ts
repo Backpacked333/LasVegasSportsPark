@@ -107,6 +107,13 @@ export class CompetitionNotices {
       ? await this.facilityOfEvent(trx, event.organizationId, fixture.schedulingEventId)
       : null;
     const matchup = names.join(' vs ');
+    // The day tells two games of the same teams (a second round, a replay) apart.
+    const zone = facilityId
+      ? (await this.facilities.describe(event.organizationId, [facilityId], trx)).get(facilityId)
+          ?.timezone
+      : await soleTimezone(this.facilities, event.organizationId, trx);
+    const on =
+      fixture.scheduledStart && zone ? ` on ${localDay(fixture.scheduledStart, zone)}` : '';
     const corrected = payload.supersededRevisionId !== null;
     await this.notifications.composeAndQueueIn(trx, systemPrincipal(event.organizationId, ACTOR), {
       kind: 'result_published',
@@ -116,8 +123,8 @@ export class CompetitionNotices {
       audience: { teamEntryIds: entryIds, facilityId },
       title: noticeTitle(`${corrected ? 'Corrected result' : 'Result'} published: `, matchup),
       body: corrected
-        ? `The official result of ${matchup} was corrected. Standings reflect the corrected result.`
-        : `The official result of ${matchup} is published.`,
+        ? `The official result of ${matchup}${on} was corrected. Standings reflect the corrected result.`
+        : `The official result of ${matchup}${on} is published.`,
       protected: false,
       sourceEventId: event.id,
       correlationId: event.correlationId,
