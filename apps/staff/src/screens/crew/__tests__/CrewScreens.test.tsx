@@ -564,6 +564,47 @@ describe('Phase 8 item 5: Referee home', () => {
     });
   });
 
+  it('SPK-STAFF-005: a game that is over stays on the home with its match report, due or sent', async () => {
+    const finished = (id: string, fixtureId: string, title: string) => {
+      const item = offered(id, 5);
+      return {
+        ...item,
+        assignment: { ...item.assignment, status: 'accepted', targetId: fixtureId },
+        activity: {
+          ...item.activity,
+          targetId: fixtureId,
+          title,
+          scheduledStart: '2026-10-24T11:00:00.000Z',
+          scheduledEnd: '2026-10-24T11:50:00.000Z',
+        },
+        availableActions: [],
+      };
+    };
+    const app = createTestApp({
+      routes: refereeRoutes({
+        'GET /me/assignments': {
+          status: 200,
+          body: {
+            evaluatedAt: T,
+            items: [
+              finished('as-8', 'fx-due', 'Lions v Tigers'),
+              finished('as-9', 'fx-sent', 'Bears v Wolves'),
+            ],
+          },
+        },
+        'GET /fixtures/{id}/results': (request: { params: Record<string, string> }) =>
+          fakeResponse(200, request.params['id'] === 'fx-sent' ? [{ id: 'rev-1' }] : []),
+      }),
+    });
+    render(app.at('/workspace/referee'));
+    const reports = await screen.findByRole('region', { name: 'Match reports' });
+    const due = within(reports).getByRole('link', { name: 'Lions v Tigers' });
+    expect(due).toHaveAttribute('href', '/workspace/assignments/as-8/report');
+    await waitFor(() => expect(due.closest('li')).toHaveTextContent('Report due'));
+    const sent = within(reports).getByRole('link', { name: 'Bears v Wolves' }).closest('li');
+    await waitFor(() => expect(sent).toHaveTextContent('Report sent'));
+  });
+
   it("Can't asks for a one-tap reason and declines with it", async () => {
     const app = createTestApp({
       routes: refereeRoutes({ 'POST /assignments/{id}/decline': { status: 200, body: {} } }),

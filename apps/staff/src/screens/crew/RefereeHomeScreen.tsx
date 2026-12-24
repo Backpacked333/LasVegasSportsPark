@@ -11,6 +11,8 @@
  *   request asks for an early answer.
  * - Confirmed games: accepted assignments ahead, with the fee once one is submitted (rates are
  *   DEC-011, pending; "Submitted", "Approved", "Exported", never "Paid").
+ * - Games played: the referee's games of the last week that have ended, each opening its match
+ *   report, and whether a result was sent in (`GET /v1/fixtures/{id}/results`, SPK-STAFF-005).
  * - Availability: the referee's own windows for the next week (`GET/POST /v1/availability`,
  *   workforce.manage_own_availability).
  * - Pay: the fee records' totals (`GET /v1/fee-submissions?personId=<self>`), opening Hours and fees.
@@ -241,6 +243,59 @@ function Confirmed({ items }: { items: WorkspaceAssignment[] }) {
   );
 }
 
+/** How long a finished game stays on the home for its match report. */
+const PLAYED_DAYS = 7;
+
+/** One finished game: the referee writes the match report as soon as the game is over. */
+function PlayedGame({ item }: { item: WorkspaceAssignment }) {
+  const zone = item.activity.facility?.timezone ?? null;
+  const results = useApiQuery({
+    path: '/fixtures/{id}/results',
+    request: { path: { id: item.activity.targetId } },
+  });
+  const sent = (results.data ?? []).length > 0;
+  return (
+    <li>
+      <div className="crew-row">
+        <span className="crew-time">{clockOf(item.activity.scheduledStart, zone)}</span>
+        <div className="crew-row-text">
+          <Link
+            className="crew-row-title"
+            to={`/workspace/assignments/${item.assignment.id}/report`}
+          >
+            {item.activity.title}
+          </Link>
+          <span className="crew-meta">
+            {dayLabelOf(item.activity.scheduledStart, zone)}
+            {placeOf(item) ? ` · ${placeOf(item)}` : ''}
+          </span>
+        </div>
+        {results.data === undefined ? null : (
+          <StatusBadge
+            tone={sent ? 'success' : 'warning'}
+            label={sent ? 'Report sent' : 'Report due'}
+            size="sm"
+          />
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Played({ items }: { items: WorkspaceAssignment[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="crew-card" aria-labelledby="ref-played-title">
+      <h3 id="ref-played-title">Match reports</h3>
+      <ul className="crew-list">
+        {items.map((item) => (
+          <PlayedGame key={item.assignment.id} item={item} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const DAY = 86_400_000;
 
 function Availability({ personId, timeZone }: { personId: string; timeZone: string | null }) {
@@ -439,6 +494,17 @@ export function RefereeHomeScreen() {
       (i) => i.assignment.status === 'accepted' && new Date(i.activity.scheduledEnd).getTime() > t,
     )
     .sort((a, b) => a.activity.scheduledStart.localeCompare(b.activity.scheduledStart));
+  const played = officiating
+    .filter((i) => {
+      const end = new Date(i.activity.scheduledEnd).getTime();
+      return (
+        i.activity.targetType === 'fixture' &&
+        (i.assignment.status === 'accepted' || i.assignment.status === 'completed') &&
+        end <= t &&
+        end > t - PLAYED_DAYS * DAY
+      );
+    })
+    .sort((a, b) => b.activity.scheduledStart.localeCompare(a.activity.scheduledStart));
   const personId = me.data?.principal.personId ?? null;
   const zone = officiating[0]?.activity.facility?.timezone ?? null;
   return (
@@ -472,6 +538,7 @@ export function RefereeHomeScreen() {
                 </ul>
               </>
             ) : null}
+            <Played items={played} />
             <Confirmed items={confirmed} />
             {personId ? <Availability personId={personId} timeZone={zone} /> : null}
             {personId ? <Pay personId={personId} /> : null}
