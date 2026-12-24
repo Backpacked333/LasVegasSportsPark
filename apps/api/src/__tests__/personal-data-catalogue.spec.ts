@@ -199,9 +199,9 @@ describe('§4.14: every text column is searched when a person is deleted, or is 
       select distinct c.relname as "table" from pg_trigger g
         join pg_class c on c.oid = g.tgrelid
         join pg_proc p on p.oid = g.tgfoid
-       where not g.tgisinternal and (g.tgtype & 16) > 0 and p.proname <> 'touch_updated_at'`.execute(
-      t.db,
-    );
+       where c.relnamespace = current_schema()::regnamespace
+         and not g.tgisinternal and (g.tgtype & 16) > 0
+         and p.proname <> 'touch_updated_at'`.execute(t.db);
     const guarded = new Set(rows.map((r) => r.table));
     const { rows: all } = await sql<{ name: string }>`
       select table_name || '.' || column_name as name from information_schema.columns
@@ -221,7 +221,8 @@ describe('§4.14: every text column is searched when a person is deleted, or is 
         join pg_class c on c.oid = k.conrelid
         join pg_attribute a on a.attrelid = c.oid and a.attnum = any (k.conkey)
         join privacy_erasable_columns p on p.table_name = c.relname and p.column_name = a.attname
-       where k.contype = 'c' and format_type(a.atttypid, a.atttypmod) = 'text'`.execute(t.db);
+       where c.relnamespace = current_schema()::regnamespace
+         and k.contype = 'c' and format_type(a.atttypid, a.atttypmod) = 'text'`.execute(t.db);
     const short = rows.filter((r) =>
       [...r.definition.matchAll(/length\([^)]*\)*\s*<=?\s*(\d+)/g)].some((m) => Number(m[1]) < 100),
     );
