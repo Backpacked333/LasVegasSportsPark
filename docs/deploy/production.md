@@ -114,17 +114,18 @@ no copy of it belongs in the repository or in a chat.
 
 The API refuses to start, and a release stops before it changes anything, unless these are right:
 
-| Variable                                                                        | Value                                                                                                                                                   |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                                      | `production` (the image sets it)                                                                                                                        |
-| `DATABASE_URL` \*                                                               | the managed database: its **session pooler** or direct address, never the transaction pooler (it cannot hold the migration lock or a backup's snapshot) |
-| `DATABASE_SSL`                                                                  | `require`, or `verify-full` (below)                                                                                                                     |
-| `AUTH_MODE`                                                                     | `oidc`                                                                                                                                                  |
-| `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`                                 | the identity provider's key set (https), issuer and access-token audience                                                                               |
-| `PROVIDER_DECISIONS`                                                            | `identity=DEC-018`; one more entry for each gate whose provider adapter runs                                                                            |
-| `PAYMENT_PROVIDER`, `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER`             | `none` until the gate's adapter exists (production refuses `fake`)                                                                                      |
-| `MESSAGING_PUSH_PROVIDER`, `MESSAGING_EMAIL_PROVIDER`, `MESSAGING_SMS_PROVIDER` | `none` until the gate's adapter exists                                                                                                                  |
-| `TRUST_PROXY`                                                                   | `1`: the `web` service is the only proxy. `2` when a CDN is in front of the server                                                                      |
+| Variable                                                            | Value                                                                                                                                                   |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                          | `production` (the image sets it)                                                                                                                        |
+| `DATABASE_URL` \*                                                   | the managed database: its **session pooler** or direct address, never the transaction pooler (it cannot hold the migration lock or a backup's snapshot) |
+| `DATABASE_SSL`                                                      | `require`, or `verify-full` (below)                                                                                                                     |
+| `AUTH_MODE`                                                         | `oidc`                                                                                                                                                  |
+| `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`                     | the identity provider's key set (https), issuer and access-token audience                                                                               |
+| `PROVIDER_DECISIONS`                                                | `identity=DEC-018`; one more entry for each gate whose provider adapter runs, `identity=DEC-018,messaging=DEC-020` with email or push                   |
+| `PAYMENT_PROVIDER`, `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER` | `none` until the gate's adapter exists (production refuses `fake`)                                                                                      |
+| `MESSAGING_EMAIL_PROVIDER`, `MESSAGING_PUSH_PROVIDER`               | `none`, or `resend` and `expo` with everything under "Email and notices on phones" below                                                                |
+| `MESSAGING_SMS_PROVIDER`                                            | `none` until the gate's adapter exists                                                                                                                  |
+| `TRUST_PROXY`                                                       | `1`: the `web` service is the only proxy. `2` when a CDN is in front of the server                                                                      |
 
 **Encryption to the database.** `DATABASE_SSL=require` encrypts. `verify-full` also proves that the server is
 the right one: download the provider's certificate authority file, name it in `DATABASE_SSL_CA_PATH`, and
@@ -153,6 +154,52 @@ proxy reports. Unset is refused (behind a proxy every visitor would share one ra
 `true` or a subnet covering every address (a caller would choose its own bucket by sending
 `X-Forwarded-For`).
 
+**Links people receive.** With one web address all of these name it.
+
+| Variable                  | Value                                                                                                                  | While it is empty                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_LINK_BASE_URL`    | `https://<site>`: links in messages start with it (`/v1/open`, `/v1/unsubscribe`)                                      | email cannot be switched on                                                                                                         |
+| `PUBLIC_LINK_SECRET` \*   | `openssl rand -hex 32`; signs the link that stops promotional email. A new one breaks the links in emails already sent | email cannot be switched on                                                                                                         |
+| `IDENTITY_STAFF_SITE_URL` | `https://<site>`: a staff invitation is also emailed, with a link to `/accept-invitation` there                        | the administrator hands the link over                                                                                               |
+| `IDENTITY_APP_LINK_HOST`  | `<site>` without `https://`, equal to `VITE_LINK_HOST` and the app's `SPORTSPARK_LINK_HOST`                            | an emailed family invitation carries a link of the app's own kind, which some mail apps do not open; the email says how to paste it |
+
+**Email and notices on phones** (**Pending decision** DEC-020: which services, and whose accounts). Both
+are off until somebody sets them up. The API refuses to start when one is chosen and a setting it needs is
+missing or `messaging=DEC-020` is not in `PROVIDER_DECISIONS`, so a release stops before it changes anything.
+
+| Variable                            | Value                                                                                                                                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MESSAGING_EMAIL_PROVIDER`          | `none` or `resend`. With `none` people read messages in the app only, and staff hand over every code                                                                                                                    |
+| `MESSAGING_EMAIL_API_KEY` \*        | the service's key                                                                                                                                                                                                       |
+| `MESSAGING_EMAIL_FROM`              | the sender, on a domain verified in the service's console; the park's name is put in front                                                                                                                              |
+| `MESSAGING_EMAIL_REPLY_TO`          | an inbox somebody reads: answers go there                                                                                                                                                                               |
+| `MESSAGING_EMAIL_WEBHOOK_SECRET` \* | `whsec_...`, shown when you add a webhook in the service's console for all email events with the address `https://<site>/v1/webhooks/messaging/resend`. Without its reports nobody learns that an address does not work |
+| `COMMUNICATIONS_POSTAL_ADDRESS`     | the park's postal address on one line, printed under promotional email. Empty: no promotional email is sent                                                                                                             |
+| `MESSAGING_PUSH_PROVIDER`           | `none` or `expo`. With `none` nothing appears on a locked phone                                                                                                                                                         |
+| `MESSAGING_PUSH_ACCESS_TOKEN` \*    | the push service's access token, so that nobody else can send to these phones ([app release runbook](../runbooks/app-release.md) section 3)                                                                             |
+| `MESSAGING_SEND_TIMEOUT_MS`         | how long one call to a service may take before its outcome counts as unknown; 15000 is right                                                                                                                            |
+
+**Rate limits count per facility address.** The API counts requests that need no sign-in, or that spend a
+code, for each network address. Everybody on the park's Wi-Fi has the same one, and so have many phones of
+one mobile carrier. So a limit is for a whole busy evening at the park, never for one person, and a value
+that looks generous for one phone shuts out a registration evening. `RATE_LIMITS` changes single ones, as
+`<name>=<limit>/<seconds>` with commas between them:
+
+| Name                   | Limit per address | What it counts                                                                                         |
+| ---------------------- | ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `account_registration` | 300 in 10 minutes | first sign-ins that make a login account                                                               |
+| `claims`               | 300 in 10 minutes | codes that connect a family to its record                                                              |
+| `invitations`          | 600 in 10 minutes | accepting a family, staff, team or booking invitation                                                  |
+| `account_recovery`     | 10 in 10 minutes  | staff connecting a new login to a person                                                               |
+| `public_catalog`       | 1200 a minute     | reading the programs without signing in                                                                |
+| `public_views`         | 120 a minute      | lobby screens and the public schedule                                                                  |
+| `calendar_feeds`       | 120 a minute      | phones reading private calendars                                                                       |
+| `client_reports`       | 60 in 10 minutes  | the app or the staff site telling that a page failed; past it reports are dropped, which costs nothing |
+| `dev_tokens`           | 10 a minute       | staging only                                                                                           |
+
+When people at the park are told to wait and try again, raise that one; the access log shows the refused
+requests as status 429.
+
 Give the site's name an `A` record (IPv4) only. IPv6 is **not tested**: the stack's network has none, and
 Docker then hands IPv6 visitors to the proxy from one address of its own, so they would share one rate limit.
 
@@ -161,10 +208,10 @@ Also useful:
 | Variable                                           | Value                                                               |
 | -------------------------------------------------- | ------------------------------------------------------------------- |
 | `CORS_ALLOWED_ORIGINS`                             | only when a browser app is served from another address than the API |
-| `RATE_LIMITS`                                      | `<name>=<limit>/<seconds>` to change one limit                      |
 | `METRICS_TOKEN` \*                                 | enables `GET /v1/metrics`; the watch uses it for its counts         |
 | `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                              |
 | `RECOVERY_RESTORE_REFERENCE`                       | after a restore (section 5)                                         |
+| `HTTP_BODY_LIMIT_BYTES`                            | larger only while old records are imported                          |
 | `API_SHUTDOWN_DELAY_MS`, `API_SHUTDOWN_TIMEOUT_MS` | under the 30 seconds the stack gives a process to stop              |
 
 Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DATA_DIR`,
@@ -227,6 +274,41 @@ node scripts/check-staff-headers.mjs https://<site>      # add --no-api when the
 ```
 
 Source maps are not published; the build leaves them in `apps/staff/dist-maps`.
+
+### 3c. Pilot settings (Proposed)
+
+Each of these waits on a decision of the park. Without a value the system does the careful thing in the last
+column; it writes one line per empty setting to its log when it starts, and the staff site lists them under
+its settings. Only the values in the second column are in the example file. All of them are **Proposed**: the
+owner changes them in the file on the server, without a new release (`./stack.sh up --detach` puts them in
+force).
+
+| Variable                                        | Proposed for the pilot                                 | Decided in | While it is empty                                                                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` | `2880`, two days                                       | DEC-012    | No reminder of a coming game or session is sent.                                                                                       |
+| `REPORTING_EXPORT_LIFETIME_MINUTES`             | `1440`, one day                                        | DEC-060    | Reports cannot be exported.                                                                                                            |
+| `COMMUNICATIONS_POSTAL_ADDRESS`                 | the park's own                                         | DEC-020    | No promotional email is sent.                                                                                                          |
+| `ENROLLMENT_DESK_RESERVATIONS`                  | empty (`on` or `off`)                                  | the owner  | Families can reserve a place in the app and pay for it at the front desk.                                                              |
+| `ENROLLMENT_DESK_CLOSING_TIME`                  | empty; enter the opening hours of the facility instead | the owner  | A facility with no opening hours recorded counts as closing at 21:00, which is when a reserved place that nobody paid for is released. |
+| `ENROLLMENT_DESK_RELEASE_HOURS_BEFORE_SESSION`  | empty                                                  | the owner  | A reserved place that nobody paid for is released at the latest 24 hours before its first session.                                     |
+| `ENROLLMENT_DESK_MINIMUM_MINUTES`               | empty                                                  | the owner  | A place reserved shortly before its first session is kept for at least 60 minutes.                                                     |
+| `ENROLLMENT_DESK_MAX_PLACES`                    | empty                                                  | the owner  | One account can have at most 4 places reserved to pay at the front desk.                                                               |
+| `ENROLLMENT_MAX_UNPAID_PLACES`                  | empty                                                  | the owner  | One account can hold at most 8 places it has not paid for.                                                                             |
+| `COMPETITION_TEAM_PLACE_OFFER_HOURS`            | empty                                                  | DEC-104    | A place offered to a waiting team is held for 48 hours.                                                                                |
+| `REPORTING_AGING_BANDS_DAYS`                    | empty (`30,60,90` is usual)                            | DEC-007    | Unpaid balances are reported as one total, not by how late they are.                                                                   |
+| `REPORTING_UNKNOWN_DELIVERY_MINUTES`            | empty                                                  | DEC-015    | A message whose delivery is unknown counts as a problem in the report at once.                                                         |
+| `REPORTING_OPERATING_DAY_START`                 | empty                                                  | DEC-001    | A day in the reports runs from midnight to midnight.                                                                                   |
+| `WORKFORCE_OFFICIAL_TURNAROUND_MINUTES`         | empty                                                  | DEC-011    | A referee can be given games back to back, with no break between them.                                                                 |
+| `WORKFORCE_COACH_TURNAROUND_MINUTES`            | empty                                                  | DEC-011    | A coach can be given sessions back to back, with no break between them.                                                                |
+| `WORKFORCE_UNCOVERED_ESCALATION_HOURS`          | empty                                                  | DEC-011    | Staff are alerted to every declined assignment at once, however far away it is.                                                        |
+| `WORKFORCE_ACCESS_TRAILING_HOURS`               | empty                                                  | DEC-011    | Temporary access ends when the activity ends.                                                                                          |
+| `WORKFORCE_OFFICIAL_MAX_ASSIGNMENTS_PER_DAY`    | empty                                                  | DEC-011    | There is no limit on the games a referee takes in one day.                                                                             |
+| `WORKFORCE_OFFICIAL_GRADE_QUALIFICATION_KIND`   | empty                                                  | DEC-011    | Suggested replacements do not show a referee grade.                                                                                    |
+| `WORKFORCE_SAFEGUARDING_QUALIFICATION_KIND`     | empty                                                  | DEC-011    | Suggested replacements do not show whether a safeguarding certificate is current.                                                      |
+
+A test keeps this table, the example file and the settings the API reads in step
+(`apps/api/src/__tests__/production-settings.spec.ts`): a new setting fails it until it is explained here or
+named there as one that has no place on a server.
 
 ## 4. Watching it (§5.11)
 
@@ -327,6 +409,10 @@ and a general manager resumes operation (recovery runbook, sections 5.2 and 7).
   `packages/db/src/migrate.spec.ts`). The application role must therefore own the tables; a
   separate least-privilege application role needs explicit policies first (**Proposed**, not
   built).
+- The same `--status` lists under `ownedByAnotherRole` the open tables and views that somebody else, such as
+  the database provider or a person in its console, made in this schema. Our role may not change them, so
+  they do not fail the check, and nothing of ours is in them. Ask whoever made each one to move it to a
+  schema of its own or to close it: the provider's public roles may be able to read it.
 - Database advisors (2026-11-09), accepted warnings: 120 trigger functions without a fixed `search_path`, and
   `btree_gist` in the `public` schema; both need a role that can create objects in the schema to exploit, and
   only the API's own role connects. 428 foreign keys without a covering index are reported for review against

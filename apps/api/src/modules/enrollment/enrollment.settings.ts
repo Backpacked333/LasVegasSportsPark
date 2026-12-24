@@ -5,6 +5,9 @@ import {
   technicalSetting,
   type ModuleSettingsOf,
 } from '../../kernel';
+import { DEFAULT_ENROLLMENT_POLICY as DEFAULTS } from './enrollment.policy';
+
+const DESK = DEFAULTS.deskReservation;
 
 /**
  * Enrollment's settings section (K-15, IF-43): environment variables `ENROLLMENT_<KEY>`, validated
@@ -22,16 +25,34 @@ export const EnrollmentSettings = defineModuleSettings('enrollment', {
     300,
   ),
   /** `off` stops families reserving a place without paying; existing reservations run out. */
-  DESK_RESERVATIONS: policySetting(z.enum(['on', 'off'])),
+  DESK_RESERVATIONS: policySetting(
+    z.enum(['on', 'off']),
+    'Families can reserve a place in the app and pay for it at the front desk.',
+  ),
   /** Facility-local closing time (HH:MM) of a facility with no opening hours recorded. */
-  DESK_CLOSING_TIME: policySetting(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  DESK_CLOSING_TIME: policySetting(
+    z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    `A facility with no opening hours recorded counts as closing at ${DESK.defaultClosingTime}, which is when a reserved place that nobody paid for is released.`,
+  ),
   /** A place is released at the latest this many hours before its first session. */
-  DESK_RELEASE_HOURS_BEFORE_SESSION: policySetting(z.coerce.number().int().min(0).max(720)),
+  DESK_RELEASE_HOURS_BEFORE_SESSION: policySetting(
+    z.coerce.number().int().min(0).max(720),
+    `A reserved place that nobody paid for is released at the latest ${DESK.releaseHoursBeforeFirstSession} hours before its first session.`,
+  ),
   /** The shortest time an unpaid place is kept when the first session is sooner than that. */
-  DESK_MINIMUM_MINUTES: policySetting(z.coerce.number().int().min(10).max(1_440)),
+  DESK_MINIMUM_MINUTES: policySetting(
+    z.coerce.number().int().min(10).max(1_440),
+    `A place reserved shortly before its first session is kept for at least ${DESK.minimumMinutes} minutes.`,
+  ),
   /** The most places one account has reserved and not paid at once. */
-  DESK_MAX_PLACES: policySetting(z.coerce.number().int().min(1).max(100)),
+  DESK_MAX_PLACES: policySetting(
+    z.coerce.number().int().min(1).max(100),
+    `One account can have at most ${DESK.maxPlacesPerAccount} places reserved to pay at the front desk.`,
+  ),
   /** The most places one account holds without having paid, over all its baskets. */
-  MAX_UNPAID_PLACES: policySetting(z.coerce.number().int().min(1).max(200)),
+  MAX_UNPAID_PLACES: policySetting(
+    z.coerce.number().int().min(1).max(200),
+    `One account can hold at most ${DEFAULTS.maxUnpaidPlacesPerAccount} places it has not paid for.`,
+  ),
 });
 export type EnrollmentSettingsValue = ModuleSettingsOf<typeof EnrollmentSettings>;
