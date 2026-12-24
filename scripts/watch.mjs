@@ -14,7 +14,8 @@
  *   WATCH_URL            the public readiness address, https://<site>/v1/ready
  *   WATCH_NAME           how messages name this installation (default: the host in WATCH_URL)
  *   WATCH_METRICS_URL    GET /v1/metrics, with METRICS_TOKEN: dead letters, urgent exceptions,
- *                        payments with an unknown outcome and failing jobs (optional)
+ *                        payments with an unknown outcome, failing jobs, messages the email or push
+ *                        service refuses, and failing screens (optional)
  *   ALERT_WEBHOOK_URL    an incoming webhook of any chat or paging tool
  *   ALERT_WEBHOOK_FORMAT text (default: JSON {"text": ...}), content (JSON {"content": ...}) or plain
  *   ALERT_SMTP_URL       smtps://user:password@host:465 or smtp://user:password@host:587 (STARTTLS)
@@ -32,6 +33,8 @@ import { pathToFileURL } from 'node:url';
 
 const HEARTBEAT_FILE = '/tmp/watch-heartbeat';
 const CERTIFICATE_DAYS = 14;
+/** The sender goes over them every second; a service that asks to come back gets about this long. */
+const CODE_EMAIL_WAIT_SECONDS = 900;
 
 /**
  * @typedef {{ id: string, urgent: boolean, what: string, first: string, waitSeconds?: number }} Problem
@@ -90,6 +93,20 @@ export const PROBLEMS = {
     urgent: false,
     first: 'On the server run ./stack.sh logs worker and look for the job by name.',
   },
+  messages_refused: {
+    urgent: false,
+    first:
+      'Sign in to the email or push service named here: is the key valid, the sending domain verified, the account open?',
+  },
+  code_emails: {
+    urgent: false,
+    first:
+      'Hand waiting people a new code yourself. On the server run ./stack.sh logs --tail 50 worker.',
+  },
+  app_failures: {
+    urgent: false,
+    first: 'On the server run ./stack.sh logs --since 1h api | grep "client report".',
+  },
   metrics: {
     urgent: false,
     first: 'The counts cannot be read. Check that METRICS_TOKEN is set and the API runs.',
@@ -125,13 +142,17 @@ export function readinessProblems(status, body) {
   return reasons.map(reasonProblem);
 }
 
-/** The problems in one answer of GET /v1/metrics (Prometheus text). */
-export function metricsProblems(text) {
-  const samples = [...text.matchAll(/^(\w+)(?:\{(.*)\})? (-?[\d.]+)$/gm)].map((m) => ({
+/** The samples of a Prometheus text. */
+const samplesOf = (text) =>
+  [...text.matchAll(/^(\w+)(?:\{(.*)\})? (-?[\d.]+)$/gm)].map((m) => ({
     name: m[1],
     labels: m[2] ?? '',
     value: Number(m[3]),
   }));
+
+/** The problems in one answer of GET /v1/metrics (Prometheus text). */
+export function metricsProblems(text) {
+  const samples = samplesOf(text);
   const sum = (name, label = '') =>
     samples
       .filter((s) => s.name === name && s.labels.includes(label))
@@ -162,7 +183,83 @@ export function metricsProblems(text) {
   if (failing.length > 0) {
     found.push(problem('failing_jobs', `background job(s) keep failing: ${failing.join(', ')}`));
   }
+  // Since the last one the service took: one is enough, because it does not pass by itself.
+  const refused = [
+    ['email notices', sum('sportspark_deliveries_refused_in_a_row', 'channel="email"')],
+    ['emails with a code', sum('sportspark_code_mails_refused_in_a_row')],
+    ['notices on phones', sum('sportspark_deliveries_refused_in_a_row', 'channel="push"')],
+    [
+      'notices on iPhones (Apple credentials)',
+      sum('sportspark_push_credentials_refused_in_a_row', 'platform="ios"'),
+    ],
+    [
+      'notices on Android phones (Google credentials)',
+      sum('sportspark_push_credentials_refused_in_a_row', 'platform="android"'),
+    ],
+    ['text messages', sum('sportspark_deliveries_refused_in_a_row', 'channel="sms"')],
+  ].filter(([, count]) => count > 0);
+  if (refused.length > 0) {
+    const list = refused.map(([kind, count]) => `${kind}: ${count}`).join(', ');
+    found.push(
+      problem(
+        'messages_refused',
+        `the service refuses our messages, none got through since (${list})`,
+      ),
+    );
+  }
+  const waiting = sum('sportspark_code_mails_oldest_waiting_seconds');
+  if (waiting >= CODE_EMAIL_WAIT_SECONDS) {
+    const minutes = Math.floor(waiting / 60);
+    found.push(
+      problem('code_emails', `an email with an invitation code has waited ${minutes} minutes`),
+    );
+  }
   return found;
+}
+
+/**
+ * Failing screens (§5.11). The apps report each one and the API counts them in memory, from 0 at
+ * every start, so only a rise says something: this remembers the last look and adds up what came
+ * since, by app. The first look tells nothing; it is what the rest is compared with.
+ */
+export class FailureReports {
+  constructor({ windowMs = 900_000, atLeast = 5 } = {}) {
+    this.windowMs = windowMs;
+    this.atLeast = atLeast;
+    this.last = null;
+    this.rises = [];
+  }
+
+  /** @returns {Problem[]} */
+  problems(text, now) {
+    const counts = new Map();
+    for (const { name, labels, value } of samplesOf(text)) {
+      if (name === 'sportspark_client_reports_total') counts.set(labels, value);
+    }
+    if (this.last !== null) {
+      for (const [labels, value] of counts) {
+        const before = this.last.get(labels) ?? 0;
+        // Fewer than before: the API started again and counts from 0.
+        const count = value < before ? value : value - before;
+        if (count > 0) this.rises.push({ at: now, labels, count });
+      }
+    }
+    this.last = counts;
+    this.rises = this.rises.filter((rise) => now - rise.at < this.windowMs);
+    const total = (app) =>
+      this.rises
+        .filter((rise) => rise.labels.includes(`app="${app}"`))
+        .reduce((all, rise) => all + rise.count, 0);
+    const [customer, staff] = [total('customer'), total('staff')];
+    if (customer + staff < this.atLeast) return [];
+    const minutes = Math.round(this.windowMs / 60_000);
+    return [
+      problem(
+        'app_failures',
+        `screens failed in the last ${minutes} minutes: customer app ${customer}, staff site ${staff}`,
+      ),
+    ];
+  }
 }
 
 const cause = (error) => String(error?.cause?.message ?? error?.message ?? error).slice(0, 200);
@@ -190,8 +287,8 @@ function certificateDaysLeft(url, now) {
   });
 }
 
-/** Everything wrong right now. */
-export async function look(settings, now = Date.now()) {
+/** Everything wrong right now; `reports` remembers the count of failing screens between looks. */
+export async function look(settings, now = Date.now(), reports = null) {
   const url = new URL(settings.url);
   const found = [];
   try {
@@ -229,7 +326,8 @@ export async function look(settings, now = Date.now()) {
         headers: { 'x-metrics-token': settings.metricsToken },
       });
       if (!response.ok) throw new Error(`it answers ${response.status}`);
-      found.push(...metricsProblems(await response.text()));
+      const text = await response.text();
+      found.push(...metricsProblems(text), ...(reports?.problems(text, now) ?? []));
     } catch (error) {
       found.push(problem('metrics', `the operational counts cannot be read: ${cause(error)}`));
     }
@@ -484,6 +582,7 @@ export async function deliver(settings, message, wait = sleep) {
 
 async function watchForever(settings) {
   const book = new AlertBook();
+  const reports = new FailureReports();
   let warnedAt = 0;
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
   log('info', `watching ${settings.url}`, {
@@ -497,7 +596,7 @@ async function watchForever(settings) {
       warnedAt = now;
       log('error', 'ALERTS REACH NOBODY: set ALERT_WEBHOOK_URL, or ALERT_SMTP_URL and addresses');
     }
-    const found = await look(settings, now);
+    const found = await look(settings, now, reports);
     const update = book.update(found, now);
     if (update.started.length + update.lasting.length + update.over.length > 0) {
       const message = composeMessage(settings.name, update);

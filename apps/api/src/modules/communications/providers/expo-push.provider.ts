@@ -21,6 +21,12 @@ export const MAX_RECEIPT_IDS = 1000;
 const MAX_TITLE = 180;
 const MAX_BODY = 1000;
 
+/** Our own push credentials at Apple or Google are missing or wrong: no phone's fault. */
+export const PUSH_CREDENTIAL_PROBLEMS: readonly string[] = [
+  'InvalidCredentials',
+  'MismatchSenderId',
+];
+
 const TOKEN = /^Expo(?:nent)?PushToken\[[^\]\s]{1,200}\]$/;
 
 /**
@@ -120,7 +126,9 @@ export class ExpoPushProvider implements ChannelProviderPort {
     return problems.length > 0
       ? {
           outcome: 'failed',
-          reason: 'message',
+          reason: problems.every((p) => PUSH_CREDENTIAL_PROBLEMS.includes(p))
+            ? 'access'
+            : 'message',
           error: `the push service refused the notice (${[...new Set(problems)].join(', ')})`,
           response,
           ...invalid,

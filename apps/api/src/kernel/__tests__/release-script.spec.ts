@@ -141,6 +141,27 @@ describe.skipIf(process.platform !== 'linux')('§5.8 putting a release on a serv
     expect(existsSync(file('current.env'))).toBe(false);
   }, 30_000);
 
+  it('refuses two web addresses the proxy or the watch would read differently', async () => {
+    const settings = read('.env.production');
+    const release1 = release('one', 'a');
+    const started = async (address: string) => {
+      const line = `SITE_ADDRESS=${address}`;
+      writeFileSync(
+        file('.env.production'),
+        settings.replace('SITE_ADDRESS=park.example.test', line),
+      );
+      const { code, said } = await run([release1]);
+      if (code !== 0) expect(said).toMatch(/SITE_ADDRESS .* comma and a space/);
+      return code;
+    };
+    // Without a comma the proxy serves both names, and the watch would look at "ab".
+    for (const address of ['a.example.test b.example.test', 'a.example.test,b.example.test']) {
+      expect(await started(address), address).toBe(2);
+    }
+    expect(existsSync(file('current.env'))).toBe(false);
+    expect(await started('a.example.test, b.example.test')).toBe(0);
+  }, 30_000);
+
   it('the workflow changes nothing on the server but the release when it goes back', () => {
     const workflow = readFileSync(path.join(DEPLOY, '../.github/workflows/deploy.yml'), 'utf8');
     const steps = workflow.slice(workflow.indexOf('\n  deploy:')).split(/\n {6}- /);

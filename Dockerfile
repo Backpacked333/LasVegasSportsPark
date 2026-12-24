@@ -64,6 +64,14 @@ COPY packages/api-client packages/api-client
 COPY apps/staff apps/staff
 ARG VITE_API_BASE_URL= VITE_API_SAME_ORIGIN=true VITE_ORGANIZATION_SLUG=
 ARG VITE_AUTH_ISSUER= VITE_AUTH_CLIENT_ID= VITE_AUTH_SCOPE= VITE_AUTH_AUDIENCE= VITE_AUTH_BEARER=
+# The links behind the customer app (docs/runbooks/app-release.md section 2): the host the links of
+# this site name, and what the page behind them and the two files for the phone systems say. The same
+# values as the app's own build. Without the identifiers the links open the page and not the app.
+ARG VITE_LINK_HOST=
+ARG SPORTSPARK_IOS_BUNDLE_ID= SPORTSPARK_APPLE_TEAM_ID=
+ARG SPORTSPARK_ANDROID_PACKAGE= SPORTSPARK_ANDROID_CERT_FINGERPRINTS=
+ARG SPORTSPARK_IOS_STORE_URL= SPORTSPARK_ANDROID_STORE_URL=
+ARG SPORTSPARK_SUPPORT_PHONE= SPORTSPARK_SUPPORT_EMAIL=
 # A protected staging site with the passcode sign-in; or a build that nobody can sign in to (tests).
 ARG VITE_STAGING= VITE_ALLOW_NO_SIGN_IN=
 RUN pnpm exec tsc -b packages/contracts && pnpm --filter @sportspark/staff build

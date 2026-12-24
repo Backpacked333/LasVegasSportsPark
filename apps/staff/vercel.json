@@ -5,8 +5,12 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|v1/|.well-known/).*)",
+      "source": "/((?!assets/|v1/|.well-known/|link/).*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/link/(.*)",
+      "destination": "/link/index.html"
     }
   ],
   "headers": [

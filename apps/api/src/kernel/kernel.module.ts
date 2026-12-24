@@ -51,6 +51,7 @@ import { ClientReportsController } from './client-reports/client-reports.control
 import { ReadinessState } from './health/readiness-state';
 import { MetricsController } from './metrics/metrics.controller';
 import { MetricsSnapshotService } from './metrics/metrics-snapshot.service';
+import { ModuleGauges } from './metrics/module-gauges';
 import { DomainExceptionFilter } from './http/domain-exception.filter';
 import { IdempotencySweeper } from './http/idempotency-sweeper';
 import { IdempotencyInterceptor } from './http/idempotency.interceptor';
@@ -161,6 +162,7 @@ export class KernelModule implements OnModuleInit {
       ReadinessState,
       MetricsSnapshotService,
       ClientReportCounter,
+      ModuleGauges,
       // Real time, or moved by SPORTSPARK_DEMO_TIME_SHIFT_MS for a demo (refused in production).
       { provide: CLOCK, useValue: clockFor(config) },
       {
@@ -292,6 +294,7 @@ export class KernelModule implements OnModuleInit {
         RateLimits,
         ReadinessState,
         MetricsSnapshotService,
+        ModuleGauges,
       ],
     };
   }

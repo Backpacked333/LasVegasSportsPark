@@ -53,7 +53,8 @@ export interface CodeMailHandOff {
 /** What the provider said (§4.11), and nothing more. */
 export type CodeMailOutcome =
   | { kind: 'sent'; provider: string; providerMessageId: string }
-  | { kind: 'failed'; provider: string; reason: string }
+  /** `ours`: the provider refused our key or sending address, not this one message. */
+  | { kind: 'failed'; provider: string; reason: string; ours?: boolean }
   | { kind: 'unknown'; provider: string; reason: string }
   | { kind: 'postponed'; provider: string; reason: string; retryAfterSeconds: number };
 
@@ -75,6 +76,12 @@ const MAX_CUSTOMER_MAILS_PER_DAY = 60;
 const DAY_MS = 86_400_000;
 /** Stands where an address was, in the row of an email that is finished with (§4.14). */
 const REMOVED_ADDRESS = '[removed]';
+
+/**
+ * How the recorded failure begins when the provider took nothing from us: a wrong key, an address
+ * that may not send, or a service that stayed away. The health watch counts them (§5.11).
+ */
+export const NOT_TAKEN = 'The provider did not take it: ';
 
 /** §4.14: a provider's error may repeat the email it was sent, and that holds a working code. */
 const failureOf = (reason: string) =>
@@ -499,9 +506,11 @@ export class CodeMailsService {
           not_before: new Date(now.getTime() + Math.max(1, outcome.retryAfterSeconds) * 1000),
         });
       } else {
+        const notTaken =
+          outcome.kind === 'postponed' || (outcome.kind === 'failed' && outcome.ours === true);
         await this.move(trx, row, outcome.kind === 'unknown' ? 'lose' : 'reject', {
           ...common,
-          failure: failureOf(outcome.reason),
+          failure: failureOf(`${notTaken ? NOT_TAKEN : ''}${outcome.reason}`),
         });
       }
     });

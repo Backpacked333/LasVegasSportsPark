@@ -32,6 +32,7 @@ import { AccountsService } from './services/accounts.service';
 import { AgreementsService } from './services/agreements.service';
 import { AuthorityReadsService } from './services/authority-reads.service';
 import { ClaimsService } from './services/claims.service';
+import { CodeMailGauges } from './services/code-mail-gauges';
 import { CodeMailsService } from './services/code-mails.service';
 import { DuplicatesService } from './services/duplicates.service';
 import { EmergencyContactsService } from './services/emergency-contacts.service';
@@ -78,6 +79,7 @@ import { identityPersonalData } from './personal-data';
     moduleSettings(IdentitySettings.module),
     personalData(identityPersonalData),
     CodeMailsService,
+    CodeMailGauges,
     PeopleService,
     AccountsService,
     HouseholdsService,

@@ -44,6 +44,7 @@ export * from './http/record-authority.decorator';
 export * from './http/route-catalog';
 export * from './recovery/recovery-mode.service';
 export * from './recovery/recovery.guard';
+export * from './metrics/module-gauges';
 export * from './authorization/core-actions';
 export * from './core/organization-settings.service';
 export * from './authorization/navigation-areas';

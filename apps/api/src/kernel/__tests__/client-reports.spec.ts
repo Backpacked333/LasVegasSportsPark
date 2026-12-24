@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { CLIENT_REPORT_LIMIT_BYTES, maskFailureText } from '@sportspark/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FailureReports } from '../../../../../scripts/watch.mjs';
 import { createTestApp, TEST_CONFIG_ENV, type TestApp } from '../../testing/test-app';
 import { loadConfig } from '../config';
 import { DEFAULT_RATE_LIMITS } from '../http/rate-limit';
@@ -80,6 +81,27 @@ describe('failure reports from the apps (§5.11, §4.14)', () => {
     await send({ ...REPORT, app: 'staff', source: 'unhandled_rejection', platform: 'web' });
     expect(await count(customer)).toBe(customerBefore + 1);
     expect(await count(staff)).toBe(staffBefore + 2);
+  });
+
+  it('§5.11: a rise of the reports is an alert of the health watch, without what they said', async () => {
+    const watch = new FailureReports();
+    const look = async (now: number) =>
+      watch.problems(
+        (await t.http.get('/v1/metrics').set('X-Metrics-Token', METRICS_TOKEN)).text,
+        now,
+      );
+    expect(await look(0)).toEqual([]);
+    for (let i = 0; i < 4; i += 1) await send({ ...REPORT, app: 'staff', platform: 'web' });
+    expect(await look(60_000)).toEqual([]);
+    await send(REPORT);
+    const found = await look(120_000);
+    expect(found).toMatchObject([
+      {
+        id: 'app_failures',
+        what: 'screens failed in the last 15 minutes: customer app 1, staff site 4',
+      },
+    ]);
+    expect(JSON.stringify(found)).not.toMatch(/startsAt|people|corr-/);
   });
 
   it('§4.14: a field the contract does not name is refused, so nobody can add who or what it was about', async () => {

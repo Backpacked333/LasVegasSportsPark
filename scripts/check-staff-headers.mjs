@@ -5,11 +5,14 @@
  *
  *   node scripts/check-staff-headers.mjs https://staff.example.org
  *   --no-api         the API is on another address, so the site itself has no /v1
+ *   --app-links      the customer app is in the stores: both files that let it open links are there
  *   --wait <seconds> keep trying (a first certificate takes a moment)
  *
  * It fails when a security header listed in apps/staff/vercel.json is missing or different on the
  * page, a deep link or a script; when a source map or the page is served in place of a missing
- * file, or a browser may keep the answer that it is missing; and, unless --no-api is given, when /v1/ready is not answered by the API.
+ * file, or a browser may keep the answer that it is missing; when a link of the customer app opens
+ * the staff site instead of its own page, or the staff site answers the phones' question which app
+ * may open these links; and, unless --no-api is given, when /v1/ready is not answered by the API.
  */
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -21,8 +24,17 @@ export function requiredHeaders(file = new URL('../apps/staff/vercel.json', impo
   return site.headers.find((h) => h.source === '/(.*)').headers;
 }
 
+/** What the phones ask before they let the app open a link; both answer JSON or 404. */
+const ASSOCIATION_FILES = [
+  '/.well-known/apple-app-site-association',
+  '/.well-known/assetlinks.json',
+];
+
 /** Every difference between the site and what it must be; empty when all is well. */
-export async function checkSite(address, { api = true, headers = requiredHeaders() } = {}) {
+export async function checkSite(
+  address,
+  { api = true, appLinks = false, headers = requiredHeaders() } = {},
+) {
   const base = new URL(address);
   const wrong = [];
   const get = async (path) => {
@@ -88,6 +100,37 @@ export async function checkSite(address, { api = true, headers = requiredHeaders
     wrong.push(`${missing}: a browser is told to keep the answer that the file is missing`);
   }
 
+  // A link the page does not know still opens it: the page itself says what to do.
+  for (const path of ['/link', '/link/', '/link/of-another-version?to=inbox']) {
+    const opened = await get(path);
+    if (opened.response.status !== 200 || !opened.text.includes('src="/link/link.js"')) {
+      wrong.push(
+        `${path}: a link of the customer app must open its own page (${answered(opened, page)})`,
+      );
+    }
+    compare(path, opened.response);
+  }
+  const linkScript = await get('/link/link.js');
+  if (!/javascript/.test(linkScript.response.headers.get('content-type') ?? '')) {
+    wrong.push(`/link/link.js: the link page's own script is not served`);
+  }
+  for (const path of ASSOCIATION_FILES) {
+    const file = await get(path);
+    if (file.response.status === 404 && !appLinks) continue;
+    let json = null;
+    try {
+      json = JSON.parse(file.text);
+    } catch {
+      // Reported below.
+    }
+    const type = file.response.headers.get('content-type') ?? '';
+    if (file.response.status !== 200 || json === null || !/^application\/json\b/.test(type)) {
+      wrong.push(
+        `${path}: must be the file as application/json${appLinks ? '' : ', or 404'} (${answered(file, page)})`,
+      );
+    }
+  }
+
   if (api) {
     const ready = await get('/v1/ready');
     let status = null;
@@ -103,21 +146,31 @@ export async function checkSite(address, { api = true, headers = requiredHeaders
   return wrong;
 }
 
+/** What came instead, in words for the person reading the check. */
+function answered({ response, text }, page) {
+  return text === page.text
+    ? 'the staff site answers'
+    : `answers ${response.status}, ${response.headers.get('content-type') ?? 'no type'}`;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const waitAt = args.indexOf('--wait');
   const waitSeconds = waitAt >= 0 ? Number(args.splice(waitAt, 2)[1]) : 0;
   const api = !args.includes('--no-api');
+  const appLinks = args.includes('--app-links');
   const address = args.find((a) => !a.startsWith('--'));
   if (!address) {
-    console.error('usage: check-staff-headers.mjs <https address> [--no-api] [--wait <seconds>]');
+    console.error(
+      'usage: check-staff-headers.mjs <https address> [--no-api] [--app-links] [--wait <seconds>]',
+    );
     process.exit(2);
   }
   const deadline = Date.now() + waitSeconds * 1000;
   for (;;) {
     let wrong;
     try {
-      wrong = await checkSite(address, { api });
+      wrong = await checkSite(address, { api, appLinks });
     } catch (error) {
       wrong = [`${address} does not answer: ${error.cause?.message ?? error.message}`];
     }

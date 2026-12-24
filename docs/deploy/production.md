@@ -2,11 +2,11 @@
 
 **Status (§6.7).**
 
-- **Verified:** the whole path below ran from an empty database on 2026-12-23 on one machine with
+- **Verified:** the whole path below ran from an empty database on 2026-12-24 on one machine with
   Docker (`deploy/rehearse.sh`; the CI job "Server stack" repeats it for every change): migrate,
-  release, a second release with a migration, two broken releases put back, a cut database
-  connection, an alert, a daily backup, its check, and a restore into a second database, all over
-  TLS. The API and worker boot with `NODE_ENV=production` behind managed identity and with every
+  release, the page behind the customer app's links, a second release with a migration, two broken
+  releases put back, a cut database connection, an alert, a daily backup, its check, and a restore
+  into a second database, all over TLS. The API and worker boot with `NODE_ENV=production` behind managed identity and with every
   provider gate set explicitly (`apps/api/src/__tests__/production-boot.spec.ts`).
 - **Proposed:** the topology and the settings of the pilot below.
 - **Pending decision:** whose account and card pay for the server and the database, and which web
@@ -21,17 +21,24 @@ Nothing has run in production. The order of a first launch, with a check for eve
 One Linux server with Docker runs everything except the database. Any provider's server will do: 2
 processors, 4 GB of memory, 40 GB of disk, a public address, ports 80 and 443 open.
 
-| Service (`deploy/docker-compose.production.yml`) | What it does                                                                                                          | Health check                                                    |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `web`                                            | Reverse proxy: gets and renews the certificate, serves the staff site with its security headers, sends `/v1` to `api` | its own port                                                    |
-| `api`                                            | `node dist/main.js`                                                                                                   | `GET /v1/ready` (`dist/cli/ready.js`)                           |
-| `worker`                                         | `node dist/worker.js`: notices, follow-ups, reports, periodic jobs                                                    | a background job succeeded lately (`dist/cli/worker-health.js`) |
-| `backup`                                         | An encrypted copy of the database every day, and one a month restored to prove it works                               | its heartbeat                                                   |
-| `watch`                                          | Looks at the site every minute and tells a person when something is wrong                                             | its heartbeat                                                   |
-| `migrate` (only during a release)                | `node /app/packages/db/dist/cli/migrate.js`                                                                           | exit code                                                       |
+| Service (`deploy/docker-compose.production.yml`) | What it does                                                                                                                                                          | Health check                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `web`                                            | Reverse proxy: gets and renews the certificate, serves the staff site and the page behind the app's links (`/link`) with their security headers, sends `/v1` to `api` | its own port                                                    |
+| `api`                                            | `node dist/main.js`                                                                                                                                                   | `GET /v1/ready` (`dist/cli/ready.js`)                           |
+| `worker`                                         | `node dist/worker.js`: notices, follow-ups, reports, periodic jobs                                                                                                    | a background job succeeded lately (`dist/cli/worker-health.js`) |
+| `backup`                                         | An encrypted copy of the database every day, and one a month restored to prove it works                                                                               | its heartbeat                                                   |
+| `watch`                                          | Looks at the site every minute and tells a person when something is wrong                                                                                             | its heartbeat                                                   |
+| `migrate` (only during a release)                | `node /app/packages/db/dist/cli/migrate.js`                                                                                                                           | exit code                                                       |
 
-The database is a managed PostgreSQL 16 or newer outside the server, reached over TLS. The site, the
-staff dashboard and the API share one address, so there is no cross-origin set-up.
+The database is a managed PostgreSQL 16 or newer outside the server, reached over TLS.
+
+**One web address serves everything**: the staff site, the API under `/v1`, the links in messages
+(`/v1/open`), and the links that open the customer app (`/link`, with the two files under `/.well-known/`
+that iPhones and Android phones read first). So one name in `SITE_ADDRESS`, one certificate and no
+cross-origin set-up. If the links should have a name of their own, write both names with a comma **and a
+space** between them (`SITE_ADDRESS=desk.example.org, links.example.org`): each name serves everything, the
+first is the one the watch looks at. Links already sent and apps already installed know the name, so choose
+it before the first app build; a name given up later must go on serving.
 
 A process that stops is started again (`restart: unless-stopped`), also after the server restarts. A
 database that restarts does not stop the API or the worker: they connect again by themselves.
@@ -79,16 +86,16 @@ restore ([recovery runbook](../runbooks/recovery.md) section 5).
 
 What a repository administrator sets once (**not done yet**):
 
-| Where                                                                     | Name                                                                                                                    | Value                                                                                                                                          |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Settings, Environments, `staging` and `production`: secrets               | `DEPLOY_HOST`                                                                                                           | the server's address                                                                                                                           |
-|                                                                           | `DEPLOY_USER`                                                                                                           | the user on the server that may run Docker                                                                                                     |
-|                                                                           | `DEPLOY_KEY`                                                                                                            | a private key made for this only (`ssh-keygen -t ed25519 -f deploy_key -N ''`); its public half goes into that user's `~/.ssh/authorized_keys` |
-|                                                                           | `DEPLOY_HOST_KEY`                                                                                                       | the line `ssh-keyscan -t ed25519 <server>` prints; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server            |
-| The same environments: variables                                          | `DEPLOY_PORT`, `DEPLOY_PATH`                                                                                            | only when not 22 and `/opt/sportspark`                                                                                                         |
-| The `production` environment                                              | Deployment branches: `main` only. Required reviewers                                                                    | without the branch rule a changed copy of the workflow on any branch could use the server's key; the person who may release (DEC-017)          |
-| Settings, Secrets and variables, Actions: variables (public, not secrets) | `PRODUCTION_VITE_AUTH_ISSUER`, `PRODUCTION_VITE_AUTH_CLIENT_ID`, and the optional ones below, each also with `STAGING_` | section 3a                                                                                                                                     |
-| Settings, Rules, a rule for `main`                                        | Require a pull request with one review, and the checks named in the workflow's `guard` job                              | keeps unchecked changes out of `main`; the workflow checks again by itself                                                                     |
+| Where                                                                     | Name                                                                                                                                                         | Value                                                                                                                                          |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings, Environments, `staging` and `production`: secrets               | `DEPLOY_HOST`                                                                                                                                                | the server's address                                                                                                                           |
+|                                                                           | `DEPLOY_USER`                                                                                                                                                | the user on the server that may run Docker                                                                                                     |
+|                                                                           | `DEPLOY_KEY`                                                                                                                                                 | a private key made for this only (`ssh-keygen -t ed25519 -f deploy_key -N ''`); its public half goes into that user's `~/.ssh/authorized_keys` |
+|                                                                           | `DEPLOY_HOST_KEY`                                                                                                                                            | the line `ssh-keyscan -t ed25519 <server>` prints; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server            |
+| The same environments: variables                                          | `DEPLOY_PORT`, `DEPLOY_PATH`                                                                                                                                 | only when not 22 and `/opt/sportspark`                                                                                                         |
+| The `production` environment                                              | Deployment branches: `main` only. Required reviewers                                                                                                         | without the branch rule a changed copy of the workflow on any branch could use the server's key; the person who may release (DEC-017)          |
+| Settings, Secrets and variables, Actions: variables (public, not secrets) | every name in section 3a with `PRODUCTION_` in front (`PRODUCTION_VITE_AUTH_ISSUER`, `PRODUCTION_SPORTSPARK_IOS_BUNDLE_ID`), and with `STAGING_` for staging | section 3a                                                                                                                                     |
+| Settings, Rules, a rule for `main`                                        | Require a pull request with one review, and the checks named in the workflow's `guard` job                                                                   | keeps unchecked changes out of `main`; the workflow checks again by itself                                                                     |
 
 Without the secrets the run stops with the name of what is missing and changes nothing.
 
@@ -107,17 +114,19 @@ no copy of it belongs in the repository or in a chat.
 
 The API refuses to start, and a release stops before it changes anything, unless these are right:
 
-| Variable                                                                        | Value                                                                                                                                                   |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                                      | `production` (the image sets it)                                                                                                                        |
-| `DATABASE_URL` \*                                                               | the managed database: its **session pooler** or direct address, never the transaction pooler (it cannot hold the migration lock or a backup's snapshot) |
-| `DATABASE_SSL`                                                                  | `require`, or `verify-full` (below)                                                                                                                     |
-| `AUTH_MODE`                                                                     | `oidc`                                                                                                                                                  |
-| `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`                                 | the identity provider's key set (https), issuer and access-token audience                                                                               |
-| `PROVIDER_DECISIONS`                                                            | `identity=DEC-018`; one more entry for each gate whose provider adapter runs                                                                            |
-| `PAYMENT_PROVIDER`, `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER`             | `none` until the gate's adapter exists (production refuses `fake`)                                                                                      |
-| `MESSAGING_PUSH_PROVIDER`, `MESSAGING_EMAIL_PROVIDER`, `MESSAGING_SMS_PROVIDER` | `none` until the gate's adapter exists                                                                                                                  |
-| `TRUST_PROXY`                                                                   | `1`: the `web` service is the only proxy. `2` when a CDN is in front of the server                                                                      |
+| Variable                                              | Value                                                                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                            | `production` (the image sets it)                                                                                                                        |
+| `DATABASE_URL` \*                                     | the managed database: its **session pooler** or direct address, never the transaction pooler (it cannot hold the migration lock or a backup's snapshot) |
+| `DATABASE_SSL`                                        | `require`, or `verify-full` (below)                                                                                                                     |
+| `AUTH_MODE`                                           | `oidc`                                                                                                                                                  |
+| `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`       | the identity provider's key set (https), issuer and access-token audience                                                                               |
+| `PROVIDER_DECISIONS`                                  | `identity=DEC-018`; one more entry for each gate whose provider adapter runs, `identity=DEC-018,messaging=DEC-020` with email or push                   |
+| `PAYMENT_PROVIDER`                                    | `none`, or `stripe` with everything under "Cards in the app" below                                                                                      |
+| `ACCOUNTING_PROVIDER`, `ACCESS_DEVICE_PROVIDER`       | `none` until the gate's adapter exists (production refuses `fake`)                                                                                      |
+| `MESSAGING_EMAIL_PROVIDER`, `MESSAGING_PUSH_PROVIDER` | `none`, or `resend` and `expo` with everything under "Email and notices on phones" below                                                                |
+| `MESSAGING_SMS_PROVIDER`                              | `none` until the gate's adapter exists                                                                                                                  |
+| `TRUST_PROXY`                                         | `1`: the `web` service is the only proxy. `2` when a CDN is in front of the server                                                                      |
 
 **Encryption to the database.** `DATABASE_SSL=require` encrypts. `verify-full` also proves that the server is
 the right one: download the provider's certificate authority file, name it in `DATABASE_SSL_CA_PATH`, and
@@ -146,6 +155,74 @@ proxy reports. Unset is refused (behind a proxy every visitor would share one ra
 `true` or a subnet covering every address (a caller would choose its own bucket by sending
 `X-Forwarded-For`).
 
+**Links people receive.** With one web address all of these name it.
+
+| Variable                  | Value                                                                                                                  | While it is empty                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_LINK_BASE_URL`    | `https://<site>`: links in messages start with it (`/v1/open`, `/v1/unsubscribe`)                                      | email cannot be switched on                                                                                                         |
+| `PUBLIC_LINK_SECRET` \*   | `openssl rand -hex 32`; signs the link that stops promotional email. A new one breaks the links in emails already sent | email cannot be switched on                                                                                                         |
+| `IDENTITY_STAFF_SITE_URL` | `https://<site>`: a staff invitation is also emailed, with a link to `/accept-invitation` there                        | the administrator hands the link over                                                                                               |
+| `IDENTITY_APP_LINK_HOST`  | `<site>` without `https://`, equal to `VITE_LINK_HOST` and the app's `SPORTSPARK_LINK_HOST`                            | an emailed family invitation carries a link of the app's own kind, which some mail apps do not open; the email says how to paste it |
+
+**Cards in the app** (**Pending decision** DEC-019: which service, and the merchant account). Off until the
+owner approves it; families then pay at the front desk. The API refuses to start with `stripe` when one of
+the first three settings or `PUBLIC_LINK_BASE_URL` is missing, when a key is a test key, or when
+`payments=DEC-019` is not in `PROVIDER_DECISIONS`.
+
+| Variable                    | Value                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMENT_SECRET_KEY` \*     | the service's live secret key, or a restricted one                                                                              |
+| `PAYMENT_PUBLISHABLE_KEY`   | the publishable key of the same account; the apps are told it                                                                   |
+| `PAYMENT_WEBHOOK_SECRET` \* | the signing secret of the webhook added in the service's console, with the address `https://<site>/v1/webhooks/payments/stripe` |
+| `PAYMENT_PAGE_ORIGIN`       | only when the account shows the card page on a web address of its own; the app opens no other                                   |
+| `PAYMENT_CALL_TIMEOUT_MS`   | how long one call may take before its outcome counts as unknown (20 seconds)                                                    |
+
+**Requests to delete an account or copy data** ([privacy requests](../runbooks/privacy-requests.md)). The
+periods are **Proposed** (DEC-059, DEC-060) and wait on the owner. Nothing is deleted on its own.
+
+| Variable                              | Without the line                                                       |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| `IDENTITY_PRIVACY_REQUEST_DAYS`       | a request is due after 30 days                                         |
+| `IDENTITY_PAYMENT_RECORDS_KEPT_YEARS` | the person is told payment records stay for 7 years after a deletion   |
+| `IDENTITY_FORMS_KEPT_UNTIL_AGE`       | a child's signed waivers and incident reports stay until the age of 21 |
+
+**Email and notices on phones** (**Pending decision** DEC-020: which services, and whose accounts). Both
+are off until somebody sets them up. The API refuses to start when one is chosen and a setting it needs is
+missing or `messaging=DEC-020` is not in `PROVIDER_DECISIONS`, so a release stops before it changes anything.
+
+| Variable                            | Value                                                                                                                                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MESSAGING_EMAIL_PROVIDER`          | `none` or `resend`. With `none` people read messages in the app only, and staff hand over every code                                                                                                                    |
+| `MESSAGING_EMAIL_API_KEY` \*        | the service's key                                                                                                                                                                                                       |
+| `MESSAGING_EMAIL_FROM`              | the sender, on a domain verified in the service's console; the park's name is put in front                                                                                                                              |
+| `MESSAGING_EMAIL_REPLY_TO`          | an inbox somebody reads: answers go there                                                                                                                                                                               |
+| `MESSAGING_EMAIL_WEBHOOK_SECRET` \* | `whsec_...`, shown when you add a webhook in the service's console for all email events with the address `https://<site>/v1/webhooks/messaging/resend`. Without its reports nobody learns that an address does not work |
+| `COMMUNICATIONS_POSTAL_ADDRESS`     | the park's postal address on one line, printed under promotional email. Empty: no promotional email is sent                                                                                                             |
+| `MESSAGING_PUSH_PROVIDER`           | `none` or `expo`. With `none` nothing appears on a locked phone                                                                                                                                                         |
+| `MESSAGING_PUSH_ACCESS_TOKEN` \*    | the push service's access token, so that nobody else can send to these phones ([app release runbook](../runbooks/app-release.md) section 3)                                                                             |
+| `MESSAGING_SEND_TIMEOUT_MS`         | how long one call to a service may take before its outcome counts as unknown; 15000 is right                                                                                                                            |
+
+**Rate limits count per facility address.** The API counts requests that need no sign-in, or that spend a
+code, for each network address. Everybody on the park's Wi-Fi has the same one, and so have many phones of
+one mobile carrier. So a limit is for a whole busy evening at the park, never for one person, and a value
+that looks generous for one phone shuts out a registration evening. `RATE_LIMITS` changes single ones, as
+`<name>=<limit>/<seconds>` with commas between them:
+
+| Name                   | Limit per address | What it counts                                                                                         |
+| ---------------------- | ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `account_registration` | 300 in 10 minutes | first sign-ins that make a login account                                                               |
+| `claims`               | 300 in 10 minutes | codes that connect a family to its record                                                              |
+| `invitations`          | 600 in 10 minutes | accepting a family, staff, team or booking invitation                                                  |
+| `account_recovery`     | 10 in 10 minutes  | staff connecting a new login to a person                                                               |
+| `public_catalog`       | 1200 a minute     | reading the programs without signing in                                                                |
+| `public_views`         | 120 a minute      | lobby screens and the public schedule                                                                  |
+| `calendar_feeds`       | 120 a minute      | phones reading private calendars                                                                       |
+| `client_reports`       | 60 in 10 minutes  | the app or the staff site telling that a page failed; past it reports are dropped, which costs nothing |
+| `dev_tokens`           | 10 a minute       | staging only                                                                                           |
+
+When people at the park are told to wait and try again, raise that one; the access log shows the refused
+requests as status 429.
+
 Give the site's name an `A` record (IPv4) only. IPv6 is **not tested**: the stack's network has none, and
 Docker then hands IPv6 visitors to the proxy from one address of its own, so they would share one rate limit.
 
@@ -154,10 +231,10 @@ Also useful:
 | Variable                                           | Value                                                               |
 | -------------------------------------------------- | ------------------------------------------------------------------- |
 | `CORS_ALLOWED_ORIGINS`                             | only when a browser app is served from another address than the API |
-| `RATE_LIMITS`                                      | `<name>=<limit>/<seconds>` to change one limit                      |
 | `METRICS_TOKEN` \*                                 | enables `GET /v1/metrics`; the watch uses it for its counts         |
 | `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                              |
 | `RECOVERY_RESTORE_REFERENCE`                       | after a restore (section 5)                                         |
+| `HTTP_BODY_LIMIT_BYTES`                            | larger only while old records are imported                          |
 | `API_SHUTDOWN_DELAY_MS`, `API_SHUTDOWN_TIMEOUT_MS` | under the 30 seconds the stack gives a process to stop              |
 
 Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DATA_DIR`,
@@ -165,19 +242,39 @@ Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DAT
 and the fake providers' `*_FAKE_WEBHOOK_SECRET` (no fake runs in production, so they would be ignored). Every
 option is documented in `apps/api/src/kernel/config.ts`.
 
-### 3a. Staff dashboard variables
+### 3a. What the web image is built with
 
-Fixed when the site is built, and public (a browser reads them). A release build stops when a required one
-is missing (`apps/staff/scripts/check-release-bundle.mjs`), because such a site opens and lets nobody in.
+Fixed when the image is built, and public (a browser reads them). The Deploy workflow takes them from
+repository variables with the environment's name in front; without GitHub they are `--build-arg`s of the
+`web` image. A release build stops when a required one is missing or half of a pair is
+(`apps/staff/scripts/check-release-bundle.mjs`, `build-link-site.mjs`), because such a site opens and lets
+nobody in.
 
-| Variable                                                    | Needed   | Value                                                                                |
-| ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `VITE_API_SAME_ORIGIN`                                      | one of   | `true`: the site's own address serves `/v1`, as the stack does (the image's default) |
-| `VITE_API_BASE_URL`                                         | these    | `https://<api>/v1`, for a site on another address than the API                       |
-| `VITE_AUTH_ISSUER`                                          | yes      | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`     |
-| `VITE_AUTH_CLIENT_ID`                                       | yes      | the client id of the staff site at the identity provider                             |
-| `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider | when the identity provider needs them                                                |
-| `VITE_ORGANIZATION_SLUG`                                    | provider | the organization a first sign-in registers its account in                            |
+**The staff site.**
+
+| Variable                                                    | Needed       | Value                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_SAME_ORIGIN`                                      | one of       | `true`: the site's own address serves `/v1`, as the stack does (the image's default)                                                                                                                                                                                  |
+| `VITE_API_BASE_URL`                                         | these        | `https://<api>/v1`, for a site on another address than the API                                                                                                                                                                                                        |
+| `VITE_AUTH_ISSUER`                                          | yes          | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`                                                                                                                                                                                      |
+| `VITE_AUTH_CLIENT_ID`                                       | yes          | the client id of the staff site at the identity provider                                                                                                                                                                                                              |
+| `VITE_ORGANIZATION_SLUG`                                    | yes          | the short name the organization got in the first-run setup (`--org-slug`). A person who signs in for the first time gets a login account in this organization; without it only people who already have an account can sign in, so no staff invitation can be accepted |
+| `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider     | when the identity provider needs them                                                                                                                                                                                                                                 |
+| `VITE_LINK_HOST`                                            | with the app | the host in the invitation links staff hand out, without `https://`; equal to `SPORTSPARK_LINK_HOST` of the app's build and to the API's `IDENTITY_APP_LINK_HOST`. Unset, staff hand out links that only an installed app opens                                       |
+
+**The page behind the app's links** (`/link`), and the files that let the app open them. The same values as
+the app's own build; [the app release runbook](../runbooks/app-release.md) says where each comes from.
+
+| Variable                                                             | Without it                                                                                           |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `SPORTSPARK_IOS_BUNDLE_ID`, `SPORTSPARK_APPLE_TEAM_ID`               | on iPhones a link opens the page and not the app; `/.well-known/apple-app-site-association` is a 404 |
+| `SPORTSPARK_ANDROID_PACKAGE`, `SPORTSPARK_ANDROID_CERT_FINGERPRINTS` | the same on Android phones, and `/.well-known/assetlinks.json`                                       |
+| `SPORTSPARK_IOS_STORE_URL`, `SPORTSPARK_ANDROID_STORE_URL`           | the page says to ask the front desk how to get the app                                               |
+| `SPORTSPARK_SUPPORT_PHONE`, `SPORTSPARK_SUPPORT_EMAIL`               | the page names no one to ask                                                                         |
+
+They change with a new build of the image, so a release of the same commit puts them live. Once the app is
+in the stores, `node scripts/check-staff-headers.mjs https://<site> --app-links` fails while either file is
+missing.
 
 The identity provider needs the return addresses registered: `<site>/sign-in/callback`, `<site>/sign-in`
 where it has a sign-out page, and `sportspark://sign-in` for the customer app. It must allow the site's
@@ -191,13 +288,56 @@ recorded unverified. The customer app's own variables are in
 The stack serves the site itself. If it is ever moved to a static host or a CDN, that host must send every
 header listed in `apps/staff/vercel.json` (content security policy, transport security, no framing, no
 sniffing, no referrer, permissions), answer a link into the site with the page, answer a missing file under
-`/assets/` with 404, and never the page for `/v1`. Check any address with:
+`/assets/` with 404, and never the page for `/v1`. The links behind the app come with the site: `/link` and
+every address under it answer with `/link/index.html`, and the two files under `/.well-known/` as
+`application/json` without a redirect, or 404, never with the staff site. Check any address with:
 
 ```bash
 node scripts/check-staff-headers.mjs https://<site>      # add --no-api when the API is elsewhere
 ```
 
 Source maps are not published; the build leaves them in `apps/staff/dist-maps`.
+
+### 3c. Pilot settings (Proposed)
+
+Each of these waits on a decision of the park. Without a value the system does the careful thing in the last
+column; it writes one line per empty setting to its log when it starts, and the staff site lists them under
+its settings. Only the values in the second column are in the example file. All of them are **Proposed**: the
+owner changes them in the file on the server, without a new release (`./stack.sh up --detach` puts them in
+force).
+
+| Variable                                        | Proposed for the pilot                                 | Decided in | While it is empty                                                                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES` | `2880`, two days                                       | DEC-012    | No reminder of a coming game or session is sent.                                                                                       |
+| `REPORTING_EXPORT_LIFETIME_MINUTES`             | `1440`, one day                                        | DEC-060    | Reports cannot be exported.                                                                                                            |
+| `COMMUNICATIONS_POSTAL_ADDRESS`                 | the park's own                                         | DEC-020    | No promotional email is sent.                                                                                                          |
+| `ENROLLMENT_DESK_RESERVATIONS`                  | empty (`on` or `off`)                                  | the owner  | Families can reserve a place in the app and pay for it at the front desk.                                                              |
+| `ENROLLMENT_DESK_CLOSING_TIME`                  | empty; enter the opening hours of the facility instead | the owner  | A facility with no opening hours recorded counts as closing at 21:00, which is when a reserved place that nobody paid for is released. |
+| `ENROLLMENT_DESK_RELEASE_HOURS_BEFORE_SESSION`  | empty                                                  | the owner  | A reserved place that nobody paid for is released at the latest 24 hours before its first session.                                     |
+| `ENROLLMENT_DESK_MINIMUM_MINUTES`               | empty                                                  | the owner  | A place reserved shortly before its first session is kept for at least 60 minutes.                                                     |
+| `ENROLLMENT_DESK_MAX_PLACES`                    | empty                                                  | the owner  | One account can have at most 4 places reserved to pay at the front desk.                                                               |
+| `ENROLLMENT_MAX_UNPAID_PLACES`                  | empty                                                  | the owner  | One account can hold at most 8 places it has not paid for.                                                                             |
+| `ENROLLMENT_DESK_REMINDER_HOURS_BEFORE`         | empty (`0` sends none)                                 | the owner  | A family is reminded once, 24 hours before a reserved place that nobody paid for is released.                                          |
+| `ENROLLMENT_DESK_SHORT_REMINDER_HOURS_BEFORE`   | empty                                                  | the owner  | For a place reserved for a shorter time than that, the one reminder goes out 3 hours before.                                           |
+| `COMPETITION_TEAM_PLACE_OFFER_HOURS`            | empty                                                  | DEC-104    | A place offered to a waiting team is held for 48 hours.                                                                                |
+| `REPORTING_AGING_BANDS_DAYS`                    | empty (`30,60,90` is usual)                            | DEC-007    | Unpaid balances are reported as one total, not by how late they are.                                                                   |
+| `REPORTING_UNKNOWN_DELIVERY_MINUTES`            | empty                                                  | DEC-015    | A message whose delivery is unknown counts as a problem in the report at once.                                                         |
+| `REPORTING_OPERATING_DAY_START`                 | empty                                                  | DEC-001    | A day in the reports runs from midnight to midnight.                                                                                   |
+| `WORKFORCE_OFFICIAL_TURNAROUND_MINUTES`         | empty                                                  | DEC-011    | A referee can be given games back to back, with no break between them.                                                                 |
+| `WORKFORCE_COACH_TURNAROUND_MINUTES`            | empty                                                  | DEC-011    | A coach can be given sessions back to back, with no break between them.                                                                |
+| `WORKFORCE_UNCOVERED_ESCALATION_HOURS`          | empty                                                  | DEC-011    | Staff are alerted to every declined assignment at once, however far away it is.                                                        |
+| `WORKFORCE_ACCESS_TRAILING_HOURS`               | empty                                                  | DEC-011    | Temporary access ends when the activity ends.                                                                                          |
+| `WORKFORCE_OFFICIAL_MAX_ASSIGNMENTS_PER_DAY`    | empty                                                  | DEC-011    | There is no limit on the games a referee takes in one day.                                                                             |
+| `WORKFORCE_OFFICIAL_GRADE_QUALIFICATION_KIND`   | empty                                                  | DEC-011    | Suggested replacements do not show a referee grade.                                                                                    |
+| `WORKFORCE_SAFEGUARDING_QUALIFICATION_KIND`     | empty                                                  | DEC-011    | Suggested replacements do not show whether a safeguarding certificate is current.                                                      |
+| `WORKFORCE_SAFEGUARDING_ENFORCEMENT`            | empty (`warn` or `block`)                              | DEC-011    | A coach of children without a current safeguarding qualification is assigned with a warning, never refused.                            |
+| `IDENTITY_PRIVACY_NOTICE_URL`                   | the park's own                                         | DEC-059    | The app shows no privacy notice and asks nobody to accept one.                                                                         |
+| `IDENTITY_TERMS_URL`                            | the park's own                                         | DEC-059    | The app shows no terms and asks nobody to accept them.                                                                                 |
+| `IDENTITY_AGREEMENTS_VERSION`                   | the date the two took effect                           | DEC-059    | Nobody is asked to accept the privacy notice or the terms.                                                                             |
+
+A test keeps this table, the example file and the settings the API reads in step
+(`apps/api/src/__tests__/production-settings.spec.ts`): a new setting fails it until it is explained here or
+named there as one that has no place on a server.
 
 ## 4. Watching it (§5.11)
 
@@ -219,7 +359,9 @@ Source maps are not published; the build leaves them in `apps/staff/dist-maps`.
   front of the server logs addresses too: turn that off or mask `/v1/calendar-feeds/*` and `/v1/claims/*`
   there.**
 - **Counts.** `GET /v1/admin/metrics` (general manager, system administrator) and `GET /v1/metrics`
-  (Prometheus text with `X-Metrics-Token`), for a monitoring service of your own.
+  (Prometheus text with `X-Metrics-Token`), for a monitoring service of your own. The second also counts the
+  messages the email or push service refuses, invitation emails that wait, and screens that failed; the watch
+  reads them from there.
 - Who is called, who is the backup, and at which hours is a **Pending decision** (DEC-015). Proposed:
   facility opening hours, seven days a week, for urgent problems; the next business day for the rest.
 
@@ -298,6 +440,10 @@ and a general manager resumes operation (recovery runbook, sections 5.2 and 7).
   `packages/db/src/migrate.spec.ts`). The application role must therefore own the tables; a
   separate least-privilege application role needs explicit policies first (**Proposed**, not
   built).
+- The same `--status` lists under `ownedByAnotherRole` the open tables and views that somebody else, such as
+  the database provider or a person in its console, made in this schema. Our role may not change them, so
+  they do not fail the check, and nothing of ours is in them. Ask whoever made each one to move it to a
+  schema of its own or to close it: the provider's public roles may be able to read it.
 - Database advisors (2026-11-09), accepted warnings: 120 trigger functions without a fixed `search_path`, and
   `btree_gist` in the `public` schema; both need a role that can create objects in the schema to exploit, and
   only the API's own role connects. 428 foreign keys without a covering index are reported for review against

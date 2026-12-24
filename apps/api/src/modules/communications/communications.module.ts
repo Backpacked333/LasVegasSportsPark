@@ -86,6 +86,7 @@ import { DisputeNotices } from './services/dispute-notices';
 import { SuspensionNotices } from './services/suspension-notices';
 import { TeamEntryNotices } from './services/team-entry-notices';
 import { TeamWaitingNotices } from './services/team-waiting-notices';
+import { DeliveryGauges } from './services/delivery-gauges';
 import { DeliveryReconciliationService } from './services/delivery-reconciliation.service';
 import { DeliveryRetryService } from './services/delivery-retry.service';
 import { DeliveryWorker } from './services/delivery-worker';
@@ -171,6 +172,7 @@ const providers: Provider[] = [
   NotSeenService,
   IncidentFamilyNoticeService,
   DeliveryWorker,
+  DeliveryGauges,
   CodeMailSenderWorker,
   InboxService,
   CalendarEntriesService,

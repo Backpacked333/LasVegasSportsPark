@@ -3,7 +3,8 @@
 // The settings: a browser reads them from the bundle, so a missing one cannot be corrected after
 // the build and shows up as a site nobody can sign in to. A release says where the API is
 // (VITE_API_BASE_URL, or VITE_API_SAME_ORIGIN=true when the site's own address serves /v1) and
-// where staff sign in (VITE_AUTH_ISSUER and VITE_AUTH_CLIENT_ID).
+// where staff sign in (VITE_AUTH_ISSUER and VITE_AUTH_CLIENT_ID), and which organization a first
+// sign-in belongs to (VITE_ORGANIZATION_SLUG): without it only an account that exists already gets in.
 //
 // The bundle: the development sign-in, the development card methods of the point of sale (fake
 // provider tokens, DEC-019 pending) and the demo mode (src/demo: demo role picker and tours,
@@ -57,6 +58,11 @@ export function settingsProblems(env) {
     if (!clientId) {
       problems.push(
         'VITE_AUTH_CLIENT_ID is not set: staff could not sign in (the client id of this site)',
+      );
+    }
+    if (!value('VITE_ORGANIZATION_SLUG')) {
+      problems.push(
+        'VITE_ORGANIZATION_SLUG is not set: nobody could sign in for the first time, so no invited colleague gets in (the short name of the organization, --org-slug in the first-run setup)',
       );
     }
   }

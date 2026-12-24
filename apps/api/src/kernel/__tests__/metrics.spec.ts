@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { staffPrincipal } from '../../testing/principals';
 import { createTestApp, type TestApp } from '../../testing/test-app';
+import { ModuleGauges } from '../metrics/module-gauges';
 
 const TOKEN = 'metrics-token-for-tests-only-0123456789';
 
@@ -64,6 +65,28 @@ describe('operational signal snapshot (§5.11)', () => {
     expect(res.text).toContain(
       'sportspark_open_operational_exceptions{category="finance.payment_outcome_unknown",severity="high",owner_queue="finance_operator"} 1',
     );
+  });
+
+  it('§4.2, §5.11: a module adds its own counts to the scrape, once and under the common name', async () => {
+    const gauges = t.app.get(ModuleGauges);
+    const gauge = (name: string) => ({
+      name,
+      help: 'Something a module counts',
+      read: async () => [{ labels: { kind: 'one' }, value: 3 }, { value: 4 }],
+    });
+    gauges.register(gauge('sportspark_test_things'));
+    const res = await t.http.get('/v1/metrics').set('X-Metrics-Token', TOKEN);
+    expect(res.text).toContain(
+      [
+        '# HELP sportspark_test_things Something a module counts',
+        '# TYPE sportspark_test_things gauge',
+        'sportspark_test_things{kind="one"} 3',
+        'sportspark_test_things 4',
+        '',
+      ].join('\n'),
+    );
+    expect(() => gauges.register(gauge('sportspark_test_things'))).toThrow(/already registered/);
+    expect(() => gauges.register(gauge('Things'))).toThrow(/must be named/);
   });
 
   it('§5.11: without METRICS_TOKEN the scrape route does not exist', async () => {
