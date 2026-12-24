@@ -173,6 +173,9 @@ const OWNER_WORDS: Readonly<Record<string, string>> = {
   scheduler: 'Scheduler',
 };
 
+/** What is left of a big publication is on its page; the notice names the first of it. */
+const TODO_LINES = 20;
+
 /** What staff read about a publication: counts and what is still to do, never a code or an id. */
 export function describePublication(
   payload: Pick<EventPayload<typeof SchedulePublished>, 'changes' | 'remainingObligations'>,
@@ -191,7 +194,7 @@ export function describePublication(
     month: 'short',
     day: 'numeric',
   });
-  const todo = payload.remainingObligations.map((o) => {
+  const todo = payload.remainingObligations.slice(0, TODO_LINES).map((o) => {
     const owner = OWNER_WORDS[o.owner];
     const about = [owner, o.deadline ? `by ${day.format(new Date(o.deadline))}` : null].filter(
       (part) => part !== null && part !== undefined,
@@ -199,6 +202,8 @@ export function describePublication(
     const message = o.message.replace(/\.$/, '');
     return `${message}${about.length > 0 ? ` (${about.join(', ')})` : ''}.`;
   });
+  const left = payload.remainingObligations.length - todo.length;
+  if (left > 0) todo.push(`And ${left} more on the publication page.`);
   return {
     title: `Schedule published: ${counts || 'no changes'}`,
     body: [

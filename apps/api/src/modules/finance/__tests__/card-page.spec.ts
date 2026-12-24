@@ -1,3 +1,4 @@
+import { newId } from '@sportspark/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
 import { FakePaymentTokens, FakeSetupTokens, fakeFeeFor } from '../providers/fake-payment.provider';
@@ -388,6 +389,72 @@ describe('SPK-PAY-007: paying on the provider’s card page', () => {
     expect(refused.body.details.code).toBe('TENDER_EXCEEDS_BALANCE');
     expect(provider(t).cancelCalls).not.toContain(paymentId);
     expect(await read(`/v1/payments/${paymentId}`)).toMatchObject({ status: 'action_required' });
+  });
+
+  it('SPK-PAY-012, §4.10: a desk payment that names an unknown person or facility, or a share nobody asked for, leaves the family’s page open', async () => {
+    const obligationId = await fee(parent, 4_300);
+    const started = await post(t, `/v1/obligations/${obligationId}/payments`, parent.header, {
+      cardPage: true,
+    });
+    const paymentId = started.body.payment.id as string;
+    const good = { ...cash(), obligationId, amountMinor: 4_300, currency: 'USD' };
+    for (const [wrong, status] of [
+      [{ payerPersonId: newId() }, 404],
+      [{ facilityId: newId() }, 404],
+      [{ obligationId: newId() }, 404],
+      [{ contributionRequestId: newId() }, 400],
+    ] as const) {
+      const refused = await post(t, '/v1/cash-tenders', desk.header, { ...good, ...wrong });
+      expect(refused.status, JSON.stringify(refused.body)).toBe(status);
+    }
+    const checkout = await onThePage();
+    const elsewhere = await post(
+      t,
+      `/v1/registration-checkouts/${checkout.checkout.id}/payments`,
+      desk.header,
+      { tender: { ...cash(), facilityId: newId() } },
+    );
+    expect(elsewhere.status, JSON.stringify(elsewhere.body)).toBe(404);
+    for (const id of [paymentId, checkout.paymentId]) {
+      expect(provider(t).cancelCalls).not.toContain(id);
+      expect(await read(`/v1/payments/${id}`)).toMatchObject({ status: 'action_required' });
+    }
+    expect((await post(t, '/v1/cash-tenders', desk.header, good)).status).toBe(201);
+    expect((await read(`/v1/payments/${paymentId}`)).status).toBe('canceled');
+  });
+
+  it('SPK-PAY-009, §4.9: a credit that is refused, from a stale view or for too much, leaves the family’s page open', async () => {
+    const issued = await post(t, '/v1/credits', finance.header, {
+      ownerPersonId: parent.personId,
+      amountMinor: 3_000,
+      currency: 'USD',
+      sourceKind: 'goodwill',
+      permittedUses: ['obligation'],
+      reason: 'Made-up goodwill',
+    });
+    expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+    const obligationId = await fee(parent, 3_500);
+    const started = await post(t, `/v1/obligations/${obligationId}/payments`, parent.header, {
+      cardPage: true,
+    });
+    const paymentId = started.body.payment.id as string;
+    const redeem = (body: object) =>
+      post(t, `/v1/credits/${issued.body.id as string}/redeem`, desk.header, {
+        obligationId,
+        amountMinor: 2_500,
+        ...body,
+      });
+    for (const [wrong, code] of [
+      [{ expectedRevision: 99 }, 'STALE_REVISION'],
+      [{ amountMinor: 3_600 }, 'VALIDATION_FAILED'],
+      [{ amountMinor: 3_100 }, 'RESOURCE_CONFLICT'],
+    ] as const) {
+      const refused = await redeem(wrong);
+      expect(refused.body.code, JSON.stringify(refused.body)).toBe(code);
+      expect(await read(`/v1/payments/${paymentId}`)).toMatchObject({ status: 'action_required' });
+    }
+    expect((await redeem({ expectedRevision: issued.body.revision })).status).toBe(201);
+    expect((await read(`/v1/payments/${paymentId}`)).status).toBe('canceled');
   });
 
   it('SPK-PAY-007: a payer who starts again has their own page closed, so only one can be paid', async () => {

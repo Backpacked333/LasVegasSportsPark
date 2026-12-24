@@ -79910,6 +79910,7 @@ export type components = {
             code: string;
             count?: number;
             message: string;
+            processor?: string;
         };
         RecoveryStatus: {
             active: boolean;

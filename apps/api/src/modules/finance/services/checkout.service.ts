@@ -1206,6 +1206,9 @@ export class CheckoutService {
         organizationId,
         facilityId: input.tender.facilityId,
       });
+      // What the desk cannot do here is refused before the family's page is touched.
+      await this.facts.assertFacility(this.db, organizationId, input.tender.facilityId);
+      await this.quoteForTender(this.db, waiting);
     }
     await this.payments.closeForAnotherPayment(
       organizationId,
@@ -1434,14 +1437,7 @@ export class CheckoutService {
     if (checkout.status !== 'prepared' && checkout.status !== 'awaiting_payment') {
       throw errors.invalidTransition('Checkout', checkout.status, 'retry_payment');
     }
-    const quote = await this.quotes.load(trx, organizationId, checkout.quote_id);
-    if (!quote) throw errors.internal('the checkout has no quote');
-    if (quote.payment_plan === 'installments') {
-      throw errors.validation(
-        'A payment plan needs a card for the later payments. Start again and pay the full amount at the desk.',
-        { field: 'tender' },
-      );
-    }
+    const quote = await this.quoteForTender(trx, checkout);
     await trx
       .updateTable('checkouts')
       .set({
@@ -1478,6 +1474,18 @@ export class CheckoutService {
       operationId: checkout.operation_id,
       details: { tenderKind: tender.tenderKind, facilityId: tender.facilityId },
     });
+  }
+
+  private async quoteForTender(db: Reader, checkout: CheckoutRow): Promise<QuoteRow> {
+    const quote = await this.quotes.load(db, checkout.organization_id, checkout.quote_id);
+    if (!quote) throw errors.internal('the checkout has no quote');
+    if (quote.payment_plan === 'installments') {
+      throw errors.validation(
+        'A payment plan needs a card for the later payments. Start again and pay the full amount at the desk.',
+        { field: 'tender' },
+      );
+    }
+    return quote;
   }
 
   private async markOrderPaid(

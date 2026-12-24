@@ -222,7 +222,8 @@ export async function recordBackupFailure(
     select ${newId()}::uuid, ${backupFailureKind(error)}, ${appVersion}
     where not exists (
       select 1 from database_backup_failures
-      where created_at > now() - make_interval(mins => ${FAILURE_EVERY_MINUTES}::int)
+      -- Up to now: a row written while the clock was ahead does not keep the next ones out.
+      where created_at between now() - make_interval(mins => ${FAILURE_EVERY_MINUTES}::int) and now()
     )
   `.execute(db);
 }

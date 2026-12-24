@@ -218,6 +218,8 @@ export const RecoveryBlockerSchema = z
     code: z.string(),
     message: z.string(),
     count: z.number().int().min(0).optional(),
+    /** The payment processor the blocker is about, by the name its payments carry. */
+    processor: z.string().optional(),
   })
   .openapi('RecoveryBlocker');
 export type RecoveryBlocker = z.infer<typeof RecoveryBlockerSchema>;

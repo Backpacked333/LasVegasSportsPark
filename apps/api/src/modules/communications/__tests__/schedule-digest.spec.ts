@@ -603,6 +603,34 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     expect(moves[0]?.body).toContain('Now: Mon, Apr 17');
   });
 
+  it('SPK-COMMS-005, §4.12: a change told late is told to the teams that play now, not to one that was replaced', async () => {
+    const since = await start();
+    const later = new Date(t.clock.now().getTime() + 60_000);
+    const held = t.db.updateTable('outbox_events').where('status', '=', 'pending');
+    const { eventIds } = await publishOnly([game('2028-04-22', 'lions', 'bears')]);
+    await held.set({ available_at: later }).execute();
+    // The Tigers play instead of the Lions, at the same time: handled first, told to nobody.
+    await publishOnly([
+      {
+        kind: 'move',
+        targetEventId: eventIds[0],
+        proposed: {
+          title: 'tigers vs bears',
+          scheduledStart: at('2028-04-22', '10:00'),
+          scheduledEnd: at('2028-04-22', '11:00'),
+          commitments: [teamCommitment(teams.tigers), teamCommitment(teams.bears, 'away_team')],
+        },
+      },
+    ]);
+    await dispatchOutbox(t.app);
+    await held.set({ available_at: t.clock.now() }).execute();
+    await dispatchOutbox(t.app);
+    const titles = async (person: string) => (await noticesOf(person, since)).map((n) => n.title);
+    expect(await titles(players.lion)).toEqual([]);
+    expect(await titles(players.tiger)).toEqual(['Scheduled: tigers vs bears']);
+    expect(await titles(players.bear)).toEqual(['Scheduled: tigers vs bears']);
+  });
+
   it('SPK-COMMS-005: whoever was sent the grouped message, or read it, is told of the new change alone; the others get everything again', async () => {
     const { eventIds } = await publish([
       game('2027-08-07', 'lions', 'bears'),

@@ -368,10 +368,10 @@ export class ScheduleNotices {
    * SPK-COMMS-005, §4.12: the overtaken changes whose news no newer notice brought. A new name is
    * told to nobody (`noticeKindFor`), so when it was handled first, the change before it is still
    * news: the event takes place as that change says, and the last notice about it does not say so.
-   * It is told under the name the event has now.
+   * It is told under the name the event has now, to the people and teams it is for now.
    */
   private async untold<
-    C extends Pick<EventChangedPayload, 'eventId' | 'change' | 'before' | 'after'>,
+    C extends Pick<EventChangedPayload, 'eventId' | 'change' | 'before' | 'after' | 'commitments'>,
   >(trx: Trx, organizationId: string, overtaken: readonly C[]): Promise<C[]> {
     const news = overtaken.filter((c) => c.after && noticeKindFor(c));
     if (news.length === 0) return [];
@@ -379,11 +379,11 @@ export class ScheduleNotices {
     const current = await this.entries.currentOf(trx, organizationId, eventIds);
     const told = await this.lastToldOf(trx, organizationId, eventIds);
     return news.flatMap((c) => {
-      const entry = current.get(c.eventId)?.entry;
+      const { entry, parties } = current.get(c.eventId) ?? {};
       const last = told.get(c.eventId);
       if (!c.after || !entry || !holdsNow(entry, c.after)) return [];
       if (last && holdsNow(entry, last)) return [];
-      return [{ ...c, after: { ...c.after, title: entry.title } }];
+      return [{ ...c, after: { ...c.after, title: entry.title }, commitments: parties ?? [] }];
     });
   }
 

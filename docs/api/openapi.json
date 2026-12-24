@@ -56122,6 +56122,9 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "processor": {
+            "type": "string"
           }
         },
         "required": [

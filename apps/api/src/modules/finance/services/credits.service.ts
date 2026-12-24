@@ -335,6 +335,24 @@ export class CreditsService {
       FinanceActions.redeemCredit,
       { type: 'credit', organizationId },
     );
+    // Refused as below, but before a page is closed for nothing. The amounts are told to desk staff
+    // only (§4.10); anyone else hears of them below, once they are known to owe the fee.
+    assertExpectedRevision(input.expectedRevision, credit.revision);
+    if (deskStaff) {
+      const fee = await this.facts.loadObligation(this.db, organizationId, input.obligationId);
+      const left = fee?.status === 'open' ? fee.amount_minor - fee.allocated_minor : null;
+      if (left !== null && input.amountMinor > left) {
+        throw errors.validation('A credit cannot pay more than the remaining balance.', {
+          remainingMinor: left,
+        });
+      }
+      if (credit.status === 'active' && input.amountMinor > credit.remaining_minor) {
+        throw errors.resourceConflict('The credit does not have enough remaining balance.', {
+          code: 'CREDIT_INSUFFICIENT',
+          remainingMinor: credit.remaining_minor,
+        });
+      }
+    }
     await this.payments.closeForAnotherPayment(
       organizationId,
       { obligationId: input.obligationId },
