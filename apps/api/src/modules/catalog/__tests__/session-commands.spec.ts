@@ -362,10 +362,12 @@ describe('the sessions of a program hold their space (assembled application)', (
 
   it('SPK-CAT-002 / §4.6: a canceled or started session, a past time and an empty change are refused', async () => {
     const offeringId = await clinic('Refusals');
-    const [canceled, started] = await ok<Session[]>(
+    const rows = await ok<Session[]>(
       batch(offeringId, { sessions: [slot('2027-01-09'), slot('2027-02-24')] }),
       201,
-    ).then((rows) => [rows[1]!, rows[0]!]);
+    );
+    const started = rows[0]!;
+    const canceled = rows[1]!;
     await ok(
       post(t, `/v1/sessions/${canceled.id}/cancel`, manager.header, {
         reason: 'Not needed',
