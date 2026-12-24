@@ -704,7 +704,7 @@ export function NeedsAction({
             {limited
               .map(
                 (s) =>
-                  `${s.source.replaceAll('_', ' ')} (${s.facilityId ? facilityLabel(s.facilityId, context.facilityNames) : 'all facilities'}: ${s.status === 'unavailable' ? 'unavailable right now' : 'not available to you'})`,
+                  `${sourceName(s.source)} (${s.facilityId ? facilityLabel(s.facilityId, context.facilityNames) : 'all facilities'}: ${s.status === 'unavailable' ? 'unavailable right now' : 'not available to you'})`,
               )
               .join('; ')}
             .
@@ -713,6 +713,19 @@ export function NeedsAction({
       ) : null}
     </section>
   );
+}
+
+/** What each part of the queue is, in words: the API names it by its module. */
+const SOURCE_NAME: Record<string, string> = {
+  'kernel.operational_exceptions': 'reported problems',
+  'workforce.coverage': 'shift coverage',
+  'scheduling.events': 'the schedule',
+  'competition.readiness': 'game readiness',
+  'facilities.restrictions': 'field and equipment restrictions',
+};
+
+function sourceName(source: string): string {
+  return SOURCE_NAME[source] ?? source.replaceAll(/[._]/g, ' ');
 }
 
 /** The name of whoever declined (`GET /v1/people/{id}` through the minimal name read). */

@@ -172,6 +172,26 @@ describe('SCR-C-21 TeamsScreen', () => {
     await app.settle();
   });
 
+  it('SPK-COMP-004: a team the league has not approved yet has no table: it says so and asks for none', async () => {
+    const waiting = myTeamEntry({ nextFixture: null, divisionName: null });
+    const app = renderTeams({
+      'GET /me/team-entries': {
+        status: 200,
+        body: [
+          {
+            ...waiting,
+            teamEntry: { ...waiting.teamEntry, status: 'applied', divisionId: null },
+          },
+        ],
+      },
+    });
+    expect(
+      await screen.findByLabelText('Standing, Not yet, Once the team is approved'),
+    ).toBeOnTheScreen();
+    await app.settle();
+    expect(app.requestsTo('GET', '/seasons/{id}/standings')).toHaveLength(0);
+  });
+
   describe('the next game’s RSVP quick action (SCR-C-04, SPK-CAP-003, CMP-04)', () => {
     const answered = (state: string, revision: number) => ({
       id: '0192f1a0-0000-7000-8000-00000000fa01',

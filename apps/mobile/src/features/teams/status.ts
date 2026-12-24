@@ -21,6 +21,14 @@ type RosterMember = Schema<'RosterMember'>;
 export type RsvpState = Exclude<Schema<'AvailabilityState'>, null>;
 
 /**
+ * Whether the team has a table to stand in: one the league has neither approved nor placed in a
+ * division has none, and the API would only ask which division is meant.
+ */
+export function hasTable(entry: Pick<Schema<'TeamEntry'>, 'status' | 'divisionId'>): boolean {
+  return entry.divisionId !== null || entry.status === 'approved';
+}
+
+/**
  * TeamEntry `applied`, `approved`, `rejected`, `withdrawn` (SPK-COMP-004) and `waiting`: on the
  * waiting list of a full division or season (SPK-COMP-006, proposed amendment PA-10).
  */

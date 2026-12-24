@@ -32,7 +32,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { formatDay, formatInstant, ordinal, plural } from '../../features/teams/format';
 import type { Workspace } from '../../features/teams/queries';
 import { idParam, teamRoutes } from '../../features/teams/routes';
-import { fixtureStatus } from '../../features/teams/status';
+import { fixtureStatus, hasTable } from '../../features/teams/status';
 import { TeamFrame } from '../../features/teams/TeamFrame';
 import { AppHeader } from '../../ui/AppHeader';
 import { Section } from '../../ui/Section';
@@ -41,6 +41,7 @@ import { ListRow } from '../../ui/ListRow';
 import { QueryBoundary, QueryErrorView } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { fonts, makeStyles, spacing, tabular, type, useTheme } from '../../ui/theme';
+import { useStandings } from './WorkspaceExtras';
 
 /** The published component is nullable (reported); a null answer reads as "no official results". */
 type Standings = NonNullable<Schema<'Standings'>>;
@@ -301,13 +302,8 @@ function Bracket({ workspace, names }: { workspace: Workspace; names: Map<string
 function StandingsContent({ workspace }: { workspace: Workspace }) {
   const styles = useStyles();
   const entryId = workspace.entry.id;
-  const standings = useApiQuery({
-    path: '/seasons/{id}/standings',
-    request: {
-      path: { id: workspace.season.id },
-      query: workspace.division ? { divisionId: workspace.division.id } : {},
-    },
-  });
+  const placed = hasTable(workspace.entry);
+  const standings = useStandings(workspace);
   const names = new Map<string, string>([[entryId, workspace.team.name]]);
   for (const game of workspace.upcomingFixtures) {
     if (game.opponent) names.set(game.opponent.entryId, game.opponent.teamName);
@@ -323,27 +319,35 @@ function StandingsContent({ workspace }: { workspace: Workspace }) {
         title={`${workspace.season.name}${workspace.division ? `: ${workspace.division.name}` : ''}`}
       />
       <Section title="Standings">
-        <QueryBoundary
-          query={standings}
-          label="the standings"
-          isEmpty={(s) => !s || s.rows.length === 0 || s.sourceResultIds.length === 0}
-          empty={{
-            title: 'No official results yet',
-            description:
-              'Standings appear once the league publishes official results. Provisional results are never counted.',
-          }}
-        >
-          {(s) =>
-            s ? (
-              <View style={styles.group}>
-                <StandingsTable standings={s} entryId={entryId} />
-                <Text variant="caption" tone="muted">
-                  {`Calculated ${formatInstant(s.computedAt)} from ${plural(s.sourceResultIds.length, 'official result')} with ${ruleSetName}, version ${s.ruleSetVersion}. Provisional results are never counted.`}
-                </Text>
-              </View>
-            ) : null
-          }
-        </QueryBoundary>
+        {!placed ? (
+          <StateView
+            variant="empty"
+            title="No table yet"
+            description="The table shows here once the league approves the team."
+          />
+        ) : (
+          <QueryBoundary
+            query={standings}
+            label="the standings"
+            isEmpty={(s) => !s || s.rows.length === 0 || s.sourceResultIds.length === 0}
+            empty={{
+              title: 'No official results yet',
+              description:
+                'Standings appear once the league publishes official results. Provisional results are never counted.',
+            }}
+          >
+            {(s) =>
+              s ? (
+                <View style={styles.group}>
+                  <StandingsTable standings={s} entryId={entryId} />
+                  <Text variant="caption" tone="muted">
+                    {`Calculated ${formatInstant(s.computedAt)} from ${plural(s.sourceResultIds.length, 'official result')} with ${ruleSetName}, version ${s.ruleSetVersion}. Provisional results are never counted.`}
+                  </Text>
+                </View>
+              ) : null
+            }
+          </QueryBoundary>
+        )}
       </Section>
       {standings.data ? (
         <TiebreakList explanations={standings.data.tiebreakExplanations} names={names} />

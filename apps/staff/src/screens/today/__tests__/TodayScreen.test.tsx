@@ -897,11 +897,11 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(sent?.headers['idempotency-key']).toBeTruthy();
   });
 
-  it('§4.10: names the sources not included, by facility', async () => {
+  it('§4.10: names the sources not included in words, by facility', async () => {
     const f = feed([]);
     f.body.sources = [
       {
-        source: 'readiness',
+        source: 'facilities.restrictions',
         facilityId: FACILITY_A,
         status: 'not_permitted',
         count: 0,
@@ -911,7 +911,9 @@ describe('S 1a Needs action, resolved in place', () => {
     ] as never;
     render(createTestApp({ routes: routes({ 'GET /today': f }) as never }).at('/today'));
     expect(
-      await screen.findByText(/Not included: readiness \(North Complex: not available to you\)/),
+      await screen.findByText(
+        /Not included: field and equipment restrictions \(North Complex: not available to you\)/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Nothing needs action right now/)).toBeInTheDocument();
   });

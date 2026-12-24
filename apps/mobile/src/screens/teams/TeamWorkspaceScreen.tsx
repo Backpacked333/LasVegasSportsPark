@@ -55,6 +55,7 @@ import { idParam, teamRoutes } from '../../features/teams/routes';
 import {
   availabilitySummaryText,
   fixtureStatus,
+  hasTable,
   isCurrentPlayer,
   rosterMemberStatus,
   rsvpStatus,
@@ -135,7 +136,9 @@ function StandingTile({ workspace }: { workspace: Workspace }) {
   const row = data?.rows.find((r) => r.teamEntryId === workspace.entry.id);
   let value: string;
   let sublabel: string;
-  if (data === undefined) {
+  if (!hasTable(workspace.entry)) {
+    [value, sublabel] = ['Not yet', 'Once the league approves the team.'];
+  } else if (data === undefined) {
     [value, sublabel] = standings.error
       ? ['Not shown', 'The standing could not be loaded.']
       : ['…', 'Loading the standing'];

@@ -54,7 +54,7 @@ import {
 } from '../../features/teams/queries';
 import { usePullToRefresh } from '../../features/teams/refresh';
 import { teamRoutes } from '../../features/teams/routes';
-import { invitationStatus, teamEntryStatus } from '../../features/teams/status';
+import { hasTable, invitationStatus, teamEntryStatus } from '../../features/teams/status';
 import { CommandError } from '../../ui/CommandError';
 import { ownResponse, viewerOnRoster } from '../../features/today/fixture-model';
 import { RsvpInline } from '../../features/today/RsvpInline';
@@ -192,10 +192,13 @@ export interface StandingWords {
 
 function useStanding(team: MyTeamEntry): StandingWords {
   const divisionId = team.teamEntry.divisionId;
+  const placed = hasTable(team.teamEntry);
   const standings = useApiQuery({
     path: '/seasons/{id}/standings',
     request: { path: { id: team.seasonId }, query: divisionId ? { divisionId } : {} },
+    enabled: placed,
   });
+  if (!placed) return { value: 'Not yet', sublabel: 'Once the team is approved' };
   const data = standings.data;
   if (data === undefined) {
     return standings.error
