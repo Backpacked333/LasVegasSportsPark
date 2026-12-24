@@ -39,6 +39,27 @@ export function spokenDateTime(instant: Date, timezone: string): string {
 }
 
 /**
+ * Until when something can be used. Staff choose a last day, which ends at midnight, so that moment
+ * is said as "the end of Wednesday, March 3", never as "Thursday, March 4 at 12:00 AM".
+ */
+function endOfUse(expiresAt: Date, timezone: string): string {
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(expiresAt);
+  if (time !== '00:00') return spokenDateTime(expiresAt, timezone);
+  const lastDay = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  }).format(new Date(expiresAt.getTime() - 1));
+  return `the end of ${lastDay}`;
+}
+
+/**
  * Enrollment-owned customer notices (ENR-09, SPK-COMMS-002; IF-22): communications does not
  * import enrollment, so enrollment composes its own notices in the handler's transaction through
  * `NotificationsService.composeAndQueueIn`, with the event id as `sourceEventId` (one notice per
@@ -567,7 +588,8 @@ export class EnrollmentNotices {
         body:
           (missed && offering
             ? `It replaces the ${offering.name} session on ${at(new Date(missed.scheduledStart))}. `
-            : '') + `Choose another session to use it for by ${at(new Date(makeup.expires_at))}.`,
+            : '') +
+          `Choose another session to use it for by ${endOfUse(new Date(makeup.expires_at), offering?.timezone ?? 'UTC')}.`,
       },
     );
   }

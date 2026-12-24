@@ -23,6 +23,7 @@ import {
 } from '../../../features/money/testing/list-fixtures';
 import { mePermissions } from '../../../testing/test-app';
 import { formatDay } from '../../../features/money/format';
+import { lastMoment } from '../../../features/money/status';
 import {
   createMoneyTestApp as createTestApp,
   settleApps,
@@ -99,7 +100,7 @@ describe('SCR-C-35 CreditsScreen', () => {
     const card = await screen.findByTestId(`makeup-${IDS.makeup}`);
     expect(
       within(card).getByLabelText(
-        `Makeup sessions available: 1, expires ${formatDay(makeup().expiresAt)}`,
+        `Makeup sessions available: 1, expires ${formatDay(lastMoment(makeup().expiresAt))}`,
       ),
     ).toBeOnTheScreen();
     expect(within(card).getByLabelText('Why: A session was canceled')).toBeOnTheScreen();

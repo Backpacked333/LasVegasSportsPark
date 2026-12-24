@@ -811,6 +811,106 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
       ).toEqual({ held: 0, committed: 0 });
     });
 
+    it('SPK-YOUTH-004, SPK-REG-008, §4.7: a makeup is never spent on a session the child is registered for, nor on a class that is full', async () => {
+      const seats = (limit: number, own?: number) => [
+        { unit: 'seats' as const, limit },
+        ...(own ? [{ unit: 'session_seats' as const, limit: own }] : []),
+      ];
+      const full = await offering(t, { capacityUnits: seats(1) });
+      const day = await session(full, '2026-11-24T23:00:00Z');
+      const registered = await child(t, [parent]);
+      const visitor = await child(t, [parent]);
+      for (const person of [registered, visitor]) {
+        await acknowledge(t, full, person, parent.personId);
+      }
+      const enrollmentId = await createEnrollmentFixture(t, {
+        offeringId: full.offeringId,
+        participantPersonId: registered,
+        status: 'confirmed',
+      });
+      const makeupFor = async (participantPersonId: string, offeringId: string) => {
+        const issued = await issue({
+          participantPersonId,
+          originKind: 'manual',
+          originatingSessionId: undefined,
+          eligibleOfferingIds: [offeringId],
+        });
+        expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+        return issued.body.id as string;
+      };
+      const redeem = (id: string, offeringId: string, sessionId: string) =>
+        post(t, `/v1/makeup-entitlements/${id}/redeem`, parent.header, { offeringId, sessionId });
+      const stateOf = async (id: string) =>
+        (await t.http.get(`/v1/makeup-entitlements/${id}`).set(parent.header)).body as {
+          status: string;
+          redeemedCount: number;
+        };
+
+      // The child already comes that day: refused, and the makeup is still theirs.
+      const own = await makeupFor(registered, full.offeringId);
+      const twice = await redeem(own, full.offeringId, day);
+      expect(twice.status, JSON.stringify(twice.body)).toBe(409);
+      expect(twice.body).toMatchObject({
+        code: 'DUPLICATE_ENTITLEMENT',
+        details: { code: 'ALREADY_REGISTERED_FOR_SESSION', sessionId: day },
+      });
+      expect(await stateOf(own)).toMatchObject({ status: 'active', redeemedCount: 0 });
+
+      // Everybody registered for the class sits on its sessions: no seat for a makeup.
+      const guest = await makeupFor(visitor, full.offeringId);
+      const crowded = await redeem(guest, full.offeringId, day);
+      expect(crowded.status, JSON.stringify(crowded.body)).toBe(409);
+      expect(crowded.body.code).toBe('CAPACITY_UNAVAILABLE');
+      expect(await stateOf(guest)).toMatchObject({ status: 'active', redeemedCount: 0 });
+
+      // A place that comes free can be used.
+      const current = await t.http
+        .get(`/v1/enrollments/${enrollmentId}`)
+        .set(frontDesk.header)
+        .then((r) => r.body as { revision: number });
+      const left = await post(t, `/v1/enrollments/${enrollmentId}/cancel`, frontDesk.header, {
+        reason: 'Moved away',
+        expectedRevision: current.revision,
+      });
+      expect(left.status, JSON.stringify(left.body)).toBe(200);
+      const seated = await redeem(guest, full.offeringId, day);
+      expect(seated.status, JSON.stringify(seated.body)).toBe(201);
+
+      // A class with session seats of its own keeps them beside the places it sells.
+      const withOwn = await offering(t, { capacityUnits: seats(1, 1) });
+      const ownDay = await session(withOwn, '2026-11-25T23:00:00Z');
+      await acknowledge(t, withOwn, visitor, parent.personId);
+      await createEnrollmentFixture(t, {
+        offeringId: withOwn.offeringId,
+        participantPersonId: registered,
+        status: 'confirmed',
+      });
+      const extra = await redeem(
+        await makeupFor(visitor, withOwn.offeringId),
+        withOwn.offeringId,
+        ownDay,
+      );
+      expect(extra.status, JSON.stringify(extra.body)).toBe(201);
+    });
+
+    it('SPK-COMMS-005: a makeup whose last day is Wednesday says so, not midnight on Thursday', async () => {
+      const mine = await child(t, [parent]);
+      const issued = await issue({
+        participantPersonId: mine,
+        originKind: 'manual',
+        originatingSessionId: undefined,
+        // midnight between Wednesday, November 18 and Thursday in Los Angeles
+        expiresAt: '2026-11-19T08:00:00.000Z',
+      });
+      expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+      await drain(t);
+      const inbox = await t.http.get('/v1/me/inbox').set(parent.header);
+      const told = (inbox.body.items as Array<{ body: string; subject: { id: string } }>).find(
+        (n) => n.subject?.id === issued.body.id,
+      );
+      expect(told?.body).toContain('by the end of Wednesday, November 18.');
+    });
+
     it('redeems only in eligible replacements, before expiry, and never for another household', async () => {
       const issued = await issue({
         // a manual makeup: the missed session already has its own
