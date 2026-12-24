@@ -153,7 +153,7 @@ export class ReconciliationService {
             drawer.kinds.some((k) => k.countedMinor !== 0)
           ) {
             throw errors.resourceConflict(
-              'These days were counted before, and nothing was taken at the desk since.',
+              'These days were counted before, and all their payments are counted.',
               { code: 'DESK_ALREADY_COUNTED', ...countedBefore },
             );
           }

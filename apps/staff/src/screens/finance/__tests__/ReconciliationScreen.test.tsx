@@ -282,7 +282,7 @@ describe('SCR-S-38 ReconciliationScreen', () => {
           return sent === 1
             ? fakeResponse(409, {
                 code: 'RESOURCE_CONFLICT',
-                message: 'These days were counted before, and nothing was taken at the desk since.',
+                message: 'These days were counted before, and all their payments are counted.',
                 correlationId: 'c',
                 nextAction: 'refresh',
                 details: { code: 'DESK_ALREADY_COUNTED', ...countedBefore },
@@ -301,14 +301,15 @@ describe('SCR-S-38 ReconciliationScreen', () => {
     await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
     const words = /These days were counted before: Fri, Oct 23, 2026, 9:12 PM PDT by Dana Reyes\./;
     await waitFor(() => expect(f.getByRole('status')).toHaveTextContent(words));
-    expect(form).toHaveTextContent('Nothing was taken at the desk since then');
+    // True as well when other days had payments since: nothing is said about them.
+    expect(form).toHaveTextContent('All their payments are counted, so there is nothing left');
     expect(form).not.toHaveTextContent(/too much|does not match|conflict/i);
     expect(f.queryByRole('button', { name: 'Accept the difference' })).toBeNull();
     // Newer payments are counted on their own, and the earlier count is still named.
     await user.click(f.getByRole('button', { name: 'Compare with the payments' }));
     expect(await f.findByRole('table', { name: 'Count by payment method' })).toBeInTheDocument();
     expect(f.getByRole('status')).toHaveTextContent(words);
-    expect(form).toHaveTextContent('Only what was taken since then is expected.');
+    expect(form).toHaveTextContent('Only payments not counted yet are expected.');
   });
 
   it('SPK-PAY-011: only the difference on the screen can be accepted, not one of a changed count', async () => {

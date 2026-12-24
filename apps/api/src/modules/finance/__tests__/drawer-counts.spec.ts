@@ -152,6 +152,21 @@ describe('SPK-PAY-011: the count at the end of a desk day', () => {
     });
   });
 
+  it('days of which only the last was counted still expect what was taken before it', async () => {
+    await take('cash', 3_000);
+    t.clock.advance(24 * 3_600_000);
+    await take('cash', 5_000);
+    const lastDay = new Date(t.clock.now().getTime() - 60_000).toISOString();
+    const last = await count({ cash: 5_000 }, { periodStart: lastDay });
+    expect(last.body).toMatchObject({ status: 'balanced', expectedMinor: 5_000 });
+    // Older than the count that is named: not only "what was taken since then".
+    expect((await count({ cash: 3_000 })).body).toMatchObject({
+      status: 'balanced',
+      expectedMinor: 3_000,
+      countedBefore: { countedByPersonId: finance.personId },
+    });
+  });
+
   it('two counts of the same days at the same moment: one is kept, the other hears of it', async () => {
     const cash = await take('cash', 5_000);
     const both = await Promise.all([count({ cash: 5_000 }), count({ cash: 5_000 })]);

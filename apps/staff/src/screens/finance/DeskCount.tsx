@@ -309,8 +309,8 @@ export function DeskCount() {
             </p>
             {result.countedBefore ? (
               <p>
-                <CountedBeforeNote count={result.countedBefore} zone={zone} /> Only what was taken
-                since then is expected.
+                <CountedBeforeNote count={result.countedBefore} zone={zone} /> Only payments not
+                counted yet are expected.
               </p>
             ) : null}
             <CountedKinds count={result} />
@@ -365,8 +365,8 @@ export function DeskCount() {
               <StatusBadge tone="info" label="Counted before" />
             </p>
             <p>
-              <CountedBeforeNote count={before} zone={zone} /> Nothing was taken at the desk since
-              then, so there is nothing to count. If there is more money than payments, record the
+              <CountedBeforeNote count={before} zone={zone} /> All their payments are counted, so
+              there is nothing left to count. If there is more money than payments, record the
               missing payment first.
             </p>
           </div>
