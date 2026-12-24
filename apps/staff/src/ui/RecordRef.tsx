@@ -7,10 +7,19 @@
 import { codeLabel } from './codes';
 import './form-fields.css';
 
-export function RecordRef({ type, id }: { type: string; id: string }) {
+export function RecordRef({
+  type,
+  id,
+  label,
+}: {
+  type: string;
+  id: string;
+  /** The screen's own word for the kind, where the type's name is no word of its readers. */
+  label?: string;
+}) {
   return (
     <span className="record-ref" title={`Reference ${id}`} data-record-id={id}>
-      {codeLabel(type)}
+      {label ?? codeLabel(type)}
     </span>
   );
 }

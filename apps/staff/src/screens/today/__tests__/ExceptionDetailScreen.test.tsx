@@ -425,9 +425,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       },
     });
     render(app.at(PATH));
-    expect(
-      await screen.findByText('Its state is not shown here; open its own page.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Its current state is not shown here.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.path.startsWith('/delivery-attempts'))).toBe(false);
   });
 

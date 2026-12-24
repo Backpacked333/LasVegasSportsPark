@@ -51,14 +51,17 @@ Words of the support case pages (SPK-UX-010; **Verified**): every word on a case
 that opens one is plain, and codes and references stay in the requests. "The question was answered"
 is the outcome offered first, and "Something was done for the customer" says what it needs before
 anything is sent. `PersonReferenceField` with `byName` shows the chosen person's name, never the
-reference, to somebody who may search. The page offers four things a person can add as done by
-hand (`CASE_DEEDS` in `screens/support/support.ts`), because the API checks them by the operation
-the same person started.
+reference, to somebody who may search. A customer's own request names who sent it apart from whom it
+is about, says what to do only while there is something to do, and opens as a refund request when it
+is about a payment and names a registration. Four things can be added as done by hand (`CASE_DEEDS`
+in `screens/support/support.ts`), because the API checks them by the operation the same person
+started; only a role that may read the audit log is offered it, since nobody else can give that
+reference.
 
 ## Still open
 
-- No page shows the reference of a finished command, so adding "something you did" by hand needs
-  somebody who can read the audit log. A refund made from its request is added by itself.
+- No page shows the reference of a finished command, so the front desk cannot add "something you did"
+  by hand and writes it down in words. A refund made from its request is added by itself.
 - Per-participant arrival issues (MET-005) are evaluated at check-in by the entry module and are
   not part of the expected-arrivals report; the Today feed itself carries no arrivals or activity
   list (stage 3 did not add them), so both come from their owning reads.

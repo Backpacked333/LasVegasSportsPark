@@ -3,7 +3,7 @@
  * API names by code. The codes themselves only travel in the requests. Never colour alone.
  */
 import type { Schema } from '@sportspark/api-client';
-import { queueLabel } from '../../ui/codes';
+import { codeLabel, queueLabel } from '../../ui/codes';
 import { STAFF_ROLES } from '../../features/insight-admin/labels';
 import type { StatusTone } from '../../ui/StatusBadge';
 
@@ -118,18 +118,50 @@ export function teamOptions(current?: string | null): { value: string; label: st
   return teams.map((team) => ({ value: team, label: queueLabel(team) }));
 }
 
-/** What a new case can be about: records with a page whose web address ends in their reference. */
-export const CASE_RECORD_TYPES: readonly { value: string; label: string }[] = [
-  { value: 'enrollment', label: 'A registration' },
-  { value: 'payment_attempt', label: 'A payment' },
-  { value: 'obligation', label: 'A fee to pay' },
-  { value: 'booking', label: 'A rental' },
-  { value: 'fixture', label: 'A game' },
-  { value: 'maintenance_task', label: 'A repair or maintenance task' },
-];
+/** What a new case can be about: records with a page, and what stands before their reference in its address. */
+const CASE_RECORDS = [
+  { value: 'enrollment', label: 'A registration', page: 'enrollments' },
+  { value: 'payment_attempt', label: 'A payment', page: 'payments' },
+  { value: 'obligation', label: 'A fee to pay', page: 'obligations' },
+  { value: 'booking', label: 'A rental or party', page: 'rentals|parties' },
+  { value: 'fixture', label: 'A game', page: 'fixtures' },
+  { value: 'maintenance_task', label: 'A repair or maintenance task', page: 'tasks' },
+] as const;
+export const CASE_RECORD_TYPES: readonly { value: string; label: string }[] = CASE_RECORDS.map(
+  ({ value, label }) => ({ value, label }),
+);
 
-/** The record a pasted web address (or its bare reference) names, or null. */
-export function referenceInAddress(text: string): string | null {
-  const found = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi);
-  return found ? found[found.length - 1]!.toLowerCase() : null;
+/** Kinds of record whose own name is no word of the desk ("Enrollment", "Payment attempt"). */
+const RECORD_WORDS: Readonly<Record<string, string>> = {
+  enrollment: 'Registration',
+  payment_attempt: 'Payment',
+  refund_attempt: 'Refund',
+  obligation: 'Fee to pay',
+  session_booking: 'Booked class',
+  scheduling_event: 'Activity on the schedule',
+  event: 'Activity on the schedule',
+  fixture: 'Game',
+  booking: 'Rental',
+  team_entry: 'Team',
+  delivery_attempt: 'Message',
+  operational_exception: 'Task on Today',
+};
+
+/** What a record a case is about is called on the case. */
+export function caseRecordLabel(type: string): string {
+  return RECORD_WORDS[type] ?? codeLabel(type);
+}
+
+const REFERENCE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/**
+ * The record a pasted web address names, or null when it is not the page of such a record: the
+ * address of the customer's own page must not become "a payment". A bare reference is taken too.
+ */
+export function referenceInAddress(type: string, address: string): string | null {
+  const text = address.trim();
+  if (new RegExp(`^${REFERENCE}$`, 'i').test(text)) return text.toLowerCase();
+  const page = CASE_RECORDS.find((r) => r.value === type)?.page;
+  const found = page && new RegExp(`/(?:${page})/(${REFERENCE})`, 'i').exec(text)?.[1];
+  return found ? found.toLowerCase() : null;
 }

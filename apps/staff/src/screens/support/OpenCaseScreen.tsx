@@ -55,9 +55,11 @@ export function OpenCaseScreen() {
     if (referenceError(subject, false)) {
       problems['subject'] = 'Choose the customer with “Find by name”, or leave this empty.';
     }
-    const relatedId = referenceInAddress(relatedAddress);
+    const relatedId = referenceInAddress(relatedType, relatedAddress);
     if (relatedType && !relatedId) {
-      problems['relatedAddress'] = 'Paste the web address of its page.';
+      problems['relatedAddress'] = relatedAddress.trim()
+        ? 'This is the address of another page. Open the page of what you chose above and copy its address.'
+        : 'Paste the web address of its page.';
     } else if (!relatedType && relatedAddress.trim()) {
       problems['relatedType'] = 'Choose what the address is of.';
     }
@@ -138,7 +140,7 @@ export function OpenCaseScreen() {
         </p>
         <SelectField
           label="Team that works on it"
-          hint="Optional. Cases are open to the front desk, support operators and general managers."
+          hint="Optional. Only the front desk, support operators and general managers can open a case."
           placeholder="Decide later"
           options={teamOptions()}
           value={queue}

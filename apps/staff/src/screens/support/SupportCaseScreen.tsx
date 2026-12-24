@@ -28,7 +28,9 @@
  *   command's operation or audit record, or failed, and a reason), which is what lets the case
  *   close. The outcome is reported above the list, because the settle form closes with it.
  * - How the case was opened (`openedVia`): a customer's own request (SPK-SUPPORT-002) says so; the
- *   customer sees its status, never notes, the owner or internal details. A subject merged into
+ *   customer sees its status, never notes, the owner or internal details. Who sent it is named apart
+ *   from the person it is about (a parent writes about a child), and a request about a payment that
+ *   names a registration opens as a refund request. A subject merged into
  *   another record links to the surviving record (SPK-IAM-007). People are named from
  *   `GET /v1/person-names`; times are in the case's facility zone (`GET /v1/facilities`).
  * - The case's audit history is offered to roles that may read the audit log.
@@ -59,7 +61,7 @@ import {
   useRecordsInRecovery,
   type RecordInRecovery,
 } from '../today/AffectedRecordState';
-import { AuditHistory } from '../today/AuditHistory';
+import { AUDIT_VIEW_ACTION, AuditHistory } from '../today/AuditHistory';
 import { EXCEPTION_STATUS_TONE } from '../today/exception-actions';
 import { useFacilityDirectory } from '../today/useFacilityDirectory';
 import {
@@ -72,6 +74,7 @@ import {
   CASE_STATUS_WORDS,
   EVERYDAY_RESOLUTION,
   RESOLUTION_KINDS,
+  caseRecordLabel,
   resolutionLabel,
   teamOptions,
   type CaseEvent,
@@ -148,10 +151,38 @@ function Subject({ item }: { item: CaseDetail }) {
   );
 }
 
+/**
+ * What to do with a customer's own request, true for the status it has now: once it was answered or
+ * ended it is off Today, and a reply from the customer brings it back.
+ */
+const REQUEST_WORDS: Record<CaseDetail['status'], string> = {
+  open: 'Call or email them with the answer (choose their name under “Sent by” for their contact details), then choose “Wait for the customer” or “Resolve”: that also takes the request off Today.',
+  waiting_internal:
+    'Call or email them with the answer (choose their name under “Sent by” for their contact details), then choose “Wait for the customer” or “Resolve”: that also takes the request off Today.',
+  waiting_customer: 'It is off Today, and comes back when they reply in the app.',
+  resolved: 'It is off Today, and opens again when they reply in the app.',
+  closed: '',
+};
+
+/**
+ * The same requests as on Finance › Refund requests: about a payment, naming a registration. The
+ * place and the money are decided there, in one step with the request.
+ */
+function mayBeRefundRequest(item: CaseDetail): boolean {
+  return (
+    item.category === 'payment' &&
+    item.allowedEvents.includes('resolve') &&
+    item.relatedRecords.some((r) => r.type === 'enrollment')
+  );
+}
+
 function CaseFacts({ item }: { item: CaseDetail }) {
   const facilities = useFacilityDirectory();
   const zone = facilities.timezone(item.facilityId);
   const owner = usePeopleNames([item.owner.personId]);
+  const byCustomer = item.openedVia === 'customer';
+  const sender = byCustomer ? (item.openedBy.personId ?? null) : null;
+  const senderNames = usePeopleNames([sender]);
   return (
     <>
       <span className="actions-row">
@@ -163,16 +194,20 @@ function CaseFacts({ item }: { item: CaseDetail }) {
           tone={CASE_PRIORITY_TONE[item.priority]}
           label={`Priority: ${item.priority}`}
         />
-        {item.openedVia === 'customer' ? (
-          <StatusBadge tone="info" label="Customer request" />
-        ) : null}
+        {byCustomer ? <StatusBadge tone="info" label="Customer request" /> : null}
         {item.overdue ? <StatusBadge tone="danger" label="Overdue" /> : null}
       </span>
-      {item.openedVia === 'customer' ? (
+      {byCustomer ? (
         <p className="caption">
-          The customer sent this request. They see only its status, never what staff write here.
-          Call or email them with the answer (their contact details are on their page), then choose
-          “Wait for the customer” or “Resolve”: that also takes the request off Today.
+          The customer sent this request. They see only its status, never what staff write here.{' '}
+          {REQUEST_WORDS[item.status]}
+        </p>
+      ) : null}
+      {mayBeRefundRequest(item) ? (
+        <p className="caption">
+          Is it to cancel a place, or for money back?{' '}
+          <Link to={`/finance/refund-requests/${item.id}`}>Open it as a refund request</Link>: the
+          place, the money and this request are settled there together.
         </p>
       ) : null}
       {item.description ? <p>{item.description}</p> : null}
@@ -180,7 +215,7 @@ function CaseFacts({ item }: { item: CaseDetail }) {
         label="Case"
         items={[
           ['Category', codeLabel(item.category)],
-          ['Customer', <Subject key="subject" item={item} />],
+          [byCustomer ? 'Who it is about' : 'Customer', <Subject key="subject" item={item} />],
           ...(item.subject.householdId
             ? ([
                 [
@@ -202,7 +237,14 @@ function CaseFacts({ item }: { item: CaseDetail }) {
             ),
           ],
           ['Due', item.dueAt ? formatDateTime(item.dueAt, zone) : 'No due time'],
-          ['Opened by', <ActorName key="by" actor={item.openedBy} />],
+          [
+            byCustomer ? 'Sent by' : 'Opened by',
+            sender ? (
+              <PersonName key="by" id={sender} names={senderNames} />
+            ) : (
+              <ActorName key="by" actor={item.openedBy} />
+            ),
+          ],
           ['How it was opened', OPENED_VIA_TEXT[item.openedVia]],
           ['Opened', formatDateTime(item.createdAt, zone)],
           ['Last change', formatDateTime(item.updatedAt, zone)],
@@ -230,8 +272,8 @@ function CaseFacts({ item }: { item: CaseDetail }) {
           <ul className="list" aria-label="What it is about">
             {item.relatedRecords.map((r) => (
               <li key={`${r.type}-${r.id}`}>
-                <RecordRef type={r.type} id={r.id} />
-                <AffectedRecordState type={r.type} id={r.id} />
+                <RecordRef type={r.type} id={r.id} label={caseRecordLabel(r.type)} />
+                <AffectedRecordState type={r.type} id={r.id} label={caseRecordLabel(r.type)} />
               </li>
             ))}
           </ul>
@@ -437,7 +479,13 @@ function CaseActions({ item }: { item: CaseDetail }) {
                   {a.via === 'helper' ? 'Done from this case' : 'Added to this case'} ·{' '}
                   <ActorName actor={a.actor} /> · {formatDateTime(a.requestedAt, zone)}
                 </span>
-                {a.record ? <RecordRef type={a.record.type} id={a.record.id} /> : null}
+                {a.record ? (
+                  <RecordRef
+                    type={a.record.type}
+                    id={a.record.id}
+                    label={caseRecordLabel(a.record.type)}
+                  />
+                ) : null}
                 {a.note ? <span>{a.note}</span> : null}
                 {a.error ? (
                   <span className="error-text" data-error-code={a.error.code}>
@@ -485,7 +533,7 @@ function useCaseRecovery(item: CaseDetail): { inRecovery: RecordInRecovery[]; ch
     request: { path: { id: originId ?? '' } },
     enabled: originId !== null,
   });
-  const inRecovery = [...records.inRecovery];
+  const inRecovery = records.inRecovery.map((r) => ({ ...r, label: caseRecordLabel(r.type) }));
   if (originId !== null && origin.data && OPEN_EXCEPTION_STATES.has(origin.data.status)) {
     inRecovery.push({
       label: 'The task on Today',
@@ -619,12 +667,29 @@ function RecoveryNotice({
   );
 }
 
-const NOTHING_DONE =
-  'This needs something that was done and is on the case, such as a refund made for it. There is none yet. Add it under “Add something you did”, or choose “The question was answered” and write what you did.';
+/**
+ * What this person can add to the case as done by hand. The API checks it by the reference of the
+ * finished command, which only the audit log keeps: a role that cannot read that log has no way to
+ * give one, so the page does not send it looking.
+ */
+function useCaseDeeds(item: CaseDetail): { value: string; label: string }[] {
+  const permissions = usePermissions();
+  if (permissions.isPermitted(AUDIT_VIEW_ACTION) !== true) return [];
+  return CASE_DEEDS.filter((id) => permissions.isPermitted(id, item.facilityId) === true).map(
+    (id) => ({ value: id, label: actionLabel(id) }),
+  );
+}
+
+/** Why "Something was done" cannot be chosen yet, and what to do instead. */
+function nothingDoneWords(mayAdd: boolean): string {
+  const add = mayAdd ? 'Add it under “Add something you did”, or choose' : 'Choose';
+  return `This needs something that was done and is on the case, such as a refund made for it. There is none yet. ${add} “The question was answered” and write what you did.`;
+}
 
 function TransitionPanel({ item }: { item: CaseDetail }) {
   const { online } = useApp();
   const recovery = useCaseRecovery(item);
+  const nothingDoneText = nothingDoneWords(useCaseDeeds(item).length > 0);
   // Operations the API reported in recovery when it refused to end the case (SUP-04).
   const [refused, setRefused] = useState<RecordInRecovery[]>([]);
   const inRecovery = mergeRecovery(recovery.inRecovery, refused);
@@ -653,7 +718,7 @@ function TransitionPanel({ item }: { item: CaseDetail }) {
     setLastEvent(event);
     const problems: Record<string, string> = {};
     if (event === 'resolve') {
-      if (nothingDone) problems['kind'] = NOTHING_DONE;
+      if (nothingDone) problems['kind'] = nothingDoneText;
       if (!summary.trim()) problems['summary'] = 'Write in a sentence what you answered or did.';
     }
     const ending = ENDING_EVENTS.has(event);
@@ -686,7 +751,11 @@ function TransitionPanel({ item }: { item: CaseDetail }) {
         },
       })
       .then((next) => {
-        setSuccess(`Saved. The case is now ${CASE_STATUS_WORDS[next.status]}.`);
+        // What was typed goes with "Resolve" only: "Saved" must not read as if it were kept.
+        const unkept = event !== 'resolve' && summary.trim() !== '';
+        setSuccess(
+          `Saved. The case is now ${CASE_STATUS_WORDS[next.status]}.${unkept ? ' What you wrote under “What you answered or did” is not kept yet: copy it to a note, or resolve the case with it.' : ''}`,
+        );
         setRefused([]);
         setAckReason('');
         if (event === 'resolve') {
@@ -715,7 +784,7 @@ function TransitionPanel({ item }: { item: CaseDetail }) {
         <div className="form">
           <SelectField
             label="How it ended"
-            hint={nothingDone && !errors['kind'] ? NOTHING_DONE : undefined}
+            hint={nothingDone && !errors['kind'] ? nothingDoneText : undefined}
             options={RESOLUTION_KINDS}
             value={kind}
             onChange={(next) => {
@@ -726,7 +795,7 @@ function TransitionPanel({ item }: { item: CaseDetail }) {
           />
           <TextAreaField
             label="What you answered or did"
-            hint="Needed to resolve. Only staff read it."
+            hint="Needed to resolve, and kept only then. Only staff read it."
             value={summary}
             onChange={setSummary}
             error={errors['summary'] ?? apiErrors['resolution.summary']}
@@ -902,7 +971,7 @@ function AssignPanel({ item }: { item: CaseDetail }) {
         />
         <SelectField
           label="Team"
-          hint="Cases are open to the front desk, support operators and general managers."
+          hint="Only the front desk, support operators and general managers can open a case."
           placeholder="No team"
           options={teamOptions(item.owner.queue)}
           value={queue}
@@ -923,10 +992,7 @@ function LinkActionPanel({ item }: { item: CaseDetail }) {
   const { online } = useApp();
   // Closed until asked for: a question that was answered needs none of this.
   const [open, setOpen] = useState(false);
-  const permissions = usePermissions();
-  const options = CASE_DEEDS.filter(
-    (id) => permissions.isPermitted(id, item.facilityId) === true,
-  ).map((id) => ({ value: id, label: actionLabel(id) }));
+  const options = useCaseDeeds(item);
   const [actionId, setActionId] = useState('');
   const [operationId, setOperationId] = useState('');
   const [note, setNote] = useState('');
@@ -994,7 +1060,7 @@ function LinkActionPanel({ item }: { item: CaseDetail }) {
         <TextField
           label="Its reference"
           required
-          hint="36 characters. The pages do not show it: ask whoever looks after the system. Without it, write what you did under “What you answered or did”."
+          hint="36 characters. The pages do not show it: ask whoever looks after the system. Without it, resolve the case as a question that was answered and write what you did."
           value={operationId}
           onChange={setOperationId}
           error={errors['operationId']}
