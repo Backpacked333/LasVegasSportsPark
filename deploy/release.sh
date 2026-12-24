@@ -223,7 +223,7 @@ docker rm --force "$candidate" >/dev/null
 # --- Replace, wait, and go back when it is not healthy ------------------------------------------
 bring_up() {
   "$1" up --detach --no-build --remove-orphans --wait --wait-timeout "$HEALTHY_SECONDS" || return 1
-  # Some versions of Docker Compose also end well when the time is over and a service never became
+  # Docker Compose 5.1.3 sometimes ends well when the time is over and a service never became
   # healthy, so every service is asked for itself.
   local services states service
   services=$("$1" config --services) && states=$("$1" ps --all --format '{{.Service}} {{.Health}}') || return 1
