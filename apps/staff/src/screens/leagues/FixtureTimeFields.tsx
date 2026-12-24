@@ -26,6 +26,8 @@ import {
   localTimeOf,
   minutesBetween,
 } from '../../features/schedule-facilities/time';
+import { useNow } from '../../providers/AppProviders';
+import { StatusBadge } from '../../ui/StatusBadge';
 
 /** Used when neither the game nor its division's schedule plan says how long a game is. */
 export const DEFAULT_GAME_MINUTES = 60;
@@ -239,6 +241,9 @@ export function FixtureTimeFields({
     enabled: value.facilityId !== '',
   });
   const bookable = (resources.data ?? []).filter((r) => r.status === 'active');
+  const now = useNow(60_000);
+  const start = timeZone ? toInstant(value.start, timeZone) : null;
+  const past = start?.ok === true && Date.parse(start.instant) < now.getTime();
   // Keep a one-facility organization free of a choice it does not have.
   const [showFacility] = useState(!facilityLocked && options.length !== 1);
   return (
@@ -283,6 +288,12 @@ export function FixtureTimeFields({
             required
             showErrors={problems.start !== undefined}
           />
+          {past ? (
+            <p role="status">
+              <StatusBadge tone="warning" label="This time is in the past" />{' '}
+              <span className="caption">Check the date: both teams are told this time.</span>
+            </p>
+          ) : null}
           <FreeTimes
             value={value}
             timeZone={timeZone}
