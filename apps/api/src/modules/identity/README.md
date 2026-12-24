@@ -492,8 +492,18 @@ with the deterministic email service. No real email service has been used (DEC-0
 - **Proposed**, pending DEC-004 (Operator/privacy owner): anyone the identity provider verifies
   may register, and an adult may create their own record. Matching a provider-verified contact to
   a desk-made record automatically is not done; the person claims that record with a code.
-- **Not built**: a provider that does not emit the standard verified-contact claims needs them
-  mapped at the provider; multifactor claims (`amr`, `acr`) are not read (DEC-091).
+- **Verified**: the second step (§4.14, DEC-091; `kernel/auth/second-step.ts`,
+  `__tests__/second-step.spec.ts`). Which claims show it is `AUTH_SECOND_STEP_CLAIMS`, and which
+  staff roles need it is `AUTH_SECOND_STEP_ROLES` (**Proposed** default: system administrator,
+  finance operator, general manager). Without it the principal carries neither those roles nor
+  their facilities; they are kept apart in `withheldStaffRoles`, `GET /v1/me` says
+  `secondStepRequired`, and a refusal one of them would have settled is `SECOND_STEP_REQUIRED`.
+  Other roles of the same person and their family records are untouched.
+- **Verified** with the real software (`apps/staff/e2e/sign-in/run.mjs`): the proposed provider puts
+  `email_verified` only into `user_metadata`, which the person can write and which is never read;
+  `deploy/sign-in/access-token-hook.sql`, installed at the provider, puts it at the top level from
+  the provider's own confirmation columns. Another provider that does not emit the standard
+  verified-contact claims needs them mapped there in the same way.
 
 ## Known gaps
 

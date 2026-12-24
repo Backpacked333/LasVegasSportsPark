@@ -15,8 +15,11 @@ product.
 - The organization's name and a short name for links (`example-park`).
 - The facility's official name, street address and time zone (`America/Los_Angeles`).
 - The first administrator's name and email address.
-- That person's user id at the sign-in provider. Create the user there first, then copy the id from
-  their user page. It is the `sub` of their tokens.
+- That person's user id at the sign-in provider. In the provider's console open Authentication, Users,
+  Add user: enter their email address and a first password, and confirm the address there. Then open the
+  user and copy the **User UID** (`1b9d6bcd-…`), which is the `sub` of their tokens. Give them the password
+  in person: they choose their own with "Forgot your password?" on the sign-in page.
+- Their phone with an authenticator app on it, for section 4.
 
 ## 2. Run it
 
@@ -59,7 +62,11 @@ general manager, program manager, league manager and finance operator.
 
 ## 4. Continue on the dashboard
 
-Sign in to the staff dashboard as the administrator, then in this order:
+Sign in to the staff dashboard as the administrator. The first time it says "One more step": press "Set
+up my authenticator app", scan the picture with the app on the phone, or type the key, and enter the
+6 digits it shows. From then on every sign-in asks for them. Do this the moment the account exists: until
+then whoever knows the password could set the step up on a phone of their own. Set up a second
+administrator the same day, so that each can help the other (section 5). Then, in this order:
 
 1. **Administration, Accounts and roles:** give the rest of the staff their roles. A role is given to
    a person who already has an account, so each of them signs in and registers first.
@@ -81,3 +88,21 @@ Sign in to the staff dashboard as the administrator, then in this order:
 **Programs, What a registration gives** lists the two ready-made choices an offering uses: a place in
 a class or camp, and a team place in a league. The facility's name and address are corrected under
 **Administration, Integrations and settings**.
+
+## 5. Somebody lost the phone with the authenticator app
+
+The staff site cannot take the second step away, on purpose: whoever could do it there could also do it
+with a stolen session. It is done in the sign-in provider's console, which has a sign-in of its own.
+
+1. Somebody else who may open the console (launch step 1: two people) speaks to the person, face to face or
+   on a number the park already has. A message or an email that asks for a reset is not enough: this is how
+   accounts are stolen.
+2. In the console: Authentication, Users, the person, and there remove the authenticator app from the user.
+   Every session that had the second step ends with it.
+3. Is the phone stolen, or did somebody else see the password? Then also send them a new-password email from the
+   same page.
+4. The person signs in on the staff site with the password and sets the app up again on the new phone.
+5. Write down who asked, who did it and when, in the notes of the day.
+
+**Verified** with the same software: after the app is removed, the next sign-in asks to set it up again
+(`pnpm --filter @sportspark/staff e2e:sign-in`). **Not verified:** the names of the menus.
