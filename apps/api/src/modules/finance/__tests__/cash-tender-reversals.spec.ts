@@ -426,11 +426,14 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
     const pending = () =>
       t.db
         .selectFrom('operational_exceptions')
-        .select(['status', 'resolution'])
+        .select(['status', 'resolution', 'title'])
         .where('category', '=', 'enrollment.cancellation_consequence_pending')
         .where('affected_id', '=', enrollmentId)
         .execute();
-    expect((await pending()).map((e) => e.status)).toEqual(['open']);
+    // SPK-UX-010: where the policy names no amount, the title says what to do, not a code.
+    expect(await pending()).toMatchObject([
+      { status: 'open', title: 'Registration canceled: decide what goes back to the family' },
+    ]);
 
     const found = await t.http
       .get('/v1/cash-tenders')
@@ -462,6 +465,23 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
       returnedAt: expect.any(String),
       orderId: expect.any(String),
     });
+    // SPK-COMMS-002: the notice names the activity, never the internal name of its balance.
+    await drain(t);
+    const { name } = await t.db
+      .selectFrom('offerings')
+      .select('name')
+      .where('id', '=', setup.offeringId)
+      .executeTakeFirstOrThrow();
+    const told = await t.db
+      .selectFrom('notifications')
+      .innerJoin('notification_recipients as r', 'r.notification_id', 'notifications.id')
+      .select('notifications.body')
+      .where('r.person_id', '=', parent.personId)
+      .where('notifications.title', '=', 'Your refund was made')
+      .execute();
+    expect(told.map((n) => n.body)).toEqual([
+      `The front desk gave back $125.00 of your cash payment for ${name}.`,
+    ]);
   });
 
   describe('0688: the database refuses what the service must never write', () => {

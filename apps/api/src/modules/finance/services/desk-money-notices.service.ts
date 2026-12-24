@@ -188,6 +188,26 @@ export class DeskMoneyNotices {
     );
   }
 
+  /** What a checkout paid for, as the family knows it: the activity, never "Registration order". */
+  private async orderInWords(
+    trx: Trx,
+    organizationId: string,
+    orderId: string,
+  ): Promise<string | null> {
+    const lines = await trx
+      .selectFrom('order_lines')
+      .select('description')
+      .where('organization_id', '=', organizationId)
+      .where('order_id', '=', orderId)
+      .where('line_kind', '=', 'registration')
+      .orderBy('sequence')
+      .execute();
+    const names = [...new Set(lines.map((line) => line.description))];
+    return names.length > 1
+      ? `your registration for ${names[0]} and ${names.length - 1} more`
+      : (names[0] ?? null);
+  }
+
   /**
    * finance.cash_tender_reversed → the payer (SPK-PAY-012, SPK-PAY-010): a payment recorded by
    * mistake no longer counts, a check came back unpaid, or money was handed back; and what is owed
@@ -209,6 +229,7 @@ export class DeskMoneyNotices {
         'cash_tender_reversals.facility_id',
         'cash_tender_reversals.reopened_minor',
         'obligations.description',
+        'obligations.order_id',
         'obligations.status',
         'obligations.amount_minor',
         'obligations.allocated_minor',
@@ -218,7 +239,10 @@ export class DeskMoneyNotices {
       .executeTakeFirst();
     if (!reversal) return;
     const money = amount(payload.amountMinor, payload.currency);
-    const what = reversal.description ? ` for ${reversal.description}` : '';
+    const named = reversal.order_id
+      ? await this.orderInWords(trx, organizationId, reversal.order_id)
+      : reversal.description;
+    const what = named ? ` for ${named}` : '';
     const paidBy = PAID_BY[payload.tenderKind];
     const base = {
       kind: 'payment_attention' as const,

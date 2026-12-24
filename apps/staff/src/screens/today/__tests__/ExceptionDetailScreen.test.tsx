@@ -676,6 +676,69 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       },
     };
 
+    it('SPK-REG-010: where the policy leaves the amount to staff, finance reads whose place it was, the rule and how many sessions were held', async () => {
+      const session = (id: number, day: string, status = 'scheduled') => ({
+        id: `0192f1a0-0000-7000-8000-00000000fd0${id}`,
+        status,
+        scheduledStart: `2026-10-${day}T16:00:00.000Z`,
+        scheduledEnd: `2026-10-${day}T17:00:00.000Z`,
+      });
+      const rule = 'We refund the sessions that have not been held yet.';
+      const app = createTestApp({
+        routes: {
+          'GET /exceptions/{id}': {
+            status: 200,
+            body: operationalException({
+              category: 'enrollment.cancellation_consequence_pending',
+              title: 'Registration canceled: decide what goes back to the family',
+              affected: { type: 'enrollment', id: FROM },
+              details: {
+                consequence: {
+                  kind: 'review_required',
+                  amountMinor: null,
+                  currency: 'USD',
+                  explanation: `The park decides the amount under its cancellation rule: “${rule}”`,
+                },
+                enrollmentId: FROM,
+                payerPersonId: PAYER,
+              },
+            }),
+          },
+          'GET /people/{id}': people,
+          'GET /enrollments/{id}': {
+            status: 200,
+            body: {
+              id: FROM,
+              offeringId: TO,
+              participantPersonId: PAYER,
+              canceledAt: '2026-10-20T12:00:00.000Z',
+              selectedSessionIds: null,
+              offering: { id: TO, name: 'Kickers' },
+            },
+          },
+          'GET /offerings/{id}/sessions': {
+            status: 200,
+            body: [
+              session(1, '03'),
+              session(2, '10'),
+              session(3, '17', 'canceled'),
+              session(4, '24'),
+            ],
+          },
+        },
+      });
+      render(app.at(PATH));
+      const money = await screen.findByRole('region', { name: 'Settle the money' });
+      expect(await within(money).findByText(/Dana Ortiz/)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(money).toHaveTextContent(
+          '2 of 4 sessions were held before the registration ended; 1 was canceled.',
+        ),
+      );
+      expect(money).toHaveTextContent('Kickers');
+      expect(money).toHaveTextContent(rule);
+    });
+
     it('SPK-PAY-004: charges the price difference to the payer, filled in, and resolves the follow-up', async () => {
       const user = userEvent.setup();
       let resolved = false;

@@ -19,6 +19,7 @@ import { ChargeForm, useMayCharge } from './ChargeForm';
 import { CommandError } from './CommandError';
 import { DeskPayments } from './DeskPayments';
 import { formatMoney } from './format';
+import { PersonName } from './names';
 
 type Exception = Schema<'OperationalException'>;
 
@@ -29,6 +30,7 @@ interface Consequence {
   kind: string;
   amountMinor: number | null;
   currency: string;
+  explanation: string | null;
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
@@ -41,6 +43,7 @@ function consequenceOf(details: Exception['details']): Consequence | null {
     kind,
     amountMinor: typeof c.amountMinor === 'number' ? c.amountMinor : null,
     currency: text(c.currency) ?? 'USD',
+    explanation: text(c.explanation),
   };
 }
 
@@ -73,10 +76,18 @@ export function SettleConsequence({
   return (
     <section className="panel" aria-labelledby="settle-title">
       <h3 id="settle-title">Settle the money</h3>
+      <WhatWasBought
+        enrollmentId={
+          text(exception.details.enrollmentId) ?? text(exception.details.fromEnrollmentId)
+        }
+      />
+      {consequence.amountMinor === null && consequence.explanation ? (
+        <p>{consequence.explanation}</p>
+      ) : null}
       <p>
         {consequence.amountMinor !== null
           ? `${formatMoney(consequence.amountMinor, consequence.currency)} goes back to the family (${consequence.kind === 'credit' ? 'as a credit' : 'as a refund'}).`
-          : 'The policy names no amount: decide what goes back.'}{' '}
+          : 'Decide what goes back.'}{' '}
         <Link to="/finance/credits">Give a credit</Link>
         {orderId ? (
           <>
@@ -100,6 +111,47 @@ export function SettleConsequence({
         />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Whose place it was, and how many of its sessions were held before it ended: what the amount is
+ * decided from when the policy leaves it to staff (SPK-REG-010). Nothing for a role that may not
+ * read the registration.
+ */
+function WhatWasBought({ enrollmentId }: { enrollmentId: string | null }) {
+  const enrollment = useApiQuery({
+    path: '/enrollments/{id}',
+    request: { path: { id: enrollmentId ?? '' } },
+    enabled: enrollmentId !== null,
+  });
+  const offeringId = enrollment.data?.offeringId;
+  const sessions = useApiQuery({
+    path: '/offerings/{id}/sessions',
+    request: { path: { id: offeringId ?? '' } },
+    enabled: offeringId !== undefined,
+  });
+  if (!enrollment.data) return null;
+  const { participantPersonId, offering, canceledAt, selectedSessionIds } = enrollment.data;
+  const mine = (sessions.data ?? []).filter(
+    (s) => !selectedSessionIds || selectedSessionIds.includes(s.id),
+  );
+  const until = canceledAt ? Date.parse(canceledAt) : null;
+  const canceled = mine.filter((s) => s.status === 'canceled').length;
+  const held = mine.filter(
+    (s) => s.status !== 'canceled' && until !== null && Date.parse(s.scheduledEnd) <= until,
+  ).length;
+  return (
+    <p>
+      <PersonName id={participantPersonId} /> · {offering?.name ?? 'the activity'}
+      {mine.length > 0 && until !== null ? (
+        <>
+          <br />
+          {held} of {mine.length} sessions were held before the registration ended
+          {canceled > 0 ? `; ${canceled} ${canceled === 1 ? 'was' : 'were'} canceled` : ''}.
+        </>
+      ) : null}
+    </p>
   );
 }
 
