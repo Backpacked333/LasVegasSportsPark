@@ -25,6 +25,7 @@ import {
 import {
   CurrentPrincipal,
   Idempotent,
+  RateLimits,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
@@ -42,15 +43,21 @@ const IdParams = z.object({ id: z.uuid() });
 @RefusedDuringRecovery()
 @Controller('registration-quotes')
 export class QuotesController {
-  constructor(private readonly quotes: QuotesService) {}
+  constructor(
+    private readonly quotes: QuotesService,
+    private readonly rateLimits: RateLimits,
+  ) {}
 
   @Post()
   @Idempotent()
-  create(
+  async create(
     @CurrentPrincipal() principal: Principal,
     @ZodBody(CreateQuoteBody) body: z.infer<typeof CreateQuoteBody>,
     @CorrelationId() correlationId: string | null,
   ): Promise<Quote> {
+    // §4.14: the answer says which words are promo codes, so each code of a login counts.
+    const login = principal.accountId ?? principal.sessionId ?? 'unknown';
+    for (const _code of body.discountCodes) await this.rateLimits.enforce('discount_codes', login);
     return this.quotes.create(principal, body, correlationId);
   }
 

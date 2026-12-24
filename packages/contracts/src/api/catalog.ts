@@ -2165,5 +2165,6 @@ openApiRegistry.registerPath({
     400: err('Validation failed'),
     403: err('Access denied'),
     404: err('An offering in the basket is unknown, hidden or not published (NOT_FOUND)'),
+    429: err('Too many promo codes tried by this login (RATE_LIMITED)'),
   },
 });
