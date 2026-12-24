@@ -34,22 +34,37 @@ one stay as they were told to the family.
 A new request is an item on the general manager's Today. A deletion that has been started and not
 carried out is an item on the system administrator's Today, with the date it is due.
 
+At the desk, open the record of the **adult** who asks: the request is theirs. A request about one child
+is written down on the parent's or guardian's record, where the child can be chosen by name. The desk is
+not told what stands in the way of a deletion; the person who handles the request sees it.
+
 ## 3. A copy of their data
 
 1. Open the request (staff site: **Privacy requests**) and press **Start**.
 2. Check that the request is from the person. A request made in the app came from their own sign-in.
    For one made at the desk, by phone or by email, follow the approved check (section 1).
-3. Press **Download the copy**. It is one file with everything held about the people in the request.
-   Each download is recorded.
-4. Give it to them in person or in a way only they can open. Do not send it to an address they have not
+3. If the page lists children **left out of the copy**, the person who asked may not see them now: an
+   access review paused it, or their access has ended. Their data is not in the file. Settle the review
+   first if the copy has to hold them, and do not tell the person more than the review allows.
+4. Press **Download the copy**. It is one file with what the person could read themselves: their details
+   and the children's, registrations, payments, waivers, notices, their own messages and questions, and
+   the coaching notes that were published to them. Each download is recorded.
+5. Give it to them in person or in a way only they can open. Do not send it to an address they have not
    verified.
-5. Write the answer the family will read ("Handed over at the desk on March 3") and press **Finish**.
+6. Write the answer the family will read ("Handed over at the desk on March 3") and press **Finish**.
    Delete your own copy of the file.
+
+**Not in the file** (**Verified**, `journeys/privacy-copy.spec`): injury reports, notes staff keep for
+themselves, coaching notes that were never published, support cases staff opened, and what another
+parent or guardian of the same child wrote. If the family asks for one of these, a manager decides and
+answers it separately. What the law says they must be given is a **pending decision** for the privacy
+owner.
 
 ## 4. A deletion
 
 1. Open the request and press **Start**. The people are listed: the person, and the children nobody else
-   looks after. A child another parent or guardian looks after stays with them.
+   looks after. A child another parent or guardian looks after stays with them. A request about one child
+   deletes the child's record only: the parent's account, address and sign-in stay.
 2. Settle what the page says has to be settled first. The deletion is refused until the list is empty:
 
    | What it says                                       | What to do                                                              |

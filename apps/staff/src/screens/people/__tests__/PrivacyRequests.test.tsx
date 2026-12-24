@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setFileSaver, type DownloadedFile } from '../../../features/insight-admin/download';
 import { columnWords, copyAsPage } from '../../../features/people/data-copy';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
-import { CHILD_ID, PERSON_ID, authority, person, timeline } from './fixtures';
+import { CHILD_ID, PERSON_ID, authority, grantView, person, timeline } from './fixtures';
 
 const REQUEST_ID = '0192f1a0-0000-7000-8000-000000000701';
 const PATH = `/people/privacy-requests/${REQUEST_ID}`;
@@ -44,6 +44,7 @@ function request(overrides: Record<string, unknown> = {}) {
     paymentsKeptUntil: null,
     formsKeptUntil: null,
     blockers: [],
+    leftOut: [],
     ...overrides,
   };
 }
@@ -328,15 +329,26 @@ describe('Privacy requests (§4.14)', () => {
         'GET /people/{id}': { status: 200, body: person() },
         'GET /people/{id}/authority': { status: 200, body: authority() },
         'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
-        'POST /privacy-requests': (req) =>
-          fakeResponse(
-            201,
-            request({ source: 'staff', kind: (req.body as { kind: string }).kind }),
-          ),
+        'POST /privacy-requests': (req) => {
+          // The desk's answer says nothing about what has to be settled first.
+          const {
+            note: _n,
+            answer: _a,
+            blockers: _b,
+            leftOut: _l,
+            startedAt: _s,
+            paymentsKeptUntil: _p,
+            formsKeptUntil: _f,
+            ...summary
+          } = request({ source: 'staff', kind: (req.body as { kind: string }).kind });
+          return fakeResponse(201, summary);
+        },
       },
     });
     render(app.at(`/people/${PERSON_ID}`));
     await user.click(await screen.findByRole('button', { name: 'They asked me' }));
+    // Nobody is a child of this person, so nothing is offered about one.
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Write it down' }));
     expect(screen.getByText('Choose what they asked for.')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Their account to be deleted' }));
@@ -346,6 +358,85 @@ describe('Privacy requests (§4.14)', () => {
     expect(
       app.fake.requests.find((r) => r.method === 'POST' && r.route === '/privacy-requests')?.body,
     ).toEqual({ personId: PERSON_ID, kind: 'delete', reason: 'At the desk, with photo ID.' });
+  });
+
+  it("§4.14: a parent can ask at the desk for one child's record only", async () => {
+    const user = userEvent.setup();
+    const mia = {
+      actorPersonId: PERSON_ID,
+      actorDisplayName: 'Alex Rivera',
+      subjectPersonId: CHILD_ID,
+      subjectDisplayName: 'Mia Rivera',
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: [
+            'identity.lookup_person',
+            'identity.read_authority',
+            'identity.record_privacy_request',
+          ],
+        }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /people/{id}/authority': {
+          status: 200,
+          body: authority({
+            grants: [
+              grantView('view', undefined, mia),
+              // Somebody they only collect is not theirs to ask about.
+              grantView('collect', '0192f1a0-0000-7000-8000-000000000799', {
+                ...mia,
+                relationshipKind: 'caregiver',
+                subjectPersonId: '0192f1a0-0000-7000-8000-000000000798',
+                subjectDisplayName: 'Leo Park',
+              }),
+            ],
+          }),
+        },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'POST /privacy-requests': () => fakeResponse(201, request({ scope: 'child' })),
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'They asked me' }));
+    await user.click(
+      await screen.findByRole('radio', { name: "Only Mia Rivera's record to be deleted" }),
+    );
+    expect(screen.queryByRole('radio', { name: /Leo Park/ })).toBeNull();
+    await user.type(screen.getByLabelText(/How they asked/), 'By phone, called back.');
+    await user.click(screen.getByRole('button', { name: 'Write it down' }));
+    expect(await screen.findByText('Written down. A manager answers it.')).toBeInTheDocument();
+    expect(
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/privacy-requests')?.body,
+    ).toEqual({
+      personId: PERSON_ID,
+      childPersonId: CHILD_ID,
+      kind: 'delete',
+      reason: 'By phone, called back.',
+    });
+  });
+
+  it('SPK-IAM-005: a copy says whose data is left out, and what is never in it', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': MANAGER,
+        'GET /privacy-requests/{id}': {
+          status: 200,
+          body: started({
+            kind: 'export',
+            leftOut: [{ personId: CHILD_ID, name: 'Mia Rivera' }],
+          }),
+        },
+      },
+    });
+    render(app.at(PATH));
+    const left = await screen.findByRole('list', { name: 'Left out of the copy' });
+    expect(within(left).getByRole('link', { name: 'Mia Rivera' })).toHaveAttribute(
+      'href',
+      `/people/${CHILD_ID}`,
+    );
+    expect(screen.getByText(/may not see this child now/)).toBeInTheDocument();
+    expect(screen.getByText(/another adult's messages/)).toBeInTheDocument();
   });
 });
 
@@ -358,6 +449,21 @@ describe('the copy as a page (§4.14)', () => {
       people: [{ personId: PERSON_ID, name: "Alex O'Neil" }],
       sections: [{ title: 'Teams', rows: [{ names: ['Red', 'Blue'], captain: true }] }],
     });
+    const money = copyAsPage({
+      requestId: REQUEST_ID,
+      producedAt: '2026-10-24T12:00:00.000Z',
+      people: [],
+      sections: [
+        {
+          title: 'Fees',
+          rows: [{ description: 'Fall term', amountMinor: 20_000, paidMinor: 0, currency: 'USD' }],
+        },
+      ],
+    });
+    // Money as money: never a number of cents under a column called "Amount minor".
+    expect(money).toContain('<th scope="col">Amount</th><th scope="col">Paid</th>');
+    expect(money).toContain('<td>$200.00</td><td>$0.00</td>');
+    expect(money).not.toContain('Currency');
     expect(page).toContain('Alex O&#39;Neil');
     expect(page).toContain('<td>Red, Blue</td><td>yes</td>');
     expect(

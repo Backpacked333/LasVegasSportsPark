@@ -187,8 +187,8 @@ export function deletionPage(env) {
         <ul>
           <li>Payment records: ${years} years, without your name in them.</li>
           <li>
-            Signed waivers and injury reports: until the child turns ${age}. For an adult, ${years}
-            years. These stay as they were written.
+            Signed waivers and injury reports, with the names in them: at least ${years} years, and
+            for a child also until they turn ${age}.
           </li>
         </ul>
         <p>

@@ -123,7 +123,10 @@ describe('the page that says how to have an account deleted (§4.14)', () => {
     expect(document.getElementById('in-the-app')).toHaveTextContent('choose “Delete my account”');
     expect(text).toContain('We delete it within 30 days and email you when it is done.');
     expect(document.getElementById('what-is-kept')).toHaveTextContent('Payment records: 7 years');
-    expect(document.getElementById('what-is-kept')).toHaveTextContent('until the child turns 21');
+    // The later of the two dates, and the names stay in what was signed.
+    expect(document.getElementById('what-is-kept')).toHaveTextContent(
+      'Signed waivers and injury reports, with the names in them: at least 7 years, and for a child also until they turn 21.',
+    );
   });
 
   it('follows the periods the API is set to, and shows no empty link', () => {
@@ -134,7 +137,7 @@ describe('the page that says how to have an account deleted (§4.14)', () => {
     });
     expect(text).toContain('We delete it within 14 days');
     expect(text).toContain('Payment records: 6 years');
-    expect(text).toContain('until the child turns 20');
+    expect(text).toContain('at least 6 years, and for a child also until they turn 20');
     expect(text).toContain('Ask at the front desk. Say that you want');
     expect(document.querySelectorAll('a')).toHaveLength(0);
     show({ SPORTSPARK_PRIVACY_URL: 'https://example.org/privacy' });

@@ -137,7 +137,29 @@ function SettleFirst({ request }: { request: PrivacyRequestDetail }) {
   );
 }
 
-/** "Download the copy": one page with everything, opened in any browser. */
+/** SPK-IAM-005: children whose data is not handed out, because the asker may not see them now. */
+function LeftOut({ request }: { request: PrivacyRequestDetail }) {
+  if (request.leftOut.length === 0) return null;
+  return (
+    <section aria-labelledby="left-out-title">
+      <h3 id="left-out-title">Left out of the copy</h3>
+      <p>
+        The person who asked may not see this child now: an access review paused it, or it has
+        ended. Settle that first if the copy has to hold the child, and do not tell them more than
+        the review allows.
+      </p>
+      <ul className="list" aria-label="Left out of the copy">
+        {request.leftOut.map((child) => (
+          <li key={child.personId}>
+            <Link to={`/people/${child.personId}`}>{child.name}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** "Download the copy": one page to hand over, opened in any browser. */
 function DownloadCopy({ request }: { request: PrivacyRequestDetail }) {
   const api = useApi();
   const [busy, setBusy] = useState(false);
@@ -166,7 +188,9 @@ function DownloadCopy({ request }: { request: PrivacyRequestDetail }) {
   return (
     <div className="form">
       <p>
-        One page with everything held about these people. Give it to them in person, or in a way
+        One page with what they could read themselves: details, registrations, payments, waivers and
+        messages. Injury reports, staff notes and another adult&apos;s messages are not in it: if
+        they ask for those, a manager answers separately. Give it to them in person, or in a way
         only they can open, then delete your own copy. Each download is recorded.
       </p>
       <Button onClick={() => void download()} busy={busy}>
@@ -415,6 +439,7 @@ function Request({ request }: { request: PrivacyRequestDetail }) {
       <section className="panel" aria-label="Request">
         <RequestFacts request={request} />
         <SettleFirst request={request} />
+        <LeftOut request={request} />
       </section>
       {erased ? <AfterDeletion outcome={erased.outcome} /> : null}
       {isOpenRequest(request) ? (

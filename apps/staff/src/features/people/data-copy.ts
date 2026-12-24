@@ -1,10 +1,12 @@
 /**
  * The copy of a person's data (`GET /v1/privacy-requests/{id}/data`, §4.14) as one page that opens
  * in any browser and prints: a title per kind of record and one table each. Everything in it was
- * written by people, so every value is escaped, and the page loads nothing from anywhere.
+ * written by people, so every value is escaped, and the page loads nothing from anywhere. Amounts are
+ * stored in minor units beside their currency (`amountMinor`, `currency`) and written as money.
  */
 import type { Schema } from '@sportspark/api-client';
 import { formatDateTime } from '../../ui/time';
+import { formatMoney } from './people';
 
 type PersonalDataCopy = Schema<'PersonalDataCopy'>;
 
@@ -46,7 +48,27 @@ function valueWords(value: unknown): string {
   return String(value);
 }
 
-function table(rows: PersonalDataCopy['sections'][number]['rows']): string {
+/** `{amountMinor: 2500, currency: 'USD'}` -> `{amount: '$25.00'}`. */
+function moneyInWords(row: Record<string, unknown>): Record<string, unknown> {
+  const currency = row['currency'];
+  if (typeof currency !== 'string') return row;
+  return Object.fromEntries(
+    Object.entries(row).flatMap(([key, value]) => {
+      if (key === 'currency') return [];
+      if (!key.endsWith('Minor')) return [[key, value]];
+      const minor = Number(value);
+      return [
+        [
+          key.slice(0, -'Minor'.length),
+          value === null || Number.isNaN(minor) ? value : formatMoney(minor, currency),
+        ],
+      ];
+    }),
+  );
+}
+
+function table(stored: PersonalDataCopy['sections'][number]['rows']): string {
+  const rows = stored.map(moneyInWords);
   const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((key) =>
     rows.some((row) => valueWords(row[key])),
   );
