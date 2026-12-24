@@ -1119,7 +1119,10 @@ not start otherwise. Production refuses test keys and every other environment re
 - **Late fees (SPK-PAY-011).** A fee the processor names after the capture is one more fact with its
   own journal (`services/payment-fees.service.ts`), asked for by the worker and booked once.
 - **A change of provider.** Attempts and refunds of another adapter than the selected one are never
-  looked up or canceled; they stay for the finance operator.
+  looked up or canceled; they stay for the finance operator. A card the other one keeps is not
+  offered and not charged (`PAYMENT_METHOD_NOT_ACTIVE`); an installment that relied on it is
+  recorded as not collected (`__tests__/card-adapter.spec.ts`, `refunds.spec.ts`,
+  `pay-time-plans.spec.ts`).
 
 ### Disputes
 
