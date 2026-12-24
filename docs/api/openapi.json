@@ -135150,7 +135150,7 @@
     },
     "/assignment-safeguarding": {
       "get": {
-        "summary": "Whether a proposed coach of children has a verified background check on the session's day (SPK-STAFF-001)",
+        "summary": "Whether someone proposed for a children's session has a verified background check on its day (SPK-STAFF-001)",
         "tags": [
           "Workforce"
         ],

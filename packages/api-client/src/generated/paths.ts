@@ -5990,7 +5990,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Whether a proposed coach of children has a verified background check on the session's day (SPK-STAFF-001) */
+        /** Whether someone proposed for a children's session has a verified background check on its day (SPK-STAFF-001) */
         get: {
             parameters: {
                 query: {
