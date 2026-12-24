@@ -29,6 +29,7 @@ import {
   createRegistrationTestApp,
   createRouterMock,
 } from '../../../features/registration/testing/registration-test-app';
+import { mePermissions } from '../../../testing/test-app';
 import { RegisterFlowScreen } from '../RegisterFlowScreen';
 import { ReviewScreen } from '../ReviewScreen';
 
@@ -233,6 +234,89 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(within(screen.getByTestId('review-total')).getByText('$125.00')).toBeOnTheScreen();
     // Walkthrough wording: no internal status word ("In-app payment proposed") on the review.
     expect(screen.queryByText(/proposed/i)).toBeNull();
+  });
+
+  it('SPK-REG-011, SPK-REG-002: a waiver whose rule blocks does not stop the parent at Who: the child is chosen, Review asks to sign it and nothing is held before', async () => {
+    const T = inMinutes(0);
+    const WAIVER_MISSING = {
+      code: 'waiver_missing',
+      severity: 'blocking',
+      message:
+        '"Youth waiver" has not been accepted for the participant; the participant or a guardian must accept it before registering.',
+      source: { type: 'waiver', id: IDS.ack },
+      requiredAction: 'accept_waiver',
+    };
+    const eligibility = {
+      eligible: false,
+      policyVersionId: null,
+      referenceDate: null,
+      evaluatedAt: T,
+      reasons: [WAIVER_MISSING],
+      alternatives: [{ kind: 'complete_acknowledgment', message: 'Accept the waiver.' }],
+      overridden: false,
+    };
+    const { routes: r } = routes({
+      'GET /me/permissions': mePermissions({ enabled: ['liability_waivers'] }),
+      'GET /offerings/{id}/registration-options': optionsHandler({
+        availableIntents: ['youth'],
+        participants: [
+          { personId: IDS.childA, intents: [{ intent: 'youth', eligibility }] },
+        ] as never,
+      }),
+      'POST /baskets/{id}/hold': () =>
+        fakeResponse(
+          422,
+          apiErrorBody('ELIGIBILITY_FAILED', {
+            details: { participantPersonId: IDS.childA, reasons: [WAIVER_MISSING] },
+          }),
+        ),
+      'GET /offerings/{id}/required-waivers': {
+        status: 200,
+        body: {
+          offeringId: IDS.offering,
+          waivers: [{ policyKey: 'youth-waiver', enforcement: 'block', currentVersion: null }],
+        },
+      },
+      'GET /people/{id}/waivers': (req: FakeRequest) =>
+        fakeResponse(200, {
+          personId: req.params.id,
+          evaluated: true,
+          waivers: [
+            {
+              policyKey: 'youth-waiver',
+              title: 'Youth waiver',
+              status: 'missing',
+              reason: 'never_accepted',
+              currentVersion: null,
+              acceptance: null,
+              validUntil: null,
+              lapsedAt: null,
+              rule: { reacceptOnNewVersion: false, renewEveryMonths: null, enforcement: 'block' },
+              evaluatedAt: T,
+              history: [],
+              overrides: [],
+            },
+          ],
+        }),
+    });
+    const app = createRegistrationTestApp({ routes: r });
+    render(<RegisterFlowScreen offeringId={IDS.offering} personId={IDS.childA} />, {
+      wrapper: app.wrapper,
+    });
+    const ada = await screen.findByRole('checkbox', { name: /^Ada/ });
+    await waitFor(() => expect(ada).toBeChecked());
+    expect(within(ada).getByText('A form to sign before paying.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Continue with Ada' }));
+    await screen.findByTestId('review-total');
+    expect(screen.getByTestId('review-hold')).toHaveProp(
+      'accessibilityLabel',
+      "Sign the form below to hold Ada's place",
+    );
+    const forms = await screen.findByTestId('review-forms');
+    expect(within(forms).getByText('Youth waiver')).toBeOnTheScreen();
+    expect(within(forms).getByRole('button', { name: 'Sign Youth waiver' })).toBeEnabled();
+    // It is something to sign, not a failure.
+    expect(screen.queryByText(/not eligible/i)).toBeNull();
   });
 
   it('SPK-PAY-003 (1f row 6): a code is re-quoted and shown in green with ✕; an unknown code reads "That code isn\'t valid for this activity."', async () => {

@@ -8,9 +8,9 @@
  *    when it has none or the old one is finished;
  * 2. lines nobody wants any more are removed and missing ones added (`basket-plan.ts`); a held
  *    cart is let go of first (`POST .../release`);
- * 3. `POST /v1/baskets/{id}/hold` (the server's expiry is the timer). MISSING_ACKNOWLEDGMENT: a
- *    form is to be signed first (the price is still shown); CAPACITY_UNAVAILABLE: the last place
- *    went (4e, nothing charged);
+ * 3. `POST /v1/baskets/{id}/hold` (the server's expiry is the timer). MISSING_ACKNOWLEDGMENT, or a
+ *    refusal only a waiver stands behind: it is to be signed first (the price is still shown);
+ *    CAPACITY_UNAVAILABLE: the last place went (4e, nothing charged);
  * 4. `POST /v1/registration-quotes` with the codes applied and the payer's credits that may be used
  *    for a registration (`GET /v1/credits`, SPK-PAY-009; on unless the parent turns them off). When
  *    they cannot be read the price stands without them; the API decides how much it applies. An unknown code is answered inline
@@ -25,6 +25,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApi, useNow } from '../../providers/AppProviders';
 import { MY_BASKETS_KEY } from '../registration/in-progress';
+import { waitsForSignature } from '../registration/options';
 import { planChanges, type DesiredLine } from './basket-plan';
 
 type Basket = Schema<'Basket'>;
@@ -230,7 +231,7 @@ export function useRegisterBasket(input: {
             setBasket(current);
           } catch (error) {
             const apiError = error as ApiError;
-            if (apiError.code === 'MISSING_ACKNOWLEDGMENT') next = 'needs_forms';
+            if (waitsForSignature(apiError)) next = 'needs_forms';
             else if (apiError.code === 'CAPACITY_UNAVAILABLE') {
               setFailure(apiError);
               setStatus('place_lost');

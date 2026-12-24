@@ -207,6 +207,37 @@ describe('SCR-C-16 WaitlistScreen', () => {
     expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
+  it('SPK-REG-011: an offer refused only for a waiver opens what to sign; one refused for another reason too shows the reasons', async () => {
+    const reason = (code: string, message: string) => ({
+      code,
+      severity: 'blocking',
+      message,
+      source: null,
+      requiredAction: 'none',
+    });
+    const waiver = reason('waiver_missing', '"Youth waiver" has not been accepted.');
+    let reasons = [waiver, reason('above_maximum_age', 'The participant is too old.')];
+    renderEntry({
+      routes: routes({
+        'GET /waitlist-entries/{id}': { status: 200, body: OFFERED },
+        'GET /acknowledgments': { status: 200, body: [] },
+        'POST /waitlist-offers/{id}/accept': () =>
+          fakeResponse(422, apiErrorBody('ELIGIBILITY_FAILED', { details: { reasons } })),
+      }),
+    });
+    const take = await screen.findByRole('button', { name: 'Take the place · $120' });
+    await act(async () => {
+      fireEvent.press(take);
+    });
+    expect(screen.queryByRole('header', { name: 'Forms to sign' })).toBeNull();
+    reasons = [waiver];
+    await act(async () => {
+      fireEvent.press(take);
+    });
+    expect(await screen.findByRole('header', { name: 'Forms to sign' })).toBeOnTheScreen();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
   it('handoff 2e row 3: passing asks first ("Pass on this place?…") and declines with the offer revision', async () => {
     const app = renderEntry({
       routes: routes({

@@ -409,8 +409,11 @@ function FormsDetails({
         </>
       ) : null}
       {forms.length === 0 ? (
-        waivers.length > 0 ? null : (
+        waivers.length > 0 ? null : signedIn ? (
           <Body>No forms are required.</Body>
+        ) : (
+          // Waivers are read after sign-in only: signed out, "none" would be a guess.
+          <Body>If there is a form or waiver to sign, you see it here once you sign in.</Body>
         )
       ) : (
         <>

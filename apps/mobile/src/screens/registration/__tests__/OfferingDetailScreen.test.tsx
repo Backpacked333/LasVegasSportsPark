@@ -135,6 +135,26 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
     expect(screen.queryByText('No forms are required.')).toBeNull();
   });
 
+  it('SPK-REG-011: signed out, "What you\'ll need" never says that nothing is needed: a waiver is read only after sign-in', async () => {
+    const app = createRegistrationTestApp({
+      session: null,
+      routes: routes({
+        'GET /offerings/{id}': {
+          status: 200,
+          body: offering({ requiredFormPolicyVersionIds: [] }),
+        },
+      }),
+    });
+    render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
+    await openFolds("What you'll need");
+    expect(
+      await screen.findByText(
+        'If there is a form or waiver to sign, you see it here once you sign in.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('No forms are required.')).toBeNull();
+  });
+
   it('SPK-PAY-013: a price for each class is shown with the classes still to come and their product', async () => {
     const base = offering();
     const app = createRegistrationTestApp({

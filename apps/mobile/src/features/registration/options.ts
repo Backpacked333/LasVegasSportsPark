@@ -14,6 +14,7 @@ import { apiQueryKey, type ApiError, type ApiResponse, type Schema } from '@spor
 import { useQueries } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useApi, useApp } from '../../providers/AppProviders';
+import { eligibilityReasonsOf } from '../../api/error-details';
 import type { StatusBadgeProps } from '../../ui/StatusBadge';
 import { customerEligibilityLines, subjectOf } from './eligibility-words';
 import type { RegistrationIntent } from './format';
@@ -27,6 +28,34 @@ export const OPTIONS_MAX_PARTICIPANTS = 20;
 
 /** The reason code the evaluator gives for a required form that is not acknowledged yet. */
 export const FORMS_REASON = 'acknowledgment_missing';
+
+/** The codes of a waiver not accepted, or due again (SPK-REG-011). */
+const WAIVER_REASONS: ReadonlySet<string> = new Set(['waiver_missing', 'waiver_lapsed']);
+
+/**
+ * Whether signing is all this reason asks for: a form, or a waiver whose approved rule blocks. It
+ * is signed on Review, so it never keeps someone from being chosen.
+ */
+function signedOnReview(reason: Pick<EligibilityReason, 'code' | 'severity'>): boolean {
+  return (
+    reason.code === FORMS_REASON ||
+    (WAIVER_REASONS.has(reason.code) && reason.severity === 'blocking')
+  );
+}
+
+/**
+ * Whether a refused hold or offer only waits for something to be signed: a missing form
+ * (MISSING_ACKNOWLEDGMENT, SPK-REG-009), or an eligibility refusal in which nothing but waivers
+ * stands in the way (SPK-REG-011). The screens then show what to sign instead of a failure.
+ */
+export function waitsForSignature(error: ApiError): boolean {
+  if (error.code === 'MISSING_ACKNOWLEDGMENT') return true;
+  if (error.code !== 'ELIGIBILITY_FAILED') return false;
+  const inTheWay = eligibilityReasonsOf(error).filter(
+    (r) => r.severity === 'blocking' || r.severity === 'unknown',
+  );
+  return inTheWay.length > 0 && inTheWay.every(signedOnReview);
+}
 
 const OPTIONS_PATH = '/offerings/{id}/registration-options';
 
@@ -147,15 +176,23 @@ function reasonsOf(result: EligibilityResult, keep: (r: EligibilityReason) => bo
   return result.reasons.filter(keep).map((r) => r.message);
 }
 
-/** Reasons that stop the registration as entered (not forms, not information or unknowns). */
+/**
+ * Reasons that stop the registration as entered: not forms or waivers, which are signed on Review,
+ * and not information or unknowns.
+ */
 export function blockingEligibilityReasons(result: EligibilityResult): string[] {
   if (result.eligible || result.overridden) return [];
-  return reasonsOf(result, (r) => r.severity === 'blocking' && r.code !== FORMS_REASON);
+  return reasonsOf(result, (r) => r.severity === 'blocking' && !signedOnReview(r));
 }
 
-/** Whether a required form is still to be acknowledged (the evaluator's `warning`). */
-function formsOutstanding(result: EligibilityResult): boolean {
-  return result.reasons.some((r) => r.code === FORMS_REASON);
+/**
+ * Whether a required form (the evaluator's `warning`) or a waiver that blocks is still to be
+ * signed. Staff who let the person in without the waiver leave nothing to sign for it.
+ */
+export function formsOutstanding(result: EligibilityResult): boolean {
+  return result.reasons.some(
+    (r) => signedOnReview(r) && (r.code === FORMS_REASON || !result.overridden),
+  );
 }
 
 /**
