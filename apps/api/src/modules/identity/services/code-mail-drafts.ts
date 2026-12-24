@@ -40,7 +40,9 @@ export function appInvitationLink(invitationId: string, linkHost: string): strin
 
 /** "for 3 more days", "for 5 more hours": right whenever the email is read soon after it is sent. */
 export function validFor(now: Date, expiresAt: Date): string {
-  const hours = Math.max(1, Math.floor((expiresAt.getTime() - now.getTime()) / HOUR));
+  // The mail is written a moment after its expiry was set: that moment never costs a whole day.
+  const left = expiresAt.getTime() - now.getTime() + 60_000;
+  const hours = Math.max(1, Math.floor(left / HOUR));
   if (hours < 48) return hours === 1 ? 'for 1 hour' : `for ${hours} hours`;
   return `for ${Math.floor(hours / 24)} days`;
 }
