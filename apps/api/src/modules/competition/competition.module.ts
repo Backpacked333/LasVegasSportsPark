@@ -109,6 +109,7 @@ import {
   TeamWaitlistService,
 } from './services/team-waitlist.service';
 import { TeamsService } from './services/teams.service';
+import { WithdrawnTeamGames } from './services/withdrawn-team-games.service';
 import { competitionPersonalData } from './personal-data';
 
 /**
@@ -248,6 +249,7 @@ const providers: Provider[] = [
   LineupsService,
   ResultsAwaitingService,
   TeamWaitlistService,
+  WithdrawnTeamGames,
   PublicCompetitionService,
   // Scheduling publication step 4 (SPK-SCHED-006, SPK-FIX-002) resolves this lazily by token.
   { provide: FIXTURE_OBLIGATION_IMPL, useExisting: FixtureObligationsService },
@@ -346,6 +348,7 @@ export class CompetitionModule implements OnModuleInit {
     private readonly waitlist: TeamWaitlistService,
     private readonly publicTitles: PublicScheduleTitles,
     private readonly publicCompetitions: PublicCompetitionService,
+    private readonly withdrawnTeamGames: WithdrawnTeamGames,
   ) {}
 
   onModuleInit(): void {
@@ -411,6 +414,32 @@ export class CompetitionModule implements OnModuleInit {
             event.correlationId,
           );
         }),
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-UX-006, SPK-COMP-004: a team that leaves the season with games ahead is asked about once;
+    // the item ends when no game of the team is ahead.
+    this.registry.on<EventPayload<typeof CompetitionEvents.teamEntryStatusChanged>>(
+      CompetitionEvents.teamEntryStatusChanged.type,
+      'competition.flag_withdrawn_team_games',
+      (event, ctx) => this.withdrawnTeamGames.teamLeft(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof CompetitionEvents.fixtureChanged>>(
+      CompetitionEvents.fixtureChanged.type,
+      'competition.settle_withdrawn_team_games',
+      (event, ctx) => this.withdrawnTeamGames.gameChanged(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof CompetitionEvents.seasonUpdated>>(
+      CompetitionEvents.seasonUpdated.type,
+      'competition.settle_withdrawn_team_games_season',
+      (event, ctx) => this.withdrawnTeamGames.seasonChanged(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof CompetitionEvents.withdrawnTeamGamesOverDue>>(
+      CompetitionEvents.withdrawnTeamGamesOverDue.type,
+      'competition.settle_withdrawn_team_games_over',
+      (event, ctx) => this.withdrawnTeamGames.gamesOver(ctx.trx, event),
       { failureOwner: 'league_manager' },
     );
     // The scheduling module owns time and space; a fixture keeps a copy of its event's instants and

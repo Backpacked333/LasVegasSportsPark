@@ -160,6 +160,34 @@ function TeamFee({ entry }: { entry: TeamEntry }) {
   );
 }
 
+/** The API lists at most this many games on a team's page; a full list may not be all of them. */
+const LISTED_GAMES = 20;
+
+/**
+ * SPK-COMP-004, SPK-SCHED-009: said before a team is taken out. Its games stay on the schedule and
+ * are decided one by one, so nobody thinks that they went with the team. Read from the same page
+ * of the team as its financial status.
+ */
+function GamesAhead({ entryId }: { entryId: string }) {
+  const team = useApiQuery({ path: '/team-entries/{id}', request: { path: { id: entryId } } });
+  if (team.isPending) return null;
+  if (!team.data) {
+    return <p>Games this team still has ahead stay on the schedule until each one is decided.</p>;
+  }
+  const listed = team.data.upcomingFixtures;
+  const games = listed.filter((g) => g.opponent && g.fixture.status !== 'canceled').length;
+  if (games === 0) return null;
+  const count = `${listed.length >= LISTED_GAMES ? 'at least ' : ''}${games} ${games === 1 ? 'game' : 'games'}`;
+  return (
+    <p>
+      This team still has {count} ahead.{' '}
+      {games === 1
+        ? 'It stays on the schedule until somebody decides about it.'
+        : 'They stay on the schedule until somebody decides about each one.'}
+    </p>
+  );
+}
+
 function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: readonly Division[] }) {
   const approve = useApiCommand('post', '/team-entries/{id}/approve', { invalidate: ENTRY_KEYS });
   const reject = useApiCommand('post', '/team-entries/{id}/reject', { invalidate: ENTRY_KEYS });
@@ -330,6 +358,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
             doReasoned(mode === 'reject' ? 'reject' : 'withdraw');
           }}
         >
+          <GamesAhead entryId={entry.id} />
           <TextAreaField
             label="Reason"
             required

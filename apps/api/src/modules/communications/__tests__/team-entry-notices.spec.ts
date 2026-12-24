@@ -186,7 +186,7 @@ describe('team application notices (SPK-COMP-004, SPK-COMMS-002)', () => {
     ]);
     expect(notices[1]).toMatchObject({
       kind: 'registration_outcome',
-      body: `Lima FC was taken out of ${league} and plays no more games in it. Ask the front desk about anything that was paid for the team, or if you did not expect this.`,
+      body: `Lima FC was taken out of ${league} and plays no more games in it. If the team still has games on the schedule, the league decides what happens to each one. Ask the front desk about anything that was paid for the team, or if you did not expect this.`,
     });
     expect(JSON.stringify(notices)).not.toContain('moved away');
   });

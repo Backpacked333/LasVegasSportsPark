@@ -65,7 +65,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     );
     expect(within(affected).getAllByText(/Payment attempt/)).toHaveLength(1);
     expect(
-      within(affected).getByText(/closing or resolving here does not change that/),
+      within(affected).getByText(/ending this task or case does not do that/),
     ).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Resolution history' });
     expect(within(history).getByText(/Opened by the system/)).toBeInTheDocument();
@@ -425,9 +425,7 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       },
     });
     render(app.at(PATH));
-    expect(
-      await screen.findByText('Its state is kept by its owning module; open it there.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Its current state is not shown here.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.path.startsWith('/delivery-attempts'))).toBe(false);
   });
 

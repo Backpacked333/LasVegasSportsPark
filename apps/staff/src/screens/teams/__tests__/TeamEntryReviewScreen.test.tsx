@@ -3,7 +3,7 @@
  * competition eligibility distinct, what is missing and who resolves it; SPK-AT-003) and the Teams
  * area home.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
@@ -16,6 +16,7 @@ import {
   created,
   division,
   fail,
+  fixture,
   ok,
   season,
   teamEntry,
@@ -37,6 +38,7 @@ const workspace = (issues: unknown[]) => ({
     pendingJoinRequests: 0,
     issues,
   },
+  upcomingFixtures: [],
 });
 const unknownFinance = {
   code: 'financial_status_unknown',
@@ -154,6 +156,68 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     const post = app.fake.requests.find((r) => r.method === 'POST');
     expect(post?.body).toEqual({ expectedRevision: 3, reason: 'Registration closed.' });
     expect(post?.headers['idempotency-key']).toMatch(/^key-/);
+  });
+
+  describe('SPK-COMP-004, SPK-SCHED-009: withdrawing says what happens to the games ahead', () => {
+    const game = (n: number, over: { status?: string; bye?: boolean } = {}) => ({
+      fixture: fixture({
+        id: `01890000-0000-7000-8000-0000000009${String(n).padStart(2, '0')}`,
+        status: over.status ?? 'scheduled',
+      }),
+      side: 'home',
+      opponent: over.bye ? null : { entryId: ID.entryBlue, teamName: 'Blue' },
+      availability: null,
+      myResponse: null,
+    });
+    const openForm = async (answer: FakeHandler) => {
+      const user = userEvent.setup();
+      const app = createTestApp({
+        routes: {
+          ...routes,
+          'GET /team-entries': ok([teamEntry({ status: 'approved' })]),
+          'GET /team-entries/{id}': answer,
+        },
+      });
+      render(app.at(`/teams/seasons/${ID.season}/entries`));
+      await screen.findByLabelText('Entry facets');
+      await waitFor(() => expect(screen.queryByText('Checking the financial status')).toBeNull());
+      await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+      return screen.getByRole('form', { name: 'Withdraw the entry' });
+    };
+    const team = (upcomingFixtures: unknown[]) => ok({ ...workspace([]), upcomingFixtures });
+
+    it('names how many are ahead; a bye and a canceled game are none', async () => {
+      const form = await openForm(
+        team([
+          game(1),
+          game(2, { status: 'postponed' }),
+          game(3, { status: 'canceled' }),
+          game(4, { bye: true }),
+        ]),
+      );
+      expect(
+        within(form).getByText(
+          'This team still has 2 games ahead. They stay on the schedule until somebody decides about each one.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('says "at least" when the list may not be complete, and nothing when no game is ahead', async () => {
+      const full = await openForm(team(Array.from({ length: 20 }, (_, n) => game(n))));
+      expect(within(full).getByText(/still has at least 20 games ahead\./)).toBeInTheDocument();
+      cleanup();
+      const none = await openForm(team([]));
+      expect(within(none).queryByText(/stay on the schedule/)).toBeNull();
+    });
+
+    it('says it without a number when the team could not be read', async () => {
+      const form = await openForm(fail(403, 'ACCESS_DENIED', 'contact_support_or_request_access'));
+      expect(
+        within(form).getByText(
+          'Games this team still has ahead stay on the schedule until each one is decided.',
+        ),
+      ).toBeInTheDocument();
+    });
   });
 
   it('approves and places the entry in a division, showing capacity in the choice', async () => {

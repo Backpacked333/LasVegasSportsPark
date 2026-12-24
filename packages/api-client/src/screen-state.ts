@@ -86,9 +86,9 @@ export const RECOVERY_ACTION_LABELS: Readonly<Record<string, { label: string; re
     retry: false,
   },
   /** Support: a case action's outcome must be recorded first. */
-  settle_case_action: { label: 'Record the outcome of the case action first', retry: false },
+  settle_case_action: { label: 'First write down how the unfinished step ended', retry: false },
   /** Support: an authorized action must be linked to the case first. */
-  link_authorized_action: { label: 'Link the authorized action to the case first', retry: false },
+  link_authorized_action: { label: 'First add what was done to the case', retry: false },
 };
 
 export function recoveryActionFor(error: unknown): RecoveryAction {

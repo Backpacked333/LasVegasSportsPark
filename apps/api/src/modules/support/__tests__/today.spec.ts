@@ -412,12 +412,33 @@ describe('Today workspace (SPK-UX-006)', () => {
       dedupeKey: `withdrawn-team:${feeId}`,
       details: {},
     });
+    // SPK-UX-006, SPK-COMP-004: the games of a team that left are decided from the team's list.
+    const entryId = '01890000-0000-7000-8000-000000000034';
+    const games = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'competition.withdrawn_team_games',
+      severity: 'warning',
+      title: 'A team left the season and still has games ahead',
+      affectedType: 'team_entry',
+      affectedId: entryId,
+      ownerQueue: 'league_manager',
+      dedupeKey: `withdrawn_team_games:${entryId}`,
+      details: { teamEntryId: entryId, seasonId },
+    });
     const linkOf = async (who: Parameters<typeof feedOf>[0], id: string) =>
       byId(await feedOf(who), `exception:${id}`)!
         .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
         .map((a) => [a.action, a.verb, a.href]);
     expect(await linkOf(manager, left.id)).toEqual([
       ['scheduling.manage_closures', 'view', `/v1/closures/${closureId}`],
+    ]);
+    expect(await linkOf(manager, games.id)).toEqual([
+      [
+        'competition.manage_fixtures',
+        'view',
+        `/v1/seasons/${seasonId}/fixtures?teamEntryId=${entryId}`,
+      ],
     ]);
     expect(await linkOf(finance, withdrawn.id)).toEqual([
       ['finance.manage_obligations', 'view', `/v1/obligations/${feeId}`],

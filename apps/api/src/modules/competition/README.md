@@ -951,6 +951,28 @@ orders of a team that waits, is not placed, or is withdrawn from the list (refun
 nothing is refunded automatically. The uniform list of a team that is not placed still offers
 "Hand over" (QA M-5, not changed here).
 
+## The games of a team that left (SPK-UX-006, SPK-COMP-004, SPK-SCHED-009)
+
+**Verified** (implementation, by `__tests__/withdrawn-team-games.spec.ts`;
+`services/withdrawn-team-games.service.ts`):
+
+- When a team is withdrawn, or not accepted, while games of it are still ahead, the league
+  manager's queue gets one `competition.withdrawn_team_games` exception: the team, the league, how
+  many games were ahead when it left and the first one, and that they stay until somebody decides
+  about each. One per team entry, ever: a repeated delivery adds nothing, not even after somebody
+  closed the item. Its action on Today opens the team's games in the season's fixture list.
+- A game is ahead while it is scheduled and not over, or has no date (postponed or not yet
+  scheduled) in a season that is not completed or archived. A bye is no game.
+- The item ends by itself when no game of the team is ahead: the last one was canceled, decided
+  (a forfeit), given to another team (`competition.fixture_changed`), is over without a result
+  (`competition.withdrawn_team_games_over_due`, a timer set to the end of the last dated game and
+  set again when that game moves), or its season ended (`competition.season_updated`). A withdrawn
+  entry cannot be reinstated, so there is no such end.
+- No game is changed by any of this.
+
+**Pending decision**: what the league does with such games as a rule (cancel, forfeit, another
+team). Until then a person decides about each game.
+
 ## Public competition views (SPK-SCHED-010, proposed amendment PA-06) — 2026-11-14
 
 **Proposed** requirement, behind the capability `public_schedule` (DEC-016, DEC-100); ADR-005.

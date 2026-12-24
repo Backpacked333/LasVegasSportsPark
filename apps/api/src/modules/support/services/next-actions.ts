@@ -288,6 +288,21 @@ export class NextActions {
               },
             ]
           : [];
+      // SPK-UX-006, SPK-COMP-004: the games of a team that left are decided one by one, from its list.
+      case 'competition.withdrawn_team_games':
+        return row.affected_type === 'team_entry' &&
+          affectedId &&
+          typeof details['seasonId'] === 'string'
+          ? [
+              {
+                definition: CompetitionActions.manageFixtures,
+                label: 'Decide about the games',
+                method: 'GET',
+                href: `/v1/seasons/${details['seasonId']}/fixtures?teamEntryId=${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
       // SPK-FIX-002: a season with games that have no date is settled by giving them one.
       case 'competition.incomplete_season':
         return row.affected_type === 'season' && affectedId

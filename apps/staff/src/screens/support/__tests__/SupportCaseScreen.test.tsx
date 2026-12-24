@@ -11,7 +11,7 @@
  * operations); the case's audit history is offered to roles that may read the audit log.
  */
 import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
@@ -274,6 +274,89 @@ describe('SCR-S-49 OpenCaseScreen', () => {
   });
 });
 
+describe('SPK-UX-010: opening a case in the desk’s words', () => {
+  const people = {
+    'GET /me/permissions': mePermissions({
+      actions: ['support.open_case', 'identity.lookup_person'],
+    }),
+    'GET /people': {
+      status: 200,
+      body: {
+        items: [
+          {
+            id: SUBJECT_ID,
+            kind: 'adult',
+            status: 'active',
+            givenName: 'Alex',
+            familyName: 'Rivera',
+            preferredName: null,
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+    'GET /people/{id}': {
+      status: 200,
+      body: {
+        id: SUBJECT_ID,
+        kind: 'adult',
+        status: 'active',
+        givenName: 'Alex',
+        familyName: 'Rivera',
+        preferredName: null,
+      },
+    },
+  };
+
+  it('the customer is chosen by name, the team and the record by what they are called; the codes go in the request only', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: { ...detailRoutes(), ...people, 'POST /cases': { status: 201, body: supportCase() } },
+    });
+    render(app.at('/admin/cases/new'));
+    const form = await screen.findByRole('form', { name: 'Open a support case' });
+    await user.selectOptions(within(form).getByLabelText(/^Category/), 'Payment');
+    await user.type(within(form).getByLabelText(/^Title/), 'Paid twice');
+    await user.click(await within(form).findByRole('button', { name: /^Find by name/ }));
+    await user.type(within(form).getByLabelText('Find by name or contact'), 'Alex{Enter}');
+    await user.click(await within(form).findByRole('button', { name: /^Use Alex Rivera/ }));
+    expect(await within(form).findByText(/^Alex Rivera/)).toBeInTheDocument();
+    await user.selectOptions(
+      within(form).getByLabelText('Team that works on it'),
+      'Finance operator',
+    );
+    await user.selectOptions(within(form).getByLabelText('What it is about'), 'A payment');
+    await user.click(within(form).getByRole('button', { name: 'Open case' }));
+    expect(within(form).getByText('Paste the web address of its page.')).toBeInTheDocument();
+    // The customer's own page is no payment: a wrong address is said, never sent as one.
+    const address = within(form).getByLabelText('Web address of its page');
+    await user.type(address, `https://staff.example.test/people/${SUBJECT_ID}`);
+    await user.click(within(form).getByRole('button', { name: 'Open case' }));
+    expect(within(form).getByText(/^This is the address of another page\./)).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/cases' && r.method === 'POST')).toBe(false);
+    await user.clear(address);
+    await user.type(
+      address,
+      `https://staff.example.test/finance/payments/${CHECKOUT_ID}?from=today`,
+    );
+    expect(form.textContent).not.toMatch(/[a-z]+_[a-z]+|[0-9a-f]{8}-[0-9a-f]{4}/);
+    expect(form.textContent).not.toMatch(/\b(queue|reference|slug|system)\b/i);
+    await user.click(within(form).getByRole('button', { name: 'Open case' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/cases' && r.method === 'POST')?.body,
+      ).toEqual({
+        category: 'payment',
+        priority: 'normal',
+        title: 'Paid twice',
+        subjectPersonId: SUBJECT_ID,
+        ownerQueue: 'finance_operator',
+        relatedRecords: [{ type: 'payment_attempt', id: CHECKOUT_ID }],
+      }),
+    );
+  });
+});
+
 describe('SCR-S-49 SupportCaseScreen', () => {
   it('SPK-SUPPORT-002: shows owner, category, related records with their own state, history and actions', async () => {
     const app = createTestApp({ routes: detailRoutes() });
@@ -283,22 +366,25 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Status: open')).toBeInTheDocument();
     const facts = screen.getByLabelText('Case');
-    expect(within(facts).getByText('support_operator')).toBeInTheDocument();
+    expect(within(facts).getByText('Support operator')).toBeInTheDocument();
     expect(await within(facts).findByRole('link', { name: 'Alex Rivera' })).toHaveAttribute(
       'href',
       `/people/${SUBJECT_ID}`,
     );
-    expect(within(facts).getByText('staff')).toBeInTheDocument();
+    expect(within(facts).getByText('By staff')).toBeInTheDocument();
     // The related checkout is in recovery: shown beside the case.
-    const related = screen.getByRole('list', { name: 'Related records' });
+    const related = screen.getByRole('list', { name: 'What it is about' });
     expect(await within(related).findByText('Recovery required')).toBeInTheDocument();
     // The origin exception and its own status.
-    expect(await screen.findByText('Exception status: open')).toBeInTheDocument();
+    expect(await screen.findByText('Task: open')).toBeInTheDocument();
     const history = screen.getByRole('list', { name: 'Case history' });
     expect(within(history).getByText('Called the customer back')).toBeInTheDocument();
-    const actions = screen.getByRole('list', { name: 'Linked actions' });
-    expect(within(actions).getByText('Action: unknown')).toBeInTheDocument();
-    expect(within(actions).getByText(/Do not repeat this action/)).toBeInTheDocument();
+    const actions = screen.getByRole('list', { name: 'What was done' });
+    expect(within(actions).getByText('Refund')).toBeInTheDocument();
+    expect(within(actions).getByText('not known yet')).toBeInTheDocument();
+    // SPK-SCHED-008: in the facility's time, like the rest of the page.
+    expect(await within(actions).findByText(/ P[SD]T$/)).toBeInTheDocument();
+    expect(within(actions).getByText(/Do not do it again/)).toBeInTheDocument();
   });
 
   it('SUP-06: a customer reply is marked in the history as from the customer and visible to them', async () => {
@@ -326,7 +412,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     render(app.at(`/admin/cases/${CASE_ID}`));
     const history = await screen.findByRole('list', { name: 'Case history' });
     expect(
-      within(history).getByText(/customer_reply: from the customer \(visible to them\)/),
+      within(history).getByText('Reply from the customer (visible to them)'),
     ).toBeInTheDocument();
     expect(within(history).getByText('The second charge was on 3 January.')).toBeInTheDocument();
     // A staff note stays a plain note: nothing marks it as visible to the customer.
@@ -359,12 +445,17 @@ describe('SCR-S-49 SupportCaseScreen', () => {
       within(panel).getByRole('button', { name: 'Wait for the customer' }),
     ).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Resolve' }));
-    expect(within(panel).getByText('Choose how the case was resolved.')).toBeInTheDocument();
+    expect(
+      within(panel).getByText('Write in a sentence what you answered or did.'),
+    ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/cases/{id}/transition')).toBe(false);
-    await user.selectOptions(within(panel).getByLabelText(/^Resolution$/), 'information_provided');
-    await user.type(within(panel).getByLabelText(/Resolution summary/), 'Explained the hold');
+    // SPK-UX-010: the everyday end is the one offered: a question answered needs one sentence.
+    expect(within(panel).getByLabelText('How it ended')).toHaveDisplayValue(
+      'The question was answered',
+    );
+    await user.type(within(panel).getByLabelText('What you answered or did'), 'Explained the hold');
     await user.click(within(panel).getByRole('button', { name: 'Resolve' }));
-    expect(await within(panel).findByText('Case updated: resolved.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Saved. The case is now resolved.')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/transition');
     expect(post?.body).toEqual({
       event: 'resolve',
@@ -385,31 +476,27 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     });
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Status' });
-    const notice = await within(panel).findByRole('list', { name: 'Records still in recovery' });
-    expect(within(notice).getByText(/Checkout .*: state recovery required/)).toBeInTheDocument();
-    expect(within(notice).getByText(/Origin exception .*: state open/)).toBeInTheDocument();
+    const notice = await within(panel).findByRole('list', { name: 'Not put right yet' });
+    expect(within(notice).getByText('Checkout: somebody has to finish it')).toBeInTheDocument();
+    expect(
+      within(notice).getByText('The task on Today: nobody has started on it'),
+    ).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
     expect(
-      within(panel).getByText(
-        'Confirm that the case may end while its related records are still in recovery.',
-      ),
+      within(panel).getByText('Confirm that the case can end although this is not put right yet.'),
     ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/cases/{id}/transition')).toBe(false);
-    await user.click(
-      within(panel).getByLabelText(/I understand these records are still in recovery/),
-    );
+    await user.click(within(panel).getByLabelText(/I know that this is not put right yet/));
     // The acknowledgment needs a reason, recorded on the audit record.
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(
-      within(panel).getByText('Write why the case may end while these records recover.'),
-    ).toBeInTheDocument();
+    expect(within(panel).getByText('Write why the case can end now.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/cases/{id}/transition')).toBe(false);
     await user.type(
       within(panel).getByLabelText(/Why the case may end now/),
       'Finance owns the recovery',
     );
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(await within(panel).findByText('Case updated: closed.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Saved. The case is now closed.')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/transition');
     expect(post?.body).toEqual({
       event: 'close',
@@ -456,16 +543,12 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     const panel = await screen.findByRole('region', { name: 'Status' });
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
     expect(await findErrorCode(panel, 'RESOURCE_CONFLICT')).toBeInTheDocument();
-    const notice = await within(panel).findByRole('list', { name: 'Records still in recovery' });
-    expect(
-      within(notice).getByText(/Operation finance.refund .*: state recovery required/),
-    ).toBeInTheDocument();
-    await user.click(
-      within(panel).getByLabelText(/I understand these records are still in recovery/),
-    );
+    const notice = await within(panel).findByRole('list', { name: 'Not put right yet' });
+    expect(within(notice).getByText('Refund: somebody has to finish it')).toBeInTheDocument();
+    await user.click(within(panel).getByLabelText(/I know that this is not put right yet/));
     await user.type(within(panel).getByLabelText(/Why the case may end now/), 'Refund reconciled');
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(await within(panel).findByText('Case updated: closed.')).toBeInTheDocument();
+    expect(await within(panel).findByText('Saved. The case is now closed.')).toBeInTheDocument();
     const posts = app.fake.requests.filter((r) => r.route === '/cases/{id}/transition');
     expect(posts[0]?.body).toEqual({ event: 'close', expectedRevision: 3 });
     expect(posts[1]?.body).toEqual({
@@ -499,8 +582,8 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     const panel = await screen.findByRole('region', { name: 'Status' });
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
     expect(await findErrorCode(panel, 'RESOURCE_CONFLICT')).toBeInTheDocument();
-    const unsettled = within(panel).getByRole('list', { name: 'Actions with an unknown outcome' });
-    expect(within(unsettled).getByRole('link', { name: 'finance.refund' })).toHaveAttribute(
+    const unsettled = within(panel).getByRole('list', { name: 'Not known yet how it ended' });
+    expect(within(unsettled).getByRole('link', { name: 'Refund' })).toHaveAttribute(
       'href',
       '#case-action-act-1',
     );
@@ -536,25 +619,18 @@ describe('SCR-S-49 SupportCaseScreen', () => {
       },
     });
     render(app.at(`/admin/cases/${CASE_ID}`));
-    const form = await screen.findByRole('form', { name: 'Record the outcome: finance.refund' });
+    const form = await screen.findByRole('form', { name: 'How it ended: Refund' });
     // Succeeded needs the command that ran; nothing is sent until the form is complete.
-    await user.click(within(form).getByLabelText(/^succeeded: /));
-    await user.type(within(form).getByLabelText(/^How the outcome was confirmed/), 'Refund shown');
-    await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
+    await user.click(within(form).getByLabelText(/^It went through/));
+    await user.type(within(form).getByLabelText(/^How you know/), 'Refund shown');
+    await user.click(within(form).getByRole('button', { name: 'Write down how it ended' }));
     expect(
-      within(form).getByText(
-        'Name the command that ran: its operation or its audit record reference.',
-      ),
+      within(form).getByText('Give the reference of what was done, or of its audit entry.'),
     ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route?.endsWith('/settle'))).toBe(false);
-    await user.type(
-      within(form).getByLabelText(/^Operation of the command that ran/),
-      OPERATION_ID,
-    );
-    await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
-    expect(
-      await screen.findByText('Outcome recorded for finance.refund. Action: succeeded.'),
-    ).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/^Reference of what was done/), OPERATION_ID);
+    await user.click(within(form).getByRole('button', { name: 'Write down how it ended' }));
+    expect(await screen.findByText('Written down. Refund: done.')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/actions/{actionId}/settle');
     expect(post?.params).toEqual({ id: CASE_ID, actionId: 'act-1' });
     expect(post?.body).toEqual({
@@ -565,12 +641,10 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     });
     expect(post?.headers['idempotency-key']).toMatch(/^key-/);
     // The case is re-read: the action is settled and its form is gone; the outcome stays announced.
-    const actions = screen.getByRole('list', { name: 'Linked actions' });
-    await waitFor(() => expect(within(actions).getByText('Action: succeeded')).toBeInTheDocument());
-    expect(screen.queryByRole('form', { name: 'Record the outcome: finance.refund' })).toBeNull();
-    expect(
-      screen.getByText('Outcome recorded for finance.refund. Action: succeeded.'),
-    ).toBeInTheDocument();
+    const actions = screen.getByRole('list', { name: 'What was done' });
+    await waitFor(() => expect(within(actions).getByText('done')).toBeInTheDocument());
+    expect(screen.queryByRole('form', { name: 'How it ended: Refund' })).toBeNull();
+    expect(screen.getByText('Written down. Refund: done.')).toBeInTheDocument();
   });
 
   it('records a failed outcome with a reason only; an API refusal shows its code; without the role nothing is offered', async () => {
@@ -593,13 +667,10 @@ describe('SCR-S-49 SupportCaseScreen', () => {
       },
     });
     const first = render(app.at(`/admin/cases/${CASE_ID}`));
-    const form = await screen.findByRole('form', { name: 'Record the outcome: finance.refund' });
-    await user.click(within(form).getByLabelText(/^failed: /));
-    await user.type(
-      within(form).getByLabelText(/^How the outcome was confirmed/),
-      'No refund in finance',
-    );
-    await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
+    const form = await screen.findByRole('form', { name: 'How it ended: Refund' });
+    await user.click(within(form).getByLabelText(/^It did not/));
+    await user.type(within(form).getByLabelText(/^How you know/), 'No refund in finance');
+    await user.click(within(form).getByRole('button', { name: 'Write down how it ended' }));
     expect(await within(form).findByText('Not available to you')).toBeInTheDocument();
     expect(within(form).getByText(/a queue outside your scope/)).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/actions/{actionId}/settle');
@@ -617,11 +688,11 @@ describe('SCR-S-49 SupportCaseScreen', () => {
       },
     });
     render(reader.at(`/admin/cases/${CASE_ID}`));
-    const actions = await screen.findByRole('list', { name: 'Linked actions' });
+    const actions = await screen.findByRole('list', { name: 'What was done' });
     expect(
-      within(actions).getByText(/Someone who manages exceptions records its outcome/),
+      within(actions).getByText(/A general manager or support operator writes down how it ended/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('form', { name: /^Record the outcome/ })).toBeNull();
+    expect(screen.queryByRole('form', { name: /^How it ended/ })).toBeNull();
   });
 
   it('Enter in the owner’s find-by-name box searches and never sends the assign command', async () => {
@@ -642,7 +713,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     const form = await screen.findByRole('form', { name: 'Assign the case' });
     await user.click(
       within(form).getByRole('button', {
-        name: 'Find by name for owner (staff person reference)',
+        name: 'Find by name for person',
       }),
     );
     await user.type(within(form).getByLabelText('Find by name or contact'), 'Sam{Enter}');
@@ -662,9 +733,11 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     });
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Status' });
-    await within(panel).findByRole('list', { name: 'Records still in recovery' });
+    await within(panel).findByRole('list', { name: 'Not put right yet' });
     await user.click(within(panel).getByRole('button', { name: 'Wait for the customer' }));
-    expect(await within(panel).findByText('Case updated: waiting customer.')).toBeInTheDocument();
+    expect(
+      await within(panel).findByText('Saved. The case is now waiting for the customer.'),
+    ).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/cases/{id}/transition');
     expect(post?.body).toEqual({ event: 'wait_customer', expectedRevision: 3 });
   });
@@ -696,7 +769,7 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     render(app.at(`/admin/cases/${CASE_ID}`));
     const panel = await screen.findByRole('region', { name: 'Add a note' });
     expect(
-      within(panel).getByText(/It is never a refund, a permission change or a transfer/),
+      within(panel).getByText(/A note changes nothing: a refund, a transfer/),
     ).toBeInTheDocument();
     await user.type(within(panel).getByLabelText(/^Note/), 'Refund requested in Finance');
     await user.click(within(panel).getByRole('button', { name: 'Add note' }));
@@ -706,17 +779,279 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     expect(post?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
-  it('links a command only with its operation reference', async () => {
+  it('SPK-SUPPORT-003: something staff did is added by name with its reference, and only what their role can do', async () => {
     const user = userEvent.setup();
-    const app = createTestApp({ routes: detailRoutes() });
+    const linked = { ...(supportCase().actions[0] as object), status: 'succeeded', via: 'linked' };
+    const app = createTestApp({
+      routes: detailRoutes({
+        'GET /me/permissions': mePermissions({
+          actions: [
+            'support.work_case',
+            'core.view_audit',
+            'enrollment.transfer_enrollment',
+            'entry.sync_offline',
+          ],
+        }),
+        'POST /cases/{id}/actions': {
+          status: 201,
+          body: {
+            case: supportCase(),
+            action: { ...linked, actionId: 'enrollment.transfer_enrollment' },
+          },
+        },
+      }),
+    });
     render(app.at(`/admin/cases/${CASE_ID}`));
-    const panel = await screen.findByRole('region', { name: 'Link a command you ran' });
-    await user.type(within(panel).getByLabelText(/^Action id/), 'finance.refund');
-    await user.click(within(panel).getByRole('button', { name: 'Link command' }));
-    expect(
-      within(panel).getByText('Enter the operation reference the command returned.'),
-    ).toBeInTheDocument();
+    // Closed until asked for: answering a question needs none of it.
+    await user.click(await screen.findByRole('button', { name: 'Add something you did' }));
+    const panel = screen.getByRole('region', { name: 'Add something you did' });
+    const what = within(panel).getByLabelText(/^What you did/);
+    expect(within(what).getAllByRole('option')).toHaveLength(2);
+    await user.selectOptions(what, 'Move a registration');
+    await user.click(within(panel).getByRole('button', { name: 'Add it' }));
+    expect(within(panel).getByText('Enter the whole reference (36 characters).')).toBeVisible();
     expect(app.fake.requests.some((r) => r.route === '/cases/{id}/actions')).toBe(false);
+    await user.type(within(panel).getByLabelText(/^Its reference/), OPERATION_ID);
+    await user.click(within(panel).getByRole('button', { name: 'Add it' }));
+    expect(await within(panel).findByText('Added. Move a registration: done.')).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/cases/{id}/actions')?.body).toEqual({
+      actionId: 'enrollment.transfer_enrollment',
+      operationId: OPERATION_ID,
+    });
+  });
+
+  it('SPK-SUPPORT-002, SPK-SUPPORT-003: an outcome that needs something done says so in words, and sends nothing the service would refuse', async () => {
+    const user = userEvent.setup();
+    const asked = supportCase({
+      openedVia: 'customer',
+      origin: null,
+      relatedRecords: [],
+      actions: [],
+    });
+    const app = createTestApp({
+      routes: detailRoutes({
+        'GET /cases/{id}': { status: 200, body: asked },
+        'POST /cases/{id}/transition': {
+          status: 200,
+          body: { ...asked, status: 'resolved', revision: 4, allowedEvents: ['reopen', 'close'] },
+        },
+      }),
+    });
+    render(app.at(`/admin/cases/${CASE_ID}`));
+    const panel = await screen.findByRole('region', { name: 'Status' });
+    const ended = within(panel).getByLabelText('How it ended');
+    expect(within(panel).queryByText(/needs something that was done/)).toBeNull();
+    await user.selectOptions(ended, 'Something was done for the customer');
+    // Said as soon as it is chosen, before anything is refused.
+    expect(within(panel).getByText(/^This needs something that was done/)).toBeInTheDocument();
+    await user.type(within(panel).getByLabelText('What you answered or did'), 'Told them 9:00');
+    await user.click(within(panel).getByRole('button', { name: 'Resolve' }));
+    expect(ended).toHaveAccessibleDescription(/This needs something that was done/);
+    expect(app.fake.requests.some((r) => r.route === '/cases/{id}/transition')).toBe(false);
+    await user.selectOptions(ended, 'The question was answered');
+    expect(within(panel).queryByText(/needs something that was done/)).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'Resolve' }));
+    expect(await within(panel).findByText('Saved. The case is now resolved.')).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/cases/{id}/transition')?.body).toEqual({
+      event: 'resolve',
+      expectedRevision: 3,
+      resolution: { kind: 'information_provided', summary: 'Told them 9:00' },
+    });
+  });
+
+  describe('SPK-SUPPORT-002, SPK-UX-010: a request of a family, as the desk works on it', () => {
+    const request = (over: Record<string, unknown> = {}) =>
+      supportCase({
+        title: 'Cancel a week: Winter camp',
+        openedVia: 'customer',
+        origin: null,
+        // The child it is about; the parent wrote.
+        openedBy: { ...ACTOR, kind: 'customer', personId: SURVIVOR_ID, actorLabel: 'customer' },
+        relatedRecords: [
+          { type: 'enrollment', id: OPERATION_ID },
+          { type: 'payment_attempt', id: CHECKOUT_ID },
+        ],
+        actions: [],
+        allowedEvents: ['wait_customer', 'wait_internal', 'resolve'],
+        ...over,
+      });
+    const open = (body: unknown, extra: Record<string, unknown> = {}) => {
+      const app = createTestApp({
+        routes: detailRoutes({
+          'GET /me/permissions': mePermissions({
+            actions: ['support.work_case', 'enrollment.transfer_enrollment'],
+          }),
+          'GET /cases/{id}': { status: 200, body },
+          'GET /enrollments/{id}': {
+            status: 200,
+            body: { id: OPERATION_ID, status: 'confirmed' },
+          },
+          'GET /payments/{id}': { status: 200, body: { id: CHECKOUT_ID, status: 'succeeded' } },
+          ...extra,
+        }),
+      });
+      render(app.at(`/admin/cases/${CASE_ID}`));
+      return app;
+    };
+
+    it('whoever sent it is one click away, apart from the child it is about', async () => {
+      open(request());
+      const facts = await screen.findByLabelText('Case');
+      expect(await within(facts).findByRole('link', { name: 'Alexandra Rivera' })).toHaveAttribute(
+        'href',
+        `/people/${SURVIVOR_ID}`,
+      );
+      expect(within(facts).getByText('Sent by')).toBeInTheDocument();
+      expect(within(facts).getByText('Who it is about')).toBeInTheDocument();
+      expect(within(facts).getByRole('link', { name: 'Alex Rivera' })).toBeInTheDocument();
+      const about = screen.getByRole('list', { name: 'What it is about' });
+      expect(within(about).getByText('Registration')).toBeInTheDocument();
+      expect(within(about).getByText('Payment')).toBeInTheDocument();
+    });
+
+    it('a payment request that names a registration opens as a refund request, while it is not ended', async () => {
+      open(request());
+      expect(
+        await screen.findByRole('link', { name: 'Open it as a refund request' }),
+      ).toHaveAttribute('href', `/finance/refund-requests/${CASE_ID}`);
+      cleanup();
+      open(request({ category: 'schedule' }));
+      await screen.findByRole('region', { name: 'Status' });
+      expect(screen.queryByRole('link', { name: 'Open it as a refund request' })).toBeNull();
+      cleanup();
+      open(request({ status: 'resolved', allowedEvents: ['reopen', 'close'] }));
+      await screen.findByRole('region', { name: 'Status' });
+      expect(screen.queryByRole('link', { name: 'Open it as a refund request' })).toBeNull();
+    });
+
+    it('what the page says to do stays true after the answer', async () => {
+      const onToday = /that also takes the request off Today/;
+      open(request());
+      expect(await screen.findByText(onToday)).toBeInTheDocument();
+      cleanup();
+      open(request({ status: 'waiting_customer', allowedEvents: ['resume', 'resolve'] }));
+      expect(
+        await screen.findByText(/It is off Today, and comes back when they reply in the app\./),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(onToday)).toBeNull();
+      cleanup();
+      open(request({ status: 'resolved', allowedEvents: ['reopen', 'close'] }));
+      expect(
+        await screen.findByText(/It is off Today, and opens again when they reply in the app\./),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(onToday)).toBeNull();
+    });
+
+    it('text that goes only with “Resolve” is not said to be saved with another step', async () => {
+      const user = userEvent.setup();
+      open(request(), {
+        'POST /cases/{id}/transition': {
+          status: 200,
+          body: request({ status: 'waiting_customer', revision: 4 }),
+        },
+      });
+      const panel = await screen.findByRole('region', { name: 'Status' });
+      const answer = within(panel).getByLabelText('What you answered or did');
+      await user.type(answer, 'Left a voicemail');
+      await user.click(within(panel).getByRole('button', { name: 'Wait for the customer' }));
+      expect(
+        await within(panel).findByText(
+          /^Saved\. The case is now waiting for the customer\. What you wrote .* is not kept yet/,
+        ),
+      ).toBeInTheDocument();
+      expect(answer).toHaveValue('Left a voicemail');
+    });
+
+    it('SPK-SUPPORT-003: a role that cannot give the reference of what was done is not sent looking for it', async () => {
+      const user = userEvent.setup();
+      open(request());
+      const panel = await screen.findByRole('region', { name: 'Status' });
+      await user.selectOptions(
+        within(panel).getByLabelText('How it ended'),
+        'Something was done for the customer',
+      );
+      expect(
+        within(panel).getByText(
+          /There is none yet\. Choose “The question was answered” and write what you did\.$/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add something you did' })).toBeNull();
+    });
+  });
+
+  it('SPK-UX-010: no code or internal word of the case is read on the page, whatever its state', async () => {
+    const base = supportCase();
+    const event = (over: object) => ({ ...base.events[0], id: JSON.stringify(over), ...over });
+    const app = createTestApp({
+      routes: detailRoutes({
+        'GET /me/permissions': mePermissions({
+          actions: [
+            'exceptions.manage',
+            'identity.lookup_person',
+            'core.view_audit',
+            'finance.refund',
+          ],
+        }),
+        'GET /people/{id}': () => fakeResponse(404, apiErrorBody('NOT_FOUND')),
+        'GET /cases/{id}': {
+          status: 200,
+          body: supportCase({
+            status: 'waiting_internal',
+            openedVia: 'hook',
+            owner: { personId: SURVIVOR_ID, queue: 'finance_operator' },
+            subject: {
+              personId: SUBJECT_ID,
+              householdId: '0192f1a0-0000-7000-8000-000000000201',
+              canonicalPersonId: SUBJECT_ID,
+            },
+            resolution: { kind: 'customer_unreachable', summary: 'Three calls' },
+            relatedRecords: [
+              { type: 'checkout', id: CHECKOUT_ID },
+              { type: 'enrollment', id: OPERATION_ID },
+              { type: 'payment_attempt', id: SURVIVOR_ID },
+            ],
+            allowedEvents: ['resume', 'resolve', 'close'],
+            events: [
+              ...base.events,
+              event({ fromStatus: 'open', toStatus: 'waiting_internal' }),
+              event({ kind: 'assignment', toStatus: null }),
+              event({ kind: 'action_link', toStatus: null }),
+              event({ kind: 'update', toStatus: null }),
+            ],
+            actions: [
+              ...base.actions,
+              {
+                ...base.actions[0],
+                id: 'act-2',
+                actionId: 'enrollment.transfer_enrollment',
+                via: 'linked',
+                status: 'failed',
+                commandOperationId: OPERATION_ID,
+                error: { code: 'CAPACITY_UNAVAILABLE', message: 'The class is full.' },
+              },
+            ],
+          }),
+        },
+      }),
+    });
+    render(app.at(`/admin/cases/${CASE_ID}`));
+    await screen.findByText('Status: waiting for another team');
+    await screen.findByRole('list', { name: 'Not put right yet' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add something you did' }));
+    const text = [
+      document.querySelector('main')?.textContent ?? document.body.textContent ?? '',
+      // The name of the person who works on it, not the reference, is what a person reads.
+      ...screen.getAllByRole('textbox').map((box) => (box as HTMLInputElement).value),
+    ].join(' ');
+    expect(text).toContain('Changed from open to waiting for another team');
+    expect(text).toContain('The customer could not be reached');
+    expect(text).toContain('Finance operator');
+    expect(text).not.toMatch(/[a-z]+_[a-z]+/);
+    expect(text).not.toMatch(/[a-z]+\.[a-z]+_?[a-z]*\b(?<!\.\s)/);
+    expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    expect(text).not.toMatch(/\b(command|operation|exception|module|queue|revision|linked)\b/i);
+    // What the case is about has the desk's names, not the names of the records.
+    expect(text).not.toMatch(/enrollment|attempt|obligation/i);
   });
 
   it('shows a case the viewer may not see as not available', async () => {
@@ -742,9 +1077,9 @@ describe('SCR-S-49 SupportCaseScreen', () => {
     });
     render(app.at(`/admin/cases/${CASE_ID}`));
     expect(await screen.findByText('Customer request')).toBeInTheDocument();
-    expect(screen.getByText(/The customer opened this request/)).toBeInTheDocument();
+    expect(screen.getByText(/The customer sent this request/)).toBeInTheDocument();
     const facts = screen.getByLabelText('Case');
-    expect(within(facts).getByText('customer request')).toBeInTheDocument();
+    expect(within(facts).getByText('As the customer’s own request')).toBeInTheDocument();
     expect(await within(facts).findByRole('link', { name: 'Alexandra Rivera' })).toHaveAttribute(
       'href',
       `/people/${SURVIVOR_ID}`,
