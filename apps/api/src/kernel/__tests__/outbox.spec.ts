@@ -199,6 +199,28 @@ describe('transactional outbox and durable dispatch (§4.12, SPK-AT-023)', () =>
     expect(order).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
   });
 
+  it('§4.12: facts recorded within one millisecond are handled in the order they were recorded', async () => {
+    const Quick = defineEvent('test.quick', z.object({ n: z.number() }));
+    const order: number[] = [];
+    registry.on(Quick.type, 'quick', async (event) => {
+      order.push((event.payload as { n: number }).n);
+    });
+    const instant = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    await uow.run(async (ctx) => {
+      for (let n = 1; n <= 40; n += 1) {
+        await outbox.enqueue(ctx.trx, Quick, {
+          organizationId: t.organizationId,
+          aggregateType: 'count',
+          aggregateId: String(n),
+          payload: { n },
+        });
+      }
+    });
+    instant.mockRestore();
+    await dispatcher.runOnce(100);
+    expect(order).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+  });
+
   it('retries a failing handler with backoff without re-running handlers that succeeded', async () => {
     failuresLeft = 1;
     const event = await uow.run((ctx) =>
