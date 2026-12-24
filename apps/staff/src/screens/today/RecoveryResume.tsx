@@ -81,6 +81,9 @@ export function RecoveryResume({ exception }: { exception: OperationalException 
   if (!waiting) return null;
   const mayResume = permissions.isPermitted(RESUME_ACTION) === true;
 
+  /** A refusal means that something is left after all: read what, instead of offering it again. */
+  const settle = (sent: Promise<unknown>) =>
+    void sent.then(() => setDone(true)).catch(() => recovery.refetch());
   const send = () => {
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -88,10 +91,7 @@ export function RecoveryResume({ exception }: { exception: OperationalException 
       return;
     }
     setReasonError(null);
-    void resume
-      .submit({ body: { reason: trimmed } })
-      .then(() => setDone(true))
-      .catch(() => undefined);
+    settle(resume.submit({ body: { reason: trimmed } }));
   };
 
   return (
@@ -142,7 +142,7 @@ export function RecoveryResume({ exception }: { exception: OperationalException 
           )
         }
       </QueryBoundary>
-      <CommandError error={resume.error} onRetry={send} />
+      <CommandError error={resume.error} onRetry={() => settle(resume.resend())} />
     </section>
   );
 }

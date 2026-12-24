@@ -219,6 +219,10 @@ export class RecoveryMode implements OnApplicationBootstrap {
     return !raised.deduplicated;
   }
 
+  /**
+   * The open recoveries, the latest restore first. There are two when the database was restored
+   * again from a copy taken while the first recovery was open.
+   */
   private open(db: Db | Trx, organizationId: string) {
     return db
       .selectFrom('operational_exceptions')
@@ -226,7 +230,7 @@ export class RecoveryMode implements OnApplicationBootstrap {
       .where('organization_id', '=', organizationId)
       .where('category', '=', RECOVERY_EXCEPTION_CATEGORY)
       .where('status', 'in', ['open', 'acknowledged'])
-      .orderBy('opened_at');
+      .orderBy('opened_at', 'desc');
   }
 
   /**
@@ -282,7 +286,8 @@ export class RecoveryMode implements OnApplicationBootstrap {
 
   /**
    * Hands authority back to normal operation (§5.8): refused until every registered check passes
-   * (RESOURCE_CONFLICT `recovery_reconciliation_incomplete` naming the blockers).
+   * (RESOURCE_CONFLICT `recovery_reconciliation_incomplete` naming the blockers). The checks count
+   * from the latest restore, so what they accept also settles an earlier recovery still open.
    */
   async resume(
     principal: Principal,
@@ -295,9 +300,10 @@ export class RecoveryMode implements OnApplicationBootstrap {
       organizationId,
     });
     return this.uow.run(async ({ trx }) => {
-      const row = await this.open(trx, organizationId).forUpdate().executeTakeFirst();
-      if (!row) throw errors.invalidTransition('RecoveryMode', 'normal_operation', 'resume');
-      const blockers = await this.checks.run(trx, organizationId, new Date(row.opened_at));
+      const rows = await this.open(trx, organizationId).forUpdate().execute();
+      const latest = rows[0];
+      if (!latest) throw errors.invalidTransition('RecoveryMode', 'normal_operation', 'resume');
+      const blockers = await this.checks.run(trx, organizationId, new Date(latest.opened_at));
       if (blockers.length > 0) {
         throw new DomainError(
           'RESOURCE_CONFLICT',
@@ -305,28 +311,30 @@ export class RecoveryMode implements OnApplicationBootstrap {
           { details: { code: 'recovery_reconciliation_incomplete', blockers } },
         );
       }
-      await this.exceptions.transition(trx, principal, row.id, 'resolved', {
-        reason: input.reason,
-        resolution: {
-          resumedAt: this.clock.now().toISOString(),
-          resumedByPersonId: principal.personId,
+      for (const row of rows) {
+        await this.exceptions.transition(trx, principal, row.id, 'resolved', {
           reason: input.reason,
-        },
-        correlationId: correlationId ?? undefined,
-        recoveryResume: true,
-      });
-      await this.audit.record(trx, {
-        organizationId,
-        actor: principal,
-        action: RecoveryActions.resume.id,
-        targetType: 'operational_exception',
-        targetId: row.id,
-        reason: input.reason,
-        correlationId,
-        details: {
-          restoreReference: (row.details as { restoreReference?: unknown })?.restoreReference,
-        },
-      });
+          resolution: {
+            resumedAt: this.clock.now().toISOString(),
+            resumedByPersonId: principal.personId,
+            reason: input.reason,
+          },
+          correlationId: correlationId ?? undefined,
+          recoveryResume: true,
+        });
+        await this.audit.record(trx, {
+          organizationId,
+          actor: principal,
+          action: RecoveryActions.resume.id,
+          targetType: 'operational_exception',
+          targetId: row.id,
+          reason: input.reason,
+          correlationId,
+          details: {
+            restoreReference: (row.details as { restoreReference?: unknown })?.restoreReference,
+          },
+        });
+      }
       return this.describe(trx, organizationId);
     });
   }

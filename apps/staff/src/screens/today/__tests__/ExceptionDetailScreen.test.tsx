@@ -526,6 +526,88 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       expect(sent?.headers['idempotency-key']).toMatch(/^key-/);
     });
 
+    it('a payment that turned up meanwhile: the refusal says what is left, with its link', async () => {
+      const user = userEvent.setup();
+      let found = false;
+      const app = createTestApp({
+        routes: {
+          ...routes(recovery),
+          'GET /me/permissions': manager,
+          'GET /recovery': () =>
+            fakeResponse(
+              200,
+              status(
+                found
+                  ? [
+                      {
+                        check: 'finance.provider_facts',
+                        code: 'processor_settlement_discrepancy',
+                        message: 'raw',
+                      },
+                    ]
+                  : [],
+              ).body,
+            ),
+          'POST /recovery/resume': () => {
+            found = true;
+            return fakeResponse(
+              409,
+              apiErrorBody('RESOURCE_CONFLICT', {
+                message: 'External facts are not reconciled since the restore yet.',
+                details: { code: 'recovery_reconciliation_incomplete', blockers: [] },
+              }),
+            );
+          },
+        },
+      });
+      render(app.at(PATH));
+      const panel = await screen.findByRole('region', { name: 'Resume normal operation' });
+      await user.type(await within(panel).findByLabelText(/Reason to resume/), 'Compared');
+      await user.click(within(panel).getByRole('button', { name: 'Resume normal operation' }));
+      const left = await within(panel).findByRole('list', { name: 'Still to settle' });
+      expect(left).toHaveTextContent('The card processor’s total differs');
+      expect(within(panel).queryByRole('button', { name: 'Resume normal operation' })).toBeNull();
+      expect(screen.queryByText(/Payments work again/)).toBeNull();
+    });
+
+    it('§4.9: no answer, then Try again: the same request with the same key, whatever was typed since', async () => {
+      const user = userEvent.setup();
+      let tries = 0;
+      const app = createTestApp({
+        routes: {
+          ...routes(recovery),
+          'GET /me/permissions': manager,
+          'GET /recovery': status([]),
+          'POST /recovery/resume': () => {
+            tries += 1;
+            return tries === 1
+              ? fakeResponse(500, apiErrorBody('INTERNAL_ERROR'))
+              : fakeResponse(200, {
+                  active: false,
+                  restoreReference: null,
+                  enteredAt: null,
+                  exceptionId: null,
+                  blockers: [],
+                });
+          },
+        },
+      });
+      render(app.at(PATH));
+      const panel = await screen.findByRole('region', { name: 'Resume normal operation' });
+      const reason = await within(panel).findByLabelText(/Reason to resume/);
+      await user.type(reason, 'Compared');
+      await user.click(within(panel).getByRole('button', { name: 'Resume normal operation' }));
+      const retry = await within(panel).findByRole('button', { name: 'Try again' });
+      await user.type(reason, ' twice');
+      await user.click(retry);
+      expect(
+        await screen.findByText('Normal operation has resumed. Payments work again.'),
+      ).toBeInTheDocument();
+      const [first, second] = app.fake.requests.filter((r) => r.route === '/recovery/resume');
+      expect(second?.body).toEqual(first?.body);
+      expect(second?.headers['idempotency-key']).toBe(first?.headers['idempotency-key']);
+    });
+
     it('another role reads the state and who can resume; other exceptions show no such panel', async () => {
       const app = createTestApp({
         routes: {
