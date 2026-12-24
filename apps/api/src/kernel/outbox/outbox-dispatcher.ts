@@ -203,7 +203,7 @@ export class OutboxDispatcher {
           where status = 'pending'
             and available_at <= ${now}
             and (locked_until is null or locked_until < ${now})
-          order by available_at, occurred_at
+          order by available_at, occurred_at, id
           limit ${limit}
           for update skip locked
         )
@@ -213,9 +213,18 @@ export class OutboxDispatcher {
         where o.id = claimed.id
         returning o.id, o.organization_id, o.event_type, o.aggregate_type, o.aggregate_id, o.payload,
                   o.occurred_at, o.correlation_id, o.causation_id, o.operation_id, o.attempts, o.max_attempts,
-                  o.failure_owner, o.expected_handlers, o.replayed_at, o.waiting_since
+                  o.failure_owner, o.expected_handlers, o.replayed_at, o.waiting_since,
+                  o.available_at
       `.execute(trx);
-      return result.rows;
+      // §4.12: an update answers its rows in any order. A game moved and then called off within
+      // one batch is handled in that order, or people are not told what else was moved with it.
+      const at = (value: Date | string) => new Date(value).getTime();
+      return result.rows.sort(
+        (a, b) =>
+          at(a.available_at) - at(b.available_at) ||
+          at(a.occurred_at) - at(b.occurred_at) ||
+          (a.id < b.id ? -1 : 1),
+      );
     });
   }
 
@@ -501,6 +510,7 @@ interface ClaimedRow {
   aggregate_id: string;
   payload: unknown;
   occurred_at: Date | string;
+  available_at: Date | string;
   correlation_id: string | null;
   causation_id: string | null;
   operation_id: string | null;
