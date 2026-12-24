@@ -53,6 +53,7 @@ describe('error contract for internal failures (§4.10)', () => {
       Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:5432'), { code: 'ECONNREFUSED' }),
       new Error('Connection terminated unexpectedly'),
       new Error('timeout exceeded when trying to connect'),
+      new Error('Client has encountered a connection error and is not queryable'),
     ];
     for (const error of away) {
       expect(toErrorResponse(error, 'corr-filter-away')).toEqual({
@@ -66,9 +67,15 @@ describe('error contract for internal failures (§4.10)', () => {
         },
       });
     }
-    // A broken constraint is a fault of ours, not an outage.
-    const fault = Object.assign(new Error('duplicate key value'), { code: '23505' });
-    expect(toErrorResponse(fault, 'c').body.message).toBe('An unexpected error occurred.');
+    // A refused constraint, a query over its time limit, a deadlock and a bug are no outage.
+    for (const fault of [
+      Object.assign(new Error('duplicate key value'), { code: '23505' }),
+      Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }),
+      Object.assign(new Error('deadlock detected'), { code: '40P01' }),
+      new TypeError("Cannot read properties of undefined (reading 'code')"),
+    ]) {
+      expect(toErrorResponse(fault, 'c').body.message).toBe('An unexpected error occurred.');
+    }
   });
 
   it('§4.10: request validation keeps answering VALIDATION_FAILED with the offending paths', () => {

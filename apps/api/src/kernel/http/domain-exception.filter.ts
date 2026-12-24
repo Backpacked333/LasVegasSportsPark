@@ -58,7 +58,10 @@ function databaseIsAway(exception: unknown): boolean {
         code,
       )) ||
     (typeof message === 'string' &&
-      /^(Connection terminated|timeout exceeded when trying to connect)/.test(message))
+      // The third: a command had begun, and its next statement finds the connection gone.
+      /^(Connection terminated|timeout exceeded when trying to connect|Client (has encountered a connection error|was closed) and is not queryable)/.test(
+        message,
+      ))
   );
 }
 
