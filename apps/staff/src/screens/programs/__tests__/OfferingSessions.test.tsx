@@ -75,6 +75,7 @@ function open(extra: Record<string, FakeHandler> = {}, list = [session()]) {
       'GET /policy-versions': () => fakeResponse(200, { items: [], nextCursor: null }),
       'GET /entitlement-definitions': ok([entitlement()]),
       'GET /resources': ok(INVENTORY),
+      'GET /me/permissions': mePermissions({ actions: ['catalog.manage_sessions'] }),
       ...extra,
     },
   });
@@ -271,7 +272,9 @@ describe('SCR-S-14 OfferingSessions', () => {
     });
     const { user, sent } = open(
       {
-        'GET /me/permissions': mePermissions({ actions: ['enrollment.issue_makeup'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['catalog.manage_sessions', 'enrollment.issue_makeup'],
+        }),
         'GET /enrollments': (request) =>
           request.query['cursor']
             ? fakeResponse(200, { items: [enrolled(3)], nextCursor: null })
@@ -325,7 +328,9 @@ describe('SCR-S-14 OfferingSessions', () => {
   it('SPK-YOUTH-004: the makeup starts from the reason the session was canceled for', async () => {
     const { user } = open(
       {
-        'GET /me/permissions': mePermissions({ actions: ['enrollment.issue_makeup'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['catalog.manage_sessions', 'enrollment.issue_makeup'],
+        }),
         'GET /enrollments': ok({ items: [], nextCursor: null }),
       },
       [session({ status: 'canceled', cancelReason: 'Field closed' })],
@@ -333,5 +338,33 @@ describe('SCR-S-14 OfferingSessions', () => {
     const list = within(await screen.findByRole('list', { name: 'Sessions' }));
     await user.click(list.getByRole('button', { name: 'Give everyone a makeup' }));
     expect(list.getByLabelText(/^Reason/)).toHaveValue('Field closed');
+  });
+
+  it('§4.14 / SPK-UX-008: staff who may not manage sessions read them and are offered nothing that would be refused', async () => {
+    open({ 'GET /me/permissions': mePermissions() });
+    const list = within(await screen.findByRole('list', { name: 'Sessions' }));
+    expect(list.getByText('Week 1')).toBeInTheDocument();
+    expect(list.queryByRole('button', { name: /^(Change|Cancel)/ })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Add sessions' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sessions without a space' })).toBeNull();
+  });
+
+  it('SPK-CAT-002: a closed offering says that it takes no more sessions; its own can still be canceled', async () => {
+    open({ 'GET /offerings/{id}': ok(offering({ publicationState: 'closed' })) });
+    expect(await screen.findByText(/so it takes no more sessions/)).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Add sessions' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Cancel Week 1' })).toBeInTheDocument();
+  });
+
+  it('SPK-SCHED-008: without the facility’s time zone no session can be added or changed at a wrong hour', async () => {
+    open({
+      'GET /offerings/{id}': ok(offering({ facility: null as never })),
+      'GET /facilities': apiError(503, 'DEPENDENCY_UNAVAILABLE'),
+    });
+    expect(
+      await screen.findByText(/time zone of the facility could not be read/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Add sessions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change Week 1' })).toBeNull();
   });
 });

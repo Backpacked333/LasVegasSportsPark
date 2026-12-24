@@ -625,6 +625,8 @@ export function OfferingHeader({ offering }: { offering: Offering }) {
 export function OfferingSetupScreen() {
   const { offeringId = '' } = useParams();
   const { timeZoneOf } = useFacilities();
+  // SPK-SCHED-008: the offering names its facility's zone; the directory is the fallback.
+  const zoneOf = (o: Offering) => o.facility?.timezone ?? timeZoneOf(o.facilityId);
   const offering = useApiQuery({ path: '/offerings/{id}', request: { path: { id: offeringId } } });
   return (
     <section aria-labelledby="offering-title" className="grow">
@@ -688,8 +690,8 @@ export function OfferingSetupScreen() {
                 ]}
               />
               <EditOffering offering={data} />
-              <OfferingSessions offering={data} zone={timeZoneOf(data.facilityId)} />
-              <PriceRules offering={data} zone={timeZoneOf(data.facilityId)} />
+              <OfferingSessions offering={data} zone={zoneOf(data)} />
+              <PriceRules offering={data} zone={zoneOf(data)} />
               <OfferingExtrasSections offering={data} />
               <CopyOffering offering={data} />
             </>

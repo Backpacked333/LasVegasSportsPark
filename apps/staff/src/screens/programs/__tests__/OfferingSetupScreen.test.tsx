@@ -434,6 +434,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
         'GET /today': todayFeed([], []),
         'GET /facilities': facilitiesRoute,
         'GET /offerings/{id}': ok(offering({ facility: null as never })),
+        'GET /me/permissions': mePermissions({ actions: ['catalog.manage_sessions'] }),
       }),
     });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));

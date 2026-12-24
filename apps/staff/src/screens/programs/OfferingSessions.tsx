@@ -12,6 +12,7 @@
 import { ApiError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
@@ -22,8 +23,13 @@ import {
   TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
+import { useFacilities } from '../../features/registration-finance/facilities';
 import { formatInstant, instantToLocal } from '../../features/registration-finance/format';
-import { SESSION_STATUS } from '../../features/registration-finance/labels';
+import {
+  EDITABLE_PUBLICATION_STATES,
+  PUBLICATION_STATE,
+  SESSION_STATUS,
+} from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
 import { MakeupForEveryone } from '../../features/registration-finance/Makeups';
 import {
@@ -40,6 +46,7 @@ import { formatRange, weekdayOfLocalDate } from '../../features/schedule-facilit
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
+import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 type Offering = Schema<'Offering'>;
@@ -330,11 +337,14 @@ function SessionRow({
   offering,
   zone,
   now,
+  manages,
 }: {
   session: OfferingSession;
   offering: Offering;
   zone: string;
   now: Date;
+  /** May change and cancel sessions here; without it the row only reads. */
+  manages: boolean;
 }) {
   const [open, setOpen] = useState<'change' | 'cancel' | null>(null);
   const title = titleOf(session);
@@ -370,7 +380,7 @@ function SessionRow({
         />
       ) : open === 'cancel' ? (
         <CancelSession session={session} onClose={close} />
-      ) : scheduled ? (
+      ) : scheduled && manages ? (
         <div className="rf-actions">
           {upcoming ? (
             <Button
@@ -719,12 +729,18 @@ function AddSessions({ offering, zone }: { offering: Offering; zone: string }) {
 
 export function OfferingSessions({ offering, zone }: { offering: Offering; zone: string | null }) {
   const now = useNow();
+  const { ready } = useFacilities();
+  const permissions = usePermissions();
   const sessions = useApiQuery({
     path: '/offerings/{id}/sessions',
     request: { path: { id: offering.id } },
   });
-  // Until the facility directory has said which zone, times are UTC and say so.
+  // Until the facility directory has said which zone, times are UTC and say so. A time typed then
+  // would be saved hours off, so nothing can be changed before the zone is known.
   const timeZone = zone ?? 'UTC';
+  const may = permissions.isPermitted('catalog.manage_sessions', offering.facilityId) === true;
+  const manages = may && zone !== null;
+  const takesSessions = EDITABLE_PUBLICATION_STATES.includes(offering.publicationState);
   const unbooked = (sessions.data ?? []).filter(
     (s) =>
       s.status === 'scheduled' && s.schedulingEventId === null && new Date(s.scheduledStart) > now,
@@ -736,7 +752,13 @@ export function OfferingSessions({ offering, zone }: { offering: Offering; zone:
         query={sessions}
         label="sessions"
         isEmpty={(list) => list.length === 0}
-        empty={{ title: 'No sessions', description: 'Add the sessions of this offering below.' }}
+        empty={{
+          title: 'No sessions',
+          description:
+            manages && takesSessions
+              ? 'Add the sessions of this offering below.'
+              : 'This offering has no dates yet.',
+        }}
       >
         {(list) => (
           <ul className="list" aria-label="Sessions">
@@ -747,13 +769,32 @@ export function OfferingSessions({ offering, zone }: { offering: Offering; zone:
                 offering={offering}
                 zone={timeZone}
                 now={now}
+                manages={manages}
               />
             ))}
           </ul>
         )}
       </QueryBoundary>
-      <BookSpaces sessions={unbooked} facilityId={offering.facilityId} zone={timeZone} />
-      <AddSessions offering={offering} zone={timeZone} />
+      {may && zone === null ? (
+        ready ? (
+          <p role="alert">
+            The time zone of the facility could not be read, so sessions cannot be added or changed
+            now. Reload the page to try again.
+          </p>
+        ) : (
+          <StateView variant="loading" label="the facility time zone" />
+        )
+      ) : null}
+      {manages ? (
+        <BookSpaces sessions={unbooked} facilityId={offering.facilityId} zone={timeZone} />
+      ) : null}
+      {manages && takesSessions ? <AddSessions offering={offering} zone={timeZone} /> : null}
+      {manages && !takesSessions ? (
+        <p className="caption">
+          This offering is {PUBLICATION_STATE[offering.publicationState].label}, so it takes no more
+          sessions.
+        </p>
+      ) : null}
     </section>
   );
 }
