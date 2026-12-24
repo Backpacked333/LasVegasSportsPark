@@ -35,7 +35,7 @@ import {
   type Reader,
   type ReceiptRow,
 } from '../finance.shared';
-import { LedgerService } from '../ledger/ledger.service';
+import { LedgerService, type PostJournalInput } from '../ledger/ledger.service';
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 
@@ -356,40 +356,16 @@ export class MoneyFacts {
       .where('id', '=', obligation.id)
       .where('status', '=', 'open')
       .execute();
-    const posting = {
-      organizationId: obligation.organization_id,
-      sourceType: 'obligation',
-      sourceId: obligation.id,
-      description: `Canceled: ${obligation.description}`,
-      actor,
-      correlationId,
-    };
+    const source = { sourceType: 'obligation', sourceId: obligation.id, actor, correlationId };
     const paidMinor = Number(obligation.allocated_minor);
     if (options.keepPaid && paidMinor > 0) {
       const restMinor = Number(obligation.amount_minor) - paidMinor;
-      await this.ledger.post(trx, {
-        ...posting,
-        purpose: 'obligation_canceled',
-        currency: obligation.currency,
-        lines: [
-          {
-            account: 'deferred_revenue',
-            debitMinor: restMinor,
-            orderId: obligation.order_id,
-            obligationId: obligation.id,
-          },
-          {
-            account: 'customer_receivable',
-            creditMinor: restMinor,
-            personId: obligation.debtor_person_id ?? obligation.responsible_payer_person_id,
-            orderId: obligation.order_id,
-            obligationId: obligation.id,
-          },
-        ],
-      });
+      await this.postCanceledRest(trx, obligation, restMinor, source);
     } else {
       await this.ledger.reverse(trx, {
-        ...posting,
+        ...source,
+        organizationId: obligation.organization_id,
+        description: `Canceled: ${obligation.description}`,
         purpose: 'obligation_created',
         reversalPurpose: 'obligation_canceled',
       });
@@ -397,30 +373,62 @@ export class MoneyFacts {
     await this.closeRequests(trx, obligation, 'obligation_canceled', actor, correlationId);
   }
 
+  /** Part of a canceled fee is no longer receivable; the other part was paid (SPK-PAY-010). */
+  private async postCanceledRest(
+    trx: Trx,
+    obligation: ObligationRow,
+    amountMinor: number,
+    source: Pick<PostJournalInput, 'sourceType' | 'sourceId' | 'actor' | 'correlationId'>,
+  ): Promise<void> {
+    await this.ledger.post(trx, {
+      ...source,
+      organizationId: obligation.organization_id,
+      purpose: 'obligation_canceled',
+      description: `Canceled: ${obligation.description}`,
+      currency: obligation.currency,
+      lines: [
+        {
+          account: 'deferred_revenue',
+          debitMinor: amountMinor,
+          orderId: obligation.order_id,
+          obligationId: obligation.id,
+        },
+        {
+          account: 'customer_receivable',
+          creditMinor: amountMinor,
+          personId: obligation.debtor_person_id ?? obligation.responsible_payer_person_id,
+          orderId: obligation.order_id,
+          obligationId: obligation.id,
+        },
+      ],
+    });
+  }
+
   /**
    * SPK-PAY-012, SPK-PAY-010: a desk payment was taken back, so what it had paid is owed again. The
    * caller has recorded the reversal; the database lets the allocated amount fall, and `settled`
    * return to `open`, only to exactly what the recorded facts leave (0688). An installment this
    * payment had settled is unpaid again (its plan active), and a player's share it had paid is
-   * asked for again.
+   * asked for again. A fee whose rest was canceled stays canceled (0694): the part this payment had
+   * paid is canceled with it, in the ledger too, and nobody is asked for a share of it.
    */
   async reopenObligation(
     trx: Trx,
     obligation: ObligationRow,
     amountMinor: number,
-    receiptId: string,
+    { receiptId, reversalId }: { receiptId: string; reversalId: string },
     reason: string,
     actor: Principal,
     correlationId: string | null,
   ): Promise<void> {
     const organizationId = obligation.organization_id;
     const now = this.clock.now();
+    const canceled = obligation.status === 'canceled';
     const updated = await trx
       .updateTable('obligations')
       .set({
         allocated_minor: obligation.allocated_minor - amountMinor,
-        status: 'open',
-        settled_at: null,
+        ...(canceled ? {} : { status: 'open' as const, settled_at: null }),
         revision: obligation.revision + 1,
       })
       .where('organization_id', '=', organizationId)
@@ -431,6 +439,14 @@ export class MoneyFacts {
       throw errors.resourceConflict('The obligation changed; nothing was taken back.', {
         code: 'OBLIGATION_CHANGED',
         obligationId: obligation.id,
+      });
+    }
+    if (canceled) {
+      await this.postCanceledRest(trx, obligation, amountMinor, {
+        sourceType: 'cash_tender_reversal',
+        sourceId: reversalId,
+        actor,
+        correlationId,
       });
     }
     if (obligation.status === 'settled' && obligation.source_kind === 'installment') {
@@ -593,7 +609,8 @@ export class MoneyFacts {
    * payment was only one part of it. The shares that ended because the fee was settled are asked
    * for again: the fee is not settled any more. One open request per player and fee: when another
    * one was asked meanwhile, that one stands. A player who is asked again is told so (SPK-COMMS-002),
-   * except the payer, whose own notice about the money taken back says it.
+   * except the payer, whose own notice about the money taken back says it. Of a canceled fee no
+   * share is asked for again: one that is no longer paid ends with the fee.
    */
   private async reopenShares(
     trx: Trx,
@@ -617,6 +634,7 @@ export class MoneyFacts {
       .where('receipts.id', '=', receiptId)
       .executeTakeFirstOrThrow();
     const payer = await this.scope.idsOf(organizationId, back.payer_person_id, trx);
+    const feeCanceled = obligation.status === 'canceled';
     const shares = await trx
       .selectFrom('contribution_requests')
       .select([
@@ -642,7 +660,14 @@ export class MoneyFacts {
                 : eb('requested_person_id', 'in', payer),
             ]),
           ]),
-          eb.and([eb('status', '=', 'canceled'), eb('cancel_reason', '=', 'obligation_settled')]),
+          ...(feeCanceled
+            ? []
+            : [
+                eb.and([
+                  eb('status', '=', 'canceled'),
+                  eb('cancel_reason', '=', 'obligation_settled'),
+                ]),
+              ]),
         ]),
       )
       .orderBy('created_at')
@@ -657,28 +682,30 @@ export class MoneyFacts {
         if (left.totalMinor >= share.amount_minor) kept = left.lastReceiptId;
         if (kept && share.receipt_id !== receiptId) continue;
       }
-      const asked = kept
-        ? undefined
-        : await trx
-            .selectFrom('contribution_requests')
-            .select('id')
-            .where('organization_id', '=', organizationId)
-            .where('obligation_id', '=', obligation.id)
-            .where('requested_person_id', '=', share.requested_person_id)
-            .where('status', '=', 'requested')
-            .executeTakeFirst();
+      const asked =
+        kept || feeCanceled
+          ? undefined
+          : await trx
+              .selectFrom('contribution_requests')
+              .select('id')
+              .where('organization_id', '=', organizationId)
+              .where('obligation_id', '=', obligation.id)
+              .where('requested_person_id', '=', share.requested_person_id)
+              .where('status', '=', 'requested')
+              .executeTakeFirst();
       if (asked && share.status === 'canceled') continue;
+      const ended = feeCanceled ? 'obligation_canceled' : asked ? reason : null;
       await trx
         .updateTable('contribution_requests')
         .set({
           ...(kept
             ? { receipt_id: kept }
             : {
-                status: asked ? ('canceled' as const) : ('requested' as const),
+                status: ended ? ('canceled' as const) : ('requested' as const),
                 paid_at: null,
                 receipt_id: null,
-                canceled_at: asked ? this.clock.now() : null,
-                cancel_reason: asked ? reason : null,
+                canceled_at: ended ? this.clock.now() : null,
+                cancel_reason: ended,
               }),
           revision: share.revision + 1,
         })
@@ -690,7 +717,9 @@ export class MoneyFacts {
       await this.audit.record(trx, {
         organizationId,
         actor,
-        action: 'finance.contribution_request_reopened',
+        action: feeCanceled
+          ? 'finance.contribution_request_closed'
+          : 'finance.contribution_request_reopened',
         targetType: 'contribution_request',
         targetId: share.id,
         beforeRevision: share.revision,
@@ -699,7 +728,7 @@ export class MoneyFacts {
         correlationId,
         details: { obligationId: obligation.id, receiptId },
       });
-      if (asked || payer.includes(share.requested_person_id)) continue;
+      if (ended || payer.includes(share.requested_person_id)) continue;
       await this.outbox.enqueue(trx, FinanceEvents.contributionRequested, {
         organizationId,
         aggregateType: 'contribution_request',

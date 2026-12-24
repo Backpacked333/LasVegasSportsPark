@@ -437,6 +437,8 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     `fulfilled` (the place is kept) and says what is owed again (`owedAgainMinor`). Only while
     nothing of it was handed back, and not when the extra it left as a credit was already spent
     (`OVERPAYMENT_CREDIT_USED`).
+    A fee whose unpaid rest was canceled stays canceled: what the payment covered leaves it, and
+    nobody is asked for it again (0694). A written-off balance still refuses (`OBLIGATION_CLOSED`).
   - `refund` hands back part or all of it the way it came (cash from the drawer, the card on the
     terminal, a check the complex writes); the balance stays paid. `from: held_credit` hands back
     the extra kept as a credit, whole. `settlesEnrollmentId` resolves the open follow-up of a

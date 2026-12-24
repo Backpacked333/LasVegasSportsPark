@@ -14,6 +14,7 @@ import {
   financeTestApp,
   ledgerTotals,
   post,
+  rejectsWith,
   staff,
   type Actor,
 } from './support';
@@ -402,6 +403,94 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
       reason: 'The team left',
     });
     expect(back.status, JSON.stringify(back.body)).toBe(201);
+  });
+
+  it('SPK-PAY-012, SPK-PAY-010: a check that comes back after the rest of the fee was canceled is recorded; nobody owes the fee again and the books balance', async () => {
+    const before = {
+      receivable: await balanceOf(t, 'customer_receivable'),
+      deferred: await balanceOf(t, 'deferred_revenue'),
+      cash: await balanceOf(t, 'cash_on_hand'),
+    };
+    const { captain, players, obligationId } = await team({ players: 1 });
+    const player = players[0]!;
+    const shareId = await askShare(obligationId, captain, player);
+    const checkId = await pay(obligationId, 20_000, {
+      payerPersonId: player.personId,
+      tenderKind: 'check',
+      evidence: { reference: 'Check 101' },
+    });
+    const cashId = await pay(obligationId, 5_000, { payerPersonId: captain.personId });
+    expect((await cancel(obligationId, finance, { reason: 'The team left' })).status).toBe(201);
+
+    await takeBack(checkId, { kind: 'returned_check', reason: 'Not enough money on the account' });
+    const read = await t.http.get(`/v1/obligations/${obligationId}`).set(finance.header);
+    expect(read.body).toMatchObject({
+      status: 'canceled',
+      totals: { receivedMinor: 5_000, allocatedMinor: 5_000, remainingMinor: 0 },
+      contributions: [{ id: shareId, status: 'canceled' }],
+    });
+    expect((await noticesOf(player.personId)).at(-1)).toMatchObject({
+      title: 'Your check came back unpaid',
+      body: 'The bank returned your check of $200.00 for Fall league fee, so it no longer counts. You owe nothing because of this.',
+      detailsAfter: { nothingToPay: true },
+    });
+    // A payment recorded by mistake too, and then nothing of the fee is left in the books.
+    await takeBack(cashId);
+    expect(await balanceOf(t, 'customer_receivable')).toBe(before.receivable);
+    expect(await balanceOf(t, 'deferred_revenue')).toBe(before.deferred);
+    expect(await balanceOf(t, 'cash_on_hand')).toBe(before.cash);
+    const totals = await ledgerTotals(t);
+    expect(totals.debits).toBe(totals.credits);
+  });
+
+  it('SPK-PAY-010, §4.9: two cancels at once end a fee once, and a payment at the same moment is either kept or refused', async () => {
+    const receivable = await balanceOf(t, 'customer_receivable');
+    const first = await team();
+    const twice = await Promise.all([
+      cancel(first.obligationId, finance),
+      cancel(first.obligationId, league),
+    ]);
+    expect(twice.map((r) => r.status).sort()).toEqual([201, 409]);
+
+    const second = await team();
+    const [ended, paid] = await Promise.all([
+      cancel(second.obligationId, finance),
+      post(t, '/v1/cash-tenders', desk.header, {
+        obligationId: second.obligationId,
+        facilityId: t.facilityId,
+        tenderKind: 'cash',
+        amountMinor: 25_000,
+        currency: 'USD',
+        evidence: { reference: 'Drawer 1' },
+        payerPersonId: second.captain.personId,
+      }),
+    ]);
+    if (ended.status !== 201) {
+      // The payment came first: the fee changed under the cancel, which is asked for again.
+      expect(ended.status).toBe(409);
+      expect(paid.status).toBe(201);
+      expect((await cancel(second.obligationId, finance)).status).toBe(201);
+    }
+    const read = await t.http.get(`/v1/obligations/${second.obligationId}`).set(finance.header);
+    expect(read.body).toMatchObject({
+      status: 'canceled',
+      totals: { allocatedMinor: paid.status === 201 ? 25_000 : 0 },
+    });
+    expect(await balanceOf(t, 'customer_receivable')).toBe(receivable);
+    const totals = await ledgerTotals(t);
+    expect(totals.debits).toBe(totals.credits);
+  });
+
+  it('§4.7: the database lets a canceled fee lose what was paid only by a recorded reversal, and never opens it again (0694)', async () => {
+    const { captain, obligationId } = await team();
+    await pay(obligationId, 25_000, { payerPersonId: captain.personId });
+    await cancel(obligationId, finance);
+    const write = (set: { allocated_minor: number; status?: 'open' }) =>
+      rejectsWith(
+        t.db.updateTable('obligations').set(set).where('id', '=', obligationId).execute(),
+      );
+    expect(await write({ allocated_minor: 0 })).toBe('23514');
+    expect(await write({ allocated_minor: 25_000, status: 'open' })).toBe('23514');
   });
 
   it('SPK-PAY-004, SPK-UX-006: finance is asked once about the money of a team that was withdrawn, paid or still open; a team without a fee asks nothing', async () => {

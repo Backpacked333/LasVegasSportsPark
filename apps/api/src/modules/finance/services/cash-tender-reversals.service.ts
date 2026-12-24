@@ -52,7 +52,8 @@ const CANCELLATION_FOLLOW_UP = 'enrollment.cancellation_consequence_pending';
  *
  * - void: the payment was recorded by mistake. The whole payment goes, the receipt's journal is
  *   reversed and the balance is owed again. The front desk then records what was really taken.
- * - returned check: the bank returned it; the same effect, with its own name in the records.
+ * - returned check: the bank returned it; the same effect, with its own name in the records. When
+ *   the rest of the fee was canceled meanwhile, neither makes anything owed again.
  * - refund: money is handed back the way it came (cash from the drawer, the card terminal, or a
  *   check the complex writes). The balance stays paid, as for a card refund. The extra of an
  *   overpayment that is still held as a credit is handed back whole and that credit ends.
@@ -122,9 +123,9 @@ export class CashTenderReversalsService {
       const obligation = tender.obligation_id
         ? await this.facts.loadObligation(trx, organizationId, tender.obligation_id, true)
         : undefined;
-      if (obligation && !['open', 'settled'].includes(obligation.status)) {
+      if (obligation?.status === 'written_off') {
         throw errors.resourceConflict(
-          'The balance this payment paid was written off or canceled, so it cannot be owed again.',
+          'The balance this payment paid was written off, so it cannot be owed again.',
           { code: 'OBLIGATION_CLOSED', status: obligation.status },
         );
       }
@@ -159,7 +160,7 @@ export class CashTenderReversalsService {
           trx,
           obligation,
           receipt.allocated_minor,
-          receipt.id,
+          { receiptId: receipt.id, reversalId },
           label,
           principal,
           correlationId,
