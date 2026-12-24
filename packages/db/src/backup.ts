@@ -31,7 +31,7 @@ import {
   type MigrationFile,
   type MigrationStatus,
 } from './migrate';
-import { pgTool, runPgTool, serverMajorVersion } from './pg-tools';
+import { loadArchive, pgTool, runPgTool, serverMajorVersion } from './pg-tools';
 import type { Database } from './schema';
 
 /**
@@ -392,7 +392,6 @@ export async function restoreBackup(
 ): Promise<DataInterfaceAccess[]> {
   const { file, key, manifest } = options;
   const major = await serverMajorVersion(db);
-  const command = pgTool('pg_restore', major);
   const list = await listArchive(file, key, major);
   for (const name of REQUIRED_EXTENSIONS) {
     const schema = manifest.extensions?.find((e) => e.name === name)?.schema ?? 'public';
@@ -406,18 +405,12 @@ export async function restoreBackup(
   try {
     const entries = path.join(scratch, 'entries.txt');
     writeFileSync(entries, restorableEntries(list), { mode: 0o600 });
-    await runPgTool(
-      command,
-      [
-        '--single-transaction',
-        '--exit-on-error',
-        '--no-owner',
-        '--no-privileges',
-        `--use-list=${entries}`,
-        `--dbname=${env['PGDATABASE'] ?? ''}`,
-      ],
-      { env, input: await openArchive(file, key) },
-    );
+    await loadArchive({
+      serverMajor: major,
+      entries,
+      input: await openArchive(file, key),
+      env,
+    });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

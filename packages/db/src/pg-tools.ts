@@ -1,7 +1,7 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { sql, type Kysely } from 'kysely';
 import type { Database } from './schema';
@@ -65,10 +65,46 @@ export function newestInstalledServer(): number {
 }
 
 /**
- * Runs a program to its end, feeding it `input` when given; fails with its own last messages,
- * without the DETAIL and CONTEXT lines, which quote the row PostgreSQL was reading (§4.14: a name
- * or a birth date does not belong in a log).
+ * What a program said, without its DETAIL and CONTEXT, which quote the row PostgreSQL was reading
+ * (§4.14: a name or a birth date does not belong in a log). Both can run over several lines: a
+ * constraint that fails inside a function names the function first and the row below it.
  */
+function withoutRows(stderr: string): string {
+  let quoting = false;
+  return stderr
+    .split('\n')
+    .filter((line) => {
+      if (/^\s*(DETAIL|CONTEXT):/.test(line)) quoting = true;
+      else if (/^(pg_\w+|psql|initdb)[: ]|^\s*(ERROR|WARNING|NOTICE|HINT|QUERY):/.test(line)) {
+        quoting = false;
+      }
+      return !quoting;
+    })
+    .join('\n')
+    .trim();
+}
+
+/** The last messages of a program, and its exit code once it has ended. */
+function watched(child: ChildProcess): { said: () => string; exited: Promise<number | null> } {
+  let stderr = '';
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString()).slice(-4000);
+  });
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  return { said: () => withoutRows(stderr), exited };
+}
+
+/** A program that stops reading early closes the pipe; its exit code says whether that was right. */
+async function feed(input: Readable, stdin: Writable): Promise<void> {
+  await pipeline(input, stdin).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error;
+  });
+}
+
+/** Runs a program to its end, feeding it `input` when given; fails with its own last messages. */
 export async function runPgTool(
   command: string,
   args: string[],
@@ -78,34 +114,87 @@ export async function runPgTool(
     env: options.env,
     stdio: [options.input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
   });
-  let stderr = '';
+  const { said, exited } = watched(child);
   const stdout: Buffer[] = [];
-  child.stderr?.on('data', (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString()).slice(-4000);
-  });
   child.stdout?.on('data', (chunk: Buffer) => {
     if (options.collect) stdout.push(chunk);
   });
-  const exited = new Promise<number | null>((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', resolve);
-  });
-  if (options.input && child.stdin) {
-    // A program that stops reading early (pg_restore --list) closes the pipe; its exit code counts.
-    await Promise.all([
-      pipeline(options.input, child.stdin).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error;
-      }),
-      exited,
-    ]);
-  }
+  if (options.input && child.stdin) await Promise.all([feed(options.input, child.stdin), exited]);
   const code = await exited;
   if (code !== 0) {
-    const said = stderr
-      .split('\n')
-      .filter((line) => !/^\s*(DETAIL|CONTEXT):/.test(line))
-      .join('\n');
-    throw new Error(`${path.basename(command)} failed (exit ${code}): ${said.trim()}`);
+    throw new Error(`${path.basename(command)} failed (exit ${code}): ${said()}`);
   }
   return Buffer.concat(stdout).toString('utf8');
+}
+
+const NO_SEARCH_PATH = "SELECT pg_catalog.set_config('search_path', '', false);";
+
+/**
+ * Loads an archive's `entries` into the database behind `env` in one transaction: psql runs the
+ * SQL that pg_restore writes, and the commit is sent only once pg_restore has ended well.
+ *
+ * pg_restore cannot do it alone: it loads the rows with an empty search path, where a check
+ * constraint whose function calls another one of ours by its plain name (migration 0209: rentals,
+ * memberships, credit packs, parties) fails on the first such row, and with it the whole restore.
+ * Every name an archive writes carries its schema, so the path changes nothing else.
+ */
+export async function loadArchive(options: {
+  serverMajor: number;
+  entries: string;
+  input: Readable;
+  env: NodeJS.ProcessEnv;
+}): Promise<void> {
+  const { serverMajor, entries, input, env } = options;
+  const reader = spawn(
+    pgTool('pg_restore', serverMajor),
+    ['--no-owner', '--no-privileges', `--use-list=${entries}`, '--file=-'],
+    { env: process.env, stdio: ['pipe', 'pipe', 'pipe'] },
+  );
+  const read = watched(reader);
+  const writer = spawn(
+    pgTool('psql', serverMajor),
+    ['--no-psqlrc', '--quiet', '--set=ON_ERROR_STOP=1', '--file=-'],
+    { env, stdio: ['pipe', 'ignore', 'pipe'] },
+  );
+  const written = watched(writer);
+
+  async function* script(): AsyncGenerator<Buffer | string> {
+    yield 'BEGIN;\n';
+    let head = Buffer.alloc(0);
+    let started = false;
+    for await (const chunk of reader.stdout) {
+      if (started) {
+        yield chunk as Buffer;
+        continue;
+      }
+      head = Buffer.concat([head, chunk as Buffer]);
+      const at = head.indexOf(NO_SEARCH_PATH);
+      if (at < 0) continue;
+      started = true;
+      yield head.subarray(0, at);
+      yield NO_SEARCH_PATH.replace("''", "'public'");
+      yield head.subarray(at + NO_SEARCH_PATH.length);
+    }
+    if ((await read.exited) !== 0) throw new Error('pg_restore did not finish');
+    if (!started) throw new Error('the archive does not set its search path as expected');
+    yield 'COMMIT;\n';
+  }
+
+  const [, loading, readCode, writeCode] = await Promise.all([
+    feed(input, reader.stdin),
+    pipeline(script, writer.stdin).then(
+      () => null,
+      (error: unknown) => error,
+    ),
+    read.exited,
+    written.exited,
+  ]);
+  // When psql stops, pg_restore only complains that nobody reads what it writes.
+  const unread = writeCode !== 0 && (readCode === null || /broken pipe/i.test(read.said()));
+  const failures = [
+    ...(readCode !== 0 && !unread ? [`pg_restore failed (exit ${readCode}): ${read.said()}`] : []),
+    ...(writeCode !== 0 ? [`psql failed (exit ${writeCode}): ${written.said()}`] : []),
+  ];
+  if (failures.length > 0) throw new Error(failures.join('\n'));
+  if (loading) throw loading;
 }
