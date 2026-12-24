@@ -298,6 +298,22 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     );
   });
 
+  it('SPK-STAFF-001: a background check is recorded in the words staff use, under the name the check asks for', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: routes() });
+    render(app.at('/staff/availability'));
+    await user.click(await screen.findByRole('button', { name: 'Record qualification evidence' }));
+    const form = screen.getByRole('form', { name: 'Record qualification evidence' });
+    await user.type(within(form).getByLabelText('Qualification'), ' Background check ');
+    await user.type(within(form).getByLabelText('Valid from'), '2026-01-01T09:00');
+    await user.click(within(form).getByRole('button', { name: 'Record evidence' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/qualifications' && r.method === 'POST')?.body,
+      ).toMatchObject({ kind: 'background_check' }),
+    );
+  });
+
   it('says so when nobody holds an official or coach role, and shows a refused directory as not available', async () => {
     const empty = createTestApp({ routes: routes({ 'GET /staff-directory': directory([]) }) });
     const { unmount } = render(empty.at('/staff/availability'));
