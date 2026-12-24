@@ -69,8 +69,9 @@ up my authenticator app", scan the picture with the app on the phone, or type th
 then whoever knows the password could set the step up on a phone of their own. Set up a second
 administrator the same day, so that each can help the other (section 5). Then, in this order:
 
-1. **Administration, Accounts and roles:** give the rest of the staff their roles. A role is given to
-   a person who already has an account, so each of them signs in and registers first.
+1. **Administration, Accounts and roles:** "Invite staff" for everybody else, with their own email
+   address and their roles. Each person opens the link, signs up or signs in with that same address,
+   and accepts. Somebody who already has an account can be given a role without an invitation.
 2. **Schedule, Resource inventory:** add the fields, their halves if you use them separately, and the
    operating hours.
 3. **Administration, Capability switches:** turn on what the pilot uses. Liability waivers must be on

@@ -98,7 +98,7 @@ The §4.15 sentence is reproduced in full: approved staff devices "may not autho
 
 ## 3. Supervised-pickup outage procedure
 
-**Pending decision: Operations** (DEC-005 "Pickup and outage procedure", DEC-034 "§4.15 supervised pickup during an outage"; POL-019). This section is intentionally empty of procedure. It records what §4.15 and SPK-ENTRY-007 require of any procedure Operations approves, and gives the template to fill in. Until the procedure is approved, the rule is: no supervised release without an online authorization check.
+**Pending decision: Operations** (DEC-005 "Pickup and outage procedure", DEC-034 "§4.15 supervised pickup during an outage"; POL-019). No procedure is approved. This section records what §4.15 and SPK-ENTRY-007 require of one, gives the template to fill in, and in section 3.4 a procedure that Operations can approve or change (**Proposed**). Until the procedure is approved, the rule is: no supervised release without an online authorization check.
 
 ### 3.1 What the specification requires of the approved procedure
 
