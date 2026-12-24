@@ -191,6 +191,63 @@ describe('S 3g release a child at pickup', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/was not released.*Call the desk/);
   });
 
+  it('SPK-IAM-005: while a manager decides about the child, the coach is sent to the desk before choosing anybody', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /releases/authorized-collectors': {
+          status: 200,
+          body: {
+            ...collectors.body,
+            restrictions: [
+              {
+                code: 'access_review_open',
+                message: 'The desk must hand this child over. Call the desk.',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at(PICKUP));
+    await user.click(await screen.findByRole('button', { name: 'Ava Kim' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The desk hands Ava over today. Keep Ava with you and call the desk.',
+    );
+    expect(screen.queryByRole('button', { name: /Dana Kim|Rosa Kim|Someone else/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Release|Choose who/ })).toBeNull();
+    // §4.14: the coach does not learn why.
+    expect(document.body).not.toHaveTextContent(/review|dispute|deciding/i);
+  });
+
+  it('SPK-IAM-005: a review opened meanwhile refuses the release without blaming the adult', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /releases/authorized-collectors': collectors,
+        'POST /releases': {
+          status: 201,
+          body: {
+            release: {
+              verificationOutcome: 'denied',
+              outcome: 'not_released',
+              collectorPermissions: ['collect'],
+              authorityCheckedAt: '2026-10-24T12:01:00.000Z',
+            },
+            departure: null,
+          },
+        },
+      }),
+    });
+    render(app.at(PICKUP));
+    await user.click(await screen.findByRole('button', { name: 'Ava Kim' }));
+    await user.click(await screen.findByRole('button', { name: /Dana Kim/ }));
+    await user.click(screen.getByRole('button', { name: 'Release Ava to Dana' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The desk hands Ava over today.');
+    expect(alert).not.toHaveTextContent('Dana');
+  });
+
   it('DEC-034: offline, release is unavailable (no cached authority)', async () => {
     const app = createTestApp({ routes: coachRoutes() });
     render(app.at(PICKUP));

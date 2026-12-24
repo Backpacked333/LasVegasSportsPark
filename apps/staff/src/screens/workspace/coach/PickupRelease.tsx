@@ -227,6 +227,10 @@ function ChooseAdult({
   const { send } = useIntentSend([['api', '/attendance'], MY_ASSIGNMENTS_KEY]);
   const adults = useMemo(() => collectors.data?.collectors ?? [], [collectors.data]);
   const adult = adults.find((a) => a.personId === adultId) ?? null;
+  // SPK-IAM-005: a manager is deciding who may collect; the coach learns only that the desk does it.
+  const deskHandsOver =
+    collectors.data?.restrictions.some((r) => r.code === 'access_review_open') ?? false;
+  const atTheDesk = `The desk hands ${first} over today. Keep ${first} with you and call the desk.`;
 
   const release = async () => {
     if (!adult) return;
@@ -254,6 +258,9 @@ function ChooseAdult({
           message: `${first} released to ${adult.givenName} at ${clockText(result.release.authorityCheckedAt, zone)}`,
         });
         onReleased();
+      } else if (result.release.collectorPermissions?.includes('collect')) {
+        // This adult may collect: a review was opened after the list was read.
+        setRefused(atTheDesk);
       } else {
         setRefused(
           `${first} was not released: ${adult.givenName} cannot collect ${first} right now. Call the desk.`,
@@ -276,15 +283,29 @@ function ChooseAdult({
     }
   };
 
+  const who = (
+    <div className="coach-card">
+      <Avatar name={child.name} personKey={child.personId} size={56} decorative />
+      <span className="coach-card-text">
+        <small>Releasing</small>
+        <b>{child.name}</b>
+      </span>
+    </div>
+  );
+  if (deskHandsOver) {
+    return (
+      <>
+        {who}
+        <div className="coach-callout" data-tone="warning" role="alert">
+          <Icon name="call" size={20} />
+          <p>{atTheDesk}</p>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <div className="coach-card">
-        <Avatar name={child.name} personKey={child.personId} size={56} decorative />
-        <span className="coach-card-text">
-          <small>Releasing</small>
-          <b>{child.name}</b>
-        </span>
-      </div>
+      {who}
       <h3 id="adults-title">Who&apos;s picking {first} up?</h3>
       {collectors.error ? (
         <StateView

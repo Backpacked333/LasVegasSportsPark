@@ -258,6 +258,43 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     });
   });
 
+  it('SPK-IAM-005: an open dispute is shown above the list of adults the desk picks from', async () => {
+    const user = userEvent.setup();
+    const message =
+      'A manager is deciding who may collect this child. Check photo ID, and hold pickup for an adult in dispute.';
+    const app = createTestApp({
+      routes: routes({
+        'GET /releases/authorized-collectors': {
+          status: 200,
+          body: {
+            participantPersonId: CHILD_1,
+            collectors: [
+              {
+                personId: ADULT,
+                givenName: 'Sam',
+                familyName: 'Rivera',
+                displayName: 'Sam Rivera',
+              },
+            ],
+            checkedAt: '2026-10-24T12:00:00.000Z',
+            restrictions: [
+              {
+                code: 'authority_rechecked_at_release',
+                message: 'Pickup authority is checked again when the release is recorded.',
+              },
+              { code: 'access_review_open', message },
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at('/arrival/release'));
+    await user.click(await screen.findByRole('radio', { name: 'Alex Rivera' }));
+    expect(await screen.findByRole('radio', { name: 'Sam Rivera' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText(/checked again when the release is recorded/)).toBeNull();
+  });
+
   it('SPK-ENTRY-007: a second release names the first one: when, and who has the child', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

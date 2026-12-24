@@ -812,43 +812,56 @@ function ListedAdults({
       </p>
     );
   }
+  // SPK-IAM-005: the desk picks an adult knowing that a manager is deciding who may collect.
+  const review = adults.data.restrictions.find((r) => r.code === 'access_review_open');
+  const dispute = review ? (
+    <p className="error-text" role="alert">
+      {review.message}
+    </p>
+  ) : null;
   if (adults.data.collectors.length === 0) {
     return (
-      <p className="caption">
-        Nobody on {childName}&rsquo;s list may collect now. Keep {childName} here and call the
-        manager.
-      </p>
+      <>
+        {dispute}
+        <p className="caption">
+          Nobody on {childName}&rsquo;s list may collect now. Keep {childName} here and call the
+          manager.
+        </p>
+      </>
     );
   }
   return (
-    <fieldset className="ops-fieldset">
-      <legend>Who is collecting {childName}?</legend>
-      <div className="release-children">
-        {adults.data.collectors.map((a) => (
-          <label key={a.personId} className="release-child">
-            <input
-              type="radio"
-              name={`listed-adult-${childPersonId}`}
-              value={a.personId}
-              checked={picked === a.personId}
-              onChange={() =>
-                onPick({
-                  kind: 'person',
-                  personId: a.personId,
-                  name: a.displayName,
-                  checkedAt: adults.data?.checkedAt,
-                  via: 'list',
-                })
-              }
-            />
-            <span className="ops-avatar" aria-hidden="true">
-              {initialsOf(a.displayName)}
-            </span>
-            {a.displayName}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <>
+      {dispute}
+      <fieldset className="ops-fieldset">
+        <legend>Who is collecting {childName}?</legend>
+        <div className="release-children">
+          {adults.data.collectors.map((a) => (
+            <label key={a.personId} className="release-child">
+              <input
+                type="radio"
+                name={`listed-adult-${childPersonId}`}
+                value={a.personId}
+                checked={picked === a.personId}
+                onChange={() =>
+                  onPick({
+                    kind: 'person',
+                    personId: a.personId,
+                    name: a.displayName,
+                    checkedAt: adults.data?.checkedAt,
+                    via: 'list',
+                  })
+                }
+              />
+              <span className="ops-avatar" aria-hidden="true">
+                {initialsOf(a.displayName)}
+              </span>
+              {a.displayName}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </>
   );
 }
 
