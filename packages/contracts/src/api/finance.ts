@@ -684,6 +684,11 @@ export const OrderSchema = z
     lines: z.array(OrderLineSchema),
     obligationIds: z.array(z.uuid()),
     installmentPlanId: z.uuid().nullable(),
+    /**
+     * What is owed again although the order was paid: a payment taken at the desk was entered by
+     * mistake or its check came back (SPK-PAY-012), and nobody paid it since. Absent when nothing is.
+     */
+    owedAgainMinor: z.number().int().positive().optional(),
     paidAt: Instant.nullable(),
     fulfilledAt: Instant.nullable(),
     canceledAt: Instant.nullable(),

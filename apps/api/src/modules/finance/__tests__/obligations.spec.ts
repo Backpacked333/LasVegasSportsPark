@@ -579,6 +579,103 @@ describe('obligations and team billing (SPK-PAY-004/005, SPK-AT-022)', () => {
       expect((await shares(fee.id)).get(firstShare)).toBe('requested');
     });
 
+    it('SPK-PAY-004: money given for a team mate’s share is not counted for the payer’s own share', async () => {
+      const desk = await staff(t, ['front_desk']);
+      const { fee, roster, requests } = await sharedFee(2, 30_000);
+      const [payer] = roster as [Actor, Actor];
+      const [own, mates] = requests as [string, string];
+      const give = async (body: Record<string, unknown>) => {
+        const given = await atTheDesk(desk, {
+          obligationId: fee.id,
+          payerPersonId: payer.personId,
+          ...body,
+        });
+        expect(given.status, JSON.stringify(given.body)).toBe(201);
+      };
+      // In two parts, both for the other player.
+      await give({ amountMinor: 25_000, contributionRequestId: mates });
+      await give({ amountMinor: 5_000, contributionRequestId: mates });
+      expect((await shares(fee.id)).get(mates)).toBe('paid');
+      await give({ amountMinor: 1_000 });
+      expect((await shares(fee.id)).get(own)).toBe('requested');
+      await give({ amountMinor: 29_000 });
+      expect((await shares(fee.id)).get(own)).toBe('paid');
+      // 0692: which share a payment named is a fact like its amount.
+      await expect(
+        t.db
+          .updateTable('cash_tenders')
+          .set({ contribution_request_id: own })
+          .where('contribution_request_id', '=', mates)
+          .execute(),
+      ).rejects.toThrow(/immutable/);
+    });
+
+    it('SPK-PAY-010: a share paid in parts is asked for again when one part is taken back, and stays paid while the rest reaches it', async () => {
+      const desk = await staff(t, ['front_desk']);
+      const { fee, roster, requests } = await sharedFee(1, 30_000);
+      const [player] = roster as [Actor];
+      const [share] = requests as [string];
+      const give = async (amountMinor: number) => {
+        const given = await atTheDesk(desk, {
+          obligationId: fee.id,
+          payerPersonId: player.personId,
+          amountMinor,
+        });
+        expect(given.status, JSON.stringify(given.body)).toBe(201);
+        return given.body.id as string;
+      };
+      const takeBack = async (id: string) => {
+        const back = await post(t, `/v1/cash-tenders/${id}/void`, finance.header, {
+          reason: 'Entered twice',
+        });
+        expect(back.status, JSON.stringify(back.body)).toBe(201);
+      };
+      const first = await give(10_000);
+      await give(20_000);
+      expect((await shares(fee.id)).get(share)).toBe('paid');
+      await takeBack(first);
+      expect((await shares(fee.id)).get(share)).toBe('requested');
+      const third = await give(10_000);
+      expect((await shares(fee.id)).get(share)).toBe('paid');
+      await give(10_000);
+      await takeBack(third);
+      expect((await shares(fee.id)).get(share)).toBe('paid');
+      // The receipt that pays it is one that was not taken back.
+      const paying = await t.db
+        .selectFrom('contribution_requests')
+        .innerJoin('receipts', 'receipts.id', 'contribution_requests.receipt_id')
+        .select('receipts.cash_tender_id')
+        .where('contribution_requests.id', '=', share)
+        .executeTakeFirstOrThrow();
+      expect(paying.cash_tender_id).not.toBe(third);
+    });
+
+    it('SPK-PAY-010: when the payment that settled the fee is taken back, the players are asked for their shares again', async () => {
+      const desk = await staff(t, ['front_desk']);
+      const { captain, fee, roster, requests } = await sharedFee(2, 45_000);
+      const settle = () =>
+        atTheDesk(desk, {
+          obligationId: fee.id,
+          amountMinor: 90_000,
+          payerPersonId: captain.personId,
+        });
+      const paid = await settle();
+      expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+      expect([...(await shares(fee.id)).values()]).toEqual(requests.map(() => 'canceled'));
+      const back = await post(t, `/v1/cash-tenders/${paid.body.id}/void`, finance.header, {
+        reason: 'Recorded for the wrong team',
+      });
+      expect(back.status, JSON.stringify(back.body)).toBe(201);
+      expect([...(await shares(fee.id)).values()]).toEqual(requests.map(() => 'requested'));
+      const mine = await t.http
+        .get('/v1/me/contribution-requests')
+        .set((roster[0] as Actor).header);
+      expect(mine.body.items[0]).toMatchObject({ status: 'requested' });
+      // Settled again, they end again.
+      expect((await settle()).status).toBe(201);
+      expect([...(await shares(fee.id)).values()]).toEqual(requests.map(() => 'canceled'));
+    });
+
     it('when the fee is paid in full nobody is asked for a share any more', async () => {
       const desk = await staff(t, ['front_desk']);
       const { captain, fee, requests } = await sharedFee(2, 45_000);

@@ -390,7 +390,9 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     request says the extra was really taken (`acceptExcess`); it is then held as a credit
     (SPK-PAY-005).
   - A share of a team fee (`contributionRequestId`, or the payer's own open request) becomes `paid`
-    once the payer's money since the request reaches it, whichever way it was paid; when the fee is
+    once what counts toward it since the request reaches it, whichever way it was paid: the money
+    that names the share, whoever paid it (`cash_tenders.contribution_request_id`, 0692), and the
+    player's own money that names no share. Nothing is counted for two shares. When the fee is
     settled, written off or canceled, the shares still asked for become `canceled`.
   - A checkout whose card payment failed is finished at the desk: `POST
 /registration-checkouts/{id}/payments` with `tender`, only while no payment is live or unknown
@@ -401,8 +403,10 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     were asked a share of.
   - **Verified**, `__tests__/obligations.spec.ts`, `__tests__/desk-after-card.spec.ts`.
 - **Putting a desk payment right (SPK-PAY-008, SPK-PAY-010):** the payment itself never changes.
-  - `void` (entered by mistake) and `returned_check` reverse its journal; what it paid is owed again
-    and a share it paid is asked for again. Only while nothing of it was handed back, and not when
+  - `void` (entered by mistake) and `returned_check` reverse its journal; what it paid is owed again.
+    A share it paid, wholly or in part, is asked for again unless other money still reaches it, and
+    so are the shares that ended because it had settled the fee. The order stays `paid` and
+    `fulfilled` (the place is kept) and says what is owed again (`owedAgainMinor`). Only while nothing of it was handed back, and not when
     the extra it left as a credit was already spent (`OVERPAYMENT_CREDIT_USED`).
   - `refund` hands back part or all of it the way it came (cash from the drawer, the card on the
     terminal, a check the complex writes); the balance stays paid. `from: held_credit` hands back

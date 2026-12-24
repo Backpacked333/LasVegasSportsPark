@@ -73051,6 +73051,7 @@ export type components = {
             installmentPlanId: string | null;
             lines: components["schemas"]["OrderLine"][];
             obligationIds: string[];
+            owedAgainMinor?: number;
             /** Format: date-time */
             paidAt: string | null;
             /** Format: uuid */

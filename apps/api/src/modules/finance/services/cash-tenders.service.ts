@@ -18,6 +18,7 @@ import {
   Outbox,
   UnitOfWork,
   executorFor,
+  listFacilityScope,
   snapshotActor,
   type Clock,
 } from '../../../kernel';
@@ -118,7 +119,17 @@ export class CashTendersService {
         await this.scope.idsOf(organizationId, query.payerPersonId),
       );
     }
-    if (query.facilityId) q = q.where('facility_id', '=', query.facilityId);
+    if (query.facilityId) {
+      q = q.where('facility_id', '=', query.facilityId);
+    } else {
+      // §4.3, §4.14: a role held at some facilities lists the payments taken there, as get() reads
+      // them one by one.
+      const scope = listFacilityScope(principal, FinanceActions.readTenders);
+      if (scope) {
+        if (scope.length === 0) return { items: [], nextCursor: null };
+        q = q.where('facility_id', 'in', [...scope]);
+      }
+    }
     if (query.tenderKind) q = q.where('tender_kind', '=', query.tenderKind);
     if (query.from) q = q.where('recorded_at', '>=', new Date(query.from));
     if (query.to) q = q.where('recorded_at', '<', new Date(query.to));
@@ -289,6 +300,7 @@ export class CashTendersService {
           amount_minor: input.amountMinor,
           currency: input.currency,
           obligation_id: obligation.id,
+          contribution_request_id: share?.id ?? null,
           checkout_id: null,
           evidence: json(input.evidence),
           recorded_by: json(snapshotActor(principal)),

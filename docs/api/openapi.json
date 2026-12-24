@@ -45886,6 +45886,10 @@
             ],
             "format": "uuid"
           },
+          "owedAgainMinor": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
           "paidAt": {
             "type": [
               "string",

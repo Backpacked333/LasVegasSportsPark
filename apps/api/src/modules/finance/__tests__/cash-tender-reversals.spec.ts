@@ -2,6 +2,7 @@ import { json } from '@sportspark/db';
 import { newId } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
+import { authHeaderForPerson, createStaffMemberFixture } from '../../identity';
 import { createObligationFixture } from '../testing/finance-fixtures';
 import {
   adult,
@@ -190,6 +191,49 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
     });
   });
 
+  it('SPK-PAY-012, SPK-PAY-002: a registration whose check came back keeps its place and says what is owed again, until it is paid', async () => {
+    const parent = await adult(t);
+    const { basketId } = await basketFor(t, parent, [
+      await offering(t, { basePriceMinor: 12_500 }),
+    ]);
+    const quote = await quoteFor(t, desk, basketId);
+    const checkout = await post(t, '/v1/registration-checkouts', desk.header, {
+      quoteId: quote.id,
+      payment: {
+        method: 'cash',
+        tenderKind: 'check',
+        facilityId: t.facilityId,
+        evidence: { reference: '1077' },
+      },
+    });
+    expect(checkout.body.status, JSON.stringify(checkout.body)).toBe('completed');
+    await drain(t);
+    const orderId = checkout.body.orderId as string;
+    const readOrder = async (actor: Actor) =>
+      (await t.http.get(`/v1/orders/${orderId}`).set(actor.header)).body;
+    expect(await readOrder(parent)).not.toHaveProperty('owedAgainMinor');
+    const [paid] = (await t.http.get('/v1/cash-tenders').query({ orderId }).set(desk.header)).body
+      .items as Array<{ id: string; obligationId: string }>;
+    if (!paid) throw new Error('no payment');
+    const returned = await post(t, `/v1/cash-tenders/${paid.id}/void`, finance.header, {
+      kind: 'returned_check',
+      reason: 'Insufficient funds',
+    });
+    expect(returned.status, JSON.stringify(returned.body)).toBe(201);
+    for (const actor of [parent, finance]) {
+      expect(await readOrder(actor)).toMatchObject({
+        fulfillmentStatus: 'fulfilled',
+        owedAgainMinor: 12_500,
+      });
+    }
+    const mine = await t.http.get('/v1/me/orders').set(parent.header);
+    expect(mine.body.items[0]).toMatchObject({ id: orderId, owedAgainMinor: 12_500 });
+    expect((await tender(paid.obligationId, 5_000)).status).toBe(201);
+    expect(await readOrder(parent)).toMatchObject({ owedAgainMinor: 7_500 });
+    expect((await tender(paid.obligationId, 7_500)).status).toBe(201);
+    expect(await readOrder(parent)).not.toHaveProperty('owedAgainMinor');
+  });
+
   it('SPK-PAY-008: money is handed back in parts, never more than was paid, and the balance stays paid', async () => {
     const { obligationId } = await balance(10_000);
     const recorded = await tender(obligationId, 10_000, {
@@ -309,6 +353,43 @@ describe('SPK-PAY-012: taking back a payment recorded at the desk', () => {
       reason: 'Entered for the wrong family',
     });
     expect(voided.status).toBe(201);
+  });
+
+  it('§4.3, §4.14: a desk scoped to another facility neither lists nor reads the payments taken here', async () => {
+    const { obligationId } = await balance(5_000);
+    const recorded = await tender(obligationId, 5_000);
+    const annex = newId();
+    await t.db
+      .insertInto('facilities')
+      .values({
+        id: annex,
+        organization_id: t.organizationId,
+        slug: `annex-${annex.slice(-8)}`,
+        name: 'Annex',
+        timezone: 'America/Los_Angeles',
+      })
+      .execute();
+    const at = async (facilityId: string) => {
+      const member = await createStaffMemberFixture(t, {
+        roles: ['front_desk'],
+        facilityIds: [facilityId],
+      });
+      return authHeaderForPerson(t, member.personId);
+    };
+    const elsewhere = await at(annex);
+    expect((await t.http.get(`/v1/cash-tenders/${recorded.body.id}`).set(elsewhere)).status).toBe(
+      403,
+    );
+    for (const query of [{}, { obligationId }]) {
+      const list = await t.http.get('/v1/cash-tenders').query(query).set(elsewhere);
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+      expect(list.body.items).toEqual([]);
+    }
+    const here = await t.http
+      .get('/v1/cash-tenders')
+      .query({ obligationId })
+      .set(await at(t.facilityId));
+    expect(here.body.items.map((i: { id: string }) => i.id)).toEqual([recorded.body.id]);
   });
 
   it('SPK-PAY-012, §4.7 invariant 12: a canceled registration paid in cash is settled by handing the money back', async () => {

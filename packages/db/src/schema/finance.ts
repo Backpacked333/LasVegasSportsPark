@@ -348,6 +348,8 @@ export interface CashTendersTable {
   amount_minor: MinorUnits;
   currency: string;
   obligation_id: string | null;
+  /** The share of a team fee the payment names, whoever handed the money over (0692). */
+  contribution_request_id: Generated<string | null>;
   checkout_id: string | null;
   evidence: Json<Record<string, unknown>>;
   recorded_by: Json<Record<string, unknown>>;
@@ -611,6 +613,24 @@ export interface PaymentRemindersTable {
   created_at: GeneratedTimestamp;
 }
 
+/** 0693: desk payments taken back or handed back, for the money reports (read-only view). */
+export interface FinanceDeskReversalsView {
+  reversal_id: string;
+  organization_id: string;
+  facility_id: string;
+  kind: CashTenderReversalsTable['kind'];
+  amount_minor: MinorUnits;
+  currency: string;
+  reversed_at: Timestamp;
+}
+
+/** 0693: desk counts that a recount replaced (read-only view). */
+export interface FinanceRecountedCountsView {
+  settlement_id: string;
+  organization_id: string;
+  recounted_by_id: string;
+}
+
 export interface FinanceTables {
   quotes: QuotesTable;
   quote_lines: QuoteLinesTable;
@@ -635,4 +655,6 @@ export interface FinanceTables {
   settlement_reconciliations: SettlementReconciliationsTable;
   cash_tender_reversals: CashTenderReversalsTable;
   drawer_count_reversals: DrawerCountReversalsTable;
+  finance_desk_reversals_v: FinanceDeskReversalsView;
+  finance_recounted_counts_v: FinanceRecountedCountsView;
 }

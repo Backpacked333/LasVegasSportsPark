@@ -237,11 +237,26 @@ export class CheckoutService {
       .execute();
     const obligations = await db
       .selectFrom('obligations')
-      .select('id')
+      .select(['id', 'status', 'amount_minor', 'allocated_minor'])
+      .select((eb) =>
+        eb
+          .selectFrom('cash_tender_reversals as r')
+          .select((r) => r.fn.sum<string>('r.reopened_minor').as('reopened'))
+          .whereRef('r.organization_id', '=', 'obligations.organization_id')
+          .whereRef('r.obligation_id', '=', 'obligations.id')
+          .as('reopened'),
+      )
       .where('organization_id', '=', organizationId)
       .where('order_id', '=', order.id)
       .orderBy('due_at')
       .execute();
+    // Of what a desk payment taken back made owed again, the part nobody paid since.
+    const owedAgainMinor = obligations
+      .filter((o) => o.status === 'open')
+      .reduce(
+        (sum, o) => sum + Math.min(Number(o.reopened ?? 0), o.amount_minor - o.allocated_minor),
+        0,
+      );
     const plan = await db
       .selectFrom('installment_plans')
       .select('id')
@@ -253,6 +268,7 @@ export class CheckoutService {
       lines,
       obligations.map((o) => o.id),
       plan?.id ?? null,
+      owedAgainMinor,
     );
   }
 

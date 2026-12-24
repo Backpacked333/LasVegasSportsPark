@@ -325,6 +325,7 @@ export function toOrder(
   lines: OrderLineRow[],
   obligationIds: string[],
   installmentPlanId: string | null,
+  owedAgainMinor = 0,
 ): Order {
   return {
     id: row.id,
@@ -360,6 +361,7 @@ export function toOrder(
     })),
     obligationIds,
     installmentPlanId,
+    ...(owedAgainMinor > 0 ? { owedAgainMinor } : {}),
     paidAt: isoOrNull(row.paid_at),
     fulfilledAt: isoOrNull(row.fulfilled_at),
     canceledAt: isoOrNull(row.canceled_at),
