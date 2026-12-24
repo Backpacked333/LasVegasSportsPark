@@ -159,7 +159,7 @@ Today: adapters for email and push (**Verified** against stand-ins: `modules/com
 
 ### 4.6 App stores (DEC-069, DEC-061, DEC-059)
 
-The app's store identity, build profiles and step list exist ([`../deploy/app-release.md`](../deploy/app-release.md); `apps/mobile/src/config/__tests__/release-runbook.test.ts`); no store account, no push keys and no signed build do. §5.12: the complex must control or have documented access to store accounts, merchant accounts, domains, hosting, messaging accounts, backups, exports, recovery instructions and support contacts; "The exit path must be tested through representative export and restoration."
+The app's store identity, build profiles and step list exist ([`../runbooks/app-release.md`](../runbooks/app-release.md); `apps/mobile/src/config/__tests__/release-runbook.test.ts`); no store account, no push keys and no signed build do. §5.12: the complex must control or have documented access to store accounts, merchant accounts, domains, hosting, messaging accounts, backups, exports, recovery instructions and support contacts; "The exit path must be tested through representative export and restoration."
 
 **Exit criterion (Phase 2):** DEC-018 to DEC-021 answered with named account owners; the identity adapter boots production; a real test-provider payment completes end to end and reconciles in the sandbox (L-005); every remaining provider is `none` in production with its capability off and its record still **Pending decision** where unanswered.
 
