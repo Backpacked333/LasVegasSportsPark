@@ -98,7 +98,7 @@ with a stolen session. It is done in the sign-in provider's console, which has a
    on a number the park already has. A message or an email that asks for a reset is not enough: this is how
    accounts are stolen.
 2. In the console: Authentication, Users, the person, and there remove the authenticator app from the user.
-   Every session that had the second step ends with it.
+   A session that is still open loses the second step with it when it is next renewed, within the hour.
 3. Is the phone stolen, or did somebody else see the password? Then also send them a new-password email from the
    same page.
 4. The person signs in on the staff site with the password and sets the app up again on the new phone.

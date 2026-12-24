@@ -19,9 +19,9 @@ export function connectPolicy(env) {
   return `connect-src ${places.join(' ')}`;
 }
 
-/** The policies a page carries itself. */
+/** The policies a page carries itself, as a browser reads them. */
 export function pagePolicies(html) {
   return [...html.matchAll(/<meta\s[^>]*http-equiv="Content-Security-Policy"[^>]*>/gi)].map(
-    ([tag]) => /\scontent="([^"]*)"/i.exec(tag)?.[1] ?? '',
+    ([tag]) => /\scontent="([^"]*)"/i.exec(tag)?.[1].replaceAll('&#39;', "'") ?? '',
   );
 }

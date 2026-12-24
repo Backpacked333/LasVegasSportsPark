@@ -27,7 +27,7 @@
   overflow-wrap: anywhere;
 }
 /* 16 px: a smaller field makes a phone zoom the page when it is entered. */
-.account-form.form.signin-form input:not([type='checkbox']) {
+.account-form.form.signin-form input:not([type='checkbox'], .visually-hidden) {
   width: 100%;
   min-height: 48px;
   font-family: inherit;

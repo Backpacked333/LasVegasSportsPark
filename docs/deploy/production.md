@@ -176,7 +176,7 @@ is missing (`apps/staff/scripts/check-release-bundle.mjs`), because such a site 
 | `VITE_API_SAME_ORIGIN`                                      | one of   | `true`: the site's own address serves `/v1`, as the stack does (the image's default) |
 | `VITE_API_BASE_URL`                                         | these    | `https://<api>/v1`, for a site on another address than the API                       |
 | `VITE_AUTH_ISSUER`                                          | yes      | the identity provider's issuer address (https), equal to the API's `AUTH_ISSUER`     |
-| `VITE_AUTH_CLIENT_ID`                                       | yes      | the client id of the staff site at the identity provider                             |
+| `VITE_AUTH_CLIENT_ID`                                       | yes      | the client id of the staff site at the identity provider; empty with section 3d      |
 | `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider | when the identity provider needs them                                                |
 | `VITE_ORGANIZATION_SLUG`                                    | provider | the organization a first sign-in registers its account in                            |
 
@@ -203,10 +203,11 @@ Source maps are not published; the build leaves them in `apps/staff/dist-maps`.
 ### 3d. Setting the sign-in service up
 
 **Status (§6.7).** The choice of the service is a **Pending decision** (DEC-018), and so is the list of roles
-that need the second step (DEC-091; the values below are **Proposed**). **Verified** on this machine, with the
-same software the proposed service runs: every setting below, both apps' sign-in and the second step
-(`pnpm --filter @sportspark/staff e2e:sign-in`). **Not verified:** the names of the menus. They are from the
-service's documentation, and nobody has opened an account to compare them.
+that need the second step (DEC-091; the values below are **Proposed**). **Verified** with the software the
+proposed service runs, started from its public image: lines 1, 2 and 4 to 9 below, both apps' sign-in and the
+second step (`pnpm --filter @sportspark/staff e2e:sign-in`). **Not verified**, because nobody has opened an
+account yet: the names of the menus, which are from the service's documentation, a real sender (line 3), the
+Data API's switch (line 10; that our tables answer it nothing is verified), and the session limits (line 12).
 
 Any OpenID Connect provider with sign-in pages of its own works with `VITE_AUTH_CLIENT_ID` and the addresses
 in section 3a. The rest of this section is for the proposed service, which has no such pages: people sign in
@@ -225,7 +226,7 @@ the database.
 | 7   | Authentication, OAuth apps             | One app: the customer app, **public** client, return address `sportspark://sign-in`. Its client id goes into `VITE_AUTH_APP_CLIENT_IDS` below and into the app's build ([app release](../runbooks/app-release.md)) | The page approves no app that is not in the list                                                      |
 | 8   | SQL editor, then Authentication, Hooks | Run `deploy/sign-in/access-token-hook.sql` once. Then "Customize access token": Postgres, schema `identity_hooks`, function `verified_contacts`                                                                    | Every address counts as not confirmed, so no parent can take up a record the desk made for them       |
 | 9   | Authentication, Multi-factor           | Authenticator app (TOTP): enrol and verify on                                                                                                                                                                      | Administrators, finance operators and general managers cannot work                                    |
-| 10  | Project settings, Data API             | **Off**                                                                                                                                                                                                            | The key in step 11 is public. Our tables answer it nothing, but nothing of ours needs that door open  |
+| 10  | Project settings, Data API             | **Off**                                                                                                                                                                                                            | The key in line 11 is public. Our tables answer it nothing, but nothing of ours needs that door open  |
 | 11  | Project settings, API keys             | Copy the **publishable** key. Never the secret one: it is not used anywhere in this product, and no server of ours may hold it                                                                                     | The build stops                                                                                       |
 | 12  | Authentication, Sessions               | **Proposed:** access token one hour; a session ends after 30 days without use. Staff are signed out when they close the tab in any case                                                                            | Sessions never end by themselves                                                                      |
 
@@ -260,7 +261,7 @@ The text of "Reset password" (`deploy/sign-in/email-new-password.html`; subject 
 | `AUTH_ISSUER`             | `https://<project>/auth/v1`, without a `/` at the end                                                                                                                                                                                                                    |
 | `AUTH_JWKS_URL`           | `https://<project>/auth/v1/.well-known/jwks.json`                                                                                                                                                                                                                        |
 | `AUTH_AUDIENCE`           | `authenticated`                                                                                                                                                                                                                                                          |
-| `AUTH_SECOND_STEP_CLAIMS` | Required in production: how a token shows the second step, as `claim=value`, separated by commas; one of them is enough. `aal=aal2,amr=mfa` fits this service and most others. `none` only when no role needs it                                                         |
+| `AUTH_SECOND_STEP_CLAIMS` | Required in production: how a token shows the second step, as `claim=value`, separated by commas; one of them is enough. `aal=aal2,amr=mfa` fits this service and most others. It may be empty only with `AUTH_SECOND_STEP_ROLES=none`                                   |
 | `AUTH_SECOND_STEP_ROLES`  | **Proposed** (DEC-091): `system_administrator,finance_operator,general_manager`, also when it is not set. Without the second step these roles do nothing: the API answers `SECOND_STEP_REQUIRED`, and the person keeps what they have as a customer. `none` turns it off |
 
 And for the web image (section 3a), as repository variables with `PRODUCTION_` in front:
@@ -269,8 +270,8 @@ And for the web image (section 3a), as repository variables with `PRODUCTION_` i
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_SIGN_IN_PAGE`        | `own`. Not set, or `provider`: the provider shows its own page. The build refuses settings of one way together with the other |
 | `VITE_AUTH_ISSUER`         | the same as `AUTH_ISSUER`. `VITE_AUTH_CLIENT_ID` stays empty: the staff site needs no client                                  |
-| `VITE_AUTH_PUBLIC_KEY`     | the publishable key of step 11. The build refuses a secret key                                                                |
-| `VITE_AUTH_APP_CLIENT_IDS` | the client id of step 7; several separated by commas                                                                          |
+| `VITE_AUTH_PUBLIC_KEY`     | the publishable key of line 11. The build refuses a secret key                                                                |
+| `VITE_AUTH_APP_CLIENT_IDS` | the client id of line 7; several separated by commas                                                                          |
 | `VITE_PARK_NAME`           | the name on the page and in the authenticator app. Not set: Las Vegas Sports Park                                             |
 
 **Check it** after the first release and after every change in the console. It reads only what the service
@@ -283,8 +284,8 @@ node scripts/check-sign-in-provider.mjs --issuer https://<project>/auth/v1 \
 ```
 
 With `CHECK_EMAIL` and `CHECK_PASSWORD` of a test account made for this, it also signs in once: only that
-shows whether the hook of step 8 and the authenticator app of step 9 work. The two commands run on the server
-too: `./stack.sh run --rm --no-deps watch node /app/scripts/check-sign-in-provider.mjs …`.
+shows whether the hook of line 8 and the authenticator app of line 9 work. The command is on the server too:
+`./stack.sh run --rm --no-deps watch node /app/scripts/check-sign-in-provider.mjs …`.
 
 **What to know.**
 
@@ -292,7 +293,7 @@ too: `./stack.sh run --rm --no-deps watch node /app/scripts/check-sign-in-provid
   app as a parent has no staff rights there. Neither renewing a session nor the app's way of signing in adds
   the step.
 - Signing out ends the session at the service, and no new token is given. A token already given stays valid
-  until it runs out, at most the hour of step 12. To put somebody out at once, end their staff membership:
+  until it runs out, at most the hour of line 12. To put somebody out at once, end their staff membership:
   the API reads it on every request.
 - Whoever loses the phone with the authenticator app: [first-run setup](../runbooks/first-run-setup.md)
   section 5.

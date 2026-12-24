@@ -108,7 +108,7 @@ describe('§4.13 a release of the staff site is refused unless its settings are 
     writeFileSync(path.join(dir, 'index.html'), '<head></head>');
     expect(pageProblems(dir, ownPage)).toHaveLength(1);
     expect(pageProblems(dir, { VITE_API_SAME_ORIGIN: 'true', ...signIn })).toEqual([]);
-    const page = `<head><meta http-equiv="Content-Security-Policy" content="${policy}"></head>`;
+    const page = `<head><meta http-equiv="Content-Security-Policy" content="${policy.replaceAll("'", '&#39;')}"></head>`;
     writeFileSync(path.join(dir, 'index.html'), page);
     expect(pagePolicies(page)).toEqual([policy]);
     expect(pageProblems(dir, ownPage)).toEqual([]);

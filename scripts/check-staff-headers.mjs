@@ -31,7 +31,7 @@ export function pageProblems(html) {
   const wrong = [];
   if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(html)) wrong.push('/: the page has a script inside it');
   for (const [tag] of html.matchAll(/<meta\s[^>]*http-equiv="Content-Security-Policy"[^>]*>/gi)) {
-    const policy = /\scontent="([^"]*)"/i.exec(tag)?.[1] ?? '';
+    const policy = /\scontent="([^"]*)"/i.exec(tag)?.[1].replaceAll('&#39;', "'") ?? '';
     const places = /(?:^|;)\s*connect-src\s+([^;]*)/.exec(policy)?.[1]?.trim().split(/\s+/) ?? [];
     const wide = places.filter((place) => !/^('self'|https:\/\/[^/*\s]+\/\S*)$/.test(place));
     if (places.length === 0 || wide.length > 0) {

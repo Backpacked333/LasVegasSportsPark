@@ -19,13 +19,18 @@ const devPort = Number(process.env.SPORTSPARK_STAFF_PORT ?? 5173);
 /**
  * Source maps turn a stack trace from a browser back into source lines, so a release keeps them;
  * they also hold the whole source, so they are never served. They are moved out of the folder a
- * web server publishes, into `dist-maps`, and the bundles do not name them (`hidden`).
+ * web server publishes (`dist`, or `--outDir`), into `dist-maps` beside it, and the bundles do not name them (`hidden`).
  */
-function keepSourceMapsPrivate(outDir: string, mapsDir: string): Plugin {
+function keepSourceMapsPrivate(): Plugin {
+  let outDir = 'dist';
   return {
     name: 'keep-source-maps-private',
     apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
     closeBundle() {
+      const mapsDir = `${outDir}-maps`;
       rmSync(mapsDir, { recursive: true, force: true });
       const entries = readdirSync(outDir, { recursive: true, encoding: 'utf8' });
       for (const file of entries.filter((f) => f.endsWith('.map'))) {
@@ -62,10 +67,7 @@ function namePlacesToConnect(): Plugin {
 // `--mode demo` builds the demo mode (src/demo): role picker, sample-data banner, guided tours.
 // Every other mode is the real dashboard, and the demo code is dropped from its bundle.
 export default defineConfig(({ mode }) => ({
-  plugins: [
-    react(),
-    ...(mode === 'demo' ? [] : [keepSourceMapsPrivate('dist', 'dist-maps'), namePlacesToConnect()]),
-  ],
+  plugins: [react(), ...(mode === 'demo' ? [] : [keepSourceMapsPrivate(), namePlacesToConnect()])],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     // A literal at transform time, so a real build drops the demo imports before chunking.

@@ -357,7 +357,7 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
     expect(pageProblems('<script src="/theme.js"></script>')).toEqual([]);
     expect(pageProblems('<script type="module">go()</script>')).toHaveLength(1);
     expect(
-      pageProblems(policy("connect-src 'self' https://identity.example.test/auth/v1/")),
+      pageProblems(policy('connect-src &#39;self&#39; https://identity.example.test/auth/v1/')),
     ).toEqual([]);
     for (const wide of [
       "connect-src 'self' https:",
