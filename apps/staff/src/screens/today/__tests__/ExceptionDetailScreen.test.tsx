@@ -431,6 +431,129 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
     expect(app.fake.requests.some((r) => r.path.startsWith('/delivery-attempts'))).toBe(false);
   });
 
+  describe('SPK-AT-028 / §5.8: recovery mode after a restore is lifted on the site', () => {
+    const recovery = {
+      category: 'reliability.recovery_mode',
+      severity: 'critical',
+      title: 'Recovery after restore backup-1: financial commands paused',
+      affected: null,
+      ownerQueue: 'general_manager',
+      details: { restoreReference: 'backup-1' },
+    };
+    const status = (blockers: unknown[]) => ({
+      status: 200,
+      body: {
+        active: true,
+        restoreReference: 'backup-1',
+        enteredAt: '2026-10-24T12:00:00.000Z',
+        exceptionId: EXCEPTION_ID,
+        blockers,
+      },
+    });
+    const manager = mePermissions({
+      staffRoles: ['general_manager'],
+      actions: ['operations.resume_after_recovery'],
+    });
+
+    it('says what is left to settle, with the screen that settles it, and offers no resume yet', async () => {
+      const app = createTestApp({
+        routes: {
+          ...routes(recovery),
+          'GET /me/permissions': manager,
+          'GET /recovery': status([
+            {
+              check: 'finance.provider_facts',
+              code: 'payment_outcomes_unresolved',
+              message: 'raw',
+              count: 2,
+            },
+            {
+              check: 'finance.provider_facts',
+              code: 'processor_settlement_missing',
+              message: 'raw (POST /v1/settlement-reconciliations)',
+            },
+          ]),
+        },
+      });
+      render(app.at(PATH));
+      const panel = await screen.findByRole('region', { name: 'Resume normal operation' });
+      const left = await within(panel).findByRole('list', { name: 'Still to settle' });
+      expect(left).toHaveTextContent('Payments whose outcome is not known yet. (2)');
+      expect(within(left).getByRole('link', { name: 'Open payments' })).toHaveAttribute(
+        'href',
+        '/finance/payments?view=attempts',
+      );
+      expect(within(left).getByRole('link', { name: 'Open reconciliation' })).toHaveAttribute(
+        'href',
+        '/finance/reconciliation',
+      );
+      expect(left).not.toHaveTextContent('/v1/');
+      expect(within(panel).queryByRole('button', { name: 'Resume normal operation' })).toBeNull();
+    });
+
+    it('the general manager resumes with a reason once everything is settled', async () => {
+      const user = userEvent.setup();
+      const app = createTestApp({
+        routes: {
+          ...routes(recovery),
+          'GET /me/permissions': manager,
+          'GET /recovery': status([]),
+          'POST /recovery/resume': {
+            status: 200,
+            body: {
+              active: false,
+              restoreReference: null,
+              enteredAt: null,
+              exceptionId: null,
+              blockers: [],
+            },
+          },
+        },
+      });
+      render(app.at(PATH));
+      const panel = await screen.findByRole('region', { name: 'Resume normal operation' });
+      const button = await within(panel).findByRole('button', { name: 'Resume normal operation' });
+      await user.click(button);
+      expect(within(panel).getByText(/Say what was compared and by whom; the/)).toBeInTheDocument();
+      expect(app.fake.requests.some((r) => r.route === '/recovery/resume')).toBe(false);
+      await user.type(within(panel).getByLabelText(/Reason to resume/), 'Paper list compared');
+      await user.click(button);
+      expect(
+        await screen.findByText('Normal operation has resumed. Payments work again.'),
+      ).toBeInTheDocument();
+      const sent = app.fake.requests.find((r) => r.route === '/recovery/resume');
+      expect(sent?.body).toEqual({ reason: 'Paper list compared' });
+      expect(sent?.headers['idempotency-key']).toMatch(/^key-/);
+    });
+
+    it('another role reads the state and who can resume; other exceptions show no such panel', async () => {
+      const app = createTestApp({
+        routes: {
+          ...routes(recovery),
+          'GET /me/permissions': mePermissions({ staffRoles: ['system_administrator'] }),
+          'GET /recovery': status([]),
+        },
+      });
+      const view = render(app.at(PATH));
+      const panel = await screen.findByRole('region', { name: 'Resume normal operation' });
+      expect(
+        await within(panel).findByText(
+          'Everything is settled. The general manager can resume now.',
+        ),
+      ).toBeInTheDocument();
+      expect(within(panel).queryByRole('button', { name: 'Resume normal operation' })).toBeNull();
+      view.unmount();
+
+      const other = createTestApp({
+        routes: { ...routes(), 'GET /me/permissions': manager },
+      });
+      render(other.at(PATH));
+      await screen.findByRole('heading', { name: 'Payment outcome unknown for checkout' });
+      expect(screen.queryByRole('region', { name: 'Resume normal operation' })).toBeNull();
+      expect(other.fake.requests.some((r) => r.route === '/recovery')).toBe(false);
+    });
+  });
+
   describe('R3-OPERATIONS-03: a dead letter is replayed, not marked resolved by hand', () => {
     const OUTBOX_EVENT_ID = '0192f1a0-0000-7000-8000-0000000000d1';
     const INBOX_EVENT_ID = '0192f1a0-0000-7000-8000-0000000000d2';
