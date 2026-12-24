@@ -321,6 +321,10 @@ export interface PaymentAttemptsTable {
   /** 0698 (SPK-PAY-017): the payer's saved method this attempt charges; null for a one-time token. */
   payment_method_id: Generated<string | null>;
   provider_reference: string | null;
+  /** 0618: the payment behind a hosted page; refunds and disputes name it. Written once. */
+  charge_reference: Generated<string | null>;
+  /** 0618: when a hosted page must stop taking money; the worker has it closed then. */
+  action_closes_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   status: Generated<PaymentAttemptStatusValue>;
   action_required_payload: Json<Record<string, unknown>> | null;
   failure_reason: string | null;
@@ -374,7 +378,10 @@ export type LedgerAccountCode =
   // FIN-06 (migration 0607): point-of-sale revenue, approved taxes and fees (DEC-057).
   | 'pos_revenue'
   | 'taxes_payable'
-  | 'fees_payable';
+  | 'fees_payable'
+  /** 0619: money a bank holds during a dispute, and what lost disputes cost. */
+  | 'disputed_funds'
+  | 'dispute_losses';
 export interface JournalsTable {
   id: string;
   organization_id: string;
@@ -631,6 +638,77 @@ export interface FinanceRecountedCountsView {
   recounted_by_id: string;
 }
 
+/** 0618: a processor fee that became known after the capture (append-only, one per payment). */
+export interface PaymentProcessorFeesTable {
+  id: string;
+  organization_id: string;
+  payment_attempt_id: string;
+  amount_minor: MinorUnits;
+  currency: string;
+  evidence_source: Exclude<EvidenceSource, 'sync_response'>;
+  recorded_at: Timestamp;
+  created_at: GeneratedTimestamp;
+}
+
+/** 0618: the processor's customer record a person's cards are kept under (append-only). */
+export interface PaymentProviderCustomersTable {
+  id: string;
+  organization_id: string;
+  person_id: string;
+  provider: string;
+  customer_ref: string;
+  created_at: GeneratedTimestamp;
+}
+
+/** 0618: the hosted page a person saves a card on (append-only; its address is never kept). */
+export interface PaymentMethodSetupPagesTable {
+  payment_method_id: string;
+  organization_id: string;
+  person_id: string;
+  provider: string;
+  provider_reference: string;
+  opened_at: Timestamp;
+  make_default: Generated<boolean>;
+  created_at: GeneratedTimestamp;
+}
+
+export type PaymentDisputeStatusValue =
+  'inquiry' | 'needs_response' | 'under_review' | 'appealed' | 'won' | 'lost' | 'closed';
+
+/** 0619: a customer's bank questions a card payment. */
+export interface PaymentDisputesTable {
+  id: string;
+  organization_id: string;
+  payment_attempt_id: string;
+  provider: string;
+  provider_reference: string;
+  status: PaymentDisputeStatusValue;
+  amount_minor: MinorUnits;
+  currency: string;
+  reason: string;
+  reply_by: NullableTimestamp;
+  opened_at: Timestamp;
+  resolved_at: NullableTimestamp;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+/** 0619: money a dispute moved, and what it cost once lost (append-only). */
+export interface PaymentDisputeMovementsTable {
+  id: string;
+  organization_id: string;
+  dispute_id: string;
+  kind: 'provider' | 'loss';
+  provider: string;
+  provider_reference: string | null;
+  amount_minor: MinorUnits;
+  fee_minor: Generated<MinorUnits>;
+  currency: string;
+  recorded_at: Timestamp;
+  created_at: GeneratedTimestamp;
+}
+
 export interface FinanceTables {
   quotes: QuotesTable;
   quote_lines: QuoteLinesTable;
@@ -642,6 +720,11 @@ export interface FinanceTables {
   contribution_requests: ContributionRequestsTable;
   checkouts: CheckoutsTable;
   payment_attempts: PaymentAttemptsTable;
+  payment_processor_fees: PaymentProcessorFeesTable;
+  payment_provider_customers: PaymentProviderCustomersTable;
+  payment_method_setup_pages: PaymentMethodSetupPagesTable;
+  payment_disputes: PaymentDisputesTable;
+  payment_dispute_movements: PaymentDisputeMovementsTable;
   cash_tenders: CashTendersTable;
   journals: JournalsTable;
   journal_entries: JournalEntriesTable;
