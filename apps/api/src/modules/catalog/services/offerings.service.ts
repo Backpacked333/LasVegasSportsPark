@@ -371,8 +371,8 @@ export class OfferingsService implements OfferingLookupPort {
         if (staffing.needsReason && !body.reason) {
           throw errors.validation(
             staffing.ratiosRelaxed.length > 0
-              ? `This capacity change removes or relaxes the staffing ratio of ${staffing.ratiosRelaxed.join(', ')}; provide a reason confirming staffing is arranged (SPK-YOUTH-002).`
-              : 'Increasing this capacity raises the staffing requirement; provide a reason confirming staffing is arranged (SPK-YOUTH-002).',
+              ? `This capacity change removes or relaxes the staffing ratio of ${staffing.ratiosRelaxed.join(', ')}; provide a reason confirming staffing is arranged.`
+              : 'Increasing this capacity raises the staffing requirement; provide a reason confirming staffing is arranged.',
             {
               path: 'reason',
               requiredStaffBefore: staffing.requiredStaffBefore,
@@ -1386,7 +1386,7 @@ export class OfferingsService implements OfferingLookupPort {
         problem(
           'staffing_requirement_missing',
           'capacityUnits',
-          'Camp group places require a group size and a staffing ratio (SPK-YOUTH-002).',
+          'Camp group places require a group size and a staffing ratio.',
         );
       }
     }
@@ -1546,11 +1546,7 @@ export class OfferingsService implements OfferingLookupPort {
       .where((eb) => eb.or([eb('effective_to', 'is', null), eb('effective_to', '>', now)]))
       .executeTakeFirst();
     if (!priced) {
-      problem(
-        'price_rule_missing',
-        'priceRules',
-        'A current or future price rule is required (SPK-PAY-001).',
-      );
+      problem('price_rule_missing', 'priceRules', 'A current or future price rule is required.');
     } else {
       // SPK-CAT-001 "price and obligations", SPK-PAY-001: every instant a customer can still
       // register must have an effective price rule ("unpriced" is not "free"; a free offering is a
@@ -1562,7 +1558,7 @@ export class OfferingsService implements OfferingLookupPort {
         problem(
           'price_rule_gap',
           'priceRules',
-          `No price rule is effective at ${gap.toISOString()}, inside the registration window (SPK-PAY-001).`,
+          `No price rule is effective at ${gap.toISOString()}, inside the registration window.`,
         );
       }
     }
