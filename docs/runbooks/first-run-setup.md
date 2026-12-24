@@ -16,9 +16,10 @@ product.
 - The facility's official name, street address and time zone (`America/Los_Angeles`).
 - The first administrator's name and email address.
 - That person's user id at the sign-in provider. In the provider's console open Authentication, Users,
-  Add user: enter their email address and a first password, and confirm the address there. Then open the
-  user and copy the **User UID** (`1b9d6bcd-…`), which is the `sub` of their tokens. Give them the password
-  in person: they choose their own with "Forgot your password?" on the sign-in page.
+  "Add user", "Create a new user": enter their email address and a first password, and leave "Auto confirm
+  user?" ticked. Then press the user in the list and copy the **User UID** (`1b9d6bcd-…`), which is the `sub`
+  of their tokens. Give them the password in person: they choose their own with "Forgot your password?" on
+  the sign-in page.
 - Their phone with an authenticator app on it, for section 4.
 
 ## 2. Run it
@@ -96,13 +97,16 @@ with a stolen session. It is done in the sign-in provider's console, which has a
 
 1. Somebody else who may open the console (launch step 1: two people) speaks to the person, face to face or
    on a number the park already has. A message or an email that asks for a reset is not enough: this is how
-   accounts are stolen.
-2. In the console: Authentication, Users, the person, and there remove the authenticator app from the user.
-   A session that is still open loses the second step with it when it is next renewed, within the hour.
-3. Is the phone stolen, or did somebody else see the password? Then also send them a new-password email from the
-   same page.
+   accounts are stolen. Stay with the person until step 4 is done: between steps 2 and 4 the password alone
+   lets somebody set the app up on a phone of their own.
+2. In the console: Authentication, Users, press the person in the list, and at the bottom, under "Danger zone",
+   "Remove MFA factors". A session that is still open loses the second step with it when it is next renewed,
+   within the hour.
+3. Is the phone stolen, or did somebody else see the password? Then the person first chooses a new one, with
+   "Forgot your password?" on the sign-in page.
 4. The person signs in on the staff site with the password and sets the app up again on the new phone.
 5. Write down who asked, who did it and when, in the notes of the day.
 
 **Verified** with the same software: after the app is removed, the next sign-in asks to set it up again
-(`pnpm --filter @sportspark/staff e2e:sign-in`). **Not verified:** the names of the menus.
+(`pnpm --filter @sportspark/staff e2e:sign-in`). The names of the menus are those of the console's published source
+on 2026-12-24; **not verified** in a console of ours.
