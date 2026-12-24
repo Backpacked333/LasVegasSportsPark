@@ -286,4 +286,39 @@ describe('core schema invariants', () => {
     `.execute(t.db);
     expect(singleColumn.rows).toEqual([]);
   });
+
+  it('SPK-AT-028, §5.8: a check that calls another function holds without a search path, as while a backup is loaded', async () => {
+    const { rows } = await sql<{ name: string; calls: string; config: string[] | null }>`
+      with own as (
+        select oid, proname, prosrc, proconfig from pg_proc
+        where pronamespace = current_schema()::regnamespace and prolang <> 0
+      )
+      select distinct f.proname as name, g.proname as calls, f.proconfig as config
+      from pg_depend d
+      join own f on f.oid = d.refobjid
+      join own g on g.oid <> f.oid and f.prosrc ~ ('\\m' || g.proname || '\\s*\\(')
+      where d.refclassid = 'pg_proc'::regclass
+        and d.classid in ('pg_constraint'::regclass, 'pg_class'::regclass, 'pg_attrdef'::regclass)
+      order by 1, 2
+    `.execute(t.db);
+    expect(rows.map((r) => `${r.name} calls ${r.calls}`)).toContain(
+      'catalog_scope_staffing_valid calls catalog_json_int_between',
+    );
+    expect(rows.filter((r) => !r.config?.some((c) => c.startsWith('search_path=')))).toEqual([]);
+
+    const valid = await t.db.transaction().execute(async (trx) => {
+      const schema = (
+        await sql<{ s: string }>`select quote_ident(current_schema()) as s`.execute(trx)
+      ).rows[0]!.s;
+      await sql`set local search_path = pg_catalog`.execute(trx);
+      const staffing = [{ kind: 'supervisor', role: 'lead', count: 1, qualifications: [] }];
+      return sql<{ staffing: boolean; resources: boolean }>`
+        select ${sql.raw(schema)}.catalog_scope_staffing_valid(${JSON.stringify(staffing)}::jsonb)
+                 as staffing,
+               ${sql.raw(schema)}.catalog_scope_resources_valid('{"count":1,"resourceIds":[]}'::jsonb)
+                 as resources
+      `.execute(trx);
+    });
+    expect(valid.rows).toEqual([{ staffing: true, resources: false }]);
+  });
 });
