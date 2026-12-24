@@ -260,9 +260,9 @@ describe('production boot with the real messaging adapters (§5.2, DEC-020)', ()
       ]);
       const rawBody = JSON.stringify({ type: 'email.opened', data: { email_id: 'x' } });
       const timestamp = String(Math.floor(t.clock.now().getTime() / 1000));
-      const signature = createHmac('sha256', SIGNING_KEY)
-        .update(`msg_1.${timestamp}.${rawBody}`)
-        .digest('base64');
+      const signedWith = (key: Buffer | string) =>
+        createHmac('sha256', key).update(`msg_1.${timestamp}.${rawBody}`).digest('base64');
+      const signature = signedWith(SIGNING_KEY);
       const call = (name: string, signed: string) =>
         t.http
           .post(`/v1/webhooks/messaging/${name}`)
@@ -272,7 +272,7 @@ describe('production boot with the real messaging adapters (§5.2, DEC-020)', ()
           .set('svix-signature', `v1,${signed}`)
           .send(rawBody);
       expect((await call('resend', signature)).status).toBe(202);
-      expect((await call('resend', signature.replace(/^./, 'x'))).status).toBe(401);
+      expect((await call('resend', signedWith('another key'))).status).toBe(401);
       expect((await call('fake-messaging', signature)).status).toBe(404);
       expect((await call('expo', signature)).status).toBe(404);
     } finally {
