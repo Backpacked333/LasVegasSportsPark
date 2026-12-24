@@ -52,6 +52,12 @@ export interface SavedFamily {
   adultIsNew: boolean;
 }
 
+/** Hands a family that was just saved to the next screen, in the router's memory (§4.14). */
+export function familyFromState(state: unknown): SavedFamily | null {
+  const family = (state as { family?: SavedFamily } | null)?.family;
+  return family?.adult && Array.isArray(family.children) ? family : null;
+}
+
 const RELATE_ACTION = 'identity.create_relationship';
 const HOUSEHOLD_ACTION = 'identity.create_household';
 

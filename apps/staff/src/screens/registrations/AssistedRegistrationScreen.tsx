@@ -37,7 +37,7 @@
  *   basket line shows the estimate the API worked out, never the price of one session.
  */
 import { ActorName } from '../../features/operations/ActorName';
-import type { SavedFamily } from '../../features/people/FamilyForm';
+import { familyFromState, type SavedFamily } from '../../features/people/FamilyForm';
 import { usePeopleNames } from '../../features/people/names';
 import { NewFamilyInline } from '../../features/people/NewFamilyInline';
 import { displayName } from '../../features/people/people';
@@ -145,9 +145,11 @@ function useBasketReload(reset: () => void) {
 function StartBasket() {
   const navigate = useNavigate();
   const online = useOnline();
-  const [owner, setOwner] = useState('');
+  // A family saved on "New person or family" is chosen already.
+  const handedOver = familyFromState(useLocation().state);
+  const [owner, setOwner] = useState(handedOver?.adult.id ?? '');
   const [payer, setPayer] = useState('');
-  const [added, setAdded] = useState<SavedFamily | null>(null);
+  const [added, setAdded] = useState<SavedFamily | null>(handedOver);
   const [local, setLocal] = useState<Record<string, string>>({});
   const create = useApiCommand('post', '/baskets');
   const server = fieldErrorsOf(create.error);

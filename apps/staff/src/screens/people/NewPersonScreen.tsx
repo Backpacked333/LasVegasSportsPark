@@ -64,7 +64,7 @@ function Saved({ family, onAnother }: { family: SavedFamily; onAnother: () => vo
       </ul>
       {family.adultIsNew ? <GiveClaimCode person={{ ...family.adult, kind: 'adult' }} /> : null}
       <div className="actions-row">
-        <Link className="button button-primary" to="/registrations/assisted">
+        <Link className="button button-primary" to="/registrations/assisted" state={{ family }}>
           Register them
         </Link>
         <Button variant="secondary" onClick={onAnother}>

@@ -5,7 +5,7 @@
  * claim code hands the record to the customer. Only roles that may add people see it.
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
@@ -188,6 +188,37 @@ describe('SCR-S-20 NewPersonScreen', () => {
     });
     await user.click(within(saved).getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('one-time-code')).toBeNull();
+  });
+
+  it('SPK-REG-009, §4.14: "Register them" opens the registration with this family chosen, not named in the address', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: [
+            'identity.create_person',
+            'identity.lookup_person',
+            'identity.create_relationship',
+            'enrollment.manage_basket',
+          ],
+        }),
+        'POST /baskets': { status: 503, body: apiErrorBody('INTEGRATION_UNAVAILABLE') },
+      }),
+    });
+    render(app.at('/people/new'));
+    await fillAdult(user);
+    await addChild(user);
+    await user.click(screen.getByRole('button', { name: 'Save family' }));
+    const link = await screen.findByRole('link', { name: 'Register them' });
+    expect(link).toHaveAttribute('href', '/registrations/assisted');
+    await user.click(link);
+    expect(
+      await screen.findByText(/Dana Whitfield has a record and is chosen as the household adult/),
+    ).toHaveTextContent('Mia Whitfield can be registered next.');
+    await user.click(screen.getByRole('button', { name: 'Start basket' }));
+    await waitFor(() =>
+      expect(posts(app, '/baskets')[0]?.body).toMatchObject({ ownerPersonId: ADULT }),
+    );
   });
 
   it('SPK-IAM-007: shows records that may be the same person first; using one adds the children to it', async () => {
