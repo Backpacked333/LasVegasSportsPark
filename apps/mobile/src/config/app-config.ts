@@ -32,6 +32,11 @@ export interface AppConfig {
    */
   supportContact?: SupportContact | null;
   /**
+   * The operator's privacy notice and terms (§4.14), as this build names them. A document without
+   * an address is not in the list, so no empty link is ever shown.
+   */
+  documents?: readonly DocumentLink[];
+  /**
    * Hosts whose `https` links open the app as verified links (SCR-C-39, DEC-061): the operator's,
    * from the build. Empty in a build that names none, which then opens no web link.
    */
@@ -98,12 +103,19 @@ export interface SupportContact {
   hours: string | null;
 }
 
+/** A document people read before they agree to it. */
+export interface DocumentLink {
+  document: 'privacy' | 'terms';
+  url: string;
+}
+
 interface Extra {
   apiBaseUrl?: unknown;
   staleDataThresholdMinutes?: unknown;
   organizationSlug?: unknown;
   placementFields?: unknown;
   supportContact?: unknown;
+  documents?: unknown;
   verifiedLinkHosts?: unknown;
   supervisedPickup?: unknown;
   appMode?: unknown;
@@ -171,6 +183,14 @@ export function readSupportContact(value: unknown): SupportContact | null {
   return contact.phone || contact.email ? contact : null;
 }
 
+/** The documents this build has a web address for; anything else is not a link. */
+export function readDocuments(value: unknown): DocumentLink[] {
+  return (['privacy', 'terms'] as const).flatMap((document) => {
+    const url = text(field(value, document));
+    return url && /^https:\/\//i.test(url) ? [{ document, url }] : [];
+  });
+}
+
 export function readAppConfig(): AppConfig {
   const expoConfig = Constants.expoConfig;
   const extra = (expoConfig?.extra ?? {}) as Extra;
@@ -191,6 +211,7 @@ export function readAppConfig(): AppConfig {
       ? extra.placementFields.filter((f): f is string => typeof f === 'string')
       : null,
     supportContact: readSupportContact(extra.supportContact),
+    documents: readDocuments(extra.documents),
     verifiedLinkHosts: Array.isArray(extra.verifiedLinkHosts)
       ? extra.verifiedLinkHosts.filter((h): h is string => typeof h === 'string' && h.length > 0)
       : [],
