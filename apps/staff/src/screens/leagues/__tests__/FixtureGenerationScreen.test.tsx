@@ -3,6 +3,7 @@
  * obligations, SPK-FIX-003 hard constraints distinct from preferences, SPK-FIX-004 honest solver
  * outcomes, SPK-FIX-005 drafts only, SPK-AT-010, SPK-AT-011 no false optimality or feasibility).
  */
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -413,6 +414,48 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
       { dryRun: false, replaceUnpublished: true },
     ]);
     expect(posts[0]?.headers['idempotency-key']).not.toBe(posts[1]?.headers['idempotency-key']);
+  });
+
+  it('SPK-FIX-005 / §4.9: "Try again" after a replacement whose answer never arrived sends the same replacement', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': () => {
+          calls += 1;
+          if (calls === 2) throw new TypeError('connection dropped');
+          return calls === 1
+            ? fakeResponse(
+                409,
+                apiErrorBody('RESOURCE_CONFLICT', {
+                  nextAction: 'choose_another_time',
+                  details: {
+                    code: 'DIVISION_HAS_FIXTURES',
+                    replaceable: true,
+                    unpublishedCount: 6,
+                    scheduledCount: 0,
+                  },
+                }),
+              )
+            : fakeResponse(
+                201,
+                solverRun({ dryRun: false, scheduleDraftId: ID.draft, fixtureIds: [ID.fixture] }),
+              );
+        },
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByLabelText(/^Check only/));
+    await user.click(screen.getByRole('button', { name: 'Generate fixtures and a draft' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Replace the unpublished schedule' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
+    const [, replaced, again] = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(again?.body).toEqual({ dryRun: false, replaceUnpublished: true });
+    expect(again?.headers['idempotency-key']).toBe(replaced?.headers['idempotency-key']);
   });
 
   it('SPK-FIX-005: a division whose games were published offers no replacement, only the way to its games', async () => {

@@ -29,6 +29,15 @@ export function RelinkSignIn({ account }: { account: Account }) {
     invalidate: keys('/people/{id}/authority', '/audit-records'),
   });
   const reload = useRefetch(['/people/{id}/authority']);
+  const settle = (sent: ReturnType<typeof relink.submit>) =>
+    void sent
+      .then(() => {
+        setOpen(false);
+        setSubject('');
+        setReason('');
+        setConfirmed(false);
+      })
+      .catch(() => undefined);
   const submit = () => {
     const found: Record<string, string> = {};
     if (!issuer.trim()) found.issuer = 'Enter the address of the sign-in service.';
@@ -37,8 +46,8 @@ export function RelinkSignIn({ account }: { account: Account }) {
     if (!confirmed) found.confirmed = 'Confirm that you checked who is asking.';
     setProblems(found);
     if (Object.keys(found).length > 0) return;
-    void relink
-      .submit({
+    settle(
+      relink.submit({
         path: { id: account.id },
         body: {
           issuer: issuer.trim(),
@@ -46,14 +55,8 @@ export function RelinkSignIn({ account }: { account: Account }) {
           reason: reason.trim(),
           expectedRevision: account.revision,
         },
-      })
-      .then(() => {
-        setOpen(false);
-        setSubject('');
-        setReason('');
-        setConfirmed(false);
-      })
-      .catch(() => undefined);
+      }),
+    );
   };
   if (!open) {
     return (
@@ -62,6 +65,7 @@ export function RelinkSignIn({ account }: { account: Account }) {
           variant="secondary"
           onClick={() => {
             relink.reset();
+            setIssuer(account.issuer);
             setOpen(true);
           }}
         >
@@ -130,7 +134,7 @@ export function RelinkSignIn({ account }: { account: Account }) {
       </div>
       <CommandError
         error={relink.error}
-        onRetry={submit}
+        onRetry={() => settle(relink.resend())}
         onReload={() => {
           relink.reset();
           reload();

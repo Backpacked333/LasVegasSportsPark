@@ -274,7 +274,8 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
           : 'No login account represents this person; a staff-entered record can be claimed.'}
       </p>
       {authority.account ? (
-        <RelinkSignIn key={authority.account.revision} account={authority.account} />
+        // Keyed by the account, not its revision: the confirmation stays after the record is read again.
+        <RelinkSignIn key={authority.account.id} account={authority.account} />
       ) : null}
       {authority.claims.length === 0 ? (
         <p className="caption">No claim has been issued for this person.</p>

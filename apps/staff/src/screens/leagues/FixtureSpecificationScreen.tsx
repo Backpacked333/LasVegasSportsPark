@@ -409,7 +409,10 @@ function GenerateForm({
           </p>
         ) : null}
         {hasGames(generate.error) ? null : (
-          <CommandError error={generate.error} onRetry={() => submit()} />
+          <CommandError
+            error={generate.error}
+            onRetry={() => void generate.resend().catch(() => undefined)}
+          />
         )}
         <DivisionHasGames
           spec={spec}

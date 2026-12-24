@@ -3,6 +3,7 @@
  * competition eligibility distinct, what is missing and who resolves it; SPK-AT-003) and the Teams
  * area home.
  */
+import { fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -200,6 +201,40 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     expect(await screen.findByText(`Red is now in ${division().name}`)).toBeInTheDocument();
     const sent = app.fake.requests.find((r) => r.route === '/team-entries/{id}/division');
     expect(sent?.body).toEqual({ divisionId: ID.division, expectedRevision: 2 });
+  });
+
+  it('SPK-COMP-004 / §4.9: "Try again" after a placement whose answer never arrived sends the same placement', async () => {
+    const approved = teamEntry({ status: 'approved', revision: 2, divisionId: null });
+    const placed = { ...approved, divisionId: ID.division, revision: 3 };
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.approve_team_entry'] }),
+        'GET /divisions': ok([
+          division(),
+          division({ id: '0190a000-0000-7000-8000-00000000d002', name: 'Silver' }),
+        ]),
+        // The placement took effect, so the list read again shows the team in its division.
+        'GET /team-entries': () => fakeResponse(200, [calls === 0 ? approved : placed]),
+        'POST /team-entries/{id}/division': () => {
+          calls += 1;
+          if (calls === 1) throw new TypeError('connection dropped');
+          return fakeResponse(200, placed);
+        },
+      },
+    });
+    render(app.at(`/teams/seasons/${ID.season}/entries`));
+    await userEvent.click(await screen.findByRole('button', { name: 'Place in a division: Red' }));
+    const form = screen.getByRole('form', { name: 'Place in a division: Red' });
+    await userEvent.selectOptions(within(form).getByLabelText(/^Division/), ID.division);
+    await userEvent.click(within(form).getByRole('button', { name: 'Place the team' }));
+    await screen.findByRole('form', { name: 'Move to another division: Red' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(`Red is now in ${division().name}`)).toBeInTheDocument();
+    const [first, again] = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(again?.body).toEqual({ divisionId: ID.division, expectedRevision: 2 });
+    expect(again?.headers['idempotency-key']).toBe(first?.headers['idempotency-key']);
   });
 
   it('SPK-COMP-004: a team moves to another division with a reason, and not while it has games', async () => {

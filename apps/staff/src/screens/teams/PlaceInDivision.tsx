@@ -50,6 +50,16 @@ export function PlaceInDivision({
   const others = divisions.filter((d) => d.id !== entry.divisionId);
   if (!mayPlace || entry.status !== 'approved' || others.length === 0) return null;
 
+  const settle = (sent: ReturnType<typeof place.submit>) =>
+    void sent
+      .then((saved) => {
+        const chosen = divisions.find((d) => d.id === saved.divisionId);
+        setDone(`${entry.teamName} is now in ${chosen?.name ?? 'the division'}`);
+        setOpen(false);
+        setDivisionId('');
+        setReason('');
+      })
+      .catch(() => undefined);
   const submit = () => {
     const found = {
       ...(divisionId ? {} : { division: 'Choose the division.' }),
@@ -57,23 +67,16 @@ export function PlaceInDivision({
     };
     setProblem(found);
     if (Object.keys(found).length > 0) return;
-    const chosen = others.find((d) => d.id === divisionId);
-    void place
-      .submit({
+    settle(
+      place.submit({
         path: { id: entry.id },
         body: {
           divisionId,
           expectedRevision: entry.revision,
           ...(reason.trim() ? { reason: reason.trim() } : {}),
         },
-      })
-      .then(() => {
-        setDone(`${entry.teamName} is now in ${chosen?.name ?? 'the division'}`);
-        setOpen(false);
-        setDivisionId('');
-        setReason('');
-      })
-      .catch(() => undefined);
+      }),
+    );
   };
 
   const action = moves ? 'Move to another division' : 'Place in a division';
@@ -133,7 +136,7 @@ export function PlaceInDivision({
           </div>
           <CommandError
             error={place.error}
-            onRetry={submit}
+            onRetry={() => settle(place.resend())}
             onReload={() => {
               place.reset();
               reload();
