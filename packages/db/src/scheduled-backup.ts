@@ -196,25 +196,28 @@ export interface ScheduledBackupResult {
  * Takes one backup, puts it in every configured destination, records it and removes expired
  * copies. It fails when any destination could not be written: the row in `database_backups` means
  * that every configured copy exists.
+ *
+ * With `resume`, a complete copy of the same day that lies in the directory without a record (its
+ * upload failed) is sent again. Taking a new one at every try would fill the disk.
  */
 export async function runScheduledBackup(
   db: Kysely<Database>,
   connection: DatabaseConnection,
   settings: BackupSettings,
-  options: { now?: () => Date; appVersion?: string | null } = {},
+  options: { now?: () => Date; appVersion?: string | null; resume?: boolean } = {},
 ): Promise<ScheduledBackupResult> {
   const now = options.now ?? ((): Date => new Date());
-  const name = backupFileName(now());
+  const waiting = options.resume ? await unrecordedCopy(db, settings, now()) : null;
+  const name = waiting ? path.basename(waiting.file) : backupFileName(now());
   const scratch = settings.directory
     ? null
     : mkdtempSync(path.join(tmpdir(), 'sportspark-backup-'));
   const directory = settings.directory ?? (scratch as string);
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const backup = await writeBackup(db, connection, {
-      file: path.join(directory, name),
-      key: settings.key,
-    });
+    const backup =
+      waiting ??
+      (await writeBackup(db, connection, { file: path.join(directory, name), key: settings.key }));
     const destinations: string[] = [];
     if (settings.directory) destinations.push(`directory ${settings.directory}`);
     if (settings.storage) {
@@ -234,6 +237,28 @@ export async function runScheduledBackup(
   } finally {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/** The newest copy in the directory since the last scheduled time that no record names. */
+async function unrecordedCopy(
+  db: Kysely<Database>,
+  settings: BackupSettings,
+  now: Date,
+): Promise<BackupArchive | null> {
+  if (!settings.directory || !existsSync(settings.directory)) return null;
+  const newest = (await listBackups({ ...settings, storage: null })).at(-1);
+  if (!newest || backupDue(backupTakenAt(newest.name), now, settings.atMinuteUtc)) return null;
+  if (!(await tableExists(db, 'database_backups'))) return null;
+  const recorded = await db
+    .selectFrom('database_backups')
+    .select('id')
+    .where('file_name', '=', newest.name)
+    .executeTakeFirst();
+  if (recorded) return null;
+  const file = path.join(settings.directory, newest.name);
+  const manifestFile = `${file}.manifest.json`;
+  const manifest = JSON.parse(await readFile(manifestFile, 'utf8')) as BackupArchive['manifest'];
+  return { file, manifestFile, manifest };
 }
 
 async function uploadBackup(
@@ -270,6 +295,8 @@ async function recordBackup(
       migrations_digest: manifest.migrations.digest,
       app_version: appVersion,
     })
+    // A release's own copy and the daily run may finish sending the same file at the same time.
+    .onConflict((oc) => oc.column('backup_id').doNothing())
     .execute();
   return true;
 }
@@ -344,6 +371,9 @@ export interface BackupCheckResult {
  * Restores the newest copy into an empty PostgreSQL server that exists only for the check, and
  * compares it with its manifest (§5.8: a backup counts once it has been restored). The server
  * listens on a socket in `checkDirectory`, never on the network, and is deleted afterwards.
+ *
+ * A copy that cannot be restored at all (a damaged file, a wrong key, no answer from the storage)
+ * is recorded as a failed check with the reason, so GET /v1/ready reports it and a person is told.
  */
 export async function checkLatestBackup(
   db: Kysely<Database>,
@@ -353,24 +383,52 @@ export async function checkLatestBackup(
   const now = options.now ?? ((): Date => new Date());
   const latest = (await listBackups(settings)).at(-1);
   if (!latest) throw new Error('there is no backup to check yet');
+  const result = await restoreAndCompare(settings, latest.name).catch(
+    (error: unknown): BackupCheckResult => ({
+      backupId: latest.name,
+      file: latest.name,
+      passed: false,
+      tables: 0,
+      detail: { error: (error instanceof Error ? error.message : String(error)).slice(0, 1000) },
+    }),
+  );
+  if (await tableExists(db, 'database_backup_checks')) {
+    await db
+      .insertInto('database_backup_checks')
+      .values({
+        id: newId(),
+        backup_id: result.backupId,
+        checked_at: now(),
+        passed: result.passed,
+        detail: json({ file: result.file, tables: result.tables, ...result.detail }),
+      })
+      .execute();
+  }
+  return result;
+}
+
+async function restoreAndCompare(
+  settings: BackupSettings,
+  name: string,
+): Promise<BackupCheckResult> {
   const scratch = mkdtempSync(path.join(settings.checkDirectory, 'restore-check-'));
   try {
-    const file = path.join(scratch, latest.name);
+    const file = path.join(scratch, name);
     if (settings.directory) {
-      await copyFile(path.join(settings.directory, latest.name), file);
+      await copyFile(path.join(settings.directory, name), file);
       await copyFile(
-        path.join(settings.directory, `${latest.name}.manifest.json`),
+        path.join(settings.directory, `${name}.manifest.json`),
         `${file}.manifest.json`,
       );
-    } else if (settings.storage) await fetchBackup(settings.storage, latest.name, scratch);
+    } else if (settings.storage) await fetchBackup(settings.storage, name, scratch);
     const manifest = JSON.parse(await readFile(`${file}.manifest.json`, 'utf8')) as BackupManifest;
     const verification = await withThrowawayDatabase(scratch, async (target, connection) => {
       await restoreBackup(target, connection, { file, key: settings.key, manifest });
       return verifyRestore(target, manifest);
     });
-    const result: BackupCheckResult = {
+    return {
       backupId: manifest.backupId,
-      file: latest.name,
+      file: name,
       passed: verification.faithful,
       tables: Object.keys(manifest.rowCounts).length,
       detail: {
@@ -378,19 +436,6 @@ export async function checkLatestBackup(
         rowCountDifferences: verification.rowCountDifferences,
       },
     };
-    if (await tableExists(db, 'database_backup_checks')) {
-      await db
-        .insertInto('database_backup_checks')
-        .values({
-          id: newId(),
-          backup_id: result.backupId,
-          checked_at: now(),
-          passed: result.passed,
-          detail: json({ file: result.file, tables: result.tables, ...result.detail }),
-        })
-        .execute();
-    }
-    return result;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

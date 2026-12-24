@@ -1,4 +1,6 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { sql } from 'kysely';
@@ -15,10 +17,12 @@ import {
 import { parseBackupKey } from './backup-crypto';
 import { createPgDatabase, createPgliteDatabase, type Db } from './client';
 import { loadMigrationFiles, migrateToLatest } from './migrate';
+import { runPgTool } from './pg-tools';
 import {
   backupDue,
   backupFileName,
   backupTakenAt,
+  checkLatestBackup,
   expiredBackups,
   lastScheduledTime,
   listBackups,
@@ -163,6 +167,46 @@ describe('§5.11 the backup records in the database (migration 0027)', () => {
     // A failed check is not a check that passed.
     expect(ledger.lastCheckAt).toBeNull();
   });
+
+  it('SPK-AT-028: a copy that cannot be restored at all is a failed check, not a missing one', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-damaged-'));
+    const settings = readBackupSettings({ BACKUP_DIR: directory, BACKUP_ENCRYPTION_KEY: KEY });
+    if (!settings) throw new Error('settings expected');
+    const name = backupFileName(at('2026-12-22T10:30:00Z'), 'abc123');
+    writeFileSync(path.join(directory, name), 'the disk returned something else');
+    writeFileSync(path.join(directory, `${name}.manifest.json`), '{"backupId":"damaged-1"');
+    const checkedAt = at('2026-12-23T11:00:00Z');
+    const result = await checkLatestBackup(ctx.db, settings, { now: () => checkedAt });
+    expect(result).toMatchObject({ file: name, passed: false });
+    const rows = await ctx.db
+      .selectFrom('database_backup_checks')
+      .select(['backup_id', 'passed', 'detail'])
+      .where('checked_at', '=', checkedAt)
+      .execute();
+    // GET /v1/ready reads this row; without it nobody is told (alerts.md: backup_check).
+    expect(rows).toEqual([
+      {
+        backup_id: name,
+        passed: false,
+        detail: expect.objectContaining({ file: name, error: expect.any(String) }),
+      },
+    ]);
+  });
+});
+
+describe('§4.14 what a PostgreSQL program says reaches the log without the rows it was reading', () => {
+  it('keeps the error and drops the lines that quote a row', async () => {
+    const said = [
+      'pg_restore: error: COPY failed for table "persons": ERROR:  duplicate key value',
+      'DETAIL:  Key (given_name, date_of_birth)=(Robin, 2017-04-05) already exists.',
+      'CONTEXT:  COPY persons, line 7: "Robin 2017-04-05"',
+    ].join('\n');
+    const failure = runPgTool('sh', ['-c', 'printf "%s" "$SAID" >&2; exit 1'], {
+      env: { ...process.env, SAID: said },
+    });
+    await expect(failure).rejects.toThrow(/COPY failed for table "persons"/);
+    await expect(failure).rejects.not.toThrow(/Robin|2017/);
+  });
 });
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -261,6 +305,50 @@ describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools'
     // The provider's own table was neither dumped nor touched.
     const auth = await sql<{ n: string }>`select count(*) as n from auth.users`.execute(target.db);
     expect(Number(auth.rows[0]?.n)).toBe(1);
+  }, 120_000);
+
+  it('§5.8: a copy whose upload failed is sent again, not taken again until the disk is full', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-upload-'));
+    const stored = new Map<string, number>();
+    let refuse = true;
+    const server = createServer((request, response) => {
+      let size = 0;
+      request.on('data', (chunk: Buffer) => (size += chunk.length));
+      request.on('end', () => {
+        if (request.method === 'PUT' && refuse) response.statusCode = 503;
+        else if (request.method === 'PUT') stored.set(path.basename(request.url ?? ''), size);
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const settings = readBackupSettings({
+        BACKUP_DIR: directory,
+        BACKUP_ENCRYPTION_KEY: KEY,
+        BACKUP_S3_ENDPOINT: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        BACKUP_S3_BUCKET: 'copies',
+        BACKUP_S3_ACCESS_KEY_ID: 'id',
+        BACKUP_S3_SECRET_ACCESS_KEY: 'secret',
+      });
+      if (!settings) throw new Error('settings expected');
+      const run = (time: string) =>
+        runScheduledBackup(source.db, connection(names.source), settings, {
+          now: () => at(time),
+          resume: true,
+        });
+      await expect(run('2026-12-24T10:30:00Z')).rejects.toThrow(/answered 503/);
+      await expect(run('2026-12-24T10:45:00Z')).rejects.toThrow(/answered 503/);
+      const waiting = readdirSync(directory).sort();
+      expect(waiting).toHaveLength(2);
+      refuse = false;
+      const done = await run('2026-12-24T11:00:00Z');
+      expect(done).toMatchObject({ file: waiting[0], recorded: true });
+      expect([...stored.keys()].sort()).toEqual(waiting);
+      // The next day is a new copy, and so is one that a person or a release asks for.
+      expect((await run('2026-12-25T10:30:00Z')).file).not.toBe(done.file);
+    } finally {
+      server.close();
+    }
   }, 120_000);
 
   it('a failed dump leaves no file with the name of a backup', async () => {

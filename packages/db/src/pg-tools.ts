@@ -64,7 +64,11 @@ export function newestInstalledServer(): number {
   return newest;
 }
 
-/** Runs a program to its end, feeding it `input` when given; fails with its own last messages. */
+/**
+ * Runs a program to its end, feeding it `input` when given; fails with its own last messages,
+ * without the DETAIL and CONTEXT lines, which quote the row PostgreSQL was reading (§4.14: a name
+ * or a birth date does not belong in a log).
+ */
 export async function runPgTool(
   command: string,
   args: string[],
@@ -97,7 +101,11 @@ export async function runPgTool(
   }
   const code = await exited;
   if (code !== 0) {
-    throw new Error(`${path.basename(command)} failed (exit ${code}): ${stderr.trim()}`);
+    const said = stderr
+      .split('\n')
+      .filter((line) => !/^\s*(DETAIL|CONTEXT):/.test(line))
+      .join('\n');
+    throw new Error(`${path.basename(command)} failed (exit ${code}): ${said.trim()}`);
   }
   return Buffer.concat(stdout).toString('utf8');
 }

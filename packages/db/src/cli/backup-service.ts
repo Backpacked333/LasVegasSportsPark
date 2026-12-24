@@ -62,10 +62,10 @@ async function withDatabase<T>(
   }
 }
 
-async function once(settings: BackupSettings): Promise<void> {
+async function once(settings: BackupSettings, resume = false): Promise<void> {
   const appVersion = process.env['APP_VERSION'] || process.env['SOURCE_COMMIT'] || null;
   const result = await withDatabase((db, connection) =>
-    runScheduledBackup(db, connection, settings, { appVersion }),
+    runScheduledBackup(db, connection, settings, { appVersion, resume }),
   );
   log('info', 'backup written', result);
 }
@@ -76,7 +76,7 @@ async function check(settings: BackupSettings): Promise<boolean> {
     result.passed ? 'info' : 'error',
     result.passed
       ? 'the newest backup was restored and matches its manifest'
-      : 'the newest backup does NOT match its manifest: take a new one and find out why',
+      : 'the newest backup could NOT be restored completely: take a new one and find out why',
     result,
   );
   return result.passed;
@@ -95,7 +95,7 @@ async function schedule(settings: BackupSettings, stopping: AbortSignal): Promis
         if (backupDue(ledger.lastBackupAt, now, settings.atMinuteUtc)) {
           // Before the attempt, so a crash loop cannot hammer the database.
           notBefore = now.getTime() + RETRY_MS;
-          await once(settings);
+          await once(settings, true);
         } else if (
           settings.checkEveryDays > 0 &&
           now.getTime() >= checkNotBefore &&
