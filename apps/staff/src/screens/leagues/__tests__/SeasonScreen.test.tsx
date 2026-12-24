@@ -92,7 +92,11 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
 
   it('§4.14 / SPK-UX-008: staff who may not change the season read its registration and get no control for it', async () => {
     const app = createTestApp({
-      routes: { ...routes, 'GET /seasons/{id}': ok(season({ registrationOfferingRef: null })) },
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: [] }),
+        'GET /seasons/{id}': ok(season({ registrationOfferingRef: null })),
+      },
     });
     render(app.at(`/leagues/seasons/${ID.season}`));
     const card = await screen.findByRole('region', { name: 'Registration and waivers' });
