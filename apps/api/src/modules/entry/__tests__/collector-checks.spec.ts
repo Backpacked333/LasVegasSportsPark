@@ -174,13 +174,32 @@ describe('collector checks and the release grant (ENT-02)', () => {
     const caregiver = await adultCustomer(t);
     const relationship = await createRelationshipFixture(t, {
       actorPersonId: caregiver.personId,
-      subjectPersonId: fam.childA,
+      subjectPersonId: fam.childB,
       kind: 'caregiver',
       permissions: ['view', 'collect'],
     });
+    // A denial names no grant.
+    const payer = await adultCustomer(t);
+    await createRelationshipFixture(t, {
+      actorPersonId: payer.personId,
+      subjectPersonId: fam.childB,
+      kind: 'caregiver',
+      permissions: ['view', 'pay'],
+    });
+    const denied = await post(t, '/v1/releases', desk, {
+      facilityId: t.facilityId,
+      childPersonId: fam.childB,
+      collector: { personId: payer.personId },
+      recordDeparture: false,
+    });
+    expect(denied.body.release).toMatchObject({
+      verificationOutcome: 'denied',
+      authorityGrantId: null,
+    });
+    // Still here, so an adult who may collect is released to.
     const verified = await post(t, '/v1/releases', desk, {
       facilityId: t.facilityId,
-      childPersonId: fam.childA,
+      childPersonId: fam.childB,
       collector: { personId: caregiver.personId },
       recordDeparture: false,
     });
@@ -205,28 +224,19 @@ describe('collector checks and the release grant (ENT-02)', () => {
     expect(asGuardian.status).toBe(200);
     expect(asGuardian.body.authorityGrantId).toBeNull();
 
-    // A denial names no grant.
-    const payer = await adultCustomer(t);
-    await createRelationshipFixture(t, {
-      actorPersonId: payer.personId,
-      subjectPersonId: fam.childA,
+    // The assigned coach is told whether collect is held, never the grant. Another family: a child
+    // is released once.
+    const other = await family(t, desk);
+    await enroll(t, p, other.childA, other.guardian.personId);
+    const held = await createRelationshipFixture(t, {
+      actorPersonId: caregiver.personId,
+      subjectPersonId: other.childA,
       kind: 'caregiver',
-      permissions: ['view', 'pay'],
+      permissions: ['view', 'collect'],
     });
-    const denied = await post(t, '/v1/releases', desk, {
-      facilityId: t.facilityId,
-      childPersonId: fam.childA,
-      collector: { personId: payer.personId },
-      recordDeparture: false,
-    });
-    expect(denied.body.release).toMatchObject({
-      verificationOutcome: 'denied',
-      authorityGrantId: null,
-    });
-    // The assigned coach is told whether collect is held, never the grant.
     const byCoach = await post(t, '/v1/releases', coach, {
       facilityId: t.facilityId,
-      childPersonId: fam.childA,
+      childPersonId: other.childA,
       collector: { personId: caregiver.personId },
       activity: sessionRef(p),
       recordDeparture: false,
@@ -240,6 +250,6 @@ describe('collector checks and the release grant (ENT-02)', () => {
       .select('authority_grant_id')
       .where('id', '=', byCoach.body.release.id)
       .executeTakeFirstOrThrow();
-    expect(coachStored.authority_grant_id).toBe(relationship.grantIds.collect);
+    expect(coachStored.authority_grant_id).toBe(held.grantIds.collect);
   });
 });
