@@ -519,6 +519,55 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect((await screen.findAllByText(/SERVICE_UNAVAILABLE/)).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+
+  it('SPK-UX-008 / §5.8: the Live badge and the age of the page say that the figures are not current while the last reads fail, for screen readers too, and Live again after', async () => {
+    const user = userEvent.setup();
+    let away = false;
+    let now = TEST_NOW;
+    const app = createTestApp({
+      now: () => now,
+      routes: routes({
+        'GET /today': () =>
+          away
+            ? fakeResponse(503, apiErrorBody('SERVICE_UNAVAILABLE'))
+            : fakeResponse(200, feed().body),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const badge = await screen.findByTestId('live-indicator');
+    const announced = within(badge).getByRole('status');
+    await waitFor(() => expect(screen.getByTestId('last-updated')).toHaveTextContent('Evaluated'));
+    expect(screen.getByTestId('last-updated')).toHaveTextContent('Evaluated just now');
+    expect(badge).toHaveTextContent('Live · 5:00 AM');
+    expect(announced).toBeEmptyDOMElement();
+
+    away = true;
+    now = new Date(TEST_NOW.getTime() + 30_000);
+    await act(() => app.queryClient.refetchQueries({ queryKey: ['api', '/today'] }));
+    await waitFor(() => expect(badge).toHaveTextContent('Not current since 5:00 AM'));
+    expect(badge).not.toHaveTextContent('Live');
+    expect(announced).toHaveTextContent('Not current since 5:00 AM');
+    expect(screen.getByTestId('last-updated')).toHaveTextContent(
+      'Not current. Evaluated less than a minute ago',
+    );
+
+    away = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(badge).toHaveTextContent('Live · '));
+    expect(announced).toBeEmptyDOMElement();
+    expect(screen.getByTestId('last-updated')).toHaveTextContent('Evaluated just now');
+  });
+
+  it('SPK-UX-008: a refusal is an answer: the badge stays Live when something is not for this person', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /today': { status: 403, body: apiErrorBody('ACCESS_DENIED') },
+      }) as never,
+    });
+    render(app.at('/today'));
+    await screen.findByTestId('state-unavailable');
+    expect(screen.getByTestId('live-indicator')).toHaveTextContent('Live · ');
+  });
 });
 
 describe('S 1a Needs action, resolved in place', () => {

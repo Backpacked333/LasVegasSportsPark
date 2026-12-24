@@ -106,8 +106,13 @@ export function QueryBoundary<T>({
           unavailableActions={unavailableOffline}
           onRetry={retry}
         />
-      ) : hideAge ? null : (
-        <LastUpdated at={query.updatedAt} now={now} prefix={agePrefix} />
+      ) : hideAge && !refreshError ? null : (
+        <LastUpdated
+          at={query.updatedAt}
+          now={now}
+          prefix={agePrefix}
+          notCurrent={refreshError !== null}
+        />
       )}
       {isEmpty?.(query.data) ? <StateView variant="empty" {...empty} /> : children(query.data)}
     </div>
